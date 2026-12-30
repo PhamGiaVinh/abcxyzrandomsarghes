@@ -55,12 +55,10 @@ export function ShiftActionButton({ shift, className }: { shift: DealerShiftView
     else if (cta.action === "checkIn") void checkIn(shift);
   };
 
-  // Scheduled-pool note (flag-gated): after check-in, show "pending until HH:MM"
-  // (early arrival) or "in pool" (scheduled start reached). Computed from the
-  // assignment alone — no dealer_attendance read in the dealer app.
-  const pool = FEATURES.dealerPoolBridge && shift.status === "checked_in"
-    ? poolEntryInfo(shift, new Date().toISOString())
-    : null;
+  // A roster timestamp is not a live pool or table transition.
+  const pool = FEATURES.dealerPoolBridge && shift.status === "checked_in" &&
+    shift.checkedInAt && Number.isFinite(Date.parse(shift.checkedInAt))
+    ? poolEntryInfo(shift, new Date().toISOString()) : null;
 
   return (
     <div className={cn("space-y-1.5", className)}>
@@ -68,8 +66,8 @@ export function ShiftActionButton({ shift, className }: { shift: DealerShiftView
         disabled={cta.disabled || isPending}
         onClick={onClick}
         className={cn(
-          "w-full border-0 font-bold",
-          cta.disabled ? "bg-muted text-muted-foreground hover:bg-muted" : "gradient-neon text-primary-foreground"
+          "h-auto min-h-11 w-full whitespace-normal border-0 font-bold",
+          cta.disabled ? "bg-muted text-foreground hover:bg-muted disabled:opacity-100" : "gradient-neon text-primary-foreground"
         )}
       >
         {isPending ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <cta.Icon className="w-4 h-4 mr-1.5" />}
@@ -77,9 +75,7 @@ export function ShiftActionButton({ shift, className }: { shift: DealerShiftView
       </Button>
       {pool && (
         <p className="text-[12px] text-center text-muted-foreground">
-          {pool.pending
-            ? t("dealer.pool.pendingBadge", "⏳ Đã có mặt · vào pool lúc {{time}}", { time: formatHm(pool.poolEntryAt) })
-            : t("dealer.pool.inPool", "🟢 Đang trong pool xoay dealer")}
+          {t("dealer.home.plannedPool", { time: formatHm(pool.poolEntryAt) })}
         </p>
       )}
     </div>

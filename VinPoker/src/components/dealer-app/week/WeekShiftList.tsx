@@ -16,9 +16,9 @@ export function WeekShiftList({ cells, onPickDate }: { cells: WeekDayCell[]; onP
     if (c.kind === "leave")
       return { text: t("dealer.week.leave", "Nghỉ phép"), cls: "text-[hsl(var(--ds-preassign))] border-[hsl(var(--ds-preassign)_/_0.3)] bg-[hsl(var(--ds-preassign)_/_0.05)]" };
     if (c.kind === "on_call")
-      return { text: t("dealer.week.onCall", "On-call"), cls: "text-[hsl(var(--ds-active))] border-[hsl(var(--ds-active)_/_0.3)] bg-[hsl(var(--ds-active)_/_0.05)]" };
+      return { text: t("dealer.week.onCall", "On-call"), cls: "text-foreground border-primary/30 bg-primary/10" };
     if (c.isNight || c.isOvernight)
-      return { text: c.label, cls: "text-[hsl(var(--ds-active))] border-[hsl(var(--ds-active)_/_0.3)] bg-[hsl(var(--ds-active)_/_0.05)]" };
+      return { text: c.label, cls: "text-foreground border-primary/30 bg-primary/10" };
     return { text: c.label, cls: "text-primary border-primary/30 bg-primary/5" };
   };
 
@@ -36,7 +36,7 @@ export function WeekShiftList({ cells, onPickDate }: { cells: WeekDayCell[]; onP
             type="button"
             onClick={() => onPickDate?.(c.date)}
             className={cn(
-              "grid grid-cols-[52px_1fr] gap-2 items-stretch w-full text-left",
+              "grid min-h-11 grid-cols-[52px_1fr] gap-2 items-stretch w-full text-left",
               onPickDate && "transition-opacity hover:opacity-80",
             )}
           >
@@ -49,9 +49,9 @@ export function WeekShiftList({ cells, onPickDate }: { cells: WeekDayCell[]; onP
               <span className="text-xs font-bold capitalize">{wd}</span>
               <span className="text-[10px] text-muted-foreground mt-0.5">{dm(c.date)}</span>
             </div>
-            <div className={cn("flex items-center px-3 rounded-xl border text-sm font-bold", p.cls)}>
+            <div className={cn("flex flex-wrap items-center gap-1 px-3 rounded-xl border text-sm font-bold", p.cls)}>
               {p.text}
-              {c.isToday && <span className="ml-auto text-[10px] font-medium opacity-80">{t("dealer.week.today", "Hôm nay")}</span>}
+              {c.isToday && <span className="ml-auto text-xs font-medium opacity-80">{t("dealer.week.today", "Hôm nay")}</span>}
             </div>
           </button>
         );

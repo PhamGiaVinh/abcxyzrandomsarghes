@@ -46,32 +46,92 @@
     "selectClub": "Select club"
   },
   "dealer": {
+    "duty": {
+      "table": "Time at table",
+      "rest": "On break",
+      "meal": "Meal break",
+      "elapsed": "Elapsed",
+      "minutes": "{{count}} min"
+    },
+    "shiftRequest": {
+      "modeShift": "Specific shift",
+      "modeAvailable": "Any shift",
+      "modeLeave": "Request leave",
+      "modeUnavailable": "Unavailable",
+      "title": "Schedule request",
+      "subtitle": "Send your preference to the club. This replaces a pending request for the same day.",
+      "dateLabel": "Date",
+      "dateError": "Select today or a future date.",
+      "shiftLabel": "Choose a shift",
+      "readError": "Could not load shifts.",
+      "noTemplates": "No shift templates yet. Your manager can assign a shift.",
+      "noteLabel": "Note (optional)",
+      "notePlaceholder": "I prefer an early shift.",
+      "unconfirmed": "Unconfirmed. Check your request before resending.",
+      "submit": "Send request"
+    },
+    "arrival": {
+      "loading": "Loading table assignments…",
+      "loadFailed": "Could not load table assignments.",
+      "upcoming": "Next assignment",
+      "current": "Current assignment",
+      "dispatched": "Dispatched",
+      "confirmed": "Arrival confirmed",
+      "hint": "Tap when you reach the table. Handover follows the rotation schedule.",
+      "sending": "Confirming…",
+      "ready": "Ready — at the table",
+      "failed": "Could not confirm. Check the assignment and try again."
+    },
     "appTagline": "Dealer · Staff portal",
     "appEntry": "Dealer App",
     "back": "Back to home",
     "nav": {
+      "home": "Home",
+      "day": "Day",
+      "week": "Week",
+      "careers": "Careers",
+      "account": "Account",
       "account_nav": "Profile",
       "schedule": "Schedule",
       "schedule_nav": "Shifts",
-      "salary": "Pay", "home": "Home", "day": "Day", "week": "Week", "careers": "Careers", "account": "Account" },
-    "club": { "label": "Club", "switch": "Switch club", "linkedTitle": "Linked clubs", "active": "Viewing", "switchTo": "Select" },
+      "salary": "Pay"
+    },
+    "club": {
+      "label": "Club",
+      "switch": "Switch club",
+      "linkedTitle": "Linked clubs",
+      "active": "Viewing",
+      "switchTo": "Select"
+    },
     "home": {
       "todayShift": "TODAY'S SHIFT",
       "greeting": "Hi {{name}}",
       "greetingSub": "Have a productive shift today.",
       "statToday": "Today",
-      "statWeekHours": "Week hours",
+      "statWeekHours": "Scheduled hours this week",
       "statNight": "Night shifts",
       "statNotif": "Alerts",
       "noShiftToday": "No shift today",
       "noShiftHint": "Check your weekly schedule for upcoming shifts.",
       "actionDay": "Day",
       "actionWeek": "Week",
-      "upcoming": "Upcoming shifts"
+      "upcoming": "Upcoming shifts",
+      "actionShift": "Request shift",
+      "clockIn": "Checked in",
+      "clockOut": "Checked out",
+      "plannedPool": "Scheduled for rotation at {{time}}"
     },
     "shift": {
       "overnight": "Overnight",
-      "status": { "draft": "Draft", "published": "Unconfirmed", "confirmed": "Confirmed", "checked_in": "Working", "closed": "Ended", "cancelled": "Cancelled", "no_show": "No-show" }
+      "status": {
+        "draft": "Draft",
+        "published": "Unconfirmed",
+        "confirmed": "Confirmed",
+        "checked_in": "Working",
+        "closed": "Ended",
+        "cancelled": "Cancelled",
+        "no_show": "No-show"
+      }
     },
     "checkin": {
       "opensAt": "Check-in opens at {{time}}",
@@ -85,9 +145,36 @@
       "latest": "Latest",
       "table": "Table"
     },
-    "action": { "confirm": "Confirm shift", "checkIn": "Check in now", "checkOut": "Check out", "requestLeave": "Request leave" },
-    "day": { "title": "Daily schedule", "today": "Today", "tomorrow": "Tomorrow", "checkinStatus": "Check-in status", "readError": "Could not load your work schedule.", "noShifts": "No shift on this day" },
-    "week": { "title": "Weekly schedule", "totalHours": "Total hours this week", "remaining": "{{h}}h left to reach target", "daysShort": "days", "off": "Off", "leave": "Leave", "onCall": "On-call", "today": "Today", "hint": "You can request a swap or leave from the Day tab." },
+    "action": {
+      "confirm": "Confirm shift",
+      "checkIn": "Check in now",
+      "checkOut": "Check out",
+      "requestLeave": "Request leave"
+    },
+    "day": {
+      "title": "Daily schedule",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "checkinStatus": "Check-in status",
+      "readError": "Could not load your work schedule.",
+      "noShifts": "No shift on this day"
+    },
+    "week": {
+      "title": "Weekly schedule",
+      "totalHours": "Scheduled hours",
+      "remaining": "{{h}}h left to reach target",
+      "daysShort": "days",
+      "off": "No shift",
+      "leave": "Leave",
+      "onCall": "On call",
+      "today": "Today",
+      "hint": "Select a day to request a shift or time off.",
+      "days": "Shift days",
+      "prevWeek": "Previous week",
+      "nextWeek": "Next week",
+      "prevDay": "Previous day",
+      "nextDay": "Next day"
+    },
     "careers": {
       "title": "Careers & Training",
       "heroSmall": "Grow your career with",
@@ -95,16 +182,64 @@
       "intl": "Intl",
       "contactHr": "Contact HR",
       "applied": "Applied",
-      "tabs": { "opportunities": "Openings", "applications": "My applications", "training": "Training" },
-      "detail": { "requirements": "Requirements", "apply": "Apply", "close": "Close" },
-      "apply": { "title": "Apply", "noteLabel": "Message (optional)", "notePlaceholder": "A short intro about you…", "submit": "Submit", "submitted": "Application sent (demo)" },
-      "appStatus": { "applied": "Submitted", "screening": "Screening", "interview": "Interview", "offered": "Offered", "hired": "Hired", "rejected": "Rejected" },
-      "sessionStatus": { "scheduled": "Upcoming", "done": "Done", "cancelled": "Cancelled" },
-      "applications": { "empty": "No applications yet", "emptyHint": "Browse openings in the “Openings” tab and apply.", "appliedOn": "Applied {{date}}" },
-      "training": { "online": "Online", "empty": "No training scheduled" },
-      "hr": { "title": "VBacker HR", "subtitle": "Recruitment & dealer training support", "phone": "Phone", "email": "Email", "zalo": "Zalo", "message": "Send message" }
+      "tabs": {
+        "opportunities": "Openings",
+        "applications": "My applications",
+        "training": "Training"
+      },
+      "detail": {
+        "requirements": "Requirements",
+        "apply": "Apply",
+        "close": "Close"
+      },
+      "apply": {
+        "title": "Apply",
+        "noteLabel": "Message (optional)",
+        "notePlaceholder": "A short intro about you…",
+        "submit": "Submit",
+        "submitted": "Application sent (demo)"
+      },
+      "appStatus": {
+        "applied": "Submitted",
+        "screening": "Screening",
+        "interview": "Interview",
+        "offered": "Offered",
+        "hired": "Hired",
+        "rejected": "Rejected"
+      },
+      "sessionStatus": {
+        "scheduled": "Upcoming",
+        "done": "Done",
+        "cancelled": "Cancelled"
+      },
+      "applications": {
+        "empty": "No applications yet",
+        "emptyHint": "Browse openings in the “Openings” tab and apply.",
+        "appliedOn": "Applied {{date}}"
+      },
+      "training": {
+        "online": "Online",
+        "empty": "No training scheduled"
+      },
+      "hr": {
+        "title": "VBacker HR",
+        "subtitle": "Recruitment & dealer training support",
+        "phone": "Phone",
+        "email": "Email",
+        "zalo": "Zalo",
+        "message": "Send message"
+      }
     },
-    "account": { "title": "Account", "tier": "Dealer tier", "club": "Club", "region": "Region", "role": "Dealer", "verified": "Verified", "language": "Language", "signOut": "Sign out" },
+    "account": {
+      "title": "Account",
+      "tier": "Dealer tier",
+      "club": "Club",
+      "region": "Region",
+      "role": "Dealer",
+      "verified": "Verified",
+      "language": "Language",
+      "signOut": "Sign out"
+    },
     "onboarding": {
       "identityTitle": "Profile & verification",
       "verified": "Verified",
@@ -133,8 +268,15 @@
       "invited": "Invitation sent (demo)",
       "noDealer": "No dealer found"
     },
-    "notLinked": { "title": "Account not linked to a dealer", "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.", "cta": "View careers" },
-    "comingSoon": { "title": "Dealer App coming soon", "body": "The dealer portal will launch soon. Please check back later." },
+    "notLinked": {
+      "title": "Account not linked to a dealer",
+      "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.",
+      "cta": "View careers"
+    },
+    "comingSoon": {
+      "title": "Dealer App coming soon",
+      "body": "The dealer portal will launch soon. Please check back later."
+    },
     "toast": {
       "previewOnly": "Preview only — actions enable on rollout",
       "confirmed": "Shift confirmed",

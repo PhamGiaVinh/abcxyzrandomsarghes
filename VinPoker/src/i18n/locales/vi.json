@@ -46,30 +46,90 @@
     "selectClub": "Chọn câu lạc bộ"
   },
   "dealer": {
+    "duty": {
+      "table": "Thời gian tại bàn",
+      "rest": "Đang nghỉ",
+      "meal": "Nghỉ ăn",
+      "elapsed": "Thời lượng",
+      "minutes": "{{count}} phút"
+    },
+    "shiftRequest": {
+      "modeShift": "Ca cụ thể",
+      "modeAvailable": "Rảnh mọi ca",
+      "modeLeave": "Xin nghỉ",
+      "modeUnavailable": "Báo bận",
+      "title": "Đăng ký lịch làm việc",
+      "subtitle": "Gửi nguyện vọng cho quản lý CLB. Yêu cầu mới sẽ thay thế yêu cầu đang chờ cùng ngày.",
+      "dateLabel": "Ngày",
+      "dateError": "Chọn hôm nay hoặc một ngày sau hôm nay.",
+      "shiftLabel": "Chọn ca",
+      "readError": "Chưa tải được mẫu ca.",
+      "noTemplates": "Chưa có mẫu ca. Quản lý có thể chọn ca phù hợp cho bạn.",
+      "noteLabel": "Ghi chú (tuỳ chọn)",
+      "notePlaceholder": "Ví dụ, tôi muốn làm ca sớm.",
+      "unconfirmed": "Chưa xác nhận được. Kiểm tra yêu cầu trước khi gửi lại.",
+      "submit": "Gửi yêu cầu"
+    },
+    "arrival": {
+      "loading": "Đang tải phân công bàn…",
+      "loadFailed": "Chưa tải được phân công bàn.",
+      "upcoming": "Phân công tiếp theo",
+      "current": "Phân công hiện tại",
+      "dispatched": "Điều phối",
+      "confirmed": "Đã xác nhận đến bàn",
+      "hint": "Bấm khi bạn đã đến bàn. Bàn giao vẫn theo lịch xoay.",
+      "sending": "Đang xác nhận…",
+      "ready": "Sẵn sàng — đã đến bàn",
+      "failed": "Chưa xác nhận được. Kiểm tra lại phân công rồi thử lại."
+    },
     "appTagline": "Dealer · Cổng nhân viên",
     "appEntry": "Dealer App",
     "back": "Về trang chủ",
     "nav": {
+      "home": "Trang chủ",
+      "day": "Lịch ngày",
+      "week": "Lịch tuần",
+      "careers": "Tuyển dụng",
+      "account": "Tài khoản",
       "schedule": "Lịch làm",
-      "salary": "Lương", "home": "Trang chủ", "day": "Lịch ngày", "week": "Lịch tuần", "careers": "Tuyển dụng", "account": "Tài khoản" },
-    "club": { "label": "Câu lạc bộ", "switch": "Đổi CLB", "linkedTitle": "Câu lạc bộ đã liên kết", "active": "Đang xem", "switchTo": "Chọn" },
+      "salary": "Lương"
+    },
+    "club": {
+      "label": "Câu lạc bộ",
+      "switch": "Đổi CLB",
+      "linkedTitle": "Câu lạc bộ đã liên kết",
+      "active": "Đang xem",
+      "switchTo": "Chọn"
+    },
     "home": {
       "todayShift": "CA HÔM NAY",
       "greeting": "Chào {{name}}",
       "greetingSub": "Chúc bạn một ngày làm việc hiệu quả.",
       "statToday": "Ca hôm nay",
-      "statWeekHours": "Giờ tuần này",
+      "statWeekHours": "Giờ theo lịch tuần",
       "statNight": "Ca đêm",
       "statNotif": "Thông báo",
       "noShiftToday": "Hôm nay bạn không có ca",
       "noShiftHint": "Kiểm tra lịch tuần để xem các ca sắp tới.",
       "actionDay": "Lịch ngày",
       "actionWeek": "Lịch tuần",
-      "upcoming": "Ca sắp tới"
+      "upcoming": "Ca sắp tới",
+      "actionShift": "Đăng ký lịch",
+      "clockIn": "Giờ vào",
+      "clockOut": "Giờ ra",
+      "plannedPool": "Dự kiến vào danh sách xoay bàn lúc {{time}}"
     },
     "shift": {
       "overnight": "Qua đêm",
-      "status": { "draft": "Nháp", "published": "Chưa xác nhận", "confirmed": "Đã xác nhận", "checked_in": "Đang làm", "closed": "Đã kết thúc", "cancelled": "Đã hủy", "no_show": "Vắng" }
+      "status": {
+        "draft": "Nháp",
+        "published": "Chưa xác nhận",
+        "confirmed": "Đã xác nhận",
+        "checked_in": "Đang làm",
+        "closed": "Đã kết thúc",
+        "cancelled": "Đã hủy",
+        "no_show": "Vắng"
+      }
     },
     "checkin": {
       "opensAt": "Check-in mở lúc {{time}}",
@@ -83,9 +143,36 @@
       "latest": "Muộn nhất",
       "table": "Bàn"
     },
-    "action": { "confirm": "Xác nhận ca", "checkIn": "Check-in ngay", "checkOut": "Check-out", "requestLeave": "Xin nghỉ" },
-    "day": { "title": "Lịch ngày", "today": "Hôm nay", "tomorrow": "Ngày mai", "checkinStatus": "Trạng thái check-in", "readError": "Chưa tải được lịch làm việc.", "noShifts": "Không có ca trong ngày này" },
-    "week": { "title": "Lịch tuần", "totalHours": "Tổng giờ tuần này", "remaining": "Còn {{h}}h để đạt mục tiêu", "daysShort": "ngày", "off": "Off", "leave": "Nghỉ phép", "onCall": "On-call", "today": "Hôm nay", "hint": "Bạn có thể đề xuất đổi ca hoặc xin nghỉ trong mục Lịch ngày." },
+    "action": {
+      "confirm": "Xác nhận ca",
+      "checkIn": "Check-in ngay",
+      "checkOut": "Check-out",
+      "requestLeave": "Xin nghỉ"
+    },
+    "day": {
+      "title": "Lịch ngày",
+      "today": "Hôm nay",
+      "tomorrow": "Ngày mai",
+      "checkinStatus": "Trạng thái check-in",
+      "readError": "Chưa tải được lịch làm việc.",
+      "noShifts": "Không có ca trong ngày này"
+    },
+    "week": {
+      "title": "Lịch tuần",
+      "totalHours": "Giờ theo lịch",
+      "remaining": "Còn {{h}}h để đạt mục tiêu",
+      "daysShort": "ngày",
+      "off": "Chưa có ca",
+      "leave": "Nghỉ phép",
+      "onCall": "Trực chờ",
+      "today": "Hôm nay",
+      "hint": "Chọn một ngày để đăng ký ca hoặc xin nghỉ.",
+      "days": "Ngày có ca",
+      "prevWeek": "Tuần trước",
+      "nextWeek": "Tuần sau",
+      "prevDay": "Ngày trước",
+      "nextDay": "Ngày sau"
+    },
     "careers": {
       "title": "Tuyển dụng & Đào tạo",
       "heroSmall": "Phát triển sự nghiệp cùng",
@@ -93,16 +180,64 @@
       "intl": "Quốc tế",
       "contactHr": "Liên hệ Phòng Nhân sự",
       "applied": "Đã ứng tuyển",
-      "tabs": { "opportunities": "Cơ hội", "applications": "Đơn của tôi", "training": "Đào tạo" },
-      "detail": { "requirements": "Yêu cầu", "apply": "Ứng tuyển", "close": "Đóng" },
-      "apply": { "title": "Ứng tuyển", "noteLabel": "Lời nhắn (tuỳ chọn)", "notePlaceholder": "Giới thiệu ngắn về bạn…", "submit": "Gửi đơn", "submitted": "Đã gửi đơn ứng tuyển (demo)" },
-      "appStatus": { "applied": "Đã nộp", "screening": "Đang xét", "interview": "Phỏng vấn", "offered": "Đã mời", "hired": "Trúng tuyển", "rejected": "Từ chối" },
-      "sessionStatus": { "scheduled": "Sắp diễn ra", "done": "Đã xong", "cancelled": "Đã huỷ" },
-      "applications": { "empty": "Chưa có đơn ứng tuyển", "emptyHint": "Khám phá các cơ hội ở tab “Cơ hội” và ứng tuyển.", "appliedOn": "Nộp ngày {{date}}" },
-      "training": { "online": "Online", "empty": "Chưa có lịch đào tạo" },
-      "hr": { "title": "Phòng Nhân sự VBacker", "subtitle": "Hỗ trợ tuyển dụng & đào tạo dealer", "phone": "Điện thoại", "email": "Email", "zalo": "Zalo", "message": "Gửi tin nhắn" }
+      "tabs": {
+        "opportunities": "Cơ hội",
+        "applications": "Đơn của tôi",
+        "training": "Đào tạo"
+      },
+      "detail": {
+        "requirements": "Yêu cầu",
+        "apply": "Ứng tuyển",
+        "close": "Đóng"
+      },
+      "apply": {
+        "title": "Ứng tuyển",
+        "noteLabel": "Lời nhắn (tuỳ chọn)",
+        "notePlaceholder": "Giới thiệu ngắn về bạn…",
+        "submit": "Gửi đơn",
+        "submitted": "Đã gửi đơn ứng tuyển (demo)"
+      },
+      "appStatus": {
+        "applied": "Đã nộp",
+        "screening": "Đang xét",
+        "interview": "Phỏng vấn",
+        "offered": "Đã mời",
+        "hired": "Trúng tuyển",
+        "rejected": "Từ chối"
+      },
+      "sessionStatus": {
+        "scheduled": "Sắp diễn ra",
+        "done": "Đã xong",
+        "cancelled": "Đã huỷ"
+      },
+      "applications": {
+        "empty": "Chưa có đơn ứng tuyển",
+        "emptyHint": "Khám phá các cơ hội ở tab “Cơ hội” và ứng tuyển.",
+        "appliedOn": "Nộp ngày {{date}}"
+      },
+      "training": {
+        "online": "Online",
+        "empty": "Chưa có lịch đào tạo"
+      },
+      "hr": {
+        "title": "Phòng Nhân sự VBacker",
+        "subtitle": "Hỗ trợ tuyển dụng & đào tạo dealer",
+        "phone": "Điện thoại",
+        "email": "Email",
+        "zalo": "Zalo",
+        "message": "Gửi tin nhắn"
+      }
     },
-    "account": { "title": "Tài khoản", "tier": "Hạng dealer", "club": "Câu lạc bộ", "region": "Khu vực", "role": "Dealer", "verified": "Đã xác minh", "language": "Ngôn ngữ", "signOut": "Đăng xuất" },
+    "account": {
+      "title": "Tài khoản",
+      "tier": "Hạng dealer",
+      "club": "Câu lạc bộ",
+      "region": "Khu vực",
+      "role": "Dealer",
+      "verified": "Đã xác minh",
+      "language": "Ngôn ngữ",
+      "signOut": "Đăng xuất"
+    },
     "onboarding": {
       "identityTitle": "Hồ sơ & xác minh",
       "verified": "Đã xác minh",
@@ -131,8 +266,15 @@
       "invited": "Đã gửi lời mời (demo)",
       "noDealer": "Không tìm thấy dealer"
     },
-    "notLinked": { "title": "Tài khoản chưa liên kết dealer", "body": "Tài khoản của bạn chưa được liên kết với hồ sơ dealer. Bạn vẫn có thể xem cơ hội tuyển dụng và ứng tuyển.", "cta": "Xem tuyển dụng" },
-    "comingSoon": { "title": "Dealer App đang hoàn thiện", "body": "Cổng dealer sẽ sớm ra mắt. Vui lòng quay lại sau." },
+    "notLinked": {
+      "title": "Tài khoản chưa liên kết dealer",
+      "body": "Tài khoản của bạn chưa được liên kết với hồ sơ dealer. Bạn vẫn có thể xem cơ hội tuyển dụng và ứng tuyển.",
+      "cta": "Xem tuyển dụng"
+    },
+    "comingSoon": {
+      "title": "Dealer App đang hoàn thiện",
+      "body": "Cổng dealer sẽ sớm ra mắt. Vui lòng quay lại sau."
+    },
     "toast": {
       "previewOnly": "Bản xem trước — thao tác sẽ bật khi triển khai",
       "confirmed": "Đã xác nhận ca",
