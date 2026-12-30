@@ -134,6 +134,7 @@ try {
           check();
           console.log("PASS native operations, move replay, corrected seat, reentry, access, changed intent rejection and payment replay after",all.length,"migrations,",count,"assistant tables locked");
         });
+      console.log(sql(String.raw`\i tests/assistant/archived-shifts.pg17.sql`,db).trim());
       break archive;
     }
     sql(selected.map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
