@@ -383,6 +383,14 @@
     "exportHint": "Xuất poster PNG và bảng Excel. Poster giữ nhãn DRAFT đến khi bạn xác nhận TD đã kiểm tra.",
     "logHint": "Chủ CLB ghi quyết định và kết quả thực tế từng giải. Phần này không chạy mô hình dự báo."
   },
+  "staffReceipt": {
+    "id": "Mã chi",
+    "cash": "Tiền mặt",
+    "bank": "Chuyển khoản",
+    "other": "Khác",
+    "hours": "{{count}} giờ",
+    "minutes": "{{count}} phút"
+  },
   "common": {
     "archiveUnavailable": "Không tải được kho hand. Kiểm tra kết nối rồi thử lại.",
     "participationUnavailable": "Không xác minh được số người và stack.",

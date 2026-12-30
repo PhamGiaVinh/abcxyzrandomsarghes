@@ -1,6 +1,7 @@
 import { Banknote, Info, Landmark, Wallet } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useTranslation } from "react-i18next";
 import { formatShortDate } from "@/lib/format";
 import { useStaffLink } from "@/hooks/staff/useStaffLink";
 import { useStaffSalary } from "@/hooks/staff/useStaffSalary";
@@ -151,26 +152,40 @@ export function StaffSalaryScreen() {
 }
 
 function PaymentRow({ payment }: { payment: StaffSalaryPaymentView }) {
-  const meta = methodMeta(payment.paymentMethod);
-  const Icon = meta.icon;
+  const { t, i18n } = useTranslation();
+  const method = payment.paymentMethod;
+  const Icon = method === "cash" ? Banknote : method === "bank" ? Landmark : Wallet;
+  const label = t(method === "cash" ? "staffReceipt.cash" : method === "bank" ? "staffReceipt.bank" : "staffReceipt.other");
+  const hours = Math.floor(payment.minutesPaid / 60);
+  const minutes = payment.minutesPaid % 60;
+  const duration = [
+    hours ? t("staffReceipt.hours", { count: hours }) : "",
+    minutes || !hours ? t("staffReceipt.minutes", { count: minutes }) : "",
+  ].filter(Boolean).join(" ");
+  const paid = new Date(payment.paidAt);
+  const zone = "Asia/Ho_Chi_Minh";
   return (
-    <Card className="p-3 border-border bg-card">
-      <div className="flex items-center gap-3">
-        <span className="grid place-items-center w-10 h-10 rounded-xl bg-primary/10 text-primary shrink-0">
-          <Icon className="w-5 h-5" />
+    <Card className="min-w-0 space-y-3 border-border bg-card p-3 [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+          <Icon aria-hidden="true" className="size-5" />
         </span>
-        <div className="flex-1 min-w-0">
-          <div className="font-bold text-foreground">{fmtVnd(payment.amountVnd)}</div>
-          <div className="text-[12px] text-muted-foreground">
-            {hoursLabel(payment.minutesPaid)} · {meta.label}
+        <div className="min-w-0 flex-[1_1_9rem]">
+          <div className="font-bold tabular-nums text-foreground">{fmtVnd(payment.amountVnd)}</div>
+          <div className="text-xs text-muted-foreground">
+            {duration} · <span>{label}</span>
           </div>
         </div>
-        <div className="text-[12px] text-muted-foreground text-right">{formatShortDate(payment.paidAt)}</div>
+        <time dateTime={payment.paidAt} className="text-xs tabular-nums text-muted-foreground">
+          {paid.toLocaleDateString(i18n.language, { timeZone: zone, dateStyle: "medium" })}
+          {" · "}
+          {paid.toLocaleTimeString(i18n.language, { timeZone: zone, hourCycle: "h23", hour: "2-digit", minute: "2-digit" })}
+        </time>
       </div>
-      <div className="mt-2 flex flex-wrap items-baseline gap-x-2 border-t border-border pt-2 text-xs">
-        <span className="text-muted-foreground">Mã chi</span>
-        <code className="min-w-0 select-all break-all text-foreground">{payment.id}</code>
-      </div>
+      <dl className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-border pt-2 text-xs">
+        <dt className="text-muted-foreground">{t("staffReceipt.id")}</dt>
+        <dd className="min-w-0"><code dir="ltr" className="select-all text-foreground">{payment.id}</code></dd>
+      </dl>
     </Card>
   );
 }

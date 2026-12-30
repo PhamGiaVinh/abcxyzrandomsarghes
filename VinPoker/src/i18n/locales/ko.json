@@ -285,6 +285,14 @@
     "exportHint": "PNG 포스터와 Excel 파일을 내보냅니다. TD 검토를 확인할 때까지 DRAFT가 표시됩니다.",
     "logHint": "클럽 소유자가 대회별 결정과 결과를 기록합니다. 예측 모델은 실행하지 않습니다."
   },
+  "staffReceipt": {
+    "id": "지급 ID",
+    "cash": "현금",
+    "bank": "계좌 이체",
+    "other": "기타",
+    "hours": "{{count}}시간",
+    "minutes": "{{count}}분"
+  },
   "common": {
     "archiveUnavailable": "핸드 기록을 불러올 수 없습니다. 연결을 확인하고 다시 시도하세요.",
     "participationUnavailable": "플레이어 수와 평균 스택을 확인할 수 없습니다.",
