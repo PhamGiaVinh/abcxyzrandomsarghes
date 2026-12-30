@@ -217,10 +217,10 @@ it('does not display or fetch a reply while inactive and waits for renewed autho
   expect(await screen.findByRole('textbox')).toHaveValue('');
 });
 
-async function supportHandoff(manager:boolean,claimed=true){
+async function supportHandoff(manager:boolean,claimed=true,extra:{id:string;user:string;name:string;enabled:boolean}[]=[]){
  const agent={id:other,user:other,name:'Mai',enabled:true};
  const ticket={id:club,guest:'Lan',tour:'Day one',state:claimed?'working':'new',revision:claimed?1:0,assignee:claimed?club:null,mine:!manager&&claimed,canManage:manager};
- const bookings={club,owner:manager,agents:[agent],items:[ticket]};
+ const bookings={club,owner:manager,agents:[agent,...extra],items:[ticket]};
  rpc.mockImplementation(async(name,args)=>{
    if(name==='booking_support_clubs_v1')return {data:[{id:club,name:'Lotus',owner:manager}]};
    if(name==='booking_support_thread_v1')return {data:[{id:club,guest:true,kind:'text',created_at:'2026-12-21',body:'Test guest'}]};
@@ -328,4 +328,25 @@ it('discards the customer queue on read denial and verifies club scope again on 
   await waitFor(()=>expect(rpc.mock.calls.filter(([name])=>name==='booking_support_clubs_v1')).toHaveLength(2));
   expect(screen.queryByText('Lotus')).toBeNull();
   expect(rpc.mock.calls.some(([n])=>n==='booking_support_act_v1')).toBe(false);
+});
+
+it('distinguishes staff namesakes and invalidates a handoff when the displayed identity changes',async()=>{
+ const staff='00000000-0000-4000-8000-0000ab000002';
+ const user='00000000-0000-4000-8000-000000009876';
+ const second={id:staff,user,name:'MAI',enabled:true};
+ await supportHandoff(true,true,[second]);
+ expect(screen.getByRole('option',{name:'Mai · #00000002'})).toHaveValue(other);
+ expect(screen.getByRole('option',{name:'MAI · #AB000002'})).toHaveValue(user);
+ const select=screen.getByRole('combobox');
+ fireEvent.change(select,{target:{value:user}});
+ await pollQueue();
+ expect(select).toHaveValue(user);
+ second.name='Linh';
+ await pollQueue();
+ expect(screen.getByRole('combobox')).toHaveValue('');
+ expect(screen.queryByRole('button',{name:'bookingSupport.transfer'})).toBeNull();
+ expect(rpc.mock.calls.some(([n])=>n==='booking_support_act_v1')).toBe(false);
+ fireEvent.change(screen.getByRole('combobox'),{target:{value:user}});
+ await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'bookingSupport.transfer'}))});
+ expect(rpc.mock.calls.filter(([n])=>n==='booking_support_act_v1')).toEqual([['booking_support_act_v1',expect.objectContaining({p_target:user,p_action:'transfer'})]]);
 });
