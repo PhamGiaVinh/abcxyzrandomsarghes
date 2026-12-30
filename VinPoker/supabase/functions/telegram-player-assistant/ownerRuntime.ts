@@ -656,7 +656,7 @@ export function costLine(
 }
 
 export function effortLine(
-  row?: { cases: number; samples: number; savedSeconds: number | null },
+  row?: { cases: number; samples: number; savedSeconds: number | null; followups?: number },
   coverage?: { cases: number; measured: number; missingTime: number; missingSample: number },
   cohort?: { closed: number; closedForRelink?: number; verifiedCases?: number; resolved: number },
 ) {
@@ -677,6 +677,13 @@ export function effortLine(
       breakdown = "\nTrong " + cases + " phiếu đủ điều kiện: AI " + ai +
         " · Nhân viên " + (closed - relink);
     }
+  }
+  if (row?.followups !== undefined) {
+    const staff = cohort?.closedForRelink === undefined ? row.cases : cohort.closed - cohort.closedForRelink;
+    if (!Number.isSafeInteger(row.followups) || row.followups < 0 || row.followups > staff) {
+      return label + "Cần đối soát số phiếu";
+    }
+    if (row.followups) breakdown += "\n" + row.followups + " phiếu tiếp nối chỉ trừ giờ xử lý và sửa lại";
   }
   if (coverage !== undefined) {
     const unknown = label + "Chưa đủ dữ liệu";

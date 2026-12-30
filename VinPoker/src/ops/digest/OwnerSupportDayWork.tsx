@@ -85,7 +85,7 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
         return;
       }
       if (error) throw Error();
-      const r = verifyWork(data, {club,day,revision,ids}, start, end);
+      const r = verifyWork(data, {club,day,revision,ids,verified}, start, end);
       setReport(r);
     } catch {
       setError(
@@ -168,6 +168,7 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
             {report.cases.map((c) => (
               <div key={c.id} className="break-words rounded-lg bg-white/5 p-3">
                 <p>{verified?.[c.id] ? "AI · Tin "+verified[c.id] : "Nhân viên"} · {c.id} · {c.locale}</p>
+                {c.previous && <p className="break-all">Tiếp nối phiếu {c.previous} · Chỉ trừ thời gian xử lý và sửa lại.</p>}
                 {c.kind
                   ? (
                     <>
@@ -180,7 +181,7 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
                         ? (
                           <details>
                             <summary>
-                              Trung vị {c.median} giây · {c.n} mẫu · Chênh lệch
+                              {c.previous ? "Mẫu tham khảo · " : ""}Trung vị {c.median} giây · {c.n} mẫu · Chênh lệch
                               {" "}
                               {c.saved} giây
                             </summary>

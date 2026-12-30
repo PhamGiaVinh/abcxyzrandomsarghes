@@ -845,7 +845,7 @@ function Morning({club,report,onDenied}:{club:string;report:z.infer<typeof schem
       } as never);
       if(r.status===401 || r.status===403 || r.error?.code==="42501") return onDenied();
       if(r.error) throw r.error;
-      setEffort(r.data===null?"missing":verifyWork(r.data,{club,day,revision,ids},shift(day,-30),shift(day,-1)));
+      setEffort(r.data===null?"missing":verifyWork(r.data,{club,day,revision,ids,verified:report.verifiedCases},shift(day,-30),shift(day,-1)));
     } catch {setEffort("failed");}
   }
   const supportOnly=report.telegramServed===undefined;
@@ -900,6 +900,7 @@ function Morning({club,report,onDenied}:{club:string;report:z.infer<typeof schem
       {typeof effort==="string" ? <p>{effort==="missing"?"Chưa có số đo của bản tin này.":"Chưa xác minh được số đo."}</p> : <>
         <strong>{effortLabel(effort.savedSeconds)}</strong>
         <p>Ước tính lúc lập bản tin · Đủ số đo {effort.cases.filter(c=>c.saved!==null).length}/{ids.length} phiếu</p>
+        {effort.cases.some(c=>c.previous) && <p>{effort.cases.filter(c=>c.previous).length} phiếu tiếp nối chỉ trừ thời gian xử lý và sửa lại.</p>}
         <p>{effort.from} – {effort.until} · {new Set(effort.cases.flatMap(c=>c.samples??[])).size} mẫu riêng biệt</p>
       </>}
       <button type="button" className="min-h-11 underline" onClick={e=>jump(e.currentTarget,"work")}>Xem cách tính và mã phiếu</button>

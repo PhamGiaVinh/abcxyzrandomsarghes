@@ -30,6 +30,57 @@ BEGIN
  THEN RAISE EXCEPTION 'owner subscription'; END IF;
 END $$;
 RESET ROLE;
+-- A follow-up may close with its parent or on the next day. The third
+-- ticket is an independent request on the same chat.
+SAVEPOINT followup_work;
+DO $$
+DECLARE a uuid; u uuid; hi timestamptz; d date; opened timestamptz; ticket uuid;
+ prior uuid; link uuid; job jsonb; work jsonb; sample uuid:=gen_random_uuid();
+BEGIN
+ SELECT c.id,c.owner_id,((now() AT TIME ZONE s.timezone)::date+time '06:00') AT TIME ZONE s.timezone,
+   (now() AT TIME ZONE s.timezone)::date-1 INTO STRICT a,u,hi,d
+ FROM public.clubs c JOIN public.club_settings s ON s.club_id=c.id;
+ INSERT INTO public.assistant_links(club_id,actor,bot,chat,created_at,confirmed_at,revoked_at)
+ VALUES(a,u,881,990,hi-interval '40 hours',hi-interval '39 hours',hi-interval '1 hour') RETURNING id INTO link;
+ FOR i IN 1..4 LOOP
+   opened:=hi-(32-5*i)*interval '1 hour';
+   INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at)
+   VALUES('881:'||i,a,990,'vi','[]',true,'accepted',2*i,opened,opened);
+   INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at,offer_key,support_outcome)
+   VALUES('881:'||(i+10),a,990,'vi','[]',false,'accepted',2*i+1,opened,opened,'881:'||i,'waiting');
+   INSERT INTO public.assistant_support_cases(club_id,bot_id,chat_id,offer_key,decision_key,opened_at,closed_at,state)
+   VALUES(a,881,990,'881:'||i,'881:'||(i+10),opened,opened+interval '1 hour','closed') RETURNING id INTO ticket;
+   INSERT INTO public.assistant_case_events(case_id,actor,action,happened_at) VALUES(ticket,u,'close',opened+interval '1 hour');
+   IF i IN (2,4) THEN
+     INSERT INTO public.assistant_case_followups(ticket,previous,binding,recorded_at)
+       VALUES(ticket,prior,link,opened+interval '1 minute');
+   END IF;
+   prior:=ticket;
+   SET LOCAL ROLE authenticated;
+   IF NOT public.assistant_record_work(a,ticket,'faq',2,30,10,NULL,NULL)
+     OR NOT public.assistant_record_work(a,ticket,'faq',2,30,10,NULL,NULL)
+   THEN RAISE EXCEPTION 'work replay'; END IF;
+   RESET ROLE;
+ END LOOP;
+ IF public.assistant_run_daily()<>1 THEN RAISE EXCEPTION 'expected work day'; END IF;
+ SET LOCAL ROLE authenticated;
+ work:=public.assistant_work_report(a,d,1,d-30,d-1);
+ IF work->'savedSeconds' IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'no baseline'; END IF;
+ PERFORM public.assistant_record_work(a,sample,'faq',2,100,NULL,d-2,'vi');
+ work:=public.assistant_work_report(a,d,1,d-30,d-1);
+ IF work->>'savedSeconds' IS DISTINCT FROM '-20' OR jsonb_array_length(work->'cases')<>3
+ OR (SELECT count(*) FROM jsonb_array_elements(work->'cases') c WHERE c ? 'previous' AND c->>'saved'='-40')<>2
+ THEN RAISE EXCEPTION 'followup savings expected -20, got %',work->>'savedSeconds'; END IF;
+ SET LOCAL ROLE service_role;
+ job:=public.assistant_owner_claim(a,222);
+ IF job->'effort' IS DISTINCT FROM '{"cases":3,"samples":1,"savedSeconds":-20,"followups":2}'::jsonb
+ OR public.assistant_owner_claim(a,222) IS NOT NULL THEN RAISE EXCEPTION 'claim totals %',job->'effort'; END IF;
+ RESET ROLE;
+ IF NOT EXISTS(SELECT FROM public.assistant_delivery_effort WHERE attempt=(job->>'attempt')::uuid AND evidence=work)
+ THEN RAISE EXCEPTION 'delivery mismatch'; END IF;
+END $$;
+ROLLBACK TO followup_work;
+SELECT 'PASS same-day and prior-day followups, independent request, missing sample, rework, claim and frozen evidence';
 -- Frozen SLA test. A route or receipt at exactly 06:00 is outside this day.
 DO $$
 DECLARE a uuid; u uuid; hi timestamptz; opened timestamptz; ticket uuid;

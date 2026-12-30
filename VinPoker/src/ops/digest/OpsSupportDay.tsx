@@ -160,9 +160,10 @@ function Effort(scope:WorkScope & {onDenied:()=>void}) {
         <summary className="cursor-pointer py-3">Đối chiếu {ids.length} phiếu</summary>
         {evidence.cases.map(c=><div key={c.id} className="break-all border-t border-white/10 py-2 text-sm">
           <p>{verified?.[c.id]?"AI · "+verified[c.id]:"Nhân viên"} · {c.id}</p>
+          {c.previous && <p className="break-all">Tiếp nối phiếu {c.previous} · Chỉ trừ thời gian xử lý và sửa lại.</p>}
           {c.kind ? <p>{kinds[c.kind]} · {c.locale} · {levels[c.complexity!-1]} · Xử lý {c.handling} giây · Sửa lại {c.rework} giây</p> : <p>Thiếu số đo</p>}
           {c.samples ? <details>
-            <summary className="cursor-pointer py-2">Trung vị {c.median} giây · {c.n} mẫu</summary>
+            <summary className="cursor-pointer py-2">{c.previous ? "Mẫu tham khảo · " : ""}Trung vị {c.median} giây · {c.n} mẫu</summary>
             {c.samples.map(id => {
               const sample = evidence.sampleEvidence?.[id];
               return <div key={id} className="py-1">

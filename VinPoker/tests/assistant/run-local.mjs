@@ -170,6 +170,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const followupEffort = next.pop();
+      if (followupEffort !== "20270130000060_assistant_followup_effort.sql") throw Error("Unexpected follow-up migration");
       const chatDay = next.pop();
       if (chatDay !== "20270130000059_assistant_chat_day.sql") throw Error("Unexpected chat day migration");
       const linkedUsage = next.pop();
@@ -360,9 +362,14 @@ try {
       sql("\\i supabase/pending-migrations/" + linkedUsage,db);
       const beforeChat = countsDefinition();
       sql("\\i supabase/pending-migrations/" + chatDay,db);
+      const workDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_compute_work(uuid,date,integer,date,date)'::regprocedure)",db);
+      const beforeFollowup = claimDefinition(), beforeWork = workDefinition();
+      sql("\\i supabase/pending-migrations/" + followupEffort,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
       checkToolCatalog(query => sql(query, db));
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + followupEffort,db);
+        if (claimDefinition() !== beforeFollowup || workDefinition() !== beforeWork) throw Error("Follow-up effort rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + chatDay,db);
         if (countsDefinition() !== beforeChat) throw Error("Chat day rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + linkedUsage,db);

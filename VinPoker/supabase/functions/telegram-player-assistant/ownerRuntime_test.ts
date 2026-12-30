@@ -1084,6 +1084,19 @@ Deno.test("linked turns use one opening cohort and do not round before combining
   }
 });
 
+Deno.test("follow-up effort explains why the same baseline is not counted twice", async () => {
+  for (const followups of [2,4]) {
+    const {runtime,sends,enable}=fixture("ok",{
+      closed:3,closedForRelink:0,verifiedCases:0,resolved:0,
+      effort:{cases:3,samples:1,savedSeconds:-20,followups},
+    });
+    enable();
+    await runtime.dispatch();
+    if(followups===2 ? !sends[0].includes("2 phiếu tiếp nối chỉ trừ giờ xử lý và sửa lại") ||
+      !sends[0].includes("Tốn thêm ước tính · 20 giây") : sends[0].includes("20 giây")) throw Error("follow-up effort");
+  }
+});
+
 Deno.test("effort explains the mixed cohort and excludes closures for relinking", async () => {
   const { runtime, sends, enable } = fixture("ok", {
     closed: 4, closedForRelink: 2, verifiedCases: 1,

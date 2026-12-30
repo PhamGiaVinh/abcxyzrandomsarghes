@@ -36,6 +36,34 @@ it("retains negative effort and invalidates on reference period change", async (
   });
   expect(screen.queryByText(sample)).toBeNull();
 });
+it("charges follow-up work without a second manual baseline", async () => {
+  const previous=crypto.randomUUID();
+  const follow={...row,previous,saved:-100};
+  rpc.mockResolvedValueOnce({data:{...report,cases:[follow],savedSeconds:-100}});
+  open();
+  await screen.findByText("Tốn thêm 100 giây");
+  expect(screen.getByText("Tiếp nối phiếu "+previous+" · Chỉ trừ thời gian xử lý và sửa lại.")).toBeTruthy();
+  for (const invalid of [{...follow,previous:id},{...follow,saved:row.saved}])
+    expect(()=>verifyWork({...report,cases:[invalid],savedSeconds:invalid.saved},{...scope,ids:[id]},base.from,base.until)).toThrow();
+});
+
+it("accepts chained follow-ups only for distinct staff tickets", () => {
+  const second = crypto.randomUUID(), third = crypto.randomUUID();
+  const next = { ...row, id:second, previous:id, saved:-100 };
+  const last = { ...next, id:third, previous:second };
+  const cases = [last, next, row];
+  const context = { ...scope, ids:[id,second,third] };
+  const data = { ...report, cases, savedSeconds:-224.5 };
+  expect(verifyWork(data,context,base.from,base.until).cases).toEqual(cases);
+  for (const ticket of [id, second, third]) {
+    expect(()=>verifyWork(data,{...context,verified:{[ticket]:"882:1"}},base.from,base.until)).toThrow();
+  }
+  for (const invalidCases of [[{...last, previous:id},next,row],[last,{...next,previous:third},row]]) {
+    const invalid = { ...data, cases:invalidCases };
+    expect(()=>verifyWork(invalid,context,base.from,base.until)).toThrow();
+  }
+});
+
 it("rejects totals without rework", async () => {
   rpc.mockResolvedValueOnce({ data: { ...report, savedSeconds: 15.5 } });
   open();

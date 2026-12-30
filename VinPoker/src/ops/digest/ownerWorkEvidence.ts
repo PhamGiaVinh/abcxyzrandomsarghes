@@ -14,6 +14,7 @@ const seconds = z.number().int().nonnegative().max(2147483647);
 const kind = z.enum(["faq", "registration", "room", "ride", "food", "other"]);
 const row = z.object({
   id: uuid,
+  previous: uuid.optional(),
   locale: z.enum(locales),
   kind: kind.nullable(),
   complexity: z.number().int().min(1).max(3).nullable(),
@@ -36,7 +37,7 @@ const row = z.object({
     // The median of integer seconds is integral for odd counts.
     c.median !== null && Number.isInteger(c.median * (c.n % 2 ? 1 : 2)) &&
     c.handling !== null && c.rework !== null &&
-    c.saved === c.median - c.handling - c.rework;
+    c.saved === (c.previous ? 0 : c.median) - c.handling - c.rework;
 });
 export const schema = z.object({
   club: z.string(),
@@ -61,11 +62,29 @@ export function shift(day: string, days: number) {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
-export function verifyWork(data:unknown, {club,day,revision,ids}:Props, start:string, end:string) {
+export function verifyWork(data:unknown, {club,day,revision,ids,verified}:Props, start:string, end:string) {
   const r = schema.parse(data);
   // assistant_compute_work joins every case to one reference set per group.
   const references = new Map<string, string>();
   const owners = new Map<string, string>();
+  const prior = new Map<string,string>();
+  for (const c of r.cases) {
+    if (!c.previous) continue;
+    if (verified?.[c.id] || verified?.[c.previous] || prior.has(c.previous)) throw Error();
+    prior.set(c.previous,c.id);
+  }
+  // Each chain must start outside the set of follow-up tickets.
+  const children = new Set(prior.values());
+  for (const root of prior.keys()) {
+    if (children.has(root)) continue;
+    let ticket = root;
+    while (prior.has(ticket)) {
+      const next = prior.get(ticket)!;
+      prior.delete(ticket);
+      ticket = next;
+    }
+  }
+  if (prior.size) throw Error();
   for (const c of r.cases) {
     if (c.kind === null) continue;
     const group = JSON.stringify([c.kind, c.locale, c.complexity]);
