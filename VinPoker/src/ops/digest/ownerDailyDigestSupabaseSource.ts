@@ -9,13 +9,21 @@ type DigestRpcResult = {
   error: { code?: string | null } | null;
 };
 
-export type OwnerDailyDigestRpcClient = {
+type DigestRpc = "get_latest_owner_daily_digest_artifact" | "assistant_owner_digest_v2";
+export type OwnerDailyDigestRpcClient<Name extends DigestRpc = DigestRpc> = {
   rpc(
-    name: "get_latest_owner_daily_digest_artifact" | "assistant_owner_digest_v2",
+    name: Name,
     args: { p_club_id: string; p_business_date?: string; p_revision?: number },
   ): PromiseLike<DigestRpcResult>;
 };
 
+export function createOwnerDailyDigestSupabaseSource(
+  client: OwnerDailyDigestRpcClient<"get_latest_owner_daily_digest_artifact">,
+): OwnerDailyDigestReadSource;
+export function createOwnerDailyDigestSupabaseSource(
+  client: OwnerDailyDigestRpcClient,
+  v2: { revision?: number },
+): OwnerDailyDigestReadSource;
 export function createOwnerDailyDigestSupabaseSource(
   client: OwnerDailyDigestRpcClient,
   v2?: { revision?: number },
