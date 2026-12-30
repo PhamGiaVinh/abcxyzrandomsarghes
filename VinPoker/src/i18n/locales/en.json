@@ -4926,6 +4926,14 @@
     "blindUnavailable": "Blinds —", "ante": "Ante", "received": "Received", "main": "main pot", "side": "side pot",
     "publicCards": "{{name}}'s revealed cards", "net": "Net change", "pending": "Result under review", "replay": "Replay hand"
   },
+  "foodReport": {
+    "scope": "Only F&B amounts posted to financial reports for the clubs in view are included.",
+    "disconnected": "F&B reporting is not connected here",
+    "noEstimate": "Figures are unavailable on this tab. Check orders in the F&B report.",
+    "expected": "Figures to verify",
+    "separate": "Complimentary items are recorded separately and excluded from the sales margin.",
+    "empty": "No F&B amounts were posted for this period. Orders may fall outside the club report."
+  },
   "payrollCosts": {
     "title": "Payroll & staffing costs",
     "question": "How much staff cost has been recorded this month?",

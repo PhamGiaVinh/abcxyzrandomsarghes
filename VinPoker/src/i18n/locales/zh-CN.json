@@ -4501,6 +4501,14 @@
     "blindUnavailable": "盲注 —", "ante": "前注", "received": "获得", "main": "主池", "side": "边池",
     "publicCards": "{{name}}公开的手牌", "net": "净变化", "pending": "结果核验中", "replay": "回放牌局"
   },
+  "foodReport": {
+    "scope": "仅包含当前可查看俱乐部已入账的餐饮金额。",
+    "disconnected": "此处尚未接入餐饮财务数据",
+    "noEstimate": "此页暂无法核实数据。请在餐饮报表查看订单。",
+    "expected": "待核实项目",
+    "separate": "赠品成本单独列示，未从销售差额中扣除。",
+    "empty": "本期俱乐部报表中的餐饮金额为零。部分订单可能不在入账范围内。"
+  },
   "payrollCosts": {
     "title": "工资与人员成本",
     "question": "本月已记录多少人员成本？",

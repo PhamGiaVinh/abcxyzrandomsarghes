@@ -267,6 +267,9 @@ export const FEATURES = {
    * /club/admin/finance for the same month. Kill-switch: set false to revert to mock.
    */
   accountingControlLiveOverview: true,
+  // Read only the F&B lines included by the server in the club finance report.
+  // Requires fnbFinance. This does not enable any club's fnb_in_club_net.
+  accountingControlLiveFnb: false,
   /**
    * Accounting Control — W4: wire the "Lương & chi phí" tab to REAL read-only payroll cost from
    * the live `get_club_finance_summary` RPC (same hook as W1): total SAVED payroll (net incl PT
