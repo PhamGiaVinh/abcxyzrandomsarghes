@@ -852,6 +852,7 @@
     },
     "arrival": {
       "loading": "Loading table assignments…",
+      "offline": "Offline. Your table assignment will be checked when you reconnect.",
       "loadFailed": "Could not load table assignments.",
       "upcoming": "Next assignment",
       "current": "Current assignment",

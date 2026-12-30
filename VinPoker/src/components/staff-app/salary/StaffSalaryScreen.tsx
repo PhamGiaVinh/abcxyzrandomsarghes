@@ -1,4 +1,4 @@
-import { useSalaryVisibility } from "@/hooks/useSalaryVisibility";
+import { useForegroundAccess } from "@/hooks/useForegroundAccess";
 import { useTranslation } from "react-i18next";
 import { Duration, useAttendanceOnline } from "../attendance/AttendanceDetails";
 import { Banknote, Info, Landmark, Wallet } from "lucide-react";
@@ -18,7 +18,7 @@ export function StaffSalaryScreen() {
   const online = useAttendanceOnline();
   const link = useStaffLink();
   const live = link.source === "live";
-  const access = useSalaryVisibility(live);
+  const access = useForegroundAccess(live);
   if (live && !access.visible) return null;
   if (!online || (live && !access.online)) return (
     <Card role="alert" className="p-4 space-y-2">

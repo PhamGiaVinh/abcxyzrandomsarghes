@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from "react";
 
 // A sensitive view must start a fresh read after leaving the foreground or reconnecting.
-export function useSalaryVisibility(live: boolean) {
+export function useForegroundAccess(live: boolean) {
   const [access, setAccess] = useState(() => ({
     online: navigator.onLine, visible: document.visibilityState !== "hidden", epoch: 0,
   }));
