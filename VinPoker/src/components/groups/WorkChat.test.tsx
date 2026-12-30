@@ -534,3 +534,19 @@ it('removes a denied room from the inbox without closing a different active room
   expect(screen.queryByText('An A')).toBeNull();
   expect(screen.getByText('Other')).toBeVisible();
 });
+
+it('remembers the start of an exact page through the next inbox refresh',async()=>{
+ const inbox={data:[{key,label:'An A',writable:true,last:null,canAssign:false,unread:1}]};
+ h.rpc.mockResolvedValueOnce(inbox).mockResolvedValueOnce({data:recent})
+   .mockResolvedValueOnce({data:[]}).mockResolvedValueOnce(inbox)
+   .mockResolvedValueOnce({data:recent.map(m=>m.seq===160?{...m,body:'refreshed'}:m)});
+ render(<WorkChat club="A" actor="one"/>);
+ fireEvent.click(await screen.findByText('An A'));
+ fireEvent.click(await screen.findByText('bookingSupport.older'));
+ await waitFor(()=>expect(screen.queryByText('bookingSupport.older')).toBeNull());
+ act(()=>h.signal({new:{club_id:'A'}}));
+ await screen.findByText('refreshed');
+ expect(screen.queryByText('bookingSupport.older')).toBeNull();
+ expect(screen.getByText('threadFind.end')).toBeVisible();
+ expect(screen.queryByText('bookingSupport.more')).toBeNull();
+});
