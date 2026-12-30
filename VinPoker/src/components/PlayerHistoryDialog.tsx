@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -30,6 +30,7 @@ export default function PlayerHistoryDialog(props: Props) {
 
 function ScopedPlayerHistoryDialog({ playerId, playerName, avatarUrl, open, onOpenChange }: Props) {
   const { t } = useTranslation();
+  const opener = useRef<HTMLButtonElement | null>(null);
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [readError, setReadError] = useState(false);
@@ -68,6 +69,16 @@ function ScopedPlayerHistoryDialog({ playerId, playerName, avatarUrl, open, onOp
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        onOpenAutoFocus={() => {
+          const active = document.activeElement;
+          opener.current = active instanceof HTMLButtonElement ? active : null;
+        }}
+        onCloseAutoFocus={event => {
+          // One controlled dialog serves every row, so there is no single Radix trigger.
+          if (!opener.current?.isConnected || document.activeElement?.closest('[role="dialog"]')) return;
+          event.preventDefault();
+          opener.current.focus({ preventScroll: true });
+        }}
         closeLabel={t("playerHistory.close")}
         className="flex max-h-[90dvh] w-[calc(100vw-1rem)] max-w-3xl flex-col gap-0 overflow-hidden rounded-xl p-0 motion-reduce:!animate-none [&>button]:right-2 [&>button]:top-2 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center"
       >

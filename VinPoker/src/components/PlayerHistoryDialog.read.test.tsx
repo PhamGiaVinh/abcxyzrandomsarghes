@@ -85,4 +85,15 @@ describe('PlayerHistoryDialog read integrity',()=>{
   expect(screen.getByRole('alert')).toBeInTheDocument();
   expect(screen.queryByText('playerHistory.totalCashout')).toBeNull();
  });
+ it('returns focus to the initiating player button when the dialog closes',async()=>{
+  const trigger=document.createElement('button');
+  document.body.appendChild(trigger);
+  try {
+   trigger.focus();
+   const view=render(<PlayerHistoryDialog {...props}/>);
+   await waitFor(()=>expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement));
+   view.rerender(<PlayerHistoryDialog {...props} open={false}/>);
+   await waitFor(()=>expect(trigger).toHaveFocus());
+  } finally {trigger.remove()}
+ });
 });
