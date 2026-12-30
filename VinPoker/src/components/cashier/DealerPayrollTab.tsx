@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { usePayrollActions } from './PayrollDelegation';
 import { FEATURES } from '@/lib/featureFlags';
 import { DealerShiftReviewList } from "./DealerShiftReviewList";
@@ -349,6 +350,8 @@ export default function DealerPayrollTab(props: DealerPayrollTabProps) {
 }
 
 function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftReviews }: DealerPayrollTabProps) {
+  const { t, i18n } = useTranslation();
+  const payLocale = i18n.language === "vi" ? "vi-VN" : i18n.language;
   const { user, isAdmin } = useAuth();
   const { scope: operatorScope } = useOperatorClubs();
   const monthOptions = useMemo(() => getMonthYearOptions(), []);
@@ -1206,7 +1209,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
         {maySubmit && displayRows.length > 0 && !savedPeriodId && (
           <Button size="sm" className="h-8 text-xs bg-primary hover:bg-primary/90 text-primary-foreground" onClick={handleSave} disabled={saving}>
             {saving ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Save className="w-3.5 h-3.5 mr-1" />}
-            Lưu bảng lương
+            {t("payPeriod.save")}
           </Button>
         )}
 
@@ -1644,7 +1647,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
 
       {/* Approval footer */}
       {!loading && !error && displayRows.length > 0 && savedPeriodId && (
-        <div className="border border-border rounded-lg p-3 bg-card/50 mt-2">
+        <div className="border border-border rounded-lg p-3 bg-card/50 mt-2 [overflow-wrap:anywhere]">
           <div className="flex items-start justify-between gap-4 flex-wrap">
             {/* Left: status + history */}
             <div className="flex flex-col gap-1.5 min-w-0">
@@ -1659,125 +1662,125 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                   payrollStatus === "reconciled" ? "bg-success" : "bg-muted-foreground"
                 }`} />
                 <span className="text-sm font-medium text-foreground">
-                  {payrollStatus === "draft" ? "Bản nháp" :
-                   payrollStatus === "submitted" ? "Chờ duyệt" :
-                   payrollStatus === "approved" ? "Đã duyệt" :
-                   payrollStatus === "rejected" ? "Bị từ chối" :
-                   payrollStatus === "locked" ? "Đã khoá sổ" :
-                   payrollStatus === "payment_prepared" ? "Chờ chi trả" :
-                   payrollStatus === "paid" ? "Đã chi trả" :
-                   payrollStatus === "reconciled" ? "Đã đối soát" : "—"}
+                  {payrollStatus === "draft" ? t("payPeriod.draft") :
+                   payrollStatus === "submitted" ? t("payPeriod.submitted") :
+                   payrollStatus === "approved" ? t("payPeriod.approved") :
+                   payrollStatus === "rejected" ? t("payPeriod.rejected") :
+                   payrollStatus === "locked" ? t("payPeriod.locked") :
+                   payrollStatus === "payment_prepared" ? t("payPeriod.payment_prepared") :
+                   payrollStatus === "paid" ? t("payPeriod.paid") :
+                   payrollStatus === "reconciled" ? t("payPeriod.reconciled") : "—"}
                 </span>
               </div>
               <div className="text-[11px] text-muted-foreground space-y-0.5">
                 {submittedAtMeta && (
                   <div>
-                    Gửi duyệt bởi: <span className="text-muted-foreground">{submittedByMeta?.slice(0, 8) ?? "—"}</span>
-                    {" · "}{new Date(submittedAtMeta).toLocaleString("vi-VN")}
+                    {t("payPeriod.submittedBy")}: <span className="text-muted-foreground">{submittedByMeta?.slice(0, 8) ?? "—"}</span>
+                    {" · "}{new Date(submittedAtMeta).toLocaleString(payLocale)}
                   </div>
                 )}
                 {approvedAtMeta && (
                   <div>
-                    Phê duyệt bởi: <span className="text-muted-foreground">{approvedByMeta?.slice(0, 8) ?? "—"}</span>
-                    {" · "}{new Date(approvedAtMeta).toLocaleString("vi-VN")}
+                    {t("payPeriod.approvedBy")}: <span className="text-muted-foreground">{approvedByMeta?.slice(0, 8) ?? "—"}</span>
+                    {" · "}{new Date(approvedAtMeta).toLocaleString(payLocale)}
                   </div>
                 )}
                 {lockedAtMeta && (
                   <div>
-                    Khoá sổ bởi: <span className="text-muted-foreground">{lockedByMeta?.slice(0, 8) ?? "—"}</span>
-                    {" · "}{new Date(lockedAtMeta).toLocaleString("vi-VN")}
+                    {t("payPeriod.lockedBy")}: <span className="text-muted-foreground">{lockedByMeta?.slice(0, 8) ?? "—"}</span>
+                    {" · "}{new Date(lockedAtMeta).toLocaleString(payLocale)}
                   </div>
                 )}
                 {paymentPreparedAtMeta && (
                   <div>
-                    Chuẩn bị chi bởi: <span className="text-muted-foreground">{paymentPreparedByMeta?.slice(0, 8) ?? "—"}</span>
-                    {" · "}{new Date(paymentPreparedAtMeta).toLocaleString("vi-VN")}
+                    {t("payPeriod.preparedBy")}: <span className="text-muted-foreground">{paymentPreparedByMeta?.slice(0, 8) ?? "—"}</span>
+                    {" · "}{new Date(paymentPreparedAtMeta).toLocaleString(payLocale)}
                   </div>
                 )}
                 {paidAtMeta && (
                   <div className="text-success/80">
-                    Chi trả bởi: <span className="text-success">{paidByMeta?.slice(0, 8) ?? "—"}</span>
-                    {" · "}{new Date(paidAtMeta).toLocaleString("vi-VN")}
+                    {t("payPeriod.paidBy")}: <span className="text-success">{paidByMeta?.slice(0, 8) ?? "—"}</span>
+                    {" · "}{new Date(paidAtMeta).toLocaleString(payLocale)}
                   </div>
                 )}
                 {reconciledAtMeta && (
                   <div className="text-success/80">
-                    Đối soát bởi: <span className="text-success">{reconciledByMeta?.slice(0, 8) ?? "—"}</span>
-                    {" · "}{new Date(reconciledAtMeta).toLocaleString("vi-VN")}
+                    {t("payPeriod.reconciledBy")}: <span className="text-success">{reconciledByMeta?.slice(0, 8) ?? "—"}</span>
+                    {" · "}{new Date(reconciledAtMeta).toLocaleString(payLocale)}
                   </div>
                 )}
                 {payrollStatus === "rejected" && (
                   <div className="text-destructive">
-                    Từ chối bởi: {rejectedBy?.slice(0, 8) ?? "—"}
-                    {rejectedAt ? ` · ${new Date(rejectedAt).toLocaleString("vi-VN")}` : ""}
-                    {storedRejectionReason ? ` — Lý do: ${storedRejectionReason}` : ""}
+                    {t("payPeriod.rejectedBy")}: {rejectedBy?.slice(0, 8) ?? "—"}
+                    {rejectedAt ? ` · ${new Date(rejectedAt).toLocaleString(payLocale)}` : ""}
+                    {storedRejectionReason ? ` — ${t("payPeriod.reason")}: ${storedRejectionReason}` : ""}
                   </div>
                 )}
                 <div className="text-muted-foreground">
-                  Người xem hiện tại: {user?.id?.slice(0, 8) ?? "—"}
-                  {lastRefreshedAt ? ` · Dữ liệu cập nhật ${lastRefreshedAt.toLocaleTimeString("vi-VN")}` : ""}
+                  {t("payPeriod.viewer")}: {user?.id?.slice(0, 8) ?? "—"}
+                  {lastRefreshedAt ? ` · ${t("payPeriod.updated")} ${lastRefreshedAt.toLocaleTimeString(payLocale)}` : ""}
                 </div>
               </div>
               <button
                 onClick={openAuditLog}
                 className="text-[11px] text-success hover:text-success mt-1 w-fit"
               >
-                Xem audit log →
+                {t("payPeriod.history")} →
               </button>
 
               {paymentRecord && (
                 <div className="mt-2 rounded-md border border-border bg-card/60 px-3 py-2 text-[11px] space-y-0.5">
-                  <div className="text-foreground font-medium">Hồ sơ chi trả</div>
+                  <div className="text-foreground font-medium">{t("payPeriod.receipt")}</div>
                   <div className="text-muted-foreground">
-                    Số tiền chi: <span className="text-success">{formatVND(paymentRecord.total_net_vnd)}</span>
+                    {t("payPeriod.amount")}: <span className="text-success">{formatVND(paymentRecord.total_net_vnd)}</span>
                     {" · "}{paymentRecord.dealer_count} dealer
                   </div>
                   <div className="text-muted-foreground">
-                    Hình thức: <span className="text-muted-foreground">{paymentRecord.payment_method ?? "—"}</span>
-                    {paymentRecord.payment_ref ? <> · Mã GD: <span className="text-muted-foreground">{paymentRecord.payment_ref}</span></> : null}
+                    {t("payPeriod.method")}: <span className="text-muted-foreground">{paymentRecord.payment_method && ["cash","bank_transfer","other","e_wallet"].includes(paymentRecord.payment_method) ? t(`payPeriod.${paymentRecord.payment_method}`) : paymentRecord.payment_method ?? "—"}</span>
+                    {paymentRecord.payment_ref ? <> · {t("payPeriod.ref")}: <span className="text-muted-foreground">{paymentRecord.payment_ref}</span></> : null}
                   </div>
                   {paymentRecord.reconciliation_ref && (
-                    <div className="text-muted-foreground">Mã đối soát: <span className="text-muted-foreground">{paymentRecord.reconciliation_ref}</span></div>
+                    <div className="text-muted-foreground">{t("payPeriod.matchRef")}: <span className="text-muted-foreground">{paymentRecord.reconciliation_ref}</span></div>
                   )}
                 </div>
               )}
             </div>
 
             {/* Right: actions */}
-            <div className="flex flex-col gap-2 min-w-[240px]">
+            <div className="flex flex-col gap-2 min-w-0 w-full sm:w-64">
               {maySubmit && payrollStatus === "draft" && (
                 <button
                   onClick={handleSubmit}
-                  className="h-8 px-3 rounded-md bg-warning hover:bg-warning text-white text-xs font-medium"
+                  className="min-h-11 py-2 px-3 rounded-md bg-warning hover:brightness-95 text-warning-foreground text-xs font-medium"
                 >
-                  Gửi duyệt
+                  {t("payPeriod.submit")}
                 </button>
               )}
               {payrollStatus === "submitted" && (
                 !mayApprove ? (
                   <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-[11px] text-warning">
-                    Đã gửi — chờ chủ CLB duyệt bảng lương.
+                    {t("payPeriod.awaitApproval")}
                   </div>
                 ) : (
                 <>
                   <textarea
-                    placeholder="Nhập lý do từ chối..."
+                    aria-label={t("payPeriod.rejectReason")} placeholder={t("payPeriod.rejectReason")}
                     value={rejectionReason}
                     onChange={(e) => setRejectionReason(e.target.value)}
-                    className="h-14 text-xs bg-card border border-border rounded-md p-2 text-white placeholder:text-muted-foreground resize-none focus:outline-none focus:border-success"
+                    className="h-14 text-xs bg-card border border-border rounded-md p-2 text-foreground placeholder:text-muted-foreground resize-none focus:outline-none focus:border-success"
                   />
                   <div className="flex gap-2">
                     <button
                       onClick={() => handleReject(rejectionReason)}
-                      className="flex-1 h-8 rounded-md border border-destructive text-destructive hover:bg-destructive text-xs font-medium"
+                      className="flex-1 min-h-11 py-2 rounded-md border border-destructive text-destructive hover:bg-destructive/10 text-xs font-medium"
                     >
-                      Từ chối
+                      {t("payPeriod.reject")}
                     </button>
                     <button
                       onClick={handleApprove}
-                      className="flex-[2] h-8 rounded-md bg-success hover:bg-success text-white text-xs font-medium"
+                      className="flex-[2] min-h-11 py-2 rounded-md bg-primary hover:brightness-95 text-primary-foreground text-xs font-medium"
                     >
-                      Duyệt bảng lương
+                      {t("payPeriod.approve")}
                     </button>
                   </div>
                 </>
@@ -1786,43 +1789,44 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
               {payrollStatus === "approved" && (
                 !mayApprove ? (
                   <div className="rounded-md border border-border bg-card px-3 py-2 text-[11px] text-muted-foreground">
-                    Đã duyệt — chờ chủ CLB khoá sổ.
+                    {t("payPeriod.awaitLock")}
                   </div>
                 ) : (
                 <button
                   onClick={handleLock}
-                  className="h-8 px-3 rounded-md bg-destructive hover:bg-destructive text-white text-xs font-medium"
+                  className="min-h-11 py-2 px-3 rounded-md bg-destructive hover:brightness-95 text-destructive-foreground text-xs font-medium"
                 >
-                  Khoá sổ
+                  {t("payPeriod.lock")}
                 </button>
                 )
               )}
               {maySubmit && payrollStatus === "rejected" && (
                 <button
                   onClick={handleResubmit}
-                  className="h-8 px-3 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-medium"
+                  className="min-h-11 py-2 px-3 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-medium"
                 >
-                  Sửa lại và gửi duyệt
+                  {t("payPeriod.resubmit")}
                 </button>
               )}
               {mayPay && payrollStatus === "locked" && (
                 <>
                   <select
+                    aria-label={t("payPeriod.method")}
                     value={paymentMethod}
                     onChange={(e) => setPaymentMethod(e.target.value)}
-                    className="h-8 text-xs bg-card border border-border rounded-md px-2 text-white focus:outline-none focus:border-warning"
+                    className="min-h-11 min-w-0 w-full text-sm bg-card border border-border rounded-md px-2 text-foreground focus:outline-none focus:border-warning"
                   >
-                    <option value="bank_transfer">Chuyển khoản</option>
-                    <option value="cash">Tiền mặt</option>
-                    <option value="e_wallet">Ví điện tử</option>
-                    <option value="other">Khác</option>
+                    <option value="bank_transfer">{t("payPeriod.bank_transfer")}</option>
+                    <option value="cash">{t("payPeriod.cash")}</option>
+                    <option value="e_wallet">{t("payPeriod.e_wallet")}</option>
+                    <option value="other">{t("payPeriod.other")}</option>
                   </select>
                   <button
                     onClick={handlePreparePayment}
                     disabled={paymentBusy}
-                    className="h-8 px-3 rounded-md bg-warning hover:bg-warning disabled:opacity-50 text-white text-xs font-medium"
+                    className="min-h-11 py-2 px-3 rounded-md bg-warning hover:brightness-95 disabled:opacity-50 text-warning-foreground text-xs font-medium"
                   >
-                    Chuẩn bị chi trả
+                    {t("payPeriod.prepare")}
                   </button>
                 </>
               )}
@@ -1830,17 +1834,17 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                 <>
                   <input
                     type="text"
-                    placeholder="Mã/tham chiếu thanh toán..."
+                    aria-label={t("payPeriod.refInput")} placeholder={t("payPeriod.refInput")}
                     value={paymentRef}
                     onChange={(e) => setPaymentRef(e.target.value)}
-                    className="h-8 text-xs bg-card border border-border rounded-md px-2 text-white placeholder:text-muted-foreground focus:outline-none focus:border-success"
+                    className="min-h-11 min-w-0 w-full text-sm bg-card border border-border rounded-md px-2 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-success"
                   />
                   <button
                     onClick={handleMarkPaid}
                     disabled={paymentBusy}
-                    className="h-8 px-3 rounded-md bg-success hover:bg-success disabled:opacity-50 text-white text-xs font-medium"
+                    className="min-h-11 py-2 px-3 rounded-md bg-primary hover:brightness-95 disabled:opacity-50 text-primary-foreground text-xs font-medium"
                   >
-                    Xác nhận đã chi trả
+                    {t("payPeriod.confirm")}
                   </button>
                 </>
               )}
@@ -1848,24 +1852,24 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                 <>
                   <input
                     type="text"
-                    placeholder="Mã đối soát (tuỳ chọn)..."
+                    aria-label={t("payPeriod.matchInput")} placeholder={t("payPeriod.matchInput")}
                     value={reconRef}
                     onChange={(e) => setReconRef(e.target.value)}
-                    className="h-8 text-xs bg-card border border-border rounded-md px-2 text-white placeholder:text-muted-foreground focus:outline-none focus:border-success"
+                    className="min-h-11 min-w-0 w-full text-sm bg-card border border-border rounded-md px-2 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-success"
                   />
                   <button
                     onClick={handleReconcile}
                     disabled={paymentBusy}
-                    className="h-8 px-3 rounded-md border border-success text-success hover:bg-success disabled:opacity-50 text-xs font-medium"
+                    className="min-h-11 py-2 px-3 rounded-md border border-success text-success hover:bg-success/10 disabled:opacity-50 text-xs font-medium"
                   >
-                    Đối soát
+                    {t("payPeriod.reconcile")}
                   </button>
-                  <p className="text-[10px] text-muted-foreground">Người đối soát phải khác người chi trả.</p>
+                  <p className="text-[10px] text-muted-foreground">{t("payPeriod.independent")}</p>
                 </>
               )}
               {payrollStatus === "reconciled" && (
                 <div className="text-[11px] text-success border border-success/40 rounded-md px-3 py-2 text-center">
-                  ✓ Đã hoàn tất chi trả &amp; đối soát
+                  ✓ {t("payPeriod.done")}
                 </div>
               )}
             </div>
@@ -1877,14 +1881,14 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       <Dialog open={auditLogOpen} onOpenChange={setAuditLogOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Lịch sử thay đổi</DialogTitle>
+            <DialogTitle>{t("payPeriod.historyTitle")}</DialogTitle>
             <DialogDescription>
-              Các thay đổi trên bảng lương này
+              {t("payPeriod.historyHelp")}
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-96 overflow-auto space-y-2">
             {auditLog.length === 0 ? (
-              <p className="text-xs text-muted-foreground text-center py-4">Chưa có lịch sử</p>
+              <p className="text-xs text-muted-foreground text-center py-4">{t("payPeriod.noHistory")}</p>
             ) : (
               auditLog.map((entry) => {
                 const diffs = auditFieldDiffs(entry.old_values, entry.new_values);
@@ -1892,7 +1896,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                   <div key={entry.id} className="text-xs border border-border rounded p-2 bg-card/50">
                     <div className="flex justify-between text-muted-foreground">
                       <span className="font-medium">{entry.action}</span>
-                      <span>{new Date(entry.changed_at).toLocaleString("vi-VN")}</span>
+                      <span>{new Date(entry.changed_at).toLocaleString(payLocale)}</span>
                     </div>
                     <div className="text-muted-foreground mt-1">
                       {entry.table_name} · {entry.changed_by?.slice(0, 8) ?? "—"}
@@ -1915,7 +1919,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
             )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setAuditLogOpen(false)}>Đóng</Button>
+            <Button variant="outline" onClick={() => setAuditLogOpen(false)}>{t("payPeriod.close")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -362,3 +362,20 @@ it('allows payment in a newly selected club while ignoring the old club completi
   expect(state.success).not.toHaveBeenCalled();
  }finally{await act(async()=>finish({data:'11111111-1111-4111-8111-111111111111',error:null}));view.unmount();Reflect.deleteProperty(HTMLElement.prototype,'scrollIntoView');}
 });
+
+it('keeps the selected payroll period while changing the payment language',async()=>{
+ const i18n=(await import('@/i18n')).default;
+ editablePayroll();
+ state.saved.mockResolvedValue({periodId:'period',status:'payment_prepared',records:[{...state.rows[0],id:'saved',club_id:'club',period_id:'period',status:'pending'}]});
+ const view=render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+ try{
+  const field=await screen.findByPlaceholderText('Mã/tham chiếu thanh toán...');
+  fireEvent.change(field,{target:{value:'TEST-REF'}});
+  for(const [language,label] of [['en','Confirm payment'],['zh-CN','确认已付款'],['ja','支払いを確定'],['ko','지급 확인'],['th','ยืนยันการจ่ายเงิน'],['vi','Xác nhận đã chi trả']]){
+   await act(async()=>{await i18n.changeLanguage(language)});
+   expect(await screen.findByRole('button',{name:label})).toBeVisible();
+   expect(screen.getByDisplayValue('TEST-REF')).toBe(field);
+  }
+  expect(state.rpc).not.toHaveBeenCalled();
+ }finally{view.unmount();await i18n.changeLanguage('vi')}
+});
