@@ -31,11 +31,13 @@ DECLARE multi boolean:=mode_name IN ('SELECT_LARGEST','SUM_STACKS'); second_flig
  seed integer:=carry; rev integer:=0; correction uuid:=gen_random_uuid(); held uuid:=gen_random_uuid(); part uuid; q uuid; prior jsonb; summary jsonb; sent bigint:=floor(extract(epoch FROM statement_timestamp()));
  x record; ev uuid; fin uuid; tab uuid; phys uuid; r jsonb; bag uuid; ver integer; req uuid:=gen_random_uuid();
  dealer uuid; shiftkey uuid; att uuid; ticket jsonb; src record; dst record;
+ second_guest uuid; second_binding uuid; second_chat bigint:=81;
 BEGIN
  SELECT r.id,r.club_id,r.player_id,r.tournament_id,upper(r.reference_code) ref,e.table_id,c.owner_id,l.id binding,
    s.table_session_id sid,s.entry_number
  INTO STRICT x FROM public.tournament_registrations r
- JOIN public.tournament_entries e ON e.registration_id=r.id AND e.status='seated' AND e.seat_number=4
+ JOIN public.tournament_entries e ON e.registration_id=r.id AND e.status='seated'
+   AND e.seat_number=CASE WHEN mode_name='payout' THEN 3 ELSE 4 END
  JOIN public.tournament_seats s ON s.id=e.seat_id AND s.is_active
  JOIN public.clubs c ON c.id=r.club_id
  JOIN public.assistant_links l ON l.club_id=r.club_id AND l.actor=r.player_id AND l.bot=111 AND l.chat=81 AND l.revoked_at IS NULL;
@@ -51,12 +53,22 @@ BEGIN
  VALUES(x.club_id,'Final TEST',fin,100,100000,0) RETURNING id INTO ev;
  UPDATE public.tournaments SET event_id=ev,phase='final' WHERE id=fin;
  UPDATE public.tournaments SET event_id=ev,phase='flight',flight_label='TEST A' WHERE id=x.tournament_id;
+ IF mode_name='payout' THEN
+   INSERT INTO public.tournament_prizes(tournament_id,position,percentage,amount) VALUES(fin,1,65,130000),(fin,2,35,70000);
+   UPDATE public.club_settings SET player_history_enabled=true WHERE club_id=x.club_id;
+ END IF;
  INSERT INTO public.multi_day_qualification_rules_v1(event_id,club_id,final_tournament_id,policy,itm_percent,day2_percent,
  min_cash_x,buy_in_vnd,rake_vnd,configured_by) VALUES(ev,x.club_id,fin,CASE WHEN multi THEN mode_name ELSE 'SELECT_LARGEST' END,100,100,0,100000,0,x.owner_id);
  INSERT INTO public.multi_day_package_release_v1(id,enabled,allowed_club_ids) VALUES(true,true,ARRAY[x.club_id])
  ON CONFLICT(id) DO UPDATE SET enabled=true,allowed_club_ids=excluded.allowed_club_ids;
- IF multi THEN
-   -- Same linked guest and cashier shift, a different reference and table.
+ IF multi OR mode_name='payout' THEN
+   second_guest:=x.player_id; second_binding:=x.binding;
+   IF mode_name='payout' THEN
+     second_guest:=gen_random_uuid(); second_chat:=83;
+     INSERT INTO auth.users(id) VALUES(second_guest);
+     INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
+       VALUES(x.club_id,second_guest,111,second_chat,statement_timestamp()-interval '20 seconds') RETURNING id INTO second_binding;
+   END IF;
    SET LOCAL ROLE authenticated;
    r:=public.create_tournament_with_levels_v1(x.club_id,jsonb_build_object('name','Second TEST',
      'start_time',now()+interval '2 hours','buy_in',100000,'rake_amount',0,'service_fee_amount',0,
@@ -67,13 +79,13 @@ BEGIN
    UPDATE public.tournaments SET event_id=ev,phase='flight',flight_label='TEST B' WHERE id=second_flight;
    PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
    SET LOCAL ROLE service_role;
-   q:=(public.assistant_register_quote(x.club_id,111,81,second_flight,708,sent)->>'id')::uuid;
-   r:=public.assistant_register_confirm(x.club_id,111,81,q);
-   IF r->>'status' IS DISTINCT FROM 'pending' OR public.assistant_register_confirm(x.club_id,111,81,q) IS DISTINCT FROM r
+   q:=(public.assistant_register_quote(x.club_id,111,second_chat,second_flight,708,sent)->>'id')::uuid;
+   r:=public.assistant_register_confirm(x.club_id,111,second_chat,q);
+   IF r->>'status' IS DISTINCT FROM 'pending' OR public.assistant_register_confirm(x.club_id,111,second_chat,q) IS DISTINCT FROM r
    THEN RAISE EXCEPTION 'second flight quote or confirmation'; END IF;
    RESET ROLE;
    SELECT registration_id INTO STRICT second_reg FROM public.assistant_registration_quotes
-     WHERE id=q AND binding=x.binding AND tournament_id=second_flight;
+     WHERE id=q AND binding=second_binding AND tournament_id=second_flight;
    IF second_reg IS NULL OR second_reg=x.id THEN RAISE EXCEPTION 'second registration'; END IF;
    PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',x.owner_id)::text,true);
    SELECT g.id INTO STRICT phys FROM public.game_tables g WHERE g.club_id=x.club_id
@@ -89,15 +101,21 @@ BEGIN
    RESET ROLE;
  END IF;
  FOR flight IN
-   SELECT e.registration_id reg,e.tournament_id tour,s.entry_number,e.table_id,s.table_session_id sid,s.chip_count chips
+   SELECT e.registration_id reg,e.player_id guest,e.tournament_id tour,s.entry_number,e.table_id,s.table_session_id sid,s.chip_count chips
    FROM public.tournament_entries e JOIN public.tournament_seats s ON s.id=e.seat_id AND s.is_active
-   WHERE e.registration_id IN (x.id,second_reg) AND e.player_id=x.player_id ORDER BY (e.registration_id=x.id) DESC
+   WHERE (e.registration_id=x.id AND e.player_id=x.player_id) OR (e.registration_id=second_reg AND e.player_id=second_guest)
+   ORDER BY (e.registration_id=x.id) DESC
  LOOP
    dealer:=gen_random_uuid(); shiftkey:=gen_random_uuid();
    IF flight.chips IS DISTINCT FROM (CASE WHEN flight.reg=x.id THEN 20000 ELSE 25000 END)
    THEN RAISE EXCEPTION 'unexpected initial stack %',flight.chips; END IF;
    INSERT INTO public.tournament_chip_counts(tournament_id,player_id,entry_number,chip_count)
-   VALUES(flight.tour,x.player_id,flight.entry_number,flight.chips) ON CONFLICT DO NOTHING;
+   VALUES(flight.tour,flight.guest,flight.entry_number,flight.chips) ON CONFLICT DO NOTHING;
+   IF mode_name='payout' AND flight.reg=x.id THEN
+     SELECT attendance_id INTO STRICT att FROM public.dealer_assignments
+     WHERE club_id=x.club_id AND table_id=flight.table_id AND table_session_id=flight.sid
+       AND status='assigned' AND released_at IS NULL;
+   ELSE
    INSERT INTO public.dealer_shifts(id,club_id,tour_name,start_time,end_time) VALUES(shiftkey,x.club_id,'Final TEST','00:00','23:59');
    INSERT INTO public.dealers(id,club_id,user_id,full_name,status) VALUES(dealer,x.club_id,NULL,'Final TEST','active');
    SET LOCAL ROLE authenticated;
@@ -112,15 +130,16 @@ BEGIN
    IF r->>'outcome' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'assignment %',r; END IF;
    RESET ROLE;
    PERFORM set_config('request.headers','{}',true);
+   END IF;
    PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',x.owner_id)::text,true);
    SET LOCAL ROLE authenticated;
    -- Retain just the active flight for the separate connection tests.
    IF mode_name='race' THEN RETURN; END IF;
    PERFORM public.multi_day_end_flight_v1(flight.tour,1,gen_random_uuid());
-   r:=public.multi_day_record_bag_v1(flight.tour,x.player_id,'TEST-'||flight.chips,flight.chips,0,gen_random_uuid());
-   PERFORM public.multi_day_seal_bag_v1(flight.tour,x.player_id,(r->>'revision')::integer,gen_random_uuid());
+   r:=public.multi_day_record_bag_v1(flight.tour,flight.guest,'TEST-'||flight.chips,flight.chips,0,gen_random_uuid());
+   PERFORM public.multi_day_seal_bag_v1(flight.tour,flight.guest,(r->>'revision')::integer,gen_random_uuid());
    RESET ROLE;
-   PERFORM pg_temp.check_final(flight.reg,NULL);
+   IF flight.guest=x.player_id THEN PERFORM pg_temp.check_final(flight.reg,NULL); END IF;
    SELECT version INTO STRICT ver FROM public.day_close WHERE tournament_id=flight.tour;
    SELECT id INTO STRICT bag FROM public.chip_bag WHERE tournament_id=flight.tour AND sealed;
    SET LOCAL ROLE authenticated;
@@ -128,7 +147,7 @@ BEGIN
    RESET ROLE;
    bags:=array_append(bags,bag);
  END LOOP;
- IF cardinality(bags)<>(CASE WHEN multi THEN 2 ELSE 1 END) THEN RAISE EXCEPTION 'missing bag'; END IF;
+ IF cardinality(bags)<>(CASE WHEN multi OR mode_name='payout' THEN 2 ELSE 1 END) THEN RAISE EXCEPTION 'missing bag'; END IF;
  SET LOCAL ROLE authenticated;
  r:=public.multi_day_qualification_preview_v1(ev);
  IF r->>'state' IS DISTINCT FROM 'READY' THEN RAISE EXCEPTION 'not ready %',r->>'state'; END IF;
@@ -194,6 +213,13 @@ BEGIN
  SELECT jsonb_build_object('seat','current','tableNumber',t.table_number,'seatNumber',7)
  INTO STRICT ticket FROM public.tournament_tables t WHERE t.id=tab;
  PERFORM pg_temp.check_final(x.id,ticket);
+ IF mode_name='payout' THEN
+   SET LOCAL ROLE authenticated;
+   r:=public.multi_day_seat_final_v1(ev,second_guest,tab,6,0,gen_random_uuid());
+   IF r->>'state' IS DISTINCT FROM 'SEATED' THEN RAISE EXCEPTION 'second final seat'; END IF;
+   RESET ROLE;
+   RETURN;
+ END IF;
  IF multi THEN
    PERFORM pg_temp.check_final(second_reg,ticket);
    SET LOCAL ROLE authenticated;
@@ -287,6 +313,12 @@ BEGIN
  PERFORM pg_temp.check_final(x.id,NULL);
  IF multi THEN PERFORM pg_temp.check_final(second_reg,NULL); END IF;
 END $$;
+\if :{?final_payout}
+SELECT pg_temp.final_journey('payout');
+\i tests/assistant/final-payout.pg17.sql
+-- Keep the unpaid finalization only for two local sessions testing simultaneous requests.
+COMMIT;
+\else
 SAVEPOINT start_flight;
 SELECT pg_temp.final_journey('single');
 SELECT 'PASS final customer, native end, seal, close, qualification, seating, replay, move, gate and stale receipt';
@@ -302,4 +334,5 @@ SELECT pg_temp.final_journey('race');
 COMMIT;
 \else
 ROLLBACK;
+\endif
 \endif
