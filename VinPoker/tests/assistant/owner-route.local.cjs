@@ -404,6 +404,23 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         await scope.getByText("Đối chiếu phí với Tài chính & Đối soát",{exact:true}).click();
         await scope.getByText("Mọi kênh · Rake 48.000 ₫ · Phí dịch vụ 20.000 ₫",{exact:true}).waitFor();
         await scope.getByText("Bot tạo 3 đăng ký · Rake 36.000 ₫ · Phí dịch vụ 15.000 ₫",{exact:true}).waitFor();
+        const cohort=scope.getByRole("region",{name:"Phí qua bot theo ngày bắt đầu giải"});
+        await cohort.getByText("2 khách · 3 đăng ký · 1 khách đã đến",{exact:true}).waitFor();
+        await cohort.getByText("Rake tạm tính 36.000 ₫ · Phí dịch vụ 15.000 ₫",{exact:true}).waitFor();
+        const reveal=cohort.getByText("Xem đăng ký và bút toán theo khách",{exact:true});
+        await reveal.click();
+        for(const r of [prior,initial,reentry]){
+          await cohort.getByText("Mã đăng ký · "+r.order,{exact:true}).waitFor();
+          const movement=cohort.getByText("Mã bút toán · "+r.payment,{exact:true});
+          await movement.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+          await movement.click({trial:true});
+        }
+        assert.ok(!(await cohort.innerText()).includes(manual.order));
+        assert.ok(!(await cohort.innerText()).includes(manual.payment));
+        await reveal.click();
+        await cohort.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+        await cohort.screenshot({path:join(out,"bot-fees-"+width+".png")});
+        console.log("PASS two bot guests, one attended, three registrations and distinct Cashier receipts",width);
         await scope.getByText("Trùng mã với đơn bot trong ngày · 2/3",{exact:true}).waitFor();
         await scope.getByText("Xem mã khác nhau · 1",{exact:true}).click();
         await scope.getByText("Chỉ có trong nhóm phí · "+prior.order,{exact:true}).waitFor();

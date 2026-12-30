@@ -65,6 +65,41 @@ function verify(raw:unknown,data:OwnerDailyDigestReport) {
 
 const vnd=(n:number)=>n.toLocaleString("vi-VN")+" ₫";
 
+function BotFeeDay({source}:{source:z.infer<typeof evidence>}) {
+  const tours=source.finance;
+  if (!tours?.length) return null;
+  const missing=tours.filter(t=>!t.bot).length;
+  if (missing) return <p className="text-amber-200">Chưa công bố tổng phí qua bot · {missing}/{tours.length} giải cần đối chiếu.</p>;
+  // Only aggregate verified subsets from this revision. Guest groups span tournaments.
+  const ids=new Set(tours.flatMap(t=>t.bot!.ids));
+  if (!ids.size) return <p>Không có đăng ký qua bot trong nhóm phí đã đối chiếu của ngày.</p>;
+  const guests=source.guests.map((group,i)=>({index:i+1,rows:group.filter(r=>ids.has(r.id))}))
+    .filter(g=>g.rows.length);
+  const present=guests.filter(g=>g.rows.some(r=>r.entries.some(e=>e.present))).length;
+  const total=(field:"rake"|"service")=>tours.reduce((sum,t)=>sum+BigInt(t.bot![field]),BigInt(0))
+    .toLocaleString("vi-VN")+" ₫";
+  return <section aria-label="Phí qua bot theo ngày bắt đầu giải" className="my-3 border-l-2 border-emerald-300/40 pl-3">
+    <h4 className="font-semibold">Phí qua bot theo ngày bắt đầu giải</h4>
+    <p>{guests.length} khách · {ids.size} đăng ký · {present} khách đã đến</p>
+    <p>Rake tạm tính {total("rake")} · Phí dịch vụ {total("service")}</p>
+    <details>
+      <summary className="cursor-pointer py-2">Xem đăng ký và bút toán theo khách</summary>
+      <p>Mỗi khách tính một lần trong ngày, kể cả khi vào lại hoặc chơi nhiều giải. Chỉ ghi nhận đến qua đăng ký do bot tạo.</p>
+      <ul className="max-h-80 overflow-auto [overflow-wrap:anywhere]">
+        {guests.map(g=><li key={g.index} className="py-2">
+          <strong>Khách {g.index} · {g.rows.length} đăng ký</strong>
+          {g.rows.map(r=><div key={r.id} className="mt-2">
+            <p>Mã đăng ký · {r.id}</p>
+            <p>{r.entries.some(e=>e.present)?"Đã đến":"Chưa ghi nhận đến"} · Giải {r.tour}</p>
+            <p>Rake {vnd(r.fees!.rake)} · Phí dịch vụ {vnd(r.fees!.service)}</p>
+            {r.fees!.receipts.map(key=><p key={key}>Mã bút toán · {key}</p>)}
+          </div>)}
+        </li>)}
+      </ul>
+    </details>
+  </section>;
+}
+
 function CompareBookings({fees,daily}:{fees:string[];daily:string[]}) {
   const orders=new Set(daily), billed=new Set(fees);
   const onlyFees=fees.filter(id=>!orders.has(id));
@@ -108,6 +143,7 @@ export default function OperatingSources({data,onDenied,registrations}:{
       {state.finance?.length ? <details>
         <summary className="cursor-pointer py-2">Đối chiếu phí với Tài chính &amp; Đối soát</summary>
         <p>Tạm tính theo ngày bắt đầu giải, kể cả đăng ký từ ngày trước. Phí qua bot đã nằm trong tổng phí. Chưa trừ chi phí và chưa tính biên đóng góp.</p>
+        <BotFeeDay source={state} />
         <ul className="max-h-80 overflow-auto">{state.finance.map(f=><li key={f.tour} className="border-t border-white/10 py-2">
           <p>Giải · {f.tour}</p>
           <p>{f.buys} lượt sau hoàn · {f.refunds} lượt đã hoàn</p>
