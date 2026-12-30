@@ -1,28 +1,42 @@
-import { useLayoutEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
-// A sensitive view must start a fresh read after leaving the foreground or reconnecting.
-export function useForegroundAccess(live: boolean) {
-  const [access, setAccess] = useState(() => ({
-    online: navigator.onLine, visible: document.visibilityState !== "hidden", epoch: 0,
-  }));
-  useLayoutEffect(() => {
-    if (!live) return;
-    const refresh = () => {
-      const online = navigator.onLine;
-      const visible = document.visibilityState !== "hidden";
-      // A rapid hide/resume can be batched into one render. Still isolate the old RPC.
-      setAccess(previous => previous.online === online && previous.visible === visible
-        ? previous : { online, visible, epoch: previous.epoch + 1 });
-    };
+const initial = { online: true, visible: true, epoch: 0 };
+let access = initial;
+const listeners = new Set<() => void>();
+
+function snapshot() {
+  const online = navigator.onLine;
+  const visible = document.visibilityState !== "hidden";
+  if (access.online !== online || access.visible !== visible) {
+    access = { online, visible, epoch: access.epoch + 1 };
+  }
+  return access;
+}
+function refresh() {
+  snapshot();
+  listeners.forEach(notify => notify());
+}
+function subscribe(notify: () => void) {
+  listeners.add(notify);
+  if (listeners.size === 1) {
     window.addEventListener("online", refresh);
     window.addEventListener("offline", refresh);
     document.addEventListener("visibilitychange", refresh);
-    refresh();
-    return () => {
+  }
+  return () => {
+    listeners.delete(notify);
+    if (listeners.size === 0) {
       window.removeEventListener("online", refresh);
       window.removeEventListener("offline", refresh);
       document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [live]);
-  return access;
+    }
+  };
+}
+const inactive = () => initial;
+const skip = () => () => {};
+
+// Bell and inbox observers may mount at different times. Share the current
+// foreground generation so they read the same query after a reconnect.
+export function useForegroundAccess(live: boolean) {
+  return useSyncExternalStore(live ? subscribe : skip, live ? snapshot : inactive, inactive);
 }

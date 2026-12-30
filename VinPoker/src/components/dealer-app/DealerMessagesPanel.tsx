@@ -1,3 +1,4 @@
+import { waitForManualPlayerResponse } from "@/lib/floorManualPlayerIntent";
 import { useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
@@ -44,28 +45,43 @@ function DispatchList({scope}:{scope:DealerScope}) {
   const today = localTodayDate();
   const week = useWeeklySchedule(scope, today);
   const shifts = publishedShifts(week.data ?? [], scope, today);
-  const {key,query,rows,enabled} = useDispatchNotices(scope);
+  const {key,scopeKey,query,rows,enabled,access,ready} = useDispatchNotices(scope);
   const client = useQueryClient();
   const pending = useRef(false);
   const seen = useMutation({
+    mutationKey: scopeKey,
+    networkMode: "always",
     retry: false,
     mutationFn: async (row: Notice) => {
-      const {data,error} = await supabase.rpc("dealer_dispatch_seen_v1" as never, {
+      if (!ready || !navigator.onLine || document.visibilityState === "hidden" ||
+          client.getQueryState(key)?.fetchStatus !== "idle" || client.getQueryData(key) !== rows ||
+          !rows.includes(row) || row.seen) throw new Error("dispatch_unavailable");
+      const {data,error} = await waitForManualPlayerResponse(supabase.rpc("dealer_dispatch_seen_v1" as never, {
         p_club:scope.clubId, p_dealer:scope.dealerId, p_assignment:row.assignment,
         p_session:row.session, p_attendance:row.attendance, p_dispatched:row.dispatched, p_incoming:row.incoming,
-      } as never);
+      } as never));
       if (error) throw error;
       return timestamp.parse(data);
     },
-    onSettled: () => client.invalidateQueries({queryKey:key, exact:true}),
+    onSettled: () => client.invalidateQueries({queryKey:scopeKey}),
   });
   async function mark(row:Notice) {
-    if (!enabled || row.seen || query.isFetching || pending.current || !rows.includes(row)) return;
+    if (!ready || row.seen || query.isFetching || pending.current || !rows.includes(row)) return;
     pending.current = true;
     try { await seen.mutateAsync(row); }
     catch { /* Show a generic error. Only a server readback may clear the unread state. */ }
     finally { pending.current = false; }
   }
+
+  if (!enabled || !access.visible) return null;
+  if (!access.online) return <p className="rounded-xl border bg-card p-3 text-sm" role="alert">{t("dealer.arrival.offline")}</p>;
+  // A write response cannot establish that the notice is read. Only a fresh
+  // server snapshot can confirm it. Never carry an error to a different table.
+  const submitted = seen.variables;
+  const unresolved = seen.isError || seen.isSuccess ? rows.find(row => !row.seen &&
+    row.assignment === submitted?.assignment && row.session === submitted.session &&
+    row.attendance === submitted.attendance && row.dispatched === submitted.dispatched &&
+    row.incoming === submitted.incoming) : undefined;
 
   return <section aria-label={t("dispatch.alerts")} className="space-y-3">
     {query.isLoading && <p role="status">{t("dispatch.loading")}</p>}
@@ -89,10 +105,10 @@ function DispatchList({scope}:{scope:DealerScope}) {
           {t("dispatch.open")}<ArrowUpRight size={15}/>
         </Link>
         {row.seen ? <span className="inline-flex items-center gap-1 text-sm"><CheckCheck size={16}/>{t("dispatch.seen")}</span> :
-          <Button className="min-h-11" disabled={seen.isPending || query.isFetching} onClick={()=>void mark(row)}>{t("dispatch.mark")}</Button>}
+          <Button className="h-auto min-h-11 whitespace-normal" disabled={seen.isPending || query.isFetching} onClick={()=>void mark(row)}>{t("dispatch.mark")}</Button>}
       </div>
+      {row === unresolved && <p className="text-sm" role="alert">{t("dispatch.failed")}</p>}
     </article>)}
-    {seen.isError && <p className="text-sm" role="alert">{t("dispatch.failed")}</p>}
     {week.isSuccess && !week.isPaused && !week.isError && shifts.length > 0 && (
       <h2 className="flex items-center justify-between gap-2 pt-1 text-sm font-semibold">
         {t("dispatch.weekShifts")} <span className="tabular-nums text-primary">{shifts.length}</span>
