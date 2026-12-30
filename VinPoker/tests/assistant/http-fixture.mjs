@@ -41,7 +41,8 @@ export async function httpFixture(
   if (!archivedOwner && (ownerMode || topicSwitch || trip === true)) {
     sql(String.raw`\i supabase/pending-migrations/20270130000018_assistant_owner_authorize.sql`);
   }
-  if (!archivedOwner && topicSwitch === "quality") sql(String.raw`\i supabase/pending-migrations/20270130000035_assistant_owner_recovery.sql`);
+  if (!archivedOwner && topicSwitch === "quality") sql(String.raw`\i supabase/pending-migrations/20270130000035_assistant_owner_recovery.sql
+\i supabase/pending-migrations/20270130000036_assistant_case_revision_order.sql`);
   if (ownerMode && !cronDay && !bookingReport && !shiftMode) console.log(sql(String.raw`\i tests/assistant/owner-authorize.pg17.sql`));
   if (!archivedOwner && !staffFoodDir && !ownerMode) {
     // Some single-service fixtures omit the inbox. Install just the empty
@@ -60,6 +61,8 @@ export async function httpFixture(
     stdio: "ignore",
     env: {
       ...env,
+      // Bound the isolated PostgREST worker on memory-constrained Windows hosts.
+      ...(process.env.GHCRTS === "-N1" ? { GHCRTS: "-N1" } : {}),
       PGRST_DB_URI: staffFoodDir || archivedOwner
         ? "postgres://postgres:" + password + "@127.0.0.1:" + port + "/vinpoker_ops_ai_archive"
         : "postgres://vp_fixture:" + password + "@127.0.0.1:" + port +
@@ -79,7 +82,7 @@ export async function httpFixture(
   try {
     let ready = false;
     for (let i = 0; i < 80; i++) {
-      if (server.exitCode !== null) throw Error("PostgREST stopped");
+      if (server.exitCode !== null) throw Error("PostgREST stopped: " + server.exitCode);
       try {
         const r = await fetch(
           "http://127.0.0.1:56484/rpc/" +

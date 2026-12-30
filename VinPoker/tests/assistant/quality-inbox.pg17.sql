@@ -36,6 +36,8 @@ BEGIN
 END $$;
 SELECT 'PASS T489-T500 12 consented handoffs, 12 refusals, exact sources, no earlier messages or foreign cases';
 
+\i tests/assistant/revision-boundary.pg17.sql
+
 -- Only the separately granted cashier acts on the consented cases.
 DO $$
 DECLARE c record; req uuid; assignment text;

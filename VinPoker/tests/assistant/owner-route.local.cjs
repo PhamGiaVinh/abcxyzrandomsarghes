@@ -572,20 +572,41 @@ async function run(browser, width, root, local, mode = "owner") {
       assert.ok(!JSON.stringify(peers).includes("423:14"));
       assert.deepEqual(peers.both, [{support:"721:1489",lookup:source.ticket[0]}]);
       assert.deepEqual(new Set(peers.lookupOnly), new Set([...source.food,...source.journey]));
-      assert.equal(peers.supportOnly.length,11);
+      // Each accepted conversation has both an offer and a decision. The
+      // representative is the lexically first event key, not a second peer.
+      const onlySupport = Array.from({length:11},(_,i) => "721:" + (1490+i));
+      assert.deepEqual(peers.supportOnly, onlySupport);
+      assert.equal(source.ticket.length, 1);
+      assert.equal(source.food.length, 1);
+      assert.equal(source.journey.length, 1);
+      assert.equal(new Set([...source.ticket, ...source.food, ...source.journey]).size, 3);
       const panel = page.getByRole("region", { name: "Tài khoản Telegram đã có phản hồi", exact: true });
       await panel.getByText("Telegram đã nhận phản hồi cho 14 tài khoản").waitFor();
-      await panel.locator("summary").last().click();
-      assert.deepEqual(await panel.locator("li:visible").allTextContents(),["721:1489 · " + source.ticket[0]]);
+      const expectedGroups = [
+        ["Chỉ CSKH", onlySupport],
+        ["Chỉ tra cứu riêng", [...source.food,...source.journey].sort()],
+        ["Cả hai", ["721:1489 · " + source.ticket[0]]],
+      ];
+      assert.equal(await panel.locator("details").count(), expectedGroups.length);
+      for (const [label, ids] of expectedGroups) {
+        const toggle = panel.locator("summary").filter({hasText:label});
+        assert.equal(await toggle.locator("strong").innerText(),String(ids.length));
+        await toggle.click();
+        assert.deepEqual(await panel.locator("li:visible").allTextContents(),ids);
+        assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+        if (label !== "Cả hai") await toggle.click();
+      }
       await panel.screenshot({path:join(out,"served-"+width+".png")});
       console.log("PASS 14 distinct Telegram peers and exact shared receipt", width);
       assert.equal(source.accounts.length, 2);
       assert.deepEqual(new Set(source.accounts), new Set([...source.ticket, ...source.journey]));
       const lookups = page.getByRole("region", { name: "Tra cứu riêng", exact: true });
+      await lookups.getByText("Tài khoản VinPoker đã liên kết",{exact:false}).waitFor();
       for (const [i, key] of ["accounts", "ticket", "food", "journey"].entries()) {
         const row = lookups.locator("details").nth(i);
         await row.locator("summary").click();
-        assert.deepEqual(await row.locator("li").allTextContents(), source[key]);
+        assert.equal(await row.locator("summary strong").innerText(),String(source[key].length));
+        assert.deepEqual(await row.locator("li:visible").allTextContents(), source[key]);
         await row.locator("summary").click();
       }
       await lookups.locator("summary").first().click();
@@ -619,6 +640,13 @@ async function run(browser, width, root, local, mode = "owner") {
     if (local) {
       assert.deepEqual(responses.map((r) => r.status), local.archivedOwner ? [200,200,200,403] : [200,200,403]);
       assert.equal(responses.at(-1).data.code, "42501");
+      if (local.archivedOwner) {
+        const { ticket, food, journey } = responses[0].data.privateLookups;
+        const body = await page.locator("body").textContent();
+        for (const key of [...ticket,...food,...journey,"721:1489","14 tài khoản Telegram đã có phản hồi"])
+          assert.ok(!body.includes(key),"stale receipt retained after owner denial");
+        console.log("PASS all three peer groups, linked accounts, receipt removal after denial",width);
+      }
     }
     assert.deepEqual(calls, [
       ["assistant_support_version", {

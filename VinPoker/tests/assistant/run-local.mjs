@@ -86,7 +86,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", clusterOwner, "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--archived-off","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--archived-off","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--quality-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -144,6 +144,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const caseRevision = next.pop();
+      if (caseRevision !== "20270130000036_assistant_case_revision_order.sql") throw Error("Unexpected ticket revision migration");
       const ownerRecovery = next.pop();
       if (ownerRecovery !== "20270130000035_assistant_owner_recovery.sql") throw Error("Unexpected owner recovery migration");
       const replyRecovery = next.pop();
@@ -233,7 +235,9 @@ try {
       sql("\\i supabase/pending-migrations/" + foodTotals,db);
       sql("\\i supabase/pending-migrations/" + replyRecovery,db);
       sql("\\i supabase/pending-migrations/" + ownerRecovery,db);
+      sql("\\i supabase/pending-migrations/" + caseRevision,db);
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + caseRevision,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + ownerRecovery,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + replyRecovery,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + foodTotals,db);
@@ -824,9 +828,15 @@ END $$;
       if (sql("SELECT state, message_id FROM public.assistant_replies WHERE event_key IN ('799:1','799:2') ORDER BY event_key")
         .trim().replaceAll("\r","") !== "accepted|123\nunknown|") throw Error("receipt race");
       console.log("PASS concurrent receipt preserved while separate expired send recovered");
-      const replyEvidence = () => ["replies","staff_outbox","owner_deliveries","owner_support_days"].map(table =>
+      const replyEvidence = () => ["replies","staff_outbox","owner_deliveries","owner_support_days","case_events","support_cases"].map(table =>
         sql("SELECT jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)) FROM public.assistant_" + table + " t"));
       const saved = replyEvidence();
+      sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000036_assistant_case_revision_order.sql`);
+      const caseAccess = () => sql("SELECT string_agg(has_function_privilege(r,'public.assistant_case_action(uuid,uuid,text,text)','EXECUTE')::text,',' ORDER BY r) FROM unnest(ARRAY['anon','authenticated','service_role']) r").trim();
+      if (caseAccess() !== "false,false,false") throw Error("ticket emergency stop failed");
+      sql(String.raw`\i supabase/pending-migrations/20270130000036_assistant_case_revision_order.sql`);
+      if (caseAccess() !== "false,true,false") throw Error("ticket restart grant drift");
+      console.log("PASS case action emergency stop and authenticated-only restart");
       sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000035_assistant_owner_recovery.sql`);
       sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000034_assistant_reply_recovery.sql`);
       if (replyEvidence().some((value,i) => value !== saved[i]) ||
@@ -837,6 +847,8 @@ END $$;
           FROM unnest(ARRAY['assistant_claim_reply','assistant_claim_staff_reply','assistant_owner_claim']) fn`).trim() !== "t")
         throw Error("reply rollback drift");
       console.log("PASS claim rollback, original grants and unchanged staff and customer receipts");
+      const { raceCaseRevision } = await import("./case-revision-race.mjs");
+      await raceCaseRevision({sql,port,env,password});
     } else {
       await httpFixture({root,password,port,sql,topicSwitch:true});
       const frozen = () => sql("SELECT report->'intakeUsage' FROM public.assistant_owner_support_days WHERE report ? 'intakeUsage' ORDER BY club_id,business_day,revision");
