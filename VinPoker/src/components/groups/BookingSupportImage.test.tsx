@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BookingSupportImage } from "./BookingSupportImage";
 
+vi.mock("@/lib/featureFlags",()=>({FEATURES:{bookingPersonalReads:true,chatInboxSummary:true}}));
 const h=vi.hoisted(()=>({rpc:vi.fn(), lookup:vi.fn(), from:vi.fn(), download:vi.fn(), revoke:vi.fn()}));
 vi.mock("@/integrations/supabase/client",()=>({supabase:{rpc:h.rpc,storage:{from:h.from}}}));
 vi.mock("react-i18next",()=>({useTranslation:()=>({t:(key:string)=>key})}));
@@ -75,4 +76,29 @@ it("refuses a file with the wrong type and allows explicit retry",async()=>{
   fireEvent.click(screen.getByText("chatInbox.retry"));
   await screen.findByRole("img");
   expect(h.lookup).toHaveBeenCalledTimes(2);
+});
+
+it("revokes the blob and notifies the queue on a denied image read receipt",async()=>{
+  const onDenied=vi.fn();
+  let observe!:IntersectionObserverCallback;
+  vi.stubGlobal("IntersectionObserver",class {
+    constructor(cb:IntersectionObserverCallback){observe=cb}
+    observe(){} unobserve(){} disconnect(){}
+  });
+  render(<BookingSupportImage {...props} onDenied={onDenied}/>);
+  open();
+  const image=await screen.findByRole('img');
+  vi.useFakeTimers();
+  fireEvent.load(image);
+  h.lookup.mockResolvedValueOnce({status:403,error:{code:'42501'}});
+  await act(async()=>{
+    const rect={...image.getBoundingClientRect(),height:90,width:90,toJSON:()=>({})};
+    observe([{target:image,isIntersecting:true,intersectionRect:rect,boundingClientRect:rect,
+      rootBounds:null,time:0,intersectionRatio:1}],{} as IntersectionObserver);
+    await vi.advanceTimersByTimeAsync(400);
+  });
+  expect(h.rpc.mock.calls.at(-1)?.[0]).toBe('booking_mark_seen_v1');
+  expect(onDenied).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('img')).toBeNull();
+  expect(h.revoke).toHaveBeenCalledOnce();
 });

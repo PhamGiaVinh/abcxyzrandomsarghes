@@ -16,6 +16,7 @@ const h=vi.hoisted(()=>({
 }));
 vi.mock('@/hooks/useBookingSeen',async importOriginal=>({
   ...await importOriginal<typeof import('@/hooks/useBookingSeen')>(),
+  useBookingSeen:vi.fn((await importOriginal<typeof import('@/hooks/useBookingSeen')>()).useBookingSeen),
   get personalBookingReads(){return h.personal;}
 }));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>h.auth}));
@@ -483,4 +484,22 @@ it('can fold booking details while retaining identity, safety, draft and the sam
   expect(view.container.querySelector('[data-thread-history]')).toBe(area);
   expect(h.write).toHaveBeenCalledTimes(writes);
   expect(h.read).toHaveBeenCalledTimes(reads);
+});
+
+it('closes the booking on read denial and rechecks access before restoring a fresh composer',async()=>{
+  const seen=vi.mocked((await import('@/hooks/useBookingSeen')).useBookingSeen);
+  h.personal=true;
+  h.history.mockReturnValue({data:[{id:'21000000-0000-4000-8000-000000000035',chat_id:h.chat,sender_id:h.player,kind:'text',content:'Private question',created_at:new Date().toISOString()}]});
+  render(<BookingChat/>);
+  await screen.findByText('Private question');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'private draft'}});
+  const deny=seen.mock.calls.at(-1)?.[5];
+  expect(deny).toBeTypeOf('function');
+  act(()=>deny?.());
+  expect(screen.queryByText('Private question')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.getByRole('alert')).toBeVisible();
+  expect(h.write.mock.calls.filter(([table,op])=>table==='chat_messages'&&op==='insert')).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button'));
+  expect(await screen.findByRole('textbox')).toHaveValue('');
 });

@@ -71,18 +71,23 @@ function SupportInbox({actor,onAccess,visible=true}:SupportProps){
     }).catch(()=>{if(active){setError(true);onAccess?.(false)}});
     return ()=>{active=false};
   },[attempt,onAccess]);
-  if(error)return <div role="alert">{t('bookingSupport.unavailable')} <Button variant="outline" onClick={()=>reload(n=>n+1)}>{t('chatInbox.retry')}</Button></div>;
+  if(error)return <div hidden={!visible}>
+    <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
+      <p className="text-sm text-foreground">{t('bookingSupport.unavailable')}</p>
+      <Button className="min-h-11" variant="outline" onClick={()=>reload(n=>n+1)}>{t('chatInbox.retry')}</Button>
+    </div>
+  </div>;
   if(!list.length)return null;
   return <section hidden={!visible} className="mb-5 space-y-3 rounded-xl border bg-card p-3">
     {!onAccess&&<h2 className="flex items-center gap-2 font-semibold"><Inbox className="size-5 text-primary"/>{t('bookingSupport.title')}</h2>}
     {list.length===1?<p className="text-sm font-semibold text-muted-foreground [overflow-wrap:anywhere]">{list[0].name}</p>:
     <div className="flex flex-wrap gap-2">{list.map(c=><Button className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]" type="button" key={c.id} aria-pressed={club===c.id}
       variant={club===c.id?'default':'outline'} onClick={()=>setClub(c.id)}>{c.name}</Button>)}</div>}
-    {club&&<ClubQueue visible={visible} actor={actor} key={club} club={club}/>}
+    {club&&<ClubQueue visible={visible} actor={actor} key={club} club={club} onDenied={()=>{setClub('');setList([]);setError(true)}}/>}
   </section>;
 }
 
-function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boolean}){
+function ClubQueue({club,actor,visible,onDenied}:{club:string;actor?:string;visible:boolean;onDenied:()=>void}){
   const {t,i18n}=useTranslation();
   const dateFormat=useMemo(()=>new Intl.DateTimeFormat(i18n?.language,{dateStyle:'short',timeStyle:'medium'}),[i18n?.language]);
   const [filter,setFilter]=useState<'mine'|'new'|'working'|'waiting'|'history'|'unread'>();
@@ -145,7 +150,7 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
     }
   },[clearReply]);
   const item=data?.items.find(i=>i.id===selected);
-  useBookingSeen(list,actor,club,item?.id,messages);
+  useBookingSeen(list,actor,club,item?.id,messages,onDenied);
   const refresh=useCallback(async()=>{
     const stamp=++epoch.current;
     try{
@@ -357,7 +362,7 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
           return <div key={m.id} data-find-id={m.id} data-booking-incoming={personalBookingReads&&m.guest&&m.kind!=='image'?m.id:undefined}
             className={'w-fit max-w-[90%] [overflow-wrap:anywhere] '+(m.guest?'':'ml-auto text-right')}>
             <div className={'whitespace-pre-wrap rounded-2xl px-3 py-2 text-left '+(m.guest?'rounded-bl-sm bg-card dark:bg-[#342729]':'rounded-br-sm bg-[#ab172d] text-white')}>
-            {image&&actor ? <BookingSupportImage actor={actor} club={club} chat={item.id} message={m.id} incoming={m.guest===true}/>
+            {image&&actor ? <BookingSupportImage onDenied={onDenied} actor={actor} club={club} chat={item.id} message={m.id} incoming={m.guest===true}/>
               : m.body??t('bookingSupport.attachment')}
             </div>
             <div className={m.guest?"flex flex-wrap items-center gap-x-2":"text-right"}>

@@ -44,7 +44,7 @@ const BookingChat = () => {
   const [params]=useSearchParams();
   if(loading)return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
   if(!user)return <Navigate to="/auth" replace/>;
-  return <ScopedBookingChat key={JSON.stringify([user.id,sessionReadEpoch(session),isAdmin,tournamentId,params.getAll('asReceptionist')])}/>;
+  return <BookingReader key={JSON.stringify([user.id,sessionReadEpoch(session),isAdmin,tournamentId,params.getAll('asReceptionist')])}/>;
 };
 
 // Booking identity is resolved asynchronously. Never key a draft by the route alone.
@@ -65,7 +65,17 @@ function useBookingDraft(session: { access_token?: string } | null | undefined, 
   return [text, setText] as const;
 }
 
-const ScopedBookingChat = () => {
+function BookingReader() {
+  const {t}=useTranslation();
+  const [denied,setDenied]=useState(false);
+  if (denied) return <div role="alert" className="p-4 space-y-2">
+    <p>{t('bookingSupport.unavailable')}</p>
+    <Button onClick={()=>setDenied(false)}>{t('bookingDesk.reload')}</Button>
+  </div>;
+  return <ScopedBookingChat onDenied={()=>setDenied(true)}/>;
+}
+
+const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   const { t } = useTranslation();
   const { tournamentId } = useParams();
   const [params] = useSearchParams();
@@ -138,7 +148,10 @@ const ScopedBookingChat = () => {
   const [newBelow, setNewBelow] = useState(false);
   const [page, setPage] = useState<"idle" | "busy" | "failed">("idle");
   useBookingSeen(scrollRef, user?.id, chat?.club_id,
-    !loading && !setupError && chat?.status === 'open' ? chat.id : undefined, messages);
+    !loading && !setupError && chat?.status === 'open' ? chat.id : undefined, messages, ()=>{
+      if(session && draftKey)bookingDrafts.get(session)?.delete(draftKey);
+      onDenied();
+    });
   const fileRef = useRef<HTMLInputElement>(null);
 
   const isReceptionist = !!club && !!user && (club.owner_id === user.id || isAdmin) && chat?.player_id !== user.id;

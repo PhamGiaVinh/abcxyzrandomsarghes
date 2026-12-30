@@ -9,9 +9,10 @@ vi.mock("@/lib/featureFlags", () => ({FEATURES:{bookingPersonalReads:true,chatIn
 
 let observe: IntersectionObserverCallback;
 const messages = Array.from({length:61},(_,i)=>String(i));
+const denied=vi.fn();
 function List({chat="chat", actor="agent", rows=messages}:{chat?:string; actor?:string; rows?:string[]}) {
   const list = useRef<HTMLDivElement>(null);
-  useBookingSeen(list,actor,"club",chat,rows);
+  useBookingSeen(list,actor,"club",chat,rows,denied);
   return <div ref={list}>{rows.map(id=><p key={id} data-booking-incoming={id}>{id}</p>)}</div>;
 }
 function display(ids:string[],height=80) {
@@ -21,6 +22,7 @@ function display(ids:string[],height=80) {
   } as IntersectionObserverEntry)),{} as IntersectionObserver);
 }
 beforeEach(()=>{
+  denied.mockClear();
   vi.useFakeTimers();
   vi.stubGlobal("IntersectionObserver",class {
     constructor(cb:IntersectionObserverCallback){observe=cb;}
@@ -136,9 +138,29 @@ it("stops retries after access is denied and lets a new reader start independent
     display(["2"]);await vi.advanceTimersByTimeAsync(31000);
     expect(h.rpc).toHaveBeenCalledOnce();
     expect(seen).not.toHaveBeenCalled();
+    expect(denied).toHaveBeenCalledOnce();
     view.rerender(<List actor="agent-b" rows={["1","2"]}/>);
     display(["1"]);await vi.advanceTimersByTimeAsync(400);
     expect(h.rpc.mock.calls.map(([,a])=>a.p_actor)).toEqual(["agent","agent-b"]);
     expect(seen).toHaveBeenCalledOnce();
   } finally {window.removeEventListener("booking-seen",seen);}
+});
+
+it('does not turn a temporary receipt failure into loss of access',async()=>{
+  h.read.mockResolvedValueOnce({status:503,error:{code:'unavailable'}});
+  render(<List rows={['1']}/>);
+  display(['1']);await vi.advanceTimersByTimeAsync(400);
+  expect(denied).not.toHaveBeenCalled();
+});
+
+it('ignores late denials after changing the active booking',async()=>{
+  let finish!:(value:unknown)=>void;
+  h.read.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));
+  const view=render(<List rows={['1']}/>);
+  display(['1']);await vi.advanceTimersByTimeAsync(400);
+  view.rerender(<List chat="other" rows={['2']}/>);
+  await act(async()=>finish({status:403,error:{code:'42501'}}));
+  expect(denied).not.toHaveBeenCalled();
+  display(['2']);await vi.advanceTimersByTimeAsync(400);
+  expect(h.rpc.mock.calls.map(([,args])=>args.p_chat)).toEqual(['chat','other']);
 });
