@@ -4191,3 +4191,10 @@ PostgreSQL 17 cô lập, catalog lưu trữ, dữ liệu TEST hai flight. Chạy
 
 - V2 ghi rõ thưởng đã chốt chưa chi và tách nguồn. Giữ V1. Hai bộ Vitest đạt 283/283, tsc tsconfig.assistant-owner.json và Vite đạt. --archived-owner-http dùng PostgREST 14.1 và Telegram mô phỏng, bộ dữ liệu riêng gồm 250.000 ₫ cá nhân và 400.000 ₫ thường. Kiểm tra cuộn và mở biên nhận ở 390, 820 và 1440 px. Kế thừa AI-off a103b24c5 vì không đổi server. Chưa UAT hay production.
 - D:/wt/vp-ai-deno-cache/continue-1230/ gồm early-native-20261230173440.log, early-race-20261230173508.log, earlyview-route-20261230174014.log, vp-owner-route-RNyRLG/, vp-earlyview-20261230173714/ và evidence-4b220f9bb.sha256 (1.124 tệp kể cả log phát triển, SHA-256 chỉ mục F0F5D70010AD76B247D0AEA9B1096B603A6576AA8D94C8971AA985ED75557F1D).
+
+### VP-AI-07 · So sổ chi sau điều chỉnh với phiếu lương dealer · 99ebc6b60
+
+Owner xem chứng từ của cùng giải trong ngày. Giữ số gốc và xét thêm số sau điều chỉnh đã trả kể cả điều chỉnh nhiều cấp. Khoản chưa trả vẫn hiển thị riêng. Không suy ra số gốc từ điều chỉnh thiếu chứng từ trong ngày. Hai nguồn chưa có mã thanh toán chung nên chỉ gợi ý đối chiếu, không cộng gộp, loại chi hay phân bổ lương tháng.
+
+- Ca mới thất bại trước sửa rồi OwnerSupportDay đạt 280/280, tsc tsconfig.assistant-owner.json và Vite 1798627629512 đạt. node tests/assistant/run-local.mjs --archived-owner-http với PostgreSQL 17, PostgREST 14.1, Telegram mô phỏng và hai CLB TEST. Ở 390, 820, 1440 px, chứng từ 76.000 ₫ giảm 5.000 ₫ và chứng từ 71.000 ₫ cùng khớp một phiếu 71.000 ₫. Giữ sổ đã trả 142.000 ₫ và chưa trả 12.000 ₫, từ chối CLB khác. Kế thừa AI-off a103b24c5 vì không đổi server. Chưa UAT hay production.
+- D:/wt/vp-ai-deno-cache/continue-1230/ gồm adj-green.log, adj-ts.log, adj-build-20261230174709.log, adj-http-20261230174806.log, vp-owner-route-1ejblx/, vp-adj-20261230174709/ và evidence-99ebc6b60.sha256 (1.073 tệp kể cả log phát triển, SHA-256 chỉ mục D963934B51A26AB7783787E55C7D030DF177C23F0BDE1CBAE0C106AF7882D546).
