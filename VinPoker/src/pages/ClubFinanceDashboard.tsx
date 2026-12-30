@@ -1,3 +1,4 @@
+import { useFinanceExport } from "@/ops/finance/useFinanceExport";
 import { SavedFinanceViews } from "@/ops/finance/SavedFinanceViews";
 import { PeriodComparison } from "@/ops/finance/PeriodComparison";
 import { FinanceCards, ReportFreshness } from "@/ops/finance/FinanceCards";
@@ -68,6 +69,7 @@ const ClubFinanceDashboard = () => {
 
   const { loading, error, errorKey, clubs, summary, reload, updatedAt } = useClubFinanceSummary({ from, to, clubFilter });
 
+  const canExport = useFinanceExport(loading, updatedAt);
   const invalidDates = error === "FINANCE_SUMMARY_INVALID: calendar range";
   const datePanel = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -99,7 +101,7 @@ const ClubFinanceDashboard = () => {
   }
 
   const exportXlsx = () => {
-    if (!summary || loading || error) return;
+    if (!summary || !canExport() || error) return;
     exportToExcel(
       summary.perClub.map((c, i) => ({ ...c, _stt: i + 1 })),
       [
@@ -183,7 +185,7 @@ const ClubFinanceDashboard = () => {
             <Button aria-label={t("financeFilters.refresh")} size="sm" variant="outline" className="h-11 w-11 px-3 sm:w-auto" onClick={reload} disabled={loading}>
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /><span className="ml-2 hidden sm:inline">{t("financeFilters.refresh")}</span>
             </Button>
-            <Button aria-label={t("financeFilters.export")} size="sm" variant="outline" className="h-11 w-11 px-3 sm:w-auto" onClick={exportXlsx} disabled={loading || !summary || !!error}>
+            <Button aria-label={t("financeFilters.export")} size="sm" variant="outline" className="h-11 w-11 px-3 sm:w-auto" onClick={exportXlsx} disabled={!canExport() || !summary || !!error}>
               <Download className="h-4 w-4" /><span className="ml-2 hidden sm:inline">{t("financeFilters.export")}</span>
             </Button>
           </div>

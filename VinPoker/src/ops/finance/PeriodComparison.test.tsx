@@ -52,3 +52,16 @@ it("does not export stale comparisons",()=>{
   open(report(),16000);
   expect(screen.getByText("Xuất so sánh")).toBeDisabled();
 });
+
+it("requires timestamps for both periods and rejects future receipts",()=>{
+ for(const updatedAt of [undefined,Date.now()+60000]){
+  h.read.mockReturnValue({summary:report(),updatedAt,loading:false});
+  const page=render(view());
+  fireEvent.change(screen.getByRole("combobox"),{target:{value:"previous"}});
+  const button=screen.getByText("Xuất so sánh");
+  expect(button).toBeDisabled();
+  fireEvent.click(button);
+  expect(h.excel).not.toHaveBeenCalled();
+  page.unmount();
+ }
+});

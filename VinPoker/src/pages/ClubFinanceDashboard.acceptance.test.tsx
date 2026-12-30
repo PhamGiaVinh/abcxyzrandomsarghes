@@ -2,13 +2,13 @@ import i18n from '@/i18n';
 import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-const f=vi.hoisted(()=>({read:vi.fn(),reload:vi.fn(),error:null as string|null,export:vi.fn(),loading:false,rolesLoading:false,admin:false,summary:null as any}));
+const f=vi.hoisted(()=>({updatedAt:undefined as number|undefined,read:vi.fn(),reload:vi.fn(),error:null as string|null,export:vi.fn(),loading:false,rolesLoading:false,admin:false,summary:null as any}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({isAdmin:f.admin,isClubAdmin:false,isClubOwner:true,rolesLoading:f.rolesLoading})}));
-vi.mock('@/hooks/useClubFinanceSummary',()=>({useClubFinanceSummary:(q:unknown)=>{f.read(q);return{loading:f.loading,error:f.error,clubs:[],summary:f.summary,reload:f.reload};}}));
+vi.mock('@/hooks/useClubFinanceSummary',()=>({useClubFinanceSummary:(q:unknown)=>{f.read(q);return{updatedAt:f.updatedAt,loading:f.loading,error:f.error,clubs:[],summary:f.summary,reload:f.reload};}}));
 vi.mock('@/lib/exportExcel',()=>({exportToExcel:(...args:unknown[])=>f.export(...args)}));
 vi.mock('recharts',()=>({ResponsiveContainer:()=>null,AreaChart:()=>null,Area:()=>null,XAxis:()=>null,YAxis:()=>null,CartesianGrid:()=>null,Tooltip:()=>null,PieChart:()=>null,Pie:()=>null,Cell:()=>null,BarChart:()=>null,Bar:()=>null}));
 import ClubFinanceDashboard from './ClubFinanceDashboard';
-beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-31T17:30:00Z'));f.error=null;f.reload.mockClear();f.read.mockReset();f.export.mockReset();f.summary=null;f.loading=false;f.rolesLoading=false;f.admin=false;});
+beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-31T17:30:00Z'));f.updatedAt=Date.now();f.error=null;f.reload.mockClear();f.read.mockReset();f.export.mockReset();f.summary=null;f.loading=false;f.rolesLoading=false;f.admin=false;});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 const mount=()=>render(<MemoryRouter><ClubFinanceDashboard/></MemoryRouter>);
 it('explains provisional tournament fees beside the revenue total',()=>{
@@ -195,4 +195,42 @@ it('keeps signed payroll figures visible without a chart hover or plotting a neg
  expect(within(legend).getByText('987.000 ₫')).toBeVisible();
  expect(within(legend).getByText('-10.000 ₫')).toBeVisible();
  expect(within(legend).getAllByRole('listitem')).toHaveLength(2);
+});
+
+it.each([undefined, -1, 15000, 16000])('blocks Excel for unverified snapshot age %s',age=>{
+ f.summary=dealerSummary();
+ f.updatedAt=age===undefined?undefined:Date.now()-age;
+ mount();
+ const button=screen.getByRole('button',{name:'Xuất Excel'});
+ expect(button).toBeDisabled();
+ fireEvent.click(button);
+ expect(f.export).not.toHaveBeenCalled();
+});
+it('checks freshness at click even before the stale timer can render',()=>{
+ f.summary=dealerSummary();
+ mount();
+ const button=screen.getByRole('button',{name:'Xuất Excel'});
+ expect(button).toBeEnabled();
+ vi.setSystemTime(Date.now()+15000);
+ fireEvent.click(button);
+ expect(f.export).not.toHaveBeenCalled();
+});
+it('disables Excel at expiry and immediately on disconnect',()=>{
+ vi.useRealTimers();
+ vi.useFakeTimers();
+ f.updatedAt=Date.now();
+ f.summary=dealerSummary();
+ const online=vi.spyOn(navigator,'onLine','get').mockReturnValue(true);
+ const view=mount();
+ try{
+  const button=screen.getByRole('button',{name:'Xuất Excel'});
+  expect(button).toBeEnabled();
+  online.mockReturnValue(false);
+  fireEvent(window,new Event('offline'));
+  expect(button).toBeDisabled();
+  online.mockReturnValue(true);
+  fireEvent(window,new Event('online'));
+  act(()=>vi.advanceTimersByTime(15000));
+  expect(button).toBeDisabled();
+ }finally{view.unmount();online.mockRestore()}
 });
