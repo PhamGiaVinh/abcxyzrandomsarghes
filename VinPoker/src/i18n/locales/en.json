@@ -1879,6 +1879,21 @@
     "enable": "Unmute this chat in this browser",
     "failed": "Could not save sound settings."
   },
+  "moderation": {
+    "title": "Message moderation",
+    "note": "Only identifiers and reasons are shown. Content, files and reporter identities are hidden.",
+    "loading": "Checking access…",
+    "failed": "Reports unavailable.",
+    "empty": "No reports on this page.",
+    "denied": "You do not have moderation access.",
+    "dm": "Direct",
+    "group": "Group",
+    "reported_user": "Reported account",
+    "message": "Message ID",
+    "receipt": "Report ID",
+    "latest": "Latest",
+    "more": "Older"
+  },
   "chatReport": {
     "title": "Report message",
     "note": "Your account ID is stored to prevent duplicate reports. The review screen hides the reporter, message content and attachments.",

@@ -1879,6 +1879,21 @@
     "enable": "Bật âm cuộc trò chuyện trên trình duyệt này",
     "failed": "Không lưu được tùy chọn âm báo."
   },
+  "moderation": {
+    "title": "Kiểm duyệt tin nhắn",
+    "note": "Chỉ hiện mã và lý do. Nội dung, tệp và danh tính người báo cáo được ẩn.",
+    "loading": "Đang kiểm tra quyền…",
+    "failed": "Không tải được báo cáo.",
+    "empty": "Không còn báo cáo trên trang này.",
+    "denied": "Bạn chưa được cấp quyền kiểm duyệt.",
+    "dm": "Tin riêng",
+    "group": "Nhóm",
+    "reported_user": "Tài khoản bị báo cáo",
+    "message": "Mã tin",
+    "receipt": "Mã báo cáo",
+    "latest": "Mới nhất",
+    "more": "Cũ hơn"
+  },
   "chatReport": {
     "title": "Báo cáo tin nhắn",
     "note": "Hệ thống lưu mã tài khoản của bạn để tránh báo cáo trùng. Màn hình kiểm duyệt ẩn người báo cáo, nội dung tin và tệp đính kèm.",
