@@ -22,15 +22,15 @@ async function run({body:providerBody={id,recipients:1},status=200,secret='LOCAL
 }
 describe('actual push handler acknowledgement boundary (provider mocked)',()=>{
  it.each([
-  {heading:'PAYROLL_TEST',message:'SALARY_TEST 987654321',url:'/notifications',destination:'/notifications'},
-  {heading:'GUEST_TEST',message:'BOOKING_TEST 0912345678',url:'/inbox?club=123&phone=0912345678',destination:'/notifications'},
-  {heading:'GROUP_TEST',message:'GROUP_TEST',url:'/chat/groups/GROUP_TEST',destination:'/notifications'},
-  {heading:'PAY_TEST',message:'SALARY_TEST',url:'/notifications#987654321',destination:'/notifications'},
-  {heading:'OTHER_TEST',message:'GUEST_TEST',url:'/unknown/GUEST_TEST',destination:'/notifications'},
+  {heading:'PAYROLL_TEST',message:'SALARY_TEST 987654321',url:'/notifications',destination:`/notifications#push=${jobKey}`},
+  {heading:'GUEST_TEST',message:'BOOKING_TEST 0912345678',url:'/inbox?club=123&phone=0912345678',destination:`/notifications#push=${jobKey}`},
+  {heading:'GROUP_TEST',message:'GROUP_TEST',url:'/chat/groups/GROUP_TEST',destination:`/notifications#push=${jobKey}`},
+  {heading:'PAY_TEST',message:'SALARY_TEST',url:'/notifications#987654321',destination:`/notifications#push=${jobKey}`},
+  {heading:'OTHER_TEST',message:'GUEST_TEST',url:'/unknown/GUEST_TEST',destination:`/notifications#push=${jobKey}`},
   {heading:'CHAT_TEST',message:'CHAT_TEST',url:'/inbox',destination:'/inbox'},
   {heading:'EVENT_TEST',message:'EVENT_TEST',url:'/tournaments',destination:'/tournaments'},
   {heading:'NEW_KIND_TEST',message:'UNCLASSIFIED_TEST',url:undefined,destination:undefined},
- ])('keeps private text off lock screens for $heading and sends only a generic landing path',async ({destination,...notification})=>{
+ ])('keeps private text off lock screens for $heading and sends no original deep link',async ({destination,...notification})=>{
   const result=await run({notification});
   expect(result.status).toBe(200);
   const sent=JSON.parse(result.fetch.mock.calls[0][1].body as string);
@@ -40,6 +40,16 @@ describe('actual push handler acknowledgement boundary (provider mocked)',()=>{
   expect(sent.contents.vi).toBe('Bạn có thông báo mới. Mở ứng dụng để xem.');
   for(const text of Object.values(sent.contents))expect(text).toEqual(expect.stringMatching(/\S/));
   expect(JSON.stringify(sent)).not.toMatch(/_TEST|987654321|0912345678/);
+ });
+ it('uses the same opaque reference after retry, independent of private path changes', async()=>{
+  const key='55555555-5555-4555-8555-555555555555';
+  for(const url of ['/chat/groups/PRIVATE_TEST','/inbox?club=PRIVATE_TEST']){
+   const result=await run({key,notification:{heading:'TEST',message:'TEST',url}});
+   const sent=JSON.parse(result.fetch.mock.calls[0][1].body as string);
+   expect(sent.url).toBe('/notifications#push='+key);
+   expect(sent.idempotency_key).toBe(key);
+   expect(JSON.stringify(sent)).not.toContain('PRIVATE_TEST');
+  }
  });
  it('passes the exact durable UUID job key through the documented provider contract',async()=>{
   const result=await run();const [url,options]=result.fetch.mock.calls[0];

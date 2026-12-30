@@ -53,10 +53,11 @@ Deno.serve(async (req) => {
   };
   // Internal routes can contain customer, club or payroll data even in the path.
   // Keep deep links in the authenticated feed, including for old outbox retries.
+  // The existing job UUID is a locator only. Recipient checks and RLS still apply.
   if (payload.url) {
     notification.url = payload.url === "/inbox" || payload.url === "/tournaments"
       ? payload.url
-      : "/notifications";
+      : `/notifications#push=${jobKey}`;
   }
 
   try {
