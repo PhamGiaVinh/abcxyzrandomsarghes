@@ -4449,3 +4449,11 @@ Tra VP-AI-07, Storage và sổ tới 2d362cfa7. Migration 070 đối chiếu tr�
 - Vitest phát hiện thiếu phần hiển thị ở 10 ca mới. Sau sửa 378/378 đạt, typecheck assistant-owner, thứ tự SQL 2/2 và Vite TEST 1798649996733. Sau sửa xuống dòng tiền tệ chạy lại 10 ca bị ảnh hưởng, typecheck và Chromium với Vite TEST 1798650250422. PostgreSQL 17 từ schema lưu trữ, PostgREST 14.1, Auth và Telegram mô phỏng. Kiểm hai nguồn có giá trị khác 0 bằng SQL và Vitest. Thử thiếu chứng từ, sai nguồn, trùng dòng, sai bản và sai số hoàn.
 - Chromium 390/820/1440 trên đơn bot kỳ trước hủy 70.000 ₫ và hoàn giá vốn 10.000 ₫. Chênh lệch −60.000 ₫. Nhóm nhân viên có AI hỗ trợ không có đơn trong ca trình duyệt. Ảnh vp-owner-route-OFnrpm/food-margin-*.png. Kiểm rollback, luồng gốc trước và sau 227 migration với 69 bảng AI khóa.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-1ef62d2d7.sha256, SHA-256 3AF0E4D528032D37ADA4DE03218B8CC282431ED7C10703A01603A12F7938E059. Chưa UAT, chưa chạy trên môi trường đích.
+
+### VP-AI-07 · Bản tin riêng của chủ CLB và giá vốn F&B · bb6526542
+
+Tra VP-AI-07, Storage và sổ tới 1ef62d2d7. Migration 071 và rollback bọc RPC nhận việc hiện có, giữ phạm vi gửi của 057. So khớp nguồn CRM, Digest V2, cùng CLB, ngày, revision, thời điểm đọc, chứng từ và quyền nhận V2. Phần bổ sung chỉ gồm giá vốn sau hoàn và chênh lệch cho từng nhóm, không gửi mã đơn hay dòng kho. Phải dừng nhận việc và chờ xử lý xong trước khi thay RPC. Chưa triển khai Edge telegram-player-assistant hay áp dụng SQL.
+
+- Deno cached-only với grammY giả lập. Ca mới thất bại trước sửa, sau sửa 72/72 đạt, gồm số âm, dữ liệu mâu thuẫn, thiếu nguồn, độ dài và liên kết. Kiểm tra thứ tự SQL 2/2. PostgreSQL 17 trên schema lưu trữ kiểm hàm tổng hợp của đơn hủy 70.000 ₫ hoàn giá vốn 10.000 ₫, sai CLB, revision, lệch thu và tắt nhận V2. Kiểm quyền gọi và khôi phục định nghĩa RPC.
+- PostgREST 14.1 và Telegram mô phỏng kiểm gửi một lần khi thiếu nguồn kho. Số khác 0 kiểm riêng ở SQL và Deno, chưa xác nhận gửi thật. Dùng lại bản web TEST 1798650250422 do chỉ đổi SQL và Edge. Kiểm nghiệp vụ gốc trước và sau 228 migration với 69 bảng AI khóa. Chưa UAT hoặc phát hành.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-bb6526542.sha256, SHA-256 E26BD70567B1CCD899CF8089718C4DDFF006C6927A684AB57E97E24AC5E1EE48. Ảnh ở C:/Users/Lenovo/AppData/Local/VinPokerEvidence/ai-1231/vp-owner-route-3swoM3.
