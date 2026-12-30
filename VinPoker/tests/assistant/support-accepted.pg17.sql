@@ -82,6 +82,8 @@ BEGIN
      att uuid:=gen_random_uuid(); t0 timestamptz:=hi-interval '4 hours'; t1 timestamptz:=hi-interval '3 hours';
      part jsonb; other_tbl uuid; other_sess uuid:=gen_random_uuid();
      pause_at timestamptz:=t0+interval '30 minutes'; resume_at timestamptz:=t0+interval '35 minutes';
+     later uuid:=gen_random_uuid(); handoff timestamptz:=t0+interval '45 minutes';
+     first_piece jsonb; middle_piece jsonb; last_piece jsonb;
    BEGIN
      SELECT g.id INTO STRICT tbl FROM public.game_tables g WHERE g.club_id=a AND NOT EXISTS(
        SELECT FROM public.table_sessions s WHERE s.game_table_id=g.id AND s.opened_at<t1 AND (s.closed_at IS NULL OR s.closed_at>t0))
@@ -93,11 +95,16 @@ BEGIN
        VALUES(sess,a,tbl,'tournament',tour,t0,pause_at),(other_sess,a,other_tbl,'tournament',tour,resume_at,t1);
      INSERT INTO public.dealers(id,club_id,full_name,status) VALUES(dealer,a,'TEST private dealer','active');
      INSERT INTO public.dealer_attendance(id,dealer_id,shift_date,status,current_state,check_in_time,check_out_time)
-       VALUES(att,dealer,d,'checked_out','checked_out',t0,t1);
+       VALUES(att,dealer,d,'checked_out','checked_out',t0,handoff),
+         (later,dealer,d,'checked_out','checked_out',handoff,t1);
      INSERT INTO public.dealer_assignments(attendance_id,table_id,assigned_at,released_at,status,swing_due_at,dealer_id,club_id,table_session_id)
        VALUES(att,tbl,t0,pause_at,'completed',pause_at,dealer,a,sess),
-         (att,other_tbl,resume_at,t1,'completed',t1,dealer,a,other_sess);
+         (att,other_tbl,resume_at,handoff,'completed',handoff,dealer,a,other_sess),
+         (later,other_tbl,handoff,t1,'completed',t1,dealer,a,other_sess);
      part:=jsonb_build_object('attendance_id',att,'segment_start',t0,'segment_end',t1);
+     first_piece:=part||jsonb_build_object('segment_end',pause_at);
+     middle_piece:=part||jsonb_build_object('segment_start',resume_at,'segment_end',handoff);
+     last_piece:=part||jsonb_build_object('attendance_id',later,'segment_start',handoff);
      INSERT INTO public.dealer_pt_wage_payments(dealer_id,club_id,amount_vnd,minutes_paid,hourly_rate_vnd_snapshot,
        covered_from,covered_to,paid_at,paid_by,created_by,idempotency_key,voided_at,accrual_policy_snapshot)
      SELECT dealer,a,71000+n,55,80000,t0,t1,CASE WHEN n=4 THEN hi ELSE t1+n*interval '1 minute' END,
@@ -111,9 +118,12 @@ BEGIN
          WHEN 7 THEN jsonb_build_array(part||jsonb_build_object('segment_end',pause_at),
            part||jsonb_build_object('segment_end',pause_at))
          WHEN 8 THEN jsonb_build_array(part||jsonb_build_object('segment_end',pause_at),'{}'::jsonb)
-         ELSE jsonb_build_array(part||jsonb_build_object('segment_end',pause_at),
-           part||jsonb_build_object('segment_start',resume_at)) END)
-       FROM generate_series(0,8) n;
+         WHEN 9 THEN jsonb_build_array(first_piece,middle_piece,last_piece||jsonb_build_object('attendance_id',att))
+         WHEN 10 THEN jsonb_build_array(first_piece,middle_piece,last_piece||jsonb_build_object('segment_end','bad'))
+         WHEN 11 THEN jsonb_build_array(first_piece,last_piece||jsonb_build_object('segment_start',resume_at))
+         WHEN 12 THEN jsonb_build_array(first_piece,middle_piece,last_piece,last_piece)
+         ELSE jsonb_build_array(last_piece,first_piece,middle_piece) END)
+       FROM generate_series(0,12) n;
    END;
  END;
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at)
@@ -160,7 +170,8 @@ BEGIN
        affected_dealer_ids,effective_at,reason,before_snapshot,after_snapshot,diff)
      SELECT a,ARRAY[x.table_id],ARRAY[x.attendance_id],ARRAY[x.dealer_id],x.assigned_at,
        'TEST corrected shift','{}','{}','{}' FROM public.dealer_assignments x
-       WHERE x.table_session_id=(journal#>>'{ptReceipts,0,sessions,0}')::uuid;
+       WHERE (journal#>'{ptReceipts,0,sessions}') ? x.table_session_id::text
+       ORDER BY x.assigned_at DESC LIMIT 1;
      SET LOCAL ROLE authenticated;
      IF NOT (public.assistant_tour_expenses(a,d,1,tour) @> '{"ptPaid":null,"ptReceipts":[]}'::jsonb)
      THEN RAISE EXCEPTION 'corrected shift attributed'; END IF;

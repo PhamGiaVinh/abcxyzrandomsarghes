@@ -153,6 +153,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const ptShifts = next.pop();
+      if (ptShifts !== "20270130000049_assistant_tour_pt_shifts.sql") throw Error("Unexpected PT shifts migration");
       const ptSessions = next.pop();
       if (ptSessions !== "20270130000048_assistant_tour_pt_sessions.sql") throw Error("Unexpected PT sessions migration");
       const ptReceipts = next.pop();
@@ -290,9 +292,13 @@ try {
       sql("\\i supabase/pending-migrations/" + ptReceipts,db);
       const beforeSessions = journal();
       sql("\\i supabase/pending-migrations/" + ptSessions,db);
+      const beforeShifts = journal();
+      sql("\\i supabase/pending-migrations/" + ptShifts,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
       checkToolCatalog(query => sql(query, db));
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + ptShifts,db);
+        if(journal()!==beforeShifts) throw Error("PT shifts rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + ptSessions,db);
         if(journal()!==beforeSessions) throw Error("PT sessions rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + ptReceipts,db);
