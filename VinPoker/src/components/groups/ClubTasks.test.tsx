@@ -1,6 +1,6 @@
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {beforeEach,expect,it,vi} from 'vitest';
-import {TaskWorkspace} from './ClubTasks';
+import {ClubTasks,TaskWorkspace,useTaskClubs} from './ClubTasks';
 
 const rpc=vi.hoisted(()=>vi.fn());
 vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc}}));
@@ -476,4 +476,59 @@ it('does not revive a submitted command as a fresh draft when its reply is lost'
     expect(await screen.findByLabelText('clubTasks.description')).toHaveValue('');
     expect(rpc.mock.calls.filter(([name])=>name==='club_task_create_v2')).toHaveLength(1);
   }finally{hidden.mockRestore()}
+});
+
+const a={id:club,name:'CLB A'}, b={id:booking,name:'CLB B'};
+function WorkTab(){
+  const work=useTaskClubs('me');
+  return work.list.length ? <ClubTasks {...work} chat={id=><p>room-{id}</p>}/> : null;
+}
+
+function roster(initial:typeof a[]){
+  let list=initial;
+  rpc.mockImplementation(async(name,args)=>name==='club_task_clubs_v1'
+    ? {data:list} : {data:{...data,club:args.p_club}});
+  render(<WorkTab/>);
+  return async(next:typeof a[])=>{
+    list=next;
+    await act(async()=>{fireEvent(window,new Event('online'));});
+  };
+}
+it.each(['direct','empty','failed'] as const)('requires selection after losing B via %s and never opens A on its own',async mode=>{
+  const refresh=roster([a,b]);
+  fireEvent.click(await screen.findByText(b.name));
+  await screen.findByText('room-'+b.id);
+  expect(await screen.findByText('clubTasks.create')).toBeVisible();
+  if(mode==='empty')await refresh([]);
+  if(mode==='failed'){
+    rpc.mockRejectedValueOnce(new Error('failed'));
+    await refresh([b]);
+  }
+  await refresh([a]);
+  expect(screen.queryByText('room-'+b.id)).toBeNull();
+  expect(screen.queryByText('room-'+a.id)).toBeNull();
+  expect(screen.queryByText('clubTasks.create')).toBeNull();
+  expect(screen.getByText('clubTasks.chooseClub')).toBeVisible();
+  expect(rpc.mock.calls.filter(([n,args])=>n==='club_task_board_v1'&&args.p_club===a.id)).toHaveLength(0);
+  await refresh([a,b]);
+  expect(screen.queryByText('room-'+b.id)).toBeNull();
+  await refresh([a]);
+  fireEvent.click(screen.getByRole('button',{name:a.name}));
+  expect(await screen.findByText('room-'+a.id)).toBeVisible();
+});
+it('keeps an initial single club when access expands and requires a choice if that club disappears',async()=>{
+  const refresh=roster([b]);
+  await screen.findByText('room-'+b.id);
+  await refresh([a,b]);
+  expect(screen.getByRole('button',{name:b.name})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByText('room-'+b.id)).toBeVisible();
+  await refresh([a]);
+  expect(screen.queryByText('room-'+a.id)).toBeNull();
+});
+it('never takes a choice on behalf of someone offered two clubs',async()=>{
+  const refresh=roster([a,b]);
+  await screen.findByText(a.name);
+  await refresh([b]);
+  expect(screen.queryByText('room-'+b.id)).toBeNull();
+  expect(screen.getByRole('button',{name:b.name})).toBeVisible();
 });

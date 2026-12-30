@@ -2327,6 +2327,7 @@
     "send": "보내기"
   },
   "clubTasks": {
+    "chooseClub": "메시지와 업무를 볼 클럽을 선택하세요",
     "reviewSummary": "배정할 업무",
     "openTasks": "진행 중",
     "myTasks": "내 작업",

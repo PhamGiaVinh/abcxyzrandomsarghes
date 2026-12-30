@@ -2563,6 +2563,7 @@
     "send": "Gửi"
   },
   "clubTasks": {
+    "chooseClub": "Chọn CLB để mở tin nhắn và công việc",
     "reviewSummary": "Nội dung sẽ giao",
     "openTasks": "Đang mở",
     "myTasks": "Việc của tôi",

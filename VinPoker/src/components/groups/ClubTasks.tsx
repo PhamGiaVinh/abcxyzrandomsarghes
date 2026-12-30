@@ -40,12 +40,19 @@ function useLabels(){
 }
 // This hook lives inside the inbox's keyed account/session boundary.
 export function useTaskClubs(actor:string|null){
+  // Only the first verified roster can auto-open a sole club. An empty
+  // selection after losing access must survive the Work tab unmounting.
+  const [selected,setClub]=useState<string>();
   const [list,setList]=useState<z.infer<typeof clubs>>([]);
   const [failed,setFailed]=useState(false);
   const {refresh}=useInboxReadLane(actor,
     async()=>clubs.parse(await rpc('club_task_clubs_v1')),
-    rows=>{setList(rows);setFailed(false)},
-    ()=>{setList([]);setFailed(true)});
+    rows=>{
+      setClub(previous=>previous===undefined && rows.length===1
+        ? rows[0].id : rows.find(c=>c.id===previous)?.id ?? '');
+      setList(rows);setFailed(false);
+    },
+    ()=>{setClub('');setList([]);setFailed(true)});
   useEffect(()=>{
     if(!actor)return;
     const check=()=>{if(!document.hidden&&navigator.onLine)void refresh()};
@@ -58,15 +65,15 @@ export function useTaskClubs(actor:string|null){
       window.removeEventListener('online',check);
     };
   },[actor,refresh]);
-  return {list,failed,refresh};
+  return {list,failed,refresh,selected,setClub};
 }
 
-export function ClubTasks({list,chat}:{list:z.infer<typeof clubs>;chat?:(club:string)=>React.ReactNode}){
+export function ClubTasks({list,selected,setClub,chat}:{selected?:string;setClub:(club:string)=>void;list:z.infer<typeof clubs>;chat?:(club:string)=>React.ReactNode}){
   const label=useLabels();
-  const [selected,setClub]=useState('');
-  const club=list.find(c=>c.id===selected)?.id??(list.length===1?list[0].id:'');
+  const club=list.find(c=>c.id===selected)?.id??'';
   return <section aria-label={label('title')} className="space-y-3">
-    <div className="flex flex-wrap gap-2">{list.map(c=>list.length===1
+    {!club&&<p role="status" className="text-sm text-muted-foreground">{label('chooseClub')}</p>}
+    <div className="flex flex-wrap gap-2">{list.map(c=>list.length===1&&club
       ?<h2 key={c.id} className="font-semibold [overflow-wrap:anywhere]">{c.name}</h2>
       :<Button key={c.id} className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere] aria-pressed:border-[#e6b773] aria-pressed:bg-[#841226] aria-pressed:text-white"
           aria-pressed={club===c.id} variant="outline" onClick={()=>setClub(c.id)}>{c.name}</Button>)}</div>

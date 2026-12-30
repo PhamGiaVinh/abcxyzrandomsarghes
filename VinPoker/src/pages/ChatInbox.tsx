@@ -304,7 +304,7 @@ const ScopedChatInbox = () => {
           {hasWork && <TabsTrigger value="work"><BriefcaseBusiness className="h-5 w-4"/>{t("inboxSpaces.work")}</TabsTrigger>}
         </TabsList>
         {hasWork && (tab === "work" || workVisited) && <TabsContent forceMount value="work" className="mt-3 data-[state=inactive]:hidden">
-          <ClubTasks list={work.list} chat={FEATURES.workChat ? club => <WorkChat club={club} actor={user.id}/> : undefined}/>
+          <ClubTasks list={work.list} selected={work.selected} setClub={work.setClub} chat={FEATURES.workChat ? club => <WorkChat club={club} actor={user.id}/> : undefined}/>
         </TabsContent>}
 
         <TabsContent value="dm" className="mt-3">
