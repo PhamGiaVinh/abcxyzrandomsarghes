@@ -1,8 +1,8 @@
 import {useLocation,useNavigate} from 'react-router-dom';
 import {threadField,threadHeader,threadSend,threadFrame,useThreadViewport} from '@/hooks/useThreadScreen';
 import {ThreadFind} from './ThreadFind';
-import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {ChevronLeft,Send,ClipboardPlus} from 'lucide-react';
+import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {ChevronLeft,Send,ClipboardPlus,Loader2,RotateCw} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {z} from 'zod';
 import {Button} from '@/components/ui/button';
@@ -16,7 +16,7 @@ const message=z.object({seq,body:z.string(),sent_at:z.string(),mine:z.boolean(),
 type Room=z.infer<typeof room>;
 type Message=z.infer<typeof message>;
 type Position={seq:number;offset:number;latest:number};
-type Draft={body:string;request:string};
+type Draft={body:string;request:string;state?:'sending'|'unknown'};
 type Props={club:string;clubName?:string;actor:string;beforeRooms?:React.ReactNode;section?:'exchange'|'notice'|'hidden'};
 class DeniedWorkError extends Error {}
 class TemporaryWorkError extends Error {}
@@ -89,6 +89,11 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
     return ()=>cancelAnimationFrame(frame);
   },[returning,visit,rowIndex]);
   const current=visible.find(r=>r.key===selected);
+  const activeRoom=useRef<string>();
+  useLayoutEffect(()=>{
+    activeRoom.current=current?.key;
+    return ()=>{activeRoom.current=undefined};
+  },[current?.key]);
   const label=(r:Room)=>r.key==='notice'?t('workChat.notice'):r.key.startsWith('dept:')?t('clubTasks.'+r.label):r.label;
   useEffect(()=>{
     let alive=true,queued=false;
@@ -145,9 +150,14 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   if(section==="hidden")return null;
   if(error)return <>{beforeRooms}<Button variant="outline" onClick={()=>reload(n=>n+1)}>{t('clubTasks.retry')}</Button></>;
   if(current)return <Thread key={selected+":"+current.writable} club={club} channel={current} title={label(current)} tick={tick}
-    clubName={clubName} denied={()=>{
+    clubName={clubName} settled={()=>{if(activeRoom.current===current.key)update(n=>n+1)}} denied={()=>{
       inboxVersion.current++;
       drafts.current.delete(current.key);positions.current.delete(current.key);
+      if(activeRoom.current!==current.key){
+        setRooms(list=>list.filter(room=>room.key!==current.key));
+        setVisit(v=>v?.key===current.key?undefined:v);
+        return;
+      }
       setRooms([]);setVisit(undefined);setError(true);
     }} positions={positions.current} drafts={drafts.current} back={()=>navigate(-1)}/>;
   return <>{beforeRooms}<div data-work-inbox ref={list} className="divide-y">{visible.map(r=><button key={r.key} onClick={e=>open(r.key,e.currentTarget)}
@@ -159,20 +169,26 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   </button>)}</div></>;
 }
 
-function Thread({club,clubName,channel,title,tick,drafts,back,denied,positions}:{positions:Map<string,Position>;denied:()=>void;club:string;clubName?:string;channel:Room;title:string;tick:number;drafts:Map<string,Draft>;back:()=>void}){
+function Thread({club,clubName,channel,title,tick,drafts,back,denied,settled,positions}:{settled:()=>void;positions:Map<string,Position>;denied:()=>void;club:string;clubName?:string;channel:Room;title:string;tick:number;drafts:Map<string,Draft>;back:()=>void}){
   const {t,i18n}=useTranslation();
   const dateFormat=useMemo(()=>new Intl.DateTimeFormat(i18n?.resolvedLanguage,{dateStyle:'short',timeStyle:'short'}),[i18n?.resolvedLanguage]);
   const key=channel.key;
   const [messages,setMessages]=useState<Message[]>([]);
-  const [body,setBody]=useState(drafts.get(key)?.body??'');
-  const [failed,setFailed]=useState(false),[unknown,setUnknown]=useState(false);
+  // A thread can unmount on backgrounding while its send is still in flight.
+  // The workspace owns the request and its state until the server settles it.
+  const [draft,setDraft]=useState(()=>drafts.get(key));
+  useLayoutEffect(()=>{setDraft(drafts.get(key))},[drafts,key,tick]);
+  const body=draft?.body??'';
+  const sendStatusId=useId();
+  const busy=draft?.state==='sending';
+  const [failed,setFailed]=useState(false);
   const root=useThreadViewport(!failed);
-  const [busy,setBusy]=useState(false),[older,setOlder]=useState(false);
+  const [older,setOlder]=useState(false);
   const [more,setMore]=useState(false),[refresh,bump]=useState(0);
   const [source,setSource]=useState<number>();
   const incomingTime=useRef<HTMLTimeElement>(null),area=useRef<HTMLDivElement>(null);
   const mounted=useRef(false);
-  const sending=useRef(false),reading=useRef(false),pinned=useRef(true);
+  const reading=useRef(false),pinned=useRef(true);
   const restore=useRef<Position|undefined>(positions.get(key));
   const seen=useRef(0),anchor=useRef<number|null>(null),epoch=useRef(0);
   const [paging,setPaging]=useState(false);
@@ -217,8 +233,8 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied,positions}:
       const page=pages.reverse().flat();
       setFailed(false);
       const draft=drafts.get(key);
-      if(draft&&page.some(m=>m.request===draft.request)){
-        drafts.delete(key);setBody('');setUnknown(false);
+      if(draft&&page.some(m=>m.mine&&m.request===draft.request)){
+        drafts.delete(key);setDraft(undefined);
       }
       if(before){
         if(page.length&&area.current)anchor.current=area.current.scrollHeight-area.current.scrollTop;
@@ -306,19 +322,23 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied,positions}:
   }
   async function send(){
     const pending=drafts.get(key);
-    if(!channel.writable||sending.current||!pending?.body.trim())return;
-    sending.current=true;setBusy(true);
+    if(!channel.writable||pending?.state==='sending'||!pending?.body.trim())return;
+    const inFlight:Draft={...pending,state:'sending'};
+    drafts.set(key,inFlight);setDraft(inFlight);
     try{
       seq.parse(await call('work_send_v1',{...args,p_body:pending.body.trim(),p_request:pending.request}));
-      if(drafts.get(key)?.request===pending.request){drafts.delete(key);setBody('')}
-      setUnknown(false);pinned.current=true;
+      if(drafts.get(key)!==inFlight)return;
+      drafts.delete(key);
+      if(mounted.current)pinned.current=true;
     }catch(cause){
+      // A page receipt, revoked membership or a new draft supersedes this request.
+      if(drafts.get(key)!==inFlight)return;
       if(cause instanceof DeniedWorkError){
-        if(mounted.current)denied();
-        else if(drafts.get(key)?.request===pending.request)drafts.delete(key);
-      }else setUnknown(true);
+        denied();return;
+      }
+      drafts.set(key,{...pending,state:'unknown'});
     }
-    finally{sending.current=false;setBusy(false);bump(n=>n+1)}
+    settled();
   }
   return <div ref={root} data-work-thread className={threadFrame+" min-w-0 max-lg:!mt-0 lg:!h-[clamp(16rem,calc(100dvh-22rem),36rem)]"}>
     <div className={threadHeader+" relative min-w-0 lg:rounded-t-2xl"}>
@@ -345,12 +365,21 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied,positions}:
         <div className="h-px"/>
       </div>
       {more&&<Button variant="secondary" onClick={()=>{if(area.current)area.current.scrollTop=area.current.scrollHeight}}>{t('bookingSupport.more')}</Button>}
-      {unknown&&<p role="alert">{t('clubTasks.changed')}</p>}
+      {draft?.state&&<p id={sendStatusId} className="shrink-0 px-4 pt-2 text-sm text-foreground" role={busy?'status':'alert'}>
+        {busy?t('workChat.sending'):t('workChat.retryHint')}
+      </p>}
       {channel.writable&&<form className="flex shrink-0 items-end gap-2 p-2" onSubmit={e=>{e.preventDefault();void send()}}>
         <textarea className={threadField} rows={1} maxLength={4000} disabled={busy}
           aria-label={t('workChat.write')} placeholder={t('workChat.write')} value={body}
-          onChange={e=>{setBody(e.target.value);drafts.set(key,{body:e.target.value,request:crypto.randomUUID()});setUnknown(false)}}/>
-        <Button className={threadSend} disabled={!body.trim()||busy} aria-label={t('workChat.send')}><Send className="size-4"/></Button>
+          onChange={e=>{
+            const next={body:e.target.value,request:crypto.randomUUID()};
+            drafts.set(key,next);setDraft(next);
+          }}/>
+        <Button className={threadSend} disabled={!body.trim()||busy} aria-label={t('workChat.send')}
+          aria-describedby={draft?.state?sendStatusId:undefined} aria-busy={busy}>
+          {busy?<Loader2 className="size-4 motion-safe:animate-spin"/>:
+            draft?.state==='unknown'?<RotateCw className="size-4"/>:<Send className="size-4"/>}
+        </Button>
       </form>}
       {source&&FEATURES.clubTasks&&channel.canAssign&&<div className="max-h-[45%] shrink-0 overflow-y-auto overscroll-contain px-2 pb-2"><TaskWorkspace key={source} club={club} origin={{room:key,seq:source}}/></div>}
     </>}
