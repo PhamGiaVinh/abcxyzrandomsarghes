@@ -345,7 +345,7 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
     <div className="h-full flex flex-col gap-3">
       {/* Toolbar */}
       <div className="flex items-center gap-2 flex-wrap">
-        <Button size="sm" variant="outline" className="h-8 text-xs" onClick={fetchData} disabled={loading}>
+        <Button size="sm" variant="outline" className="min-h-11 text-sm" onClick={fetchData} disabled={loading}>
           <RefreshCw className={`w-3.5 h-3.5 mr-1 ${loading ? "animate-spin" : ""}`} /> Làm mới
         </Button>
         <div className="flex-1" />
@@ -353,7 +353,7 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
           <Button
             size="sm"
             variant={standbyAccrualEnabled ? "outline" : "default"}
-            className="h-8 text-xs"
+            className="min-h-11 text-sm"
             onClick={openPolicyDialog}
             disabled={loading || savingPolicy}
           >
@@ -370,7 +370,7 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
             onApply={handleGlobalPolicySave}
           />
         )}
-        <div className="text-[11px] text-zinc-500">
+        <div className="text-xs text-foreground/80">
           {clubAccrualMode === "continuous_standby"
             ? "Tính cả thời gian chờ trong pool · phiếu đã chốt hiển thị riêng"
             : "Lương theo giờ · số dư chưa chốt và phiếu đã chốt"}
@@ -378,18 +378,18 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
       </div>
 
       {/* Summary */}
-      {!loading && !error && snapshotClubRef.current === activeClubId && <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-2.5">
-          <div className="text-[11px] text-zinc-500 uppercase tracking-wider">PT đang làm</div>
-          <div className="text-base font-semibold text-emerald-400">{workingCount}/{dealers.length}</div>
+      {!loading && !error && snapshotClubRef.current === activeClubId && <div className="grid gap-2 sm:grid-cols-3">
+        <div className="bg-card text-card-foreground border border-border rounded-lg px-3 py-2 flex flex-wrap gap-x-3 items-center justify-between sm:block min-w-0 [overflow-wrap:anywhere]">
+          <div className="text-xs text-foreground/80 font-medium">PT đang làm</div>
+          <div className="text-lg tabular-nums font-semibold text-foreground">{workingCount}/{dealers.length}</div>
         </div>
-        <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-2.5">
-          <div className="text-[11px] text-zinc-500 uppercase tracking-wider">Tổng tạm tính chưa chốt</div>
-          <div className="text-base font-semibold text-amber-400 font-mono">{formatVND(totalUnpaid)}</div>
+        <div className="bg-card text-card-foreground border border-border rounded-lg px-3 py-2 flex flex-wrap gap-x-3 items-center justify-between sm:block min-w-0 [overflow-wrap:anywhere]">
+          <div className="text-xs text-foreground/80 font-medium">Tổng tạm tính chưa chốt</div>
+          <div className="text-lg tabular-nums font-semibold text-primary font-mono">{formatVND(totalUnpaid)}</div>
         </div>
-        <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-2.5">
-          <div className="text-[11px] text-zinc-500 uppercase tracking-wider">Đã trả (phiên này)</div>
-          <div className="text-base font-semibold text-emerald-400 font-mono">{formatVND(paidSession)}</div>
+        <div className="bg-card text-card-foreground border border-border rounded-lg px-3 py-2 flex flex-wrap gap-x-3 items-center justify-between sm:block min-w-0 [overflow-wrap:anywhere]">
+          <div className="text-xs text-foreground/80 font-medium">Đã trả (phiên này)</div>
+          <div className="text-lg tabular-nums font-semibold text-foreground font-mono">{formatVND(paidSession)}</div>
         </div>
       </div>}
 
@@ -400,7 +400,7 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
       )}
 
       {!loading && !error && snapshotClubRef.current === activeClubId && dealers.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-16 text-zinc-500">
+        <div className="flex flex-col items-center justify-center py-16 text-foreground/80">
           <Coins className="w-10 h-10 mb-3 opacity-40" />
           <p className="text-sm">Chưa có dealer part-time đang hoạt động</p>
         </div>
@@ -413,26 +413,26 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
             const bal = liveBalance(d);
             const accrual = getPtWageAccrualPresentation(d);
             return (
-              <div key={d.dealer_id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-3.5">
+              <div key={d.dealer_id} className="bg-card text-card-foreground border border-border rounded-xl p-3.5">
                 <div className="flex items-center justify-between">
-                  <div className="font-medium text-white">{d.full_name}</div>
+                  <div className="font-semibold text-card-foreground min-w-0 [overflow-wrap:anywhere]">{d.full_name}</div>
                   {d.current_shift_open ? (
-                    <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400 border border-emerald-500/40 rounded-full px-2 py-0.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Đang làm
+                    <span className="inline-flex items-center gap-1.5 text-xs text-foreground border border-emerald-500/40 rounded-full px-2 py-0.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 motion-safe:animate-pulse" /> Đang làm
                     </span>
                   ) : (
-                    <span className="text-[11px] text-zinc-500 border border-zinc-700 rounded-full px-2 py-0.5">Nghỉ</span>
+                    <span className="text-xs text-foreground/80 border border-border rounded-full px-2 py-0.5">Nghỉ</span>
                   )}
                 </div>
 
-                <div className="flex items-end justify-between gap-3 mt-3">
+                <div className="flex flex-wrap items-end justify-between gap-3 mt-3 border-t border-border pt-3 [overflow-wrap:anywhere]">
                   <div>
-                    <div className="text-[10px] text-zinc-500 uppercase tracking-wider">Tạm tính chưa chốt</div>
-                    <div className={`text-2xl font-semibold font-mono ${d.current_shift_open ? "text-emerald-400" : "text-white"}`}>
+                    <div className="text-xs text-foreground/80 font-medium">Tạm tính chưa chốt</div>
+                    <div className="text-2xl font-semibold tabular-nums text-card-foreground">
                       {formatVND(bal)}
                     </div>
                   </div>
-                  <div className="text-right text-[11px] text-zinc-400">
+                  <div className="text-right text-xs text-foreground/80">
                     {d.current_shift_open && d.current_shift_start && (
                       <div><Clock className="w-3 h-3 inline -mt-0.5 mr-1" /><span className="font-mono">{fmtHMS(nowMs - new Date(d.current_shift_start).getTime())}</span></div>
                     )}
@@ -440,8 +440,8 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 mt-3">
-                  <div className="text-[11px] text-zinc-500 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
+                  <div className="text-xs text-foreground/80 min-w-0">
                     <div className="flex items-center gap-1">
                       <Info className="w-3 h-3 shrink-0" />
                       <span>{accrual.label}</span>
@@ -455,7 +455,7 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
                   {!readOnly && !finalizeStatements && (
                     <Button
                       size="sm"
-                      className="h-8 text-xs bg-emerald-600 hover:bg-emerald-500 text-white"
+                      className="min-h-11 text-sm bg-emerald-800 hover:bg-emerald-900 text-white"
                       onClick={() => openPay(d)}
                       disabled={bal < 1}
                     >
@@ -483,15 +483,15 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-center">
-              <div className="text-[10px] text-zinc-500 uppercase tracking-wider">Số dư hiện tại (≈)</div>
-              <div className="text-2xl font-semibold font-mono text-emerald-400 mt-1">
+            <div className="bg-card text-card-foreground border border-border rounded-lg p-3 text-center">
+              <div className="text-xs text-foreground/80 font-medium">Số dư hiện tại (≈)</div>
+              <div className="text-2xl font-semibold font-mono text-foreground mt-1">
                 {payDealer ? formatVND(liveBalance(payDealer)) : "—"}
               </div>
-              <div className="text-[10px] text-zinc-500 mt-1">Số tiền cuối cùng do máy chủ tính tại thời điểm xác nhận</div>
+              <div className="text-xs text-foreground/80 mt-1">Số tiền cuối cùng do máy chủ tính tại thời điểm xác nhận</div>
             </div>
             <div>
-              <Label className="text-xs text-zinc-400">Hình thức</Label>
+              <Label className="text-xs text-foreground/80">Hình thức</Label>
               <Select value={payMethod} onValueChange={setPayMethod}>
                 <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -501,13 +501,13 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
               </Select>
             </div>
             <div>
-              <Label className="text-xs text-zinc-400">Mã tham chiếu (tuỳ chọn)</Label>
-              <Input value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="VD: phiếu chi #123" className="bg-zinc-900 border-zinc-700 text-white" />
+              <Label className="text-xs text-foreground/80">Mã tham chiếu (tuỳ chọn)</Label>
+              <Input value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="VD: phiếu chi #123" className="bg-background border-input text-foreground" />
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPayOpen(false)} disabled={paying}>Huỷ</Button>
-            <Button className="bg-emerald-600 hover:bg-emerald-500 text-white" onClick={handlePay} disabled={paying}>
+            <Button className="bg-emerald-800 hover:bg-emerald-900 text-white" onClick={handlePay} disabled={paying}>
               {paying ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Wallet className="w-4 h-4 mr-1" />}
               Xác nhận &amp; reset
             </Button>
@@ -527,18 +527,18 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
           </DialogHeader>
           <div className="space-y-3">
             <div>
-              <Label htmlFor="pt-wage-policy-reason" className="text-xs text-zinc-400">Lý do thay đổi</Label>
+              <Label htmlFor="pt-wage-policy-reason" className="text-xs text-foreground/80">Lý do thay đổi</Label>
               <Textarea
                 id="pt-wage-policy-reason"
                 value={policyReason}
                 onChange={(event) => setPolicyReason(event.target.value)}
                 maxLength={PT_WAGE_POLICY_REASON_LIMIT}
                 placeholder="Ghi lý do để lưu audit"
-                className="mt-1 bg-zinc-900 border-zinc-700 text-white"
+                className="mt-1 bg-background border-input text-foreground"
               />
-              <div className="mt-1 text-right text-[11px] text-zinc-500">{policyReason.length}/{PT_WAGE_POLICY_REASON_LIMIT}</div>
+              <div className="mt-1 text-right text-xs text-foreground/80">{policyReason.length}/{PT_WAGE_POLICY_REASON_LIMIT}</div>
             </div>
-            <label className="flex items-start gap-2 text-sm text-zinc-300 cursor-pointer">
+            <label className="flex items-start gap-2 text-sm text-foreground/80 cursor-pointer">
               <Checkbox
                 checked={policyAcknowledged}
                 onCheckedChange={(checked) => setPolicyAcknowledged(checked === true)}
@@ -554,7 +554,7 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
           <DialogFooter>
             <Button variant="outline" onClick={() => setPolicyOpen(false)} disabled={savingPolicy}>Huỷ</Button>
             <Button
-              className={standbyAccrualEnabled ? "bg-amber-600 hover:bg-amber-500 text-white" : "bg-emerald-600 hover:bg-emerald-500 text-white"}
+              className={standbyAccrualEnabled ? "bg-amber-800 hover:bg-amber-900 text-white" : "bg-emerald-800 hover:bg-emerald-900 text-white"}
               onClick={handlePolicySave}
               disabled={savingPolicy || !policyAcknowledged || !policyReason.trim()}
             >
