@@ -201,6 +201,10 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     if (p === "/rest/v1/rpc/list_owner_daily_digest_clubs") {
       return send([{ club_id: club, club_name: "VinPoker TEST" }]);
     }
+    if (local?.archivedOwner && p === "/rest/v1/rpc/assistant_effort_receipt") {
+      const result=await local.read("assistant_effort_receipt",req.postDataJSON(),denied);
+      return send(result.data,result.status);
+    }
     if (pgV2 && p === "/rest/v1/rpc/assistant_owner_operating_sources") {
       const result=await local.read("assistant_owner_operating_sources",req.postDataJSON(),denied);
       return send(result.data,result.status);
@@ -415,6 +419,10 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       }
       const orders=page.getByRole("region",{name:"Đơn bot tạo trong ngày"});
       await orders.getByText("2 đơn",{exact:true}).waitFor();
+      const morning=page.getByRole("navigation",{name:"Tóm tắt đầu ngày"});
+      await morning.getByRole("button",{name:"Đơn bot tạo 2",exact:true}).click();
+      await orders.locator("li").first().waitFor();
+      assert.deepEqual(await orders.locator("li").allTextContents(),report.registrations.bot);
       const summary=page.getByText("Giải "+initial.tour+" · 2 lượt qua bot",{exact:true});
       await summary.click();
       const group=summary.locator("..");
@@ -589,8 +597,23 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.equal(await page.locator("dd").filter({ hasText: /^283$/ }).count(), 0);
     }
     if (local) {
-      await page.getByText("3 phiếu còn tồn lúc 06:00", { exact: true })
-        .click();
+      if(local.archivedOwner){
+        const morning=page.getByRole("navigation",{name:"Tóm tắt đầu ngày"});
+        await page.getByText("Đăng nhập thành công!",{exact:true}).waitFor({state:"hidden"});
+        await morning.getByRole("button",{name:"Tài khoản nhận phản hồi 14",exact:true}).click();
+        assert.equal(await page.locator('[data-morning="served"]').evaluate(el=>document.activeElement===el),true);
+        await morning.getByText("Xem thời gian tiết kiệm",{exact:true}).click();
+        await morning.getByText(/Ước tính lúc lập bản tin/).waitFor();
+        assert.equal(await morning.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+        await morning.screenshot({path:join(out,"morning-"+width+".png")});
+        await morning.getByRole("button",{name:"AI giải quyết 0/12",exact:true}).click();
+        const transferred=page.locator('[data-morning="case-staff"]');
+        await transferred.locator("li").first().waitFor();
+        assert.equal(await transferred.locator("li").count(),12);
+        await transferred.locator("summary").click();
+        await morning.getByRole("button",{name:"Phiếu nhân viên còn mở 3",exact:true}).click();
+        console.log("PASS morning receipt, 14 peers, 3 open tickets and effort",width);
+      } else await page.getByText("3 phiếu còn tồn lúc 06:00", { exact: true }).click();
       await page.getByText("Từ ngày trước · 1 · Mở trong ngày · 2").waitFor();
       assert.equal(responses[0].status, 200);
       const report = responses[0].data;

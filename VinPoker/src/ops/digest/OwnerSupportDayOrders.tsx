@@ -261,16 +261,24 @@ function SeatRefresh({scope,zone,original,bot}:{scope:SeatScope;zone:string;
   </section>;
 }
 
-export function PaidSeats({ registrations, zone, scope }: { scope: SeatScope; registrations: z.infer<typeof registrationSchema>; zone: string }) {
+export function verifiedSeats(registrations: z.infer<typeof registrationSchema>) {
   const parsed = seatCheckSchema.safeParse(registrations.seatCheck);
-  const unavailable = <p>Chưa có dữ liệu đối chiếu ghế cho nhóm thu đủ.</p>;
-  if (!parsed.success) return unavailable;
-  const { states, botPaid, asOf } = parsed.data;
+  if (!parsed.success) return;
+  const { states, botPaid } = parsed.data;
   const bot = new Set(registrations.bot);
   const expected = new Set(registrations.paid.filter(id => bot.has(id)));
   if (Object.keys(states).length !== registrations.paid.length ||
       registrations.paid.some(id => !states[id]) ||
-      botPaid.some(id => !expected.delete(id)) || expected.size) return unavailable;
+      botPaid.some(id => !expected.delete(id)) || expected.size) return;
+  return {data:parsed.data,bot};
+}
+
+export function PaidSeats({ registrations, zone, scope }: { scope: SeatScope; registrations: z.infer<typeof registrationSchema>; zone: string }) {
+  const parsed=verifiedSeats(registrations);
+  const unavailable = <p>Chưa có dữ liệu đối chiếu ghế cho nhóm thu đủ.</p>;
+  if (!parsed) return unavailable;
+  const {states,botPaid,asOf}=parsed.data;
+  const {bot}=parsed;
   let checked;
   try {
     checked = new Intl.DateTimeFormat("vi-VN", {
@@ -310,7 +318,7 @@ export function PaidSeats({ registrations, zone, scope }: { scope: SeatScope; re
     {seatKeys.map(key => {
       const rows = registrations.paid.filter(id => states[id] === key);
       const title = seatLabels[key];
-      return <details key={key} className="border-t border-white/10">
+      return <details key={key} data-morning={"seat-"+key} className="border-t border-white/10">
         <summary className="cursor-pointer py-2">{title} · {rows.length}</summary>
         <ul className="max-h-44 overflow-auto break-all text-xs">
           {rows.map(id => <li key={id} className="py-1">{id}{bot.has(id) && " · Qua bot"}</li>)}

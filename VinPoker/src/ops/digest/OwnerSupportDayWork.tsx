@@ -100,7 +100,7 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
   }
   if (!ids.length) return null;
   return (
-    <details className="border-t border-white/10 py-3">
+    <details data-morning="work" className="border-t border-white/10 py-3">
       <summary className="cursor-pointer">
         Thời gian tiết kiệm · {verified ? "Phiếu AI đủ điều kiện và phiếu nhân viên đã đóng" : "Phiếu đã chuyển nhân viên và đóng"}
       </summary>

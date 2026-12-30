@@ -1,4 +1,5 @@
 import { validClubDay } from "./ownerDigestV2";
+import { verifiedSeats } from "./OwnerSupportDayOrders";
 import OwnerDigestSources, { matchesCrmSource } from "./OwnerDigestSources";
 import type { OwnerDailyDigestReport } from "./ownerDailyDigestReadAdapter";
 import { LanguageQuality, qualityMatchesSources, qualitySchema } from "./OwnerSupportDayQuality";
@@ -15,6 +16,7 @@ import FoodSales from "./OwnerSupportDayFoodSales";
 import Queue, { Policy } from "./OwnerSupportDayQueue";
 import { Timing, timingSchema, timingMatchesSources } from "./OwnerSupportDayTiming";
 import Work from "./OwnerSupportDayWork";
+import { effortLabel, shift, verifyWork } from "./ownerWorkEvidence";
 import IntakeCosts from "./OwnerSupportDayIntakeCosts";
 import Costs, { SnapshotCosts } from "./OwnerSupportDayCosts";
 import AnswerReview from "./OwnerSupportDayReview";
@@ -220,12 +222,14 @@ function handoffStatus(report: z.infer<typeof schema>) {
   }
   return { active, closed: staff.length - active.size, links, groups, states };
 }
+function noNewCases(report:z.infer<typeof schema>) {
+  const { activity, staffRequestRoots, verifiedCases } = report;
+  return activity && activityKeys.every(key => activity[key].length === 0) &&
+    verifiedCases && Object.keys(verifiedCases).length === 0 && staffRequestRoots && hasTicketCoverage(report);
+}
 function StandaloneCases({ report }: { report: z.infer<typeof schema> }) {
   if (!report.standaloneCases) {
-    const { activity, staffRequestRoots, verifiedCases } = report;
-    const quiet = activity && activityKeys.every(key => activity[key].length === 0) &&
-      verifiedCases && Object.keys(verifiedCases).length === 0 && staffRequestRoots &&
-      hasTicketCoverage(report);
+    const quiet = noNewCases(report);
     return <div className="my-3 rounded-xl border border-white/10 p-3">
       {quiet ? <>
         <strong>0 yêu cầu độc lập qua Telegram</strong>
@@ -237,7 +241,7 @@ function StandaloneCases({ report }: { report: z.infer<typeof schema> }) {
   const status = handoffStatus(report);
   const pending = entries.filter(([id, row]) => row.outcome === "open" || status?.active.has(id));
   const percent = new Intl.NumberFormat("vi-VN", { style: "percent", maximumFractionDigits: 1 });
-  return <section className="my-3 rounded-xl border border-white/10 p-3">
+  return <section data-morning="cases" tabIndex={-1} className="my-3 rounded-xl border border-white/10 p-3">
     <strong>{entries.length} yêu cầu độc lập qua Telegram</strong>
     <p className="text-sm">Tính theo mã yêu cầu bắt đầu trong ngày, chốt lúc 06:00. Không gồm tin trả lời theo luồng, lượt làm rõ hay phiếu tiếp nối đã xác nhận.</p>
     {status ? <div className="my-2 rounded-lg bg-white/5 p-2 text-sm">
@@ -261,7 +265,7 @@ function StandaloneCases({ report }: { report: z.infer<typeof schema> }) {
     {Object.entries(outcomeLabels).map(([key, label]) => {
       const rows = entries.filter(([, row]) => row.outcome === key);
       const summary = label + " · " + rows.length + " (" + percent.format(rows.length / entries.length) + ")";
-      return rows.length ? <details key={key}>
+      return rows.length ? <details key={key} data-morning={"case-"+key}>
         <summary className="cursor-pointer py-2">{summary}</summary>
         <ul className="max-h-56 space-y-2 overflow-auto text-xs [overflow-wrap:anywhere]">
           {rows.map(([id, row]) => <li key={id}>Yêu cầu {id} · <span className="whitespace-nowrap">Nguồn {row.source}</span>
@@ -297,8 +301,7 @@ const servedSchema = z.object({
   both: z.array(z.object({ support: events.element, lookup: ids.element })),
 });
 
-function DailyBotOrders({ report }: { report: z.infer<typeof schema> }) {
-  const [showSources, setShowSources] = useState(false);
+function dailyOrders(report: z.infer<typeof schema>) {
   const { registrations, bookings: travel, food } = report;
   const groups = [
     { label: "Đăng ký", ids: registrations?.bot },
@@ -308,6 +311,12 @@ function DailyBotOrders({ report }: { report: z.infer<typeof schema> }) {
   ];
   const missing = groups.filter(group => !group.ids);
   const total = missing.length ? null : groups.reduce((sum, group) => sum + (group.ids?.length ?? 0), 0);
+  return {groups,missing,total};
+}
+
+function DailyBotOrders({ report }: { report: z.infer<typeof schema> }) {
+  const [showSources, setShowSources] = useState(false);
+  const {groups,missing,total}=dailyOrders(report);
   return <section aria-label="Đơn bot tạo trong ngày" className="space-y-3 rounded-xl border border-white/10 p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-semibold">Đơn bot tạo trong ngày</h3>
@@ -324,7 +333,7 @@ function DailyBotOrders({ report }: { report: z.infer<typeof schema> }) {
       Mỗi mã đơn tính một lần, kể cả đơn đã hủy. Phòng và xe chỉ tính khi đã xác nhận đặt.
       Một hành trình có thể gồm nhiều đơn.
     </p>
-    {groups.some(g => g.ids?.length) && <details onToggle={e => setShowSources(e.currentTarget.open)}>
+    {groups.some(g => g.ids?.length) && <details data-morning="orders" onToggle={e => setShowSources(e.currentTarget.open)}>
       <summary className="cursor-pointer py-3">Xem mã đơn theo dịch vụ</summary>
       {showSources && groups.map(({ label, ids }) => ids?.length ? <div key={label} className="border-t border-white/10 py-2">
         <h4 className="text-sm font-semibold">{label} · {ids.length}</h4>
@@ -336,24 +345,29 @@ function DailyBotOrders({ report }: { report: z.infer<typeof schema> }) {
   </section>;
 }
 
-function ServedAccounts({ report }: { report: z.infer<typeof schema> }) {
-  if (report.telegramServed === undefined) {
-    if (report.supportAccepted === undefined) return null;
+function acceptedPeers(report:z.infer<typeof schema>) {
     const peers = events.safeParse(report.supportAccepted);
     const a = report.activity;
     const accepted = a && new Set([...a.answers, ...a.offers, ...a.decisions, ...a.clarifications]);
     if (!peers.success || !a || !accepted || peers.data.length > a.contacts.length ||
       Boolean(peers.data.length) !== Boolean(accepted.size) ||
       new Set(peers.data).size !== peers.data.length || peers.data.some(id => !accepted.has(id))) {
-      return <p>Tài khoản CSKH · Cần đối soát mã sự kiện.</p>;
+      return;
     }
+    return peers;
+}
+function ServedAccounts({ report }: { report: z.infer<typeof schema> }) {
+  if (report.telegramServed === undefined) {
+    if (report.supportAccepted === undefined) return null;
+    const peers=acceptedPeers(report);
+    if (!peers) return <p>Tài khoản CSKH · Cần đối soát mã sự kiện.</p>;
     return <section aria-label="Phản hồi CSKH qua Telegram" className="space-y-2 rounded-lg border border-white/10 p-3">
       <h4 className="font-semibold">Telegram đã nhận phản hồi CSKH cho {peers.data.length} tài khoản</h4>
       <p className="text-sm text-emerald-100/80">
         Mỗi tài khoản chỉ tính một lần trước giờ chốt. Chưa đủ dữ liệu để gộp các lượt tra cứu riêng.
         Telegram nhận tin chưa có nghĩa khách đã đọc.
       </p>
-      <details>
+      <details data-morning="support">
         <summary className="cursor-pointer py-2">Mã phản hồi đại diện</summary>
         <ul className="max-h-44 overflow-auto break-all text-xs">
           {peers.data.map(id => <li key={id} className="py-1 font-mono">{id}</li>)}
@@ -361,27 +375,10 @@ function ServedAccounts({ report }: { report: z.infer<typeof schema> }) {
       </details>
     </section>;
   }
-  const parsed = servedSchema.safeParse(report.telegramServed);
-  const lookups = lookupSchema.safeParse(report.privateLookups);
-  const a = report.activity;
-  const conflict = <p>Tài khoản Telegram · Cần đối soát mã sự kiện.</p>;
-  if (!parsed.success || !lookups.success || !a) return conflict;
-  const { supportOnly, lookupOnly, both } = parsed.data;
-  const p = lookups.data;
-  const support = [...supportOnly, ...both.map(row => row.support)];
-  const lookup = [...lookupOnly, ...both.map(row => row.lookup)];
-  const accepted = new Set([...a.answers, ...a.offers, ...a.decisions, ...a.clarifications]);
-  const receipts = new Set([...p.ticket, ...p.food, ...p.journey]);
-  if (support.length > a.contacts.length || Boolean(support.length) !== Boolean(accepted.size) ||
-    !lookup.length || new Set(support).size !== support.length || new Set(lookup).size !== lookup.length ||
-    support.some(key => !accepted.has(key)) || lookup.some(key => !receipts.has(key))) return conflict;
-  const groups = [
-    ["Chỉ CSKH", supportOnly],
-    ["Chỉ tra cứu riêng", lookupOnly],
-    ["Cả hai", both.map(row => row.support + " · " + row.lookup)],
-  ] as const;
-  return <section aria-label="Tài khoản Telegram đã có phản hồi" className="space-y-2 rounded-lg border border-white/10 p-3">
-    <h4 className="font-semibold">Telegram đã nhận phản hồi cho {supportOnly.length + lookupOnly.length + both.length} tài khoản</h4>
+  const groups=servedGroups(report);
+  if (!groups) return <p>Tài khoản Telegram · Cần đối soát mã sự kiện.</p>;
+  return <section data-morning="served" tabIndex={-1} aria-label="Tài khoản Telegram đã có phản hồi" className="space-y-2 rounded-lg border border-white/10 p-3">
+    <h4 className="font-semibold">Telegram đã nhận phản hồi cho {groups.reduce((n,[,rows])=>n+rows.length,0)} tài khoản</h4>
     <p className="text-sm text-emerald-100/80">
       Mỗi tài khoản Telegram chỉ tính một lần. Gồm tin CSKH xếp hàng trong ngày và được nhận trước giờ chốt,
       cùng các lượt tra cứu riêng đã ghi nhận. Số này không cho biết khách đã đọc tin hay chưa.
@@ -395,6 +392,26 @@ function ServedAccounts({ report }: { report: z.infer<typeof schema> }) {
       </ul>
     </details>)}
   </section>;
+}
+function servedGroups(report:z.infer<typeof schema>) {
+  const parsed = servedSchema.safeParse(report.telegramServed);
+  const lookups = lookupSchema.safeParse(report.privateLookups);
+  const a = report.activity;
+  if (!parsed.success || !lookups.success || !a) return;
+  const { supportOnly, lookupOnly, both } = parsed.data;
+  const p = lookups.data;
+  const support = [...supportOnly, ...both.map(row => row.support)];
+  const lookup = [...lookupOnly, ...both.map(row => row.lookup)];
+  const accepted = new Set([...a.answers, ...a.offers, ...a.decisions, ...a.clarifications]);
+  const receipts = new Set([...p.ticket, ...p.food, ...p.journey]);
+  if (support.length > a.contacts.length || Boolean(support.length) !== Boolean(accepted.size) ||
+    !lookup.length || new Set(support).size !== support.length || new Set(lookup).size !== lookup.length ||
+    support.some(key => !accepted.has(key)) || lookup.some(key => !receipts.has(key))) return;
+  return [
+    ["Chỉ CSKH", supportOnly],
+    ["Chỉ tra cứu riêng", lookupOnly],
+    ["Cả hai", both.map(row => row.support + " · " + row.lookup)],
+  ] as const;
 }
 
 const nightEvidence = z.array(z.object({
@@ -772,7 +789,7 @@ function OwnerPanel({ club, day, digest, sourceRevision, onAccessDenied }: Props
     <button type="button" className="min-h-11 underline" onClick={() => setDenied(false)}>Thử lại</button>
   </section>;
   return (
-    <section className="my-4 space-y-3 rounded-2xl border border-emerald-300/20 bg-[#07100c] p-4 text-white">
+    <section data-support-panel className="my-4 space-y-3 rounded-2xl border border-emerald-300/20 bg-[#07100c] p-4 text-white">
       <h2 id="support-day" className="text-lg font-semibold">Chăm sóc khách hàng</h2>
       {day
         ? <Snapshot digest={digest} onDenied={onDenied} sourceRevision={sourceRevision} key={club + ":" + day + ":" + sourceRevision} club={club} day={day} />
@@ -797,7 +814,7 @@ function Backlog({ report }: { report: z.infer<typeof schema> }) {
   const tickets = [...sources.waiting, ...sources.assigned];
   const carried = tickets.filter(id => !opened.has(id)).length;
   if (!backlog) return <strong className="text-xl">0 phiếu còn tồn lúc 06:00</strong>;
-  return <details>
+  return <details data-morning="backlog">
     <summary className="cursor-pointer py-2 text-xl font-semibold">{backlog} phiếu còn tồn lúc 06:00</summary>
     <p className="text-sm">Từ ngày trước · {carried} · Mở trong ngày · {backlog - carried}</p>
     <ul className="max-h-64 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
@@ -807,6 +824,86 @@ function Backlog({ report }: { report: z.infer<typeof schema> }) {
       </li>)}
     </ul>
   </details>;
+}
+
+function workIds(report:z.infer<typeof schema>) {
+  return [...report.sources.closed.filter(id=>!report.closedForRelink?.includes(id)),
+    ...Object.keys(report.verifiedCases ?? {})];
+}
+
+function Morning({club,report,onDenied}:{club:string;report:z.infer<typeof schema>;onDenied:()=>void}) {
+  const [effort,setEffort]=useState<ReturnType<typeof verifyWork>|"loading"|"missing"|"failed"|null>(null);
+  const ids=workIds(report);
+  async function readEffort() {
+    setEffort("loading");
+    const {day,revision}=report;
+    try {
+      const {supabase}=await import("@/integrations/supabase/client");
+      const r=await supabase.rpc("assistant_effort_receipt" as never,{
+        p_club:club,p_day:day,p_revision:revision,
+      } as never);
+      if(r.status===401 || r.status===403 || r.error?.code==="42501") return onDenied();
+      if(r.error) throw r.error;
+      setEffort(r.data===null?"missing":verifyWork(r.data,{club,day,revision,ids},shift(day,-30),shift(day,-1)));
+    } catch {setEffort("failed");}
+  }
+  const supportOnly=report.telegramServed===undefined;
+  const served=supportOnly ? acceptedPeers(report)?.data.length :
+    servedGroups(report)?.reduce((n,[,rows])=>n+rows.length,0);
+  const cases=report.standaloneCases ? Object.values(report.standaloneCases) : noNewCases(report)?[]:undefined;
+  const count=(key:string)=>cases?.filter(row=>row.outcome===key).length;
+  const seats=report.registrations && verifiedSeats(report.registrations);
+  const waiting=seats && Object.values(seats.data.states).filter(s=>s==="waiting").length;
+  const review=seats && Object.values(seats.data.states).filter(s=>s==="review").length;
+  function jump(button:HTMLButtonElement,key:string) {
+    const target=button.closest("[data-support-panel]")?.querySelector<HTMLElement>(`[data-morning="${key}"]`);
+    if (!target) return;
+    if (key==="cases") target.querySelectorAll<HTMLDetailsElement>("details[data-morning^='case-']").forEach(d=>{d.open=true;});
+    if (target instanceof HTMLDetailsElement) target.open=true;
+    const focus=target instanceof HTMLDetailsElement ? target.querySelector("summary") : target;
+    focus?.focus({preventScroll:true});
+    target.scrollIntoView?.({block:key==="cases"?"start":"center"});
+  }
+  function metric(label:string,value:number|null|undefined,key:string,attention=false) {
+    const number=value==null?"—":key==="case-verified" ? (cases?.length ? value+"/"+cases.length : "Không có yêu cầu") : value;
+    const showAll=key==="case-verified" && value===0 && !!cases?.length;
+    return <button type="button" disabled={!value && !showAll} onClick={e=>jump(e.currentTarget,showAll?"cases":key)}
+      className="flex min-h-16 flex-col justify-between rounded-lg bg-white/5 px-3 py-2 text-left enabled:hover:bg-white/10">
+      <span className="text-sm text-white/85">{label}</span>
+      <strong className={"text-xl tabular-nums "+(value && attention?"text-amber-200":"text-emerald-200")}>{number}</strong>
+    </button>;
+  }
+  return <nav aria-label="Tóm tắt đầu ngày" className="space-y-2 rounded-xl border border-emerald-300/20 p-3">
+    <h3 className="font-semibold">Tóm tắt đầu ngày</h3>
+    <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+      {metric(supportOnly?"Tài khoản nhận CSKH":"Tài khoản nhận phản hồi",served,supportOnly?"support":"served")}
+      {metric("Đơn bot tạo",dailyOrders(report).total,"orders")}
+      {metric("AI giải quyết",count("verified"),"case-verified")}
+      {metric("Phía AI còn mở",count("open"),"case-open",true)}
+      {metric("Phiếu nhân viên còn mở",hasTicketCoverage(report)?report.backlog:null,"backlog",true)}
+      {metric("Thu đủ, chờ ghế",waiting,"seat-waiting",true)}
+    </div>
+    <div className="flex flex-wrap gap-x-4 text-sm">
+      {!!count("staff") && <button className="min-h-11 underline" type="button" onClick={e=>jump(e.currentTarget,"case-staff")}>Chuyển người · {count("staff")}</button>}
+      {!!count("unknown") && <button className="min-h-11 text-amber-200 underline" type="button" onClick={e=>jump(e.currentTarget,"case-unknown")}>Chưa phân loại · {count("unknown")}</button>}
+      {!!review && <button className="min-h-11 text-amber-200 underline" type="button" onClick={e=>jump(e.currentTarget,"seat-review")}>Cần kiểm tra ghế · {review}</button>}
+    </div>
+    <p className="text-xs leading-5 text-white/75">Telegram đã tiếp nhận tin, chưa biết khách đã đọc. Tỷ lệ AI tính trên yêu cầu mới trong ngày. Phiếu gồm cả tồn cũ. Ghế tính toàn CLB tại lúc đối chiếu. Dấu — là thiếu dữ liệu.</p>
+    <div className="flex flex-wrap gap-x-4 text-sm text-emerald-200">
+      {ids.length ? <button type="button" disabled={effort==="loading"} className="min-h-11 underline" onClick={readEffort}>
+        {effort==="loading"?"Đang đọc số đo…":"Xem thời gian tiết kiệm"}</button> :
+        <span className="py-3">Chưa có phiếu để đo thời gian</span>}
+      <button type="button" className="min-h-11 underline" onClick={e=>jump(e.currentTarget,"finance")}>Đối chiếu tài chính</button>
+    </div>
+    {effort && effort!=="loading" && <div role="status" className="text-sm">
+      {typeof effort==="string" ? <p>{effort==="missing"?"Chưa có số đo của bản tin này.":"Chưa xác minh được số đo."}</p> : <>
+        <strong>{effortLabel(effort.savedSeconds)}</strong>
+        <p>Ước tính lúc lập bản tin · Đủ số đo {effort.cases.filter(c=>c.saved!==null).length}/{ids.length} phiếu</p>
+        <p>{effort.from} – {effort.until} · {new Set(effort.cases.flatMap(c=>c.samples??[])).size} mẫu riêng biệt</p>
+      </>}
+      <button type="button" className="min-h-11 underline" onClick={e=>jump(e.currentTarget,"work")}>Xem cách tính và mã phiếu</button>
+    </div>}
+  </nav>;
 }
 
 function Snapshot({ club, day, digest, onDenied, sourceRevision }: { club: string; day: string; digest?: OwnerDailyDigestReport; onDenied: () => void; sourceRevision?: number }) {
@@ -880,8 +977,9 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision }: { club: strin
       {report && (
         <>
           <p className="text-sm">{report.timezone} · Bản {report.revision}{historical && " · Lịch sử"}</p>
+          <Morning key={"morning:"+report.revision} club={club} report={report} onDenied={onDenied} />
           <OwnerDigestSources onDenied={onDenied} club={club} report={report} digest={digest} />
-          <DailyBotOrders key={report.revision} report={report} />
+          <DailyBotOrders key={"orders:"+report.revision} report={report} />
           <SnapshotCosts key={"costs-" + report.revision} value={report.modelCosts}
             closed={report.sources.closed.filter(id => !report.closedForRelink?.includes(id))}
             verified={report.verifiedCases} />
@@ -1062,9 +1160,8 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision }: { club: strin
               <li key={id}>{id} · Tin {event}</li>)}</ul>
           </details>}
           <Work key={"work:"+report.revision} club={club} day={day} revision={report.revision}
-            verified={report.verifiedCases} ids={[...report.sources.closed.filter(id=>!report.closedForRelink?.includes(id)),
-              ...Object.keys(report.verifiedCases ?? {})]} />
-          <AnswerReview key={report.revision} club={club} ids={[...new Set([
+            verified={report.verifiedCases} ids={workIds(report)} />
+          <AnswerReview key={"answers:"+report.revision} club={club} ids={[...new Set([
             ...(report.feedback?.unresolved ?? []), ...(report.activity?.answers ?? []),
           ])]} />
           {report.quality && <LanguageQuality quality={report.quality} />}

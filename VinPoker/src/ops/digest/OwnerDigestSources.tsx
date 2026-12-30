@@ -135,7 +135,7 @@ export default function OwnerDigestSources({club,report,digest,onDenied}:{
     : !sameInstant(snapshot.asOf,source.readAt) ? "Khác thời điểm dữ liệu"
     : data.freshnessState !== "FRESH" ? "Digest V2 thiếu một phần dữ liệu"
     : "Cùng kỳ và thời điểm đọc";
-  return <details className="rounded-xl border border-white/15 px-3 text-sm [overflow-wrap:anywhere]">
+  return <details data-morning="finance" className="rounded-xl border border-white/15 px-3 text-sm [overflow-wrap:anywhere]">
     <summary className="cursor-pointer py-3">Đối chiếu nguồn · <span>{status}</span></summary>
     <dl className="space-y-2 pb-3">
       <div><dt className="font-semibold">CRM &amp; AI · Bản {report.revision}</dt>

@@ -54,6 +54,25 @@ const load = () =>
   fireEvent.click(screen.getByRole("button", { name: "Xem báo cáo CSKH" }));
 const digest = parseOwnerDailyDigestArtifact(ownerDailyDigestV2Fixture);
 const crmSource = {club:digest.clubId, day, revision:1, readAt:data.generatedAt};
+it.each(["negative","missing","wrong","denied"])("loads morning effort only from the matching delivery · %s",async mode=>{
+  const ticket=crypto.randomUUID(),sample=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,closed:1,sources:{...data.sources,closed:[ticket]}}});
+  render(panel());
+  load();
+  const morning=within(await screen.findByRole("navigation",{name:"Tóm tắt đầu ngày"}));
+  rpc.mockResolvedValueOnce(mode==="denied"?{status:403}:{data:mode==="missing"?null:{
+    club:"a",day,revision:mode==="wrong"?2:1,from:"2026-11-01",until:"2026-11-30",savedSeconds:-20,
+    cases:[{id:ticket,kind:"faq",locale:"vi",complexity:1,handling:65,rework:15,n:1,samples:[sample],median:60,saved:-20}],
+    sampleEvidence:{[sample]:{day:"2026-11-12",seconds:60,locale:"vi",kind:"faq",complexity:1}},
+  }});
+  fireEvent.click(morning.getByText("Xem thời gian tiết kiệm"));
+  await waitFor(()=>expect(rpc).toHaveBeenLastCalledWith("assistant_effort_receipt",{p_club:"a",p_day:day,p_revision:1}));
+  if(mode==="negative"){
+    await morning.findByText("Tốn thêm 20 giây");
+    expect(morning.getByText(/1 mẫu riêng biệt/)).toBeTruthy();
+  } else if(mode==="denied") await screen.findByText(/Quyền xem báo cáo đã thay đổi/);
+  else await morning.findByText(mode==="missing"?"Chưa có số đo của bản tin này.":"Chưa xác minh được số đo.");
+});
 it.each(["ok","waiting","origin","double","manual","wrongSum","unknown"])("compares finance with operating fees · %s",async mode=>{
   render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,registrations:1,
     attendance:0,entries:0,staffCount:0,rakeAmount:24000,fnbAmount:null,
@@ -937,6 +956,12 @@ it("distinguishes standalone questions from replies, pending handoffs and ticket
   render(panel());
   load();
   await screen.findByText("4 yêu cầu độc lập qua Telegram");
+  const morning=within(screen.getByRole("navigation",{name:"Tóm tắt đầu ngày"}));
+  fireEvent.click(morning.getByRole("button",{name:"AI giải quyết 1/4"}));
+  expect(screen.getByText("AI giải quyết có xác nhận · 1 (25%)").closest("details")?.open).toBe(true);
+  fireEvent.click(morning.getByRole("button",{name:"Phía AI còn mở 1"}));
+  expect(screen.getByText("Còn mở phía AI · 1 (25%)").closest("details")?.open).toBe(true);
+  expect(morning.getByText("Chưa phân loại · 1")).toBeTruthy();
   for (const label of ["AI giải quyết có xác nhận","Đã chuyển nhân viên","Còn mở phía AI","Chưa phân loại"]) {
     expect(screen.getByText(label + " · 1 (25%)")).toBeTruthy();
   }
@@ -1397,6 +1422,9 @@ it("groups paid bot registrations by state and excludes other channels and later
   expect(group.getByText("Chờ ghế · 1").parentElement?.textContent).toContain(waiting);
   expect(group.getByText("Có ghế · 1").parentElement?.textContent).toContain(id);
   expect(screen.getByText("Đã thu đủ, đang chờ ghế · 2")).toBeTruthy();
+  const morning=within(screen.getByRole("navigation",{name:"Tóm tắt đầu ngày"}));
+  fireEvent.click(morning.getByRole("button",{name:"Thu đủ, chờ ghế 2"}));
+  expect(screen.getByText("Đã thu đủ, đang chờ ghế · 2").closest("details")?.open).toBe(true);
   expect(rpc).toHaveBeenCalledTimes(1);
 });
 
@@ -1459,6 +1487,7 @@ it("reconciles daily bot orders by service ID and clears proofs on club change",
   const view = render(panel());
   load();
   const group = within(await screen.findByRole("region", {name: "Đơn bot tạo trong ngày"}));
+  expect(screen.getByRole("navigation",{name:"Tóm tắt đầu ngày"})).toBeTruthy();
   expect(group.getByText("4 đơn")).toBeTruthy();
   fireEvent.click(group.getByText("Xem mã đơn theo dịch vụ"));
   expect((await group.findAllByRole("listitem")).map(el => el.textContent)).toEqual([id, room, ride, meal]);
