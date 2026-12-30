@@ -204,17 +204,23 @@ export function createOwnerRuntime(
         }
         return label + guests + " khách · " + registrations + " đăng ký · " + attended + " khách đã đến";
       };
-      const brief = [
+      const heading = [
         "CSKH · " + clubLabel(job.name),
         job.day + " · Bản " + count(job.revision),
         servedLine(),
+      ];
+      const contactDetails = [
         "Tài khoản có tin CSKH xếp hàng: " + count(job.contacts),
         ...lookupLines,
+      ];
+      const core = [
         verified,
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
         count(job.assigned),
         effortLine(job.effort, job.effortCoverage, job),
         orderTotal(),
+      ];
+      const registrationDetails = [
         "Lượt đăng ký tạo trong ngày (kể cả hủy): " + count(job.orders) +
         " · Người chơi: " + count(orderSubset(job.players)),
         "Bot tạo: " + count(botOrders) + " · Tổng re-entry: " +
@@ -222,10 +228,10 @@ export function createOwnerRuntime(
         (withinOrders(job.reentries) ? count(job.orders - job.reentries) : "—"),
         "Tỷ trọng đăng ký qua bot · " + registrationShare,
         ...(cohort == null ? [] : [tourLine()]),
-        contribution,
-        "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
-        " đêm · Chuyến xe: " + count(job.rides),
       ];
+      const serviceCounts =
+        "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
+        " đêm · Chuyến xe: " + count(job.rides);
       const requests = intake.length ? intake : ["Yêu cầu độc lập qua Telegram: Chưa đủ dữ liệu"];
       const complaints = complaintLines(job.queue, job.waiting, job.assigned);
       const uncertain = "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain);
@@ -261,7 +267,7 @@ export function createOwnerRuntime(
         campaignLines(job.privateCampaigns, job.campaignRegistrations, job.orders, job.reentries).join("\n"),
       ];
       const summary = [
-        ...brief,
+        ...heading, ...contactDetails, ...core, ...registrationDetails, contribution, serviceCounts,
         "",
         ...survey,
         ...requests,
@@ -324,9 +330,12 @@ export function createOwnerRuntime(
         encodeURIComponent(club) + "&date=" + job.day +
         "&supportRevision=" + job.revision + "#support-day";
       // Keep each alert with its cohort and cutoff when the daily summary alone exceeds Telegram's limit.
+      // In the short version reserve space for the response deadline before optional breakdowns.
+      const brief = [...heading, ...core, sla, contribution];
       const priority = [
         requests.join("\n"), ...complaints, uncertain, seating.join("\n"), flight,
-        ...serviceWork, bundleWork, sla, reminders, backlog, ...outcomes,
+        ...serviceWork, bundleWork, reminders, backlog, registrationDetails.join("\n"),
+        serviceCounts, ...contactDetails, ...outcomes,
       ];
       const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup), brief, priority);
       let message = null;

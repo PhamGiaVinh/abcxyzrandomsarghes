@@ -420,37 +420,57 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     cancellations: { opening: n, received: 2 * n, approved: n, declined: n, pending: n, nights: n, rides: 0 },
     foodCreated: n, foodPaid: n, foodShipped: n, foodCancelled: n, csat: 4.5, ratingCount: n,
   };
-  const crowded = fixture("ok", {
-    ...large,
-    privateLookups: { ticket: n, food: n, journey: n, accounts: n },
-    telegramServed: { supportOnly: 0, both: n, lookupOnly: n },
-    reminderDelivery: { accepted: n, suppressed: n, unknown: n, pending: n },
-    queue: { ...large.queue, intakeStaffOpen: n, intakeStaffClosed: 0,
-      complaints: n, waitingComplaints: n, unclassified: n, reopenEligible: n, reopened: n, reopenExcluded: n },
-    botSeats: { seated: 0, waiting: n, review: 0, closed: 0, refunded: 0 },
-    flightReview: { pending: n, bot: n },
-    entryCheckins: { people: n, visits: n },
-    roomAllotment: { matched: true, capacity: n, reserved: n, percent: 100 },
-    foodCreated: 3 * n, foodPaid: 2 * n, foodWork: { open: n, paidOpen: n },
-  });
-  crowded.enable();
-  if (await crowded.runtime.dispatch() !== "accepted" || crowded.sends.length !== 1) throw Error("compact send");
-  const compact = crowded.sends[0];
-  if (compact.length > 4096 || !compact.endsWith("&supportRevision=1#support-day") ||
-    !compact.includes("Xem báo cáo đầy đủ trên web.")) throw Error("compact link");
-  for (const marker of [
-    "Bot tạo trong ngày (kể cả hủy) · " + (6 * n) + " đơn · Trong đó F&B " + (3 * n),
-    "Chờ ghế " + n + " · Cần kiểm tra " + n,
-    "đăng ký cần kiểm tra · Bot tạo " + n,
-    "Tin nhân viên chưa rõ kết quả: " + n,
-    "Lời nhắc lịch giải · Telegram nhận " + n + " · Chặn " + n + " · Chưa rõ " + n + " · Đang xử lý lúc 06:00 " + n,
-    "Yêu cầu độc lập qua Telegram: " + 4 * n,
-    "Khiếu nại còn mở lúc 06:00 · " + n,
-    "Đơn cần kiểm tra khi xác nhận: " + 4 * n,
-    "Chưa giao và chưa hủy lúc 06:00: " + n + " · Trong đó đã thu " + n,
-    "Còn chờ " + n,
-    "Một phần " + n + " · Cần kiểm tra " + n,
-  ]) if (compact.split(marker).length !== 2) throw Error("lost or repeated " + marker);
+  const amounts = { sales: n, reversals: n, priorPeriodReversals: n };
+  const margin = { cost: n, difference: -n };
+  const measured = {
+    tourCohort: { guests: n, registrations: n, attended: n },
+    foodRevenue: { bot: 0, assisted: 0, breakdown: { bot: amounts, assisted: amounts } },
+    foodMargins: { bot: margin, assisted: margin },
+    campaignRegistrations: { accounts: n, orders: n, reentries: 0 },
+    slaAtClose: Object.fromEntries(["support", "floor", "cashier", "service", "security", "tracker"].map(dept =>
+      [dept, { late: n / 4, within: 0, unrated: 0, replied: dept === "support" ? n / 2 : 0 }])),
+  };
+  for (const extra of [undefined, measured]) {
+    const crowded = fixture("ok", {
+      ...large,
+      ...extra,
+      privateLookups: { ticket: n, food: n, journey: n, accounts: n },
+      telegramServed: { supportOnly: 0, both: n, lookupOnly: n },
+      reminderDelivery: { accepted: n, suppressed: n, unknown: n, pending: n },
+      queue: { ...large.queue, intakeStaffOpen: n, intakeStaffClosed: 0,
+        complaints: n, waitingComplaints: n, unclassified: n, reopenEligible: n, reopened: n, reopenExcluded: n },
+      botSeats: { seated: 0, waiting: n, review: 0, closed: 0, refunded: 0 },
+      flightReview: { pending: n, bot: n },
+      entryCheckins: { people: n, visits: n },
+      roomAllotment: { matched: true, capacity: n, reserved: n, percent: 100 },
+      foodCreated: 3 * n, foodPaid: 2 * n, foodWork: { open: n, paidOpen: n },
+    });
+    crowded.enable();
+    if (await crowded.runtime.dispatch() !== "accepted" || crowded.sends.length !== 1) throw Error("compact send");
+    const compact = crowded.sends[0];
+    if (compact.length > 4096 || !compact.endsWith("&supportRevision=1#support-day") ||
+      !compact.includes("Xem báo cáo đầy đủ trên web.")) throw Error("compact link");
+    for (const marker of [
+      "Bot tạo trong ngày (kể cả hủy) · " + (6 * n) + " đơn · Trong đó F&B " + (3 * n),
+      ...(extra ? [
+        "Doanh thu F&B theo nguồn tạo đơn",
+        "Chưa trừ chi phí AI và vận hành",
+        "Hạn phản hồi lúc 06:00 · " + (1.5 * n) + " chờ phản hồi đầu · " + (1.5 * n) + " quá hạn",
+        "Theo dõi giải " + n / 4,
+      ] : ["Hạn phản hồi lúc 06:00 · Chưa đủ dữ liệu"]),
+      "Tiết kiệm ước tính",
+      "Chờ ghế " + n + " · Cần kiểm tra " + n,
+      "đăng ký cần kiểm tra · Bot tạo " + n,
+      "Tin nhân viên chưa rõ kết quả: " + n,
+      "Lời nhắc lịch giải · Telegram nhận " + n + " · Chặn " + n + " · Chưa rõ " + n + " · Đang xử lý lúc 06:00 " + n,
+      "Yêu cầu độc lập qua Telegram: " + 4 * n,
+      "Khiếu nại còn mở lúc 06:00 · " + n,
+      "Đơn cần kiểm tra khi xác nhận: " + 4 * n,
+      "Chưa giao và chưa hủy lúc 06:00: " + n + " · Trong đó đã thu " + n,
+      "Còn chờ " + n,
+      "Một phần " + n + " · Cần kiểm tra " + n,
+    ]) if (compact.split(marker).length !== 2) throw Error("lost or repeated " + marker);
+  }
   const { runtime, sends, enable } = fixture("ok", large);
   enable();
   if (await runtime.dispatch() !== "accepted" || sends.length !== 1) throw Error("receipt");
