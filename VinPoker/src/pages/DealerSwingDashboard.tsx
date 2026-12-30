@@ -1,3 +1,4 @@
+import { DealerArrivalReview } from "@/components/cashier/DealerArrivalReview";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -35,6 +36,7 @@ function DealerPlannerScope({ clubs, v2, autofillEnabled }: {
       </select>
       <p className="text-sm text-muted-foreground">{t("dealerPlannerScope.hint")}</p>
     </div>
+    {club && <DealerArrivalReview key={`arrival-${club.id}`} clubId={club.id} />}
     {club ? (v2
       ? <ShiftPlannerV2Tab key={club.id} clubIds={[club.id]} clubs={[club]} mode="live" autofillEnabled={autofillEnabled} />
       : <ShiftPlannerTab key={club.id} clubIds={[club.id]} clubs={[club]} mode="live" />)

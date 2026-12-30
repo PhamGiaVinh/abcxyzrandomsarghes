@@ -77,6 +77,11 @@
       "step1": "Checked in",
       "step2": "Working",
       "step3": "Shift ended",
+      "shiftStart": "Shift start",
+      "arrival": "Shift check-in",
+      "pendingArrival": "No shift check-in recorded",
+      "delay": "Minutes late: {{minutes}}",
+      "underMinute": "Less than a minute late",
       "earliest": "Check-in opens",
       "latest": "Latest",
       "table": "Table"
