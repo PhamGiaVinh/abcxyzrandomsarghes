@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {renderToStaticMarkup} from 'react-dom/server';
@@ -452,6 +453,24 @@ describe("explicit color-up count", () => {
     expect(input).toHaveAttribute("aria-invalid","true");
     expect(sessionStorage.getItem(key)).toBeNull();
     expect(h.rpc.mock.calls.every(([name])=>name.startsWith("get_"))).toBe(true);
+  });
+
+  it("explains both directions without issuing more chips on language change", async () => {
+    const input = await openCount();
+    expect(screen.getByText("Giá trị rút cao hơn 100")).toBeVisible();
+    fireEvent.change(input, {target:{value:"1"}});
+    expect(screen.getByText("Giá trị nhận cao hơn 400")).toBeVisible();
+    const reads = h.rpc.mock.calls.length;
+    try {
+      for (const locale of ["en","ko","ja","zh-CN","th","vi"]) {
+        await act(async () => { await i18n.changeLanguage(locale); });
+        expect(screen.getByText(i18n.t("chipRace.negative",{value:"400"}))).toBeVisible();
+        expect(input).toHaveValue(1);
+        expect(h.rpc).toHaveBeenCalledTimes(reads);
+      }
+    } finally {
+      await act(async () => { await i18n.changeLanguage("vi"); });
+    }
   });
 
   it("retains the explicit zero and sends the same request only once", async () => {
