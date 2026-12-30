@@ -612,6 +612,17 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         const costs=origin.getByRole("region",{name:"Giá vốn F&B"});
         await costs.getByText("Giá vốn đơn bán sau hoàn · -2.000 ₫",{exact:true}).waitFor();
         await costs.getByText("Giá vốn món tặng sau hoàn · 7.000 ₫",{exact:true}).waitFor();
+        const margins=costs.getByRole("region",{name:"Chênh lệch F&B theo nguồn"});
+        await margins.getByText("Bot tạo · 1 đơn · Chênh lệch -60.000 ₫",{exact:true}).waitFor();
+        await margins.getByText("Thu sau hủy -70.000 ₫ · Giá vốn sau hoàn -10.000 ₫",{exact:true}).waitFor();
+        await margins.getByText("Nhân viên tạo có AI hỗ trợ · 0 đơn · Chênh lệch 0 ₫",{exact:true}).waitFor();
+        assert.deepEqual(report.foodMargins.bot.ids,[meal.order]);
+        assert.deepEqual(report.foodMargins.assisted.ids,[]);
+        await margins.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+        assert.equal(await margins.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+        assert.equal((await margins.textContent()).split("\u00a0₫").length-1,6);
+        await margins.screenshot({path:join(out,"food-margin-"+width+".png")});
+        console.log("PASS same frozen bot order, signed cancellation and returned cost, counter and gift excluded",width);
         const showCosts=costs.getByText("Xem giá vốn theo 3 đơn",{exact:true});
         await showCosts.click();
         const returnedMeal=report.foodCosts.rows.find(x=>x.id===meal.order);

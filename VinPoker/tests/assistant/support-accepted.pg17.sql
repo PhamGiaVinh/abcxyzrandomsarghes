@@ -224,12 +224,16 @@ BEGIN
      VALUES(a,'counter','paid','TEST missing line evidence',10000,4000,hi-interval '1 hour',hi-interval '2 hours');
    SET LOCAL ROLE authenticated;
    snap:=public.assistant_owner_support(a,d);
-   IF snap#>'{foodCosts,net}' IS DISTINCT FROM 'null'::jsonb OR snap#>'{foodCosts,compNet}' IS DISTINCT FROM 'null'::jsonb
+   IF snap ? 'foodMargins' OR snap#>'{foodCosts,net}' IS DISTINCT FROM 'null'::jsonb OR snap#>'{foodCosts,compNet}' IS DISTINCT FROM 'null'::jsonb
      OR (snap#>'{foodCosts,rows}' @> '[{"cost":null,"returned":null,"lines":[]}]') IS NOT TRUE
    THEN RAISE EXCEPTION 'missing lines treated as zero'; END IF;
    RAISE SQLSTATE 'Z0069';
  EXCEPTION WHEN SQLSTATE 'Z0069' THEN NULL; END;
  snap:=public.assistant_owner_support(a,d);
+ IF snap->'foodMargins' IS DISTINCT FROM jsonb_build_object('artifact',snap#>'{foodCosts,artifact}',
+     'bot',jsonb_build_object('ids',jsonb_build_array(snap#>'{foodSales,sources,0,order}'),'revenue',-70000,'cost',-10000,'difference',-60000),
+     'assisted','{"ids":[],"revenue":0,"cost":0,"difference":0}'::jsonb)
+ THEN RAISE EXCEPTION 'bot cancellation margin, counter or comp leakage'; END IF;
  IF snap#>'{foodCosts,net}' IS DISTINCT FROM '-2000'::jsonb OR snap#>'{foodCosts,compNet}' IS DISTINCT FROM '7000'::jsonb
  OR jsonb_array_length(snap#>'{foodCosts,rows}') IS DISTINCT FROM 3
  OR (snap#>'{foodCosts,rows}' @> '[{"sale":false,"cancel":true,"cost":40000,"returned":10000},{"comp":true,"cost":7000}]') IS NOT TRUE

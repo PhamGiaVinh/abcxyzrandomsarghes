@@ -672,6 +672,42 @@ const saleSource = {
   amount: 120000, sale: false,
 };
 const saleReport = { sales: 0, reversals: 120000, review: [], sources: [saleSource] };
+it.each(["ok","wrongArtifact","swapped","missing","duplicate","refund","badNet","staffCost","review","old"])(
+  "matches signed food margins to each origin · %s",async mode=>{
+    const other=crypto.randomUUID(),counter=crypto.randomUUID();
+    const bot={...saleReport,afterCancellations:-120000,priorPeriodReversals:120000};
+    const staff={order:other,amount:50000,sale:true,payment:crypto.randomUUID(),cancel:null,
+      ticket:crypto.randomUUID(),reply:crypto.randomUUID()};
+    const assisted={sales:50000,reversals:0,afterCancellations:50000,priorPeriodReversals:0,sources:[staff],review:[]};
+    const cost=(id:string,n:number)=>({id,sale:true,cancel:false,comp:false,cost:n,returned:0,lines:[crypto.randomUUID()]});
+    const costs={artifact:digest.digestId,net:20000,compNet:0,rows:[
+      {...cost(saleSource.order,30000),sale:false,cancel:true,returned:10000},cost(other,24000),cost(counter,6000)]};
+    const margins={artifact:mode==="wrongArtifact"?crypto.randomUUID():digest.digestId,
+      bot:{ids:mode==="swapped"?[other]:mode==="duplicate"?[saleSource.order,saleSource.order]:[saleSource.order],
+        revenue:-120000,cost:mode==="refund"?10000:-10000,difference:mode==="badNet"?-120000:-110000},
+      assisted:{ids:mode==="missing"?[]:[other],revenue:50000,cost:mode==="staffCost"?30000:24000,difference:26000}};
+    render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,
+      registrations:0,attendance:0,entries:0,staffCount:0,rakeAmount:0,fnbAmount:-45000,
+      snapshot:{...digest.snapshot!,revision:1,asOf:data.generatedAt,serviceFee:0}}} />);
+    rpc.mockResolvedValueOnce({data:{...data,crmSource,foodSales:bot,assistedFoodSales:assisted,foodCosts:costs,
+      foodMargins:mode==="old"?undefined:margins}});
+    load();
+    const open=await screen.findByText("Xem đăng ký, chấm công và F&B");
+    rpc.mockResolvedValueOnce({data:{artifact:digest.digestId,guests:[],staff:[],food:[
+      {id:saleSource.order,paid:0,cancelled:120000},{id:other,paid:mode==="review"?49000:50000,cancelled:0},
+      {id:counter,paid:mode==="review"?26000:25000,cancelled:0}]}});
+    fireEvent.click(open);
+    const scope=within(await screen.findByRole("region",{name:"Chênh lệch F&B theo nguồn",hidden:true}));
+    if(mode==="ok"){
+      scope.getByText("Bot tạo · 1 đơn · Chênh lệch -110.000 ₫");
+      scope.getByText("Nhân viên tạo có AI hỗ trợ · 1 đơn · Chênh lệch 26.000 ₫");
+      scope.getByText("Thu sau hủy -120.000 ₫ · Giá vốn sau hoàn -10.000 ₫");
+    }else{
+      scope.getByText(/Chưa đủ căn cứ đối chiếu chênh lệch/);
+      expect(scope.queryByText(/đơn · Chênh lệch/)).toBeNull();
+    }
+  });
+
 it.each(["ok","wrongArtifact","duplicate","sharedLine","missing","mismatch","excess","legacy","unverified","compOverlap"])(
   "checks frozen food costs against inventory and revenue · %s",async mode=>{
     const counter=crypto.randomUUID(),gift=crypto.randomUUID(),line=crypto.randomUUID();
