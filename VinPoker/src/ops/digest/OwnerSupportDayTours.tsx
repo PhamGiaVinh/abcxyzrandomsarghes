@@ -304,6 +304,81 @@ function ExpenseReview({journal,zone}:{journal:z.infer<typeof expenses>;zone:str
   </>;
 }
 
+const micros=z.number().int().safe().nonnegative();
+const tableHours=z.object({
+  club:z.string(),day:z.string(),revision:z.number().int(),tour:z.string().uuid(),
+  asOf:z.string().datetime({offset:true}),openUs:micros.nullable(),coveredUs:micros.nullable(),
+  sessions:z.array(z.object({
+    session:z.string().uuid(),openUs:micros.positive(),coveredUs:micros,assignments:z.array(z.string().uuid()),
+  }).strict()),
+  pending:z.array(z.object({session:z.string().uuid(),reason:z.enum(["open","conflict"])}).strict()),
+}).strict().refine(r=>{
+  const ids=[...r.sessions,...r.pending].map(x=>x.session);
+  const assignments=r.sessions.flatMap(x=>x.assignments);
+  if(new Set(ids).size!==ids.length || new Set(assignments).size!==assignments.length ||
+    r.sessions.some(x=>x.coveredUs>x.openUs || Boolean(x.coveredUs)!==Boolean(x.assignments.length)))return false;
+  if(r.pending.length || !r.sessions.length)return r.openUs===null && r.coveredUs===null;
+  return r.sessions.reduce((n,x)=>n+x.openUs,0)===r.openUs &&
+    r.sessions.reduce((n,x)=>n+x.coveredUs,0)===r.coveredUs;
+});
+
+function elapsed(us:number) {
+  const minutes=Math.floor(us/60000000), rest=us%60000000;
+  if(!rest)return minutes+" phút";
+  return (minutes?minutes+" phút ":"")+(rest/1000000).toLocaleString("vi-VN",{maximumFractionDigits:6})+" giây";
+}
+
+function TourTableHours({club,day,revision,tour,endExclusive,zone,onDenied}: Scope & {tour:string}) {
+  const [result,setResult]=useState<z.infer<typeof tableHours> | "loading" | "failed" | null>(null);
+  async function read() {
+    setResult("loading");
+    try {
+      const {supabase}=await import("@/integrations/supabase/client");
+      const {data,error,status}=await supabase.rpc("assistant_tour_table_hours" as never,{
+        p_club:club,p_day:day,p_revision:revision,p_tour:tour,
+      } as never);
+      if(status===401 || status===403 || error?.code==="42501")return onDenied();
+      if(error)throw error;
+      const r=tableHours.parse(data);
+      if(r.club!==club || r.day!==day || r.revision!==revision || r.tour!==tour ||
+        !(Date.parse(r.asOf)>=Date.parse(endExclusive)))throw Error("scope");
+      setResult(r);
+    } catch {setResult("failed");}
+  }
+  return <section aria-label="Giờ bàn theo giải" className="space-y-2 text-sm">
+    <button type="button" className="py-2 text-left underline" disabled={result==="loading"} onClick={read}>
+      Đối chiếu giờ bàn và ca dealer
+    </button>
+    {result==="loading" && <p role="status">Đang đối chiếu…</p>}
+    {result==="failed" && <p role="alert">Chưa xác minh được giờ bàn của giải.</p>}
+    {result && typeof result==="object" && <>
+      <p>Ngày nghiệp vụ {day} · Tra cứu lúc <ClubTime at={result.asOf} zone={zone} /> ({zone})</p>
+      {result.pending.length>0 ? <>
+        <p>Chưa cộng giờ bàn. Cần kiểm tra các phiên sau.</p>
+        {result.pending.map(x=><div key={x.session}>
+          <p>{x.reason==="open"?"Phiên bàn chưa đóng":"Cần kiểm tra phân công hoặc chấm công"}</p>
+          <p className="break-all">Mã phiên · {x.session}</p>
+        </div>)}
+      </> : result.openUs!==null && result.coveredUs!==null ? <>
+        <p>Thời gian mở bàn · {elapsed(result.openUs)}</p>
+        <p>Có phân công dealer · {elapsed(result.coveredUs)}</p>
+        <p>Chưa có phân công khớp · {elapsed(result.openUs-result.coveredUs)}</p>
+        <p>Chỉ tính thời gian trong ngày của giải. Chưa phân bổ lương.</p>
+        <details>
+          <summary className="cursor-pointer py-2">Xem {result.sessions.length} phiên bàn</summary>
+          <div className="max-h-72 space-y-2 overflow-y-auto break-all">
+            {result.sessions.map(x=><div key={x.session}>
+              <p>Mã phiên · {x.session}</p>
+              <p>Mở {elapsed(x.openUs)} · Có dealer {elapsed(x.coveredUs)}</p>
+              {x.assignments.map(id=><p key={id}>Mã phân công · {id}</p>)}
+            </div>)}
+          </div>
+        </details>
+      </> : <p>Chưa có phiên bàn của giải trong ngày.</p>}
+    </>}
+  </section>;
+}
+
 function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}: Scope & {tour:string}) {
   const [result,setResult]=useState<z.infer<typeof expenses> | "loading" | "failed" | null>(null);
   async function read() {
@@ -425,6 +500,7 @@ export default function BotTours({ bot, sources, ...scope }: Scope & { bot: stri
       <BotFees {...scope} tour={tour} ids={ids} />
       <TourFees tour={tour} onDenied={scope.onDenied} zone={scope.zone} />
       <TourExpenses {...scope} tour={tour} />
+      <TourTableHours {...scope} tour={tour} />
     </details>)}
   </section>;
 }

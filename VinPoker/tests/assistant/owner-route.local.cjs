@@ -813,6 +813,24 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.equal(foreignJournal.status,403);
       assert.equal(foreignJournal.data.code,"42501");
       console.log("PASS scoped expenses, adjustments, paid and unpaid, excluded rent and cutoff, foreign denied",width);
+      await group.getByRole("button",{name:"Đối chiếu giờ bàn và ca dealer",exact:true}).click();
+      const hours=group.getByRole("region",{name:"Giờ bàn theo giải"});
+      for(const label of ["Thời gian mở bàn · 55 phút","Có phân công dealer · 55 phút","Chưa có phân công khớp · 0 phút"])
+        await hours.getByText(label,{exact:true}).waitFor();
+      assert.deepEqual(calls[4],["assistant_tour_table_hours",args]);
+      assert.equal(responses[4].status,200);
+      const timed=responses[4].data.sessions;
+      assert.deepEqual(new Set(timed.map(x=>x.session)),new Set(sessions));
+      assert.equal(timed.flatMap(x=>x.assignments).length,3);
+      await hours.getByText("Xem 2 phiên bàn",{exact:true}).click();
+      for(const id of sessions)await hours.getByText("Mã phiên · "+id,{exact:true}).waitFor();
+      const deniedHours=await local.read("assistant_tour_table_hours",args,true);
+      assert.equal(deniedHours.status,403);
+      assert.equal(deniedHours.data.code,"42501");
+      assert.equal(await hours.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+      await hours.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+      await hours.screenshot({path:join(out,"table-hours-"+width+".png")});
+      console.log("PASS two sessions match PT evidence, three assignments and foreign denied",width);
       assert.equal(await group.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
       await page.getByText("Đăng nhập thành công!",{exact:true}).waitFor({state:"hidden"});
       await page.setViewportSize({width,height:Math.max(900,Math.ceil((await group.boundingBox()).height)+300)});

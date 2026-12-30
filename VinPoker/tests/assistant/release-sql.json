@@ -228,6 +228,7 @@
   "20270130000065_assistant_period_intake_costs.sql": "3d58234da52a4dd0a59beed913622d51f335568ac8b18ba3643d02d62527e13e",
   "20270130000066_assistant_tour_expense_groups.sql": "484a70ecc394746c187388381d1853944cfa7cb00b2432c21044df572e9d4ad8",
   "20270130000067_assistant_marketing_review_detail.sql": "6b3a6456de35683b3b1b9c40b6fcad91b977b8b5f2f5e7c386ffe5b131eb7476",
+  "20270130000068_assistant_tour_table_hours.sql": "df948f35150213f197afbadd5f2a82649c10560b0858b41b68e2b75b0b2d04df",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -294,5 +295,6 @@
   "ROLLBACK_20270130000064_assistant_period_costs.sql": "1def31d3d35915d5a54374b49375b07a46be7d47aba59f641ddd6119754d354a",
   "ROLLBACK_20270130000065_assistant_period_intake_costs.sql": "16a3921f3f40386e0fa95513fa887d892279fc78012ca099b0f94da59ff346d3",
   "ROLLBACK_20270130000066_assistant_tour_expense_groups.sql": "750f55971b33f07bc6eb2e999c1e0f698e1eae8a371909e8464eba42285b6e11",
-  "ROLLBACK_20270130000067_assistant_marketing_review_detail.sql": "4efc6810282ba142c6a128dfbe61953b1222415190d502f71ba36407e107a898"
+  "ROLLBACK_20270130000067_assistant_marketing_review_detail.sql": "4efc6810282ba142c6a128dfbe61953b1222415190d502f71ba36407e107a898",
+  "ROLLBACK_20270130000068_assistant_tour_table_hours.sql": "169937313f6bbdd0e07cee2530fe6452d62782873698945930545175d21c84e3"
 }

@@ -219,6 +219,46 @@ BEGIN
  DECLARE tour uuid; journal jsonb;
  BEGIN
    SELECT value::uuid INTO STRICT tour FROM (SELECT DISTINCT value FROM jsonb_each_text(snap#>'{registrations,botTours}')) t;
+   journal:=public.assistant_tour_table_hours(a,d,1,tour);
+   IF journal->'openUs' IS DISTINCT FROM '3300000000'::jsonb OR journal->'coveredUs' IS DISTINCT FROM '3300000000'::jsonb
+     OR jsonb_array_length(journal->'sessions') IS DISTINCT FROM 2 OR journal->'pending' IS DISTINCT FROM '[]'::jsonb
+     OR journal::text LIKE '%private%' OR has_function_privilege('anon','public.assistant_tour_table_hours(uuid,date,integer,uuid)','EXECUTE')
+     OR has_function_privilege('service_role','public.assistant_tour_table_hours(uuid,date,integer,uuid)','EXECUTE')
+   THEN RAISE EXCEPTION 'table hours handoff or grants %, %, %',journal->'openUs',journal->'coveredUs',journal->'pending'; END IF;
+   DECLARE tbl uuid; extra uuid:=gen_random_uuid(); lo_ts timestamptz:=(snap->>'start')::timestamptz;
+   BEGIN
+     RESET ROLE;
+     SELECT g.id INTO STRICT tbl FROM public.game_tables g WHERE g.club_id=a AND NOT EXISTS(
+       SELECT FROM public.table_sessions s WHERE s.game_table_id=g.id AND s.opened_at<hi+interval '1 minute'
+         AND (s.closed_at IS NULL OR s.closed_at>lo_ts-interval '5 minutes'))
+       ORDER BY g.table_number,g.id LIMIT 1;
+     INSERT INTO public.table_sessions(id,club_id,game_table_id,session_type,tournament_id,opened_at,closed_at)
+       VALUES(extra,a,tbl,'tournament',tour,lo_ts-interval '5 minutes',lo_ts+interval '5 minutes'),
+         (gen_random_uuid(),a,tbl,'tournament',tour,hi,hi+interval '1 minute');
+     SET LOCAL ROLE authenticated;
+     journal:=public.assistant_tour_table_hours(a,d,1,tour);
+     IF journal->'openUs' IS DISTINCT FROM '3600000000'::jsonb OR journal->'coveredUs' IS DISTINCT FROM '3300000000'::jsonb
+       OR jsonb_array_length(journal->'sessions') IS DISTINCT FROM 3
+     THEN RAISE EXCEPTION 'day clipping or uncovered time'; END IF;
+     RESET ROLE;
+     UPDATE public.table_sessions SET closed_at=NULL WHERE id=extra;
+     SET LOCAL ROLE authenticated;
+     journal:=public.assistant_tour_table_hours(a,d,1,tour);
+     IF journal#>>'{pending,0,reason}' IS DISTINCT FROM 'open' OR journal->>'openUs' IS NOT NULL OR journal->>'coveredUs' IS NOT NULL
+     THEN RAISE EXCEPTION 'unfinished table contributed totals'; END IF;
+     RAISE SQLSTATE 'Z0068';
+   EXCEPTION WHEN SQLSTATE 'Z0068' THEN NULL; END;
+   BEGIN
+     RESET ROLE;
+     UPDATE public.dealer_attendance SET check_out_time=check_out_time-interval '1 minute'
+       WHERE id IN (SELECT x.attendance_id FROM public.dealer_assignments x JOIN public.table_sessions s
+         ON s.id=x.table_session_id WHERE s.tournament_id=tour AND x.released_at=hi-interval '3 hours');
+     SET LOCAL ROLE authenticated;
+     journal:=public.assistant_tour_table_hours(a,d,1,tour);
+     IF journal#>>'{pending,0,reason}' IS DISTINCT FROM 'conflict' OR journal->>'openUs' IS NOT NULL OR journal->>'coveredUs' IS NOT NULL
+     THEN RAISE EXCEPTION 'assignment outside shift contributed totals'; END IF;
+     RAISE SQLSTATE 'Z0068';
+   EXCEPTION WHEN SQLSTATE 'Z0068' THEN NULL; END;
    journal:=public.assistant_tour_expenses(a,d,1,tour);
    IF journal ? 'categories' OR has_function_privilege('anon','public.assistant_tour_expense_groups(uuid,date,integer,uuid)','EXECUTE')
       OR has_function_privilege('service_role','public.assistant_tour_expense_groups(uuid,date,integer,uuid)','EXECUTE')

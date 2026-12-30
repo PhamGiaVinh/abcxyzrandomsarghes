@@ -986,6 +986,39 @@ it.each(["ok","wrongPaid","wrongUnpaid","missing","extra","count","legacy"])("va
     expect(screen.getByText("Điều chỉnh · -1.000 ₫ · "+lines[1].id)).toBeTruthy();
   }else await screen.findByText("Chưa xác minh được sổ chi theo giải.");
 });
+it.each(["ok","empty","open","conflict","wrongClub","wrongTour","wrongDay","wrongRevision","repeated","shared","sum","denied"])(
+  "checks tournament table time against attendance · %s",async mode=>{
+    const tour=crypto.randomUUID(),session=crypto.randomUUID(),other=crypto.randomUUID(),assignment=crypto.randomUUID();
+    render(panel());
+    rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
+    load();fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+    const gap=300000000,work=1500000000;
+    const first={session,openUs:work+gap,coveredUs:work,assignments:[assignment]};
+    const second={session:mode==="repeated"?session:other,openUs:work,coveredUs:work,
+      assignments:[mode==="shared"?assignment:crypto.randomUUID()]};
+    const issue=mode==="open"||mode==="conflict";
+    rpc.mockResolvedValueOnce(mode==="denied"?{status:403}:{data:{
+      club:mode==="wrongClub"?"b":"a",day:mode==="wrongDay"?"2026-11-30":day,revision:mode==="wrongRevision"?2:1,
+      tour:mode==="wrongTour"?other:tour,asOf:data.generatedAt,
+      sessions:issue||mode==="empty"?[]:[first,second],
+      pending:issue?[{session,reason:mode}]:[],
+      openUs:issue||mode==="empty"?null:2*work+gap,coveredUs:issue||mode==="empty"?null:2*work+Number(mode==="sum"),
+    }});
+    fireEvent.click(screen.getByText("Đối chiếu giờ bàn và ca dealer"));
+    await waitFor(()=>expect(rpc).toHaveBeenLastCalledWith("assistant_tour_table_hours",{p_club:"a",p_day:day,p_revision:1,p_tour:tour}));
+    if(mode==="ok"){
+      await screen.findByText("Thời gian mở bàn · 55 phút");
+      screen.getByText("Có phân công dealer · 50 phút");
+      screen.getByText("Chưa có phân công khớp · 5 phút");
+      screen.getByText("Mã phân công · "+assignment);
+    }else if(issue){
+      await screen.findByText(mode==="open"?"Phiên bàn chưa đóng":"Cần kiểm tra phân công hoặc chấm công");
+      screen.getByText("Mã phiên · "+session);
+    }else if(mode==="empty")await screen.findByText("Chưa có phiên bàn của giải trong ngày.");
+    else if(mode==="denied")await waitFor(()=>expect(screen.queryByText("Đối chiếu giờ bàn và ca dealer")).toBeNull());
+    else await screen.findByText("Chưa xác minh được giờ bàn của giải.");
+    if(mode!=="ok")expect(screen.queryByText(/Có phân công dealer ·/)).toBeNull();
+  });
 it.each(["ok","empty","duplicate","wrongTotal","wrongDay","late","denied","ptDuplicate","ptTotal","ptLate","ptNoSession","ptRepeatSession"])("reads scoped tour expenses · %s", async mode => {
   render(panel());
   const tour=crypto.randomUUID(), receipt=crypto.randomUUID();

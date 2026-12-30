@@ -176,6 +176,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const tableHours = next.pop();
+      if (tableHours !== "20270130000068_assistant_tour_table_hours.sql") throw Error("Unexpected table hours migration");
       const marketingDetail = next.pop();
       if (marketingDetail !== "20270130000067_assistant_marketing_review_detail.sql") throw Error("Unexpected marketing detail migration");
       const expenseGroups = next.pop();
@@ -403,7 +405,11 @@ try {
       const beforeExpenseGroups = journal();
       sql("\\i supabase/pending-migrations/" + expenseGroups,db);
       sql("\\i supabase/pending-migrations/" + marketingDetail,db);
+      sql("\\i supabase/pending-migrations/" + tableHours,db);
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + tableHours,db);
+        if(sql("SELECT to_regprocedure('public.assistant_tour_table_hours(uuid,date,integer,uuid)') IS NULL",db).trim()!=="t")
+          throw Error("Table hours rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + marketingDetail,db);
         if(sql("SELECT to_regprocedure('public.assistant_marketing_review_detail(uuid,text,uuid,uuid)') IS NULL",db).trim()!=="t")
           throw Error("Marketing detail rollback drift");
