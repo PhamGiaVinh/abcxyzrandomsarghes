@@ -152,6 +152,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const deadline = next.pop();
+      if (deadline !== "20270130000038_assistant_shift_deadline.sql") throw Error("Unexpected shift deadline migration");
       const agenda = next.pop();
       if (agenda !== "20270130000037_assistant_tour_agenda.sql") throw Error("Unexpected agenda migration");
       const caseRevision = next.pop();
@@ -247,9 +249,11 @@ try {
       sql("\\i supabase/pending-migrations/" + ownerRecovery,db);
       sql("\\i supabase/pending-migrations/" + caseRevision,db);
       sql("\\i supabase/pending-migrations/" + agenda,db);
+      sql("\\i supabase/pending-migrations/" + deadline,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
       checkToolCatalog(query => sql(query, db));
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + deadline,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + agenda,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + caseRevision,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + ownerRecovery,db);
@@ -712,6 +716,9 @@ END $$;
     await raceUsage({sql,port,env,password});
   } else if (process.argv[2] === "--shift-proposals") {
     console.log(sql(String.raw`\i tests/assistant/shift-proposals.pg17.sql`));
+    sql(String.raw`\i tests/assistant/shift-publish-setup.pg17.sql`);
+    sql(String.raw`\i supabase/pending-migrations/20270130000038_assistant_shift_deadline.sql`);
+    console.log(sql(String.raw`\i tests/assistant/shift-deadline.pg17.sql`));
     const args = sql("SELECT quote_literal(club_id)||','||quote_literal(work_date)||','||quote_literal(id)||',4' FROM public.assistant_shift_proposals WHERE revision=4").trim();
     const manager = n => "SET ROLE authenticated; SET request.jwt.claim.sub='91000000-0000-4000-8000-00000000000"+n+"'; ";
     const approve = "SELECT public.assistant_review_shifts("+args+",'approved')->'review'->>'decision';";
@@ -739,7 +746,6 @@ END $$;
     if(sql("SELECT decision FROM public.assistant_shift_reviews r JOIN public.assistant_shift_proposals p ON p.id=r.proposal_id WHERE revision=4").trim()!=="approved")
       throw Error("wrong winning review");
     console.log("PASS simultaneous owner approval and admin rejection, lock contention and retry");
-    sql(String.raw`\i tests/assistant/shift-publish-setup.pg17.sql`);
     const publish = "SELECT public.assistant_publish_shifts("+args+")->>'proposal_id';";
     for (const club of [1,2]) {
       const writer = spawn("psql", [
@@ -783,6 +789,10 @@ END $$;
     }
     console.log("PASS held publication blocks same club manual writes only");
     console.log(sql(String.raw`\i tests/assistant/shift-publication.pg17.sql`));
+    sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000038_assistant_shift_deadline.sql`);
+    if (sql("SELECT NOT has_function_privilege('authenticated','public.assistant_review_shifts(uuid,date,uuid,integer,text)','EXECUTE') AND NOT has_function_privilege('authenticated','public.assistant_publish_shifts(uuid,date,uuid,integer)','EXECUTE') AND EXISTS(SELECT FROM public.assistant_shift_publications)").trim()!=="t")
+      throw Error("shift shutdown lost receipt or allowed new actions");
+    console.log("PASS stopped review and publication, retained receipt");
   } else if (process.argv[2] === "--staff-http") {
     console.log(sql(String.raw`\i tests/assistant/staff-shifts.pg17.sql
 \i supabase/pending-migrations/20270130000017_assistant_owner_consent.sql`));
