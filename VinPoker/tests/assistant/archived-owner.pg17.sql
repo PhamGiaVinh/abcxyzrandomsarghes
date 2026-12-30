@@ -38,6 +38,25 @@ BEGIN
    now()+interval '1 day','FRESH','PROVISIONAL',CASE WHEN id=a THEN 137 ELSE 283 END,91,96,6,
    200000,120000,0,50000,encode(sha256(id::text::bytea),'hex') FROM public.clubs WHERE id IN (a,b);
  INSERT INTO public.club_cashiers(club_id,user_id) VALUES(a,agent);
+ IF public.assistant_digest_payout_due(a) IS NOT NULL THEN RAISE EXCEPTION 'missing payout became zero'; END IF;
+ DECLARE tour uuid:=gen_random_uuid();
+ BEGIN
+   INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,live_status)
+     VALUES(tour,a,'TEST payout',now()-interval '10 days',100000,'finished');
+   INSERT INTO public.tournament_entries(tournament_id,player_id,entry_no,status,finished_place)
+     VALUES(tour,owner_a,1,'finished',1),(tour,agent,1,'finished',2);
+   INSERT INTO public.tournament_prizes(tournament_id,position,percentage,amount)
+     VALUES(tour,1,60,600000),(tour,2,40,400000);
+   IF public.assistant_digest_payout_due(a) IS NOT NULL THEN RAISE EXCEPTION 'unapplied payout'; END IF;
+   INSERT INTO public.tournament_payout_runs(tournament_id,status,entries_snapshot,buy_in_snapshot,prize_pool_snapshot,
+     effective_floor,itm_percent,archetype,min_cash_x,rounding_unit,itm_places,source)
+     VALUES(tour,'applied',10,100000,1000000,0,20,'DAILY',1,1000,2,'close');
+   IF public.assistant_digest_payout_due(a) IS DISTINCT FROM 1000000 THEN RAISE EXCEPTION 'payout total'; END IF;
+   INSERT INTO public.tournament_prize_payments(tournament_id,club_id,finished_place,prize_amount,status)
+     VALUES(tour,a,1,600000,'paid'),(tour,a,2,400000,'returned');
+   IF public.assistant_digest_payout_due(a) IS DISTINCT FROM 400000 OR public.assistant_digest_payout_due(b) IS NOT NULL
+   THEN RAISE EXCEPTION 'payout tenant or return'; END IF;
+ END;
  IF public.assistant_digest_dealer_due(a) IS NOT NULL THEN RAISE EXCEPTION 'missing payroll became zero'; END IF;
  DECLARE period uuid:=gen_random_uuid(); dealer uuid:=gen_random_uuid();
  BEGIN

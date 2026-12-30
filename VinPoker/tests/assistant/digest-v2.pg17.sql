@@ -9,6 +9,14 @@ BEGIN
  IF first_report#>'{content_payload,metrics,dealer_payroll_outstanding_vnd}' IS DISTINCT FROM '{"state":"AVAILABLE","value":450000}'::jsonb
    OR first_report::text LIKE '%TEST private dealer%' OR first_report::text LIKE '%PAYROLL_AMOUNT_UNAVAILABLE%'
  THEN RAISE EXCEPTION 'scheduled payroll drift'; END IF;
+ IF first_report#>>'{content_payload,metrics,payout_outstanding_vnd,value}' IS DISTINCT FROM '400000'
+   OR NOT (first_report#>'{content_payload,warning_codes}' ? 'PAYOUT_OUTSTANDING')
+ THEN RAISE EXCEPTION 'scheduled payout'; END IF;
+ UPDATE public.tournament_prize_payments SET prize_amount=600001 WHERE club_id=a AND status='paid';
+ IF public.assistant_digest_payout_due(a) IS NOT NULL THEN RAISE EXCEPTION 'overpayment masked'; END IF;
+ UPDATE public.tournament_prize_payments SET prize_amount=600000 WHERE club_id=a AND status='paid';
+ UPDATE public.tournament_prize_payments SET status='paid' WHERE club_id=a AND status='returned';
+ IF public.assistant_digest_payout_due(a) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'paid payout remains'; END IF;
  UPDATE public.payment_records SET total_net_vnd=449999 WHERE club_id=a;
  IF public.assistant_digest_dealer_due(a) IS NOT NULL THEN RAISE EXCEPTION 'unmatched payout'; END IF;
  UPDATE public.payment_records SET total_net_vnd=450000,dealer_count=2 WHERE club_id=a;
@@ -34,6 +42,8 @@ BEGIN
  corrected:=public.assistant_correct_support_day(a,d,1,req,'source_fix');
  v2:=public.assistant_owner_digest_v2(a,d);
  IF v2 IS NULL OR v2->>'snapshot_version' IS DISTINCT FROM '2'
+   OR v2#>>'{content_payload,metrics,payout_outstanding_vnd,value}' IS DISTINCT FROM '0'
+   OR v2#>'{content_payload,warning_codes}' ? 'PAYOUT_OUTSTANDING'
    OR v2#>>'{content_payload,metrics,dealer_payroll_outstanding_vnd,value}' IS DISTINCT FROM '0'
    OR v2->>'artifact_id'=first_report->>'artifact_id'
    OR v2->>'source_as_of' IS DISTINCT FROM corrected#>>'{crmSource,readAt}'
