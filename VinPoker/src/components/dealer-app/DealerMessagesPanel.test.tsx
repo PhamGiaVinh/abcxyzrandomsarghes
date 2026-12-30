@@ -143,3 +143,82 @@ it("keeps shifts out of the unread count while changing clubs",async()=>{
  expect(screen.getByRole("link",{name:"dispatch.alerts · dispatch.unreadTables 1 · dispatch.weekShifts 0"})).toHaveTextContent(/^1$/);
  expect(h.rpc.mock.calls.every(([n])=>n==="dealer_dispatch_notices_v1")).toBe(true);
 });
+
+it("hides old notices and badge until a fresh online read, sharing it after switching tabs",async()=>{
+ const network=vi.spyOn(navigator,"onLine","get").mockReturnValue(true);
+ try {
+  mount();
+  await screen.findByText("Table 1");
+  network.mockReturnValue(false);fireEvent(window,new Event("offline"));
+  expect(screen.queryByText("Table 1")).toBeNull();
+  expect(screen.queryByText("dispatch.mark")).toBeNull();
+  expect(screen.queryByText("dispatch.empty")).toBeNull();
+  expect(screen.getByText("dealer.arrival.offline")).toBeVisible();
+  expect(screen.queryByRole("link",{name:/dispatch.unreadTables/})).toBeNull();
+  let resolve!:(v:unknown)=>void;
+  h.rpc.mockImplementation(()=>({abortSignal:()=>new Promise(done=>{resolve=done})}));
+  network.mockReturnValue(true);fireEvent(window,new Event("online"));
+  expect(screen.queryByText("Table 1")).toBeNull();
+  await waitFor(()=>expect(resolve).toBeTypeOf("function"));
+  const fresh={...snapshot(),rows:[{...dispatch(),table:"Table 8"}]};
+  await act(async()=>resolve({data:fresh}));
+  await screen.findByText("Table 8");
+  h.rpc.mockImplementation(()=>({abortSignal:async()=>({data:fresh})}));
+  fireEvent.click(screen.getByText("dispatch.exchange"));
+  fireEvent.click(screen.getByText("dispatch.alerts"));
+  await screen.findByText("Table 8");
+  expect(h.rpc.mock.calls.every(([name])=>name==="dealer_dispatch_notices_v1")).toBe(true);
+ }finally{network.mockRestore();fireEvent(window,new Event("online"))}
+});
+
+it("clears a lost-reply warning when canonical readback confirms the same notice",async()=>{
+ mount();
+ const mark=await screen.findByText("dispatch.mark");
+ await waitFor(()=>expect(mark).toBeEnabled());
+ h.rpc.mockImplementationOnce(async()=>{h.seen=true;throw new TypeError("lost")});
+ fireEvent.click(mark);
+ await screen.findByText("dispatch.seen");
+ expect(screen.queryByText("dispatch.failed")).toBeNull();
+ expect(h.rpc.mock.calls.filter(([name])=>name!=="dealer_dispatch_notices_v1").map(([name])=>name)).toEqual(["dealer_dispatch_seen_v1"]);
+});
+
+it("flags a missing readback even after an RPC timestamp and never marks arrival",async()=>{
+ mount();
+ const mark=await screen.findByText("dispatch.mark");
+ await waitFor(()=>expect(mark).toBeEnabled());
+ h.rpc.mockImplementationOnce(async()=>({data:"2026-12-30T12:01:00Z"}));
+ fireEvent.click(mark);
+ await screen.findByText("dispatch.failed");
+ expect(screen.getByText("dispatch.mark")).toBeEnabled();
+ expect(h.rpc.mock.calls.filter(([name])=>name!=="dealer_dispatch_notices_v1").map(([name])=>name)).toEqual(["dealer_dispatch_seen_v1"]);
+});
+
+it("bounds a hanging notice read without reporting an empty inbox",async()=>{
+ vi.useFakeTimers();
+ try {
+  h.rpc.mockImplementation(()=>({abortSignal:()=>new Promise(()=>{})}));
+  mount();
+  await act(()=>vi.advanceTimersByTimeAsync(10100));
+  expect(screen.getByText("dispatch.retry")).toBeEnabled();
+  expect(screen.queryByText("dispatch.empty")).toBeNull();
+ }finally{cleanup();vi.useRealTimers()}
+});
+
+it("releases a stalled mark and refreshes without retrying the write",async()=>{
+ mount();
+ const mark=await screen.findByText("dispatch.mark");
+ await waitFor(()=>expect(mark).toBeEnabled());
+ vi.useFakeTimers();
+ try {
+  h.rpc.mockImplementationOnce(()=>new Promise(()=>{}));
+  fireEvent.click(mark);
+  await act(()=>vi.advanceTimersByTimeAsync(20200));
+  expect(screen.getByText("dispatch.mark")).toBeEnabled();
+  expect(screen.getByText("dispatch.failed")).toBeVisible();
+  h.seen=true;
+  await act(()=>vi.advanceTimersByTimeAsync(16000));
+  expect(screen.getByText("dispatch.seen")).toBeVisible();
+  expect(screen.queryByText("dispatch.failed")).toBeNull();
+  expect(h.rpc.mock.calls.filter(([name])=>name!=="dealer_dispatch_notices_v1")).toHaveLength(1);
+ }finally{cleanup();vi.useRealTimers()}
+});

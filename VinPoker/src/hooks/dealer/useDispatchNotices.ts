@@ -1,3 +1,5 @@
+import {useForegroundAccess} from "@/hooks/useForegroundAccess";
+import {observeTrackerContextRead} from "@/lib/tournament/observeTrackerContextRead";
 import {useQuery} from "@tanstack/react-query";
 import {z} from "zod";
 import {useAuth} from "@/hooks/useAuth";
@@ -29,13 +31,16 @@ export function useDispatchNotices(scope?: DealerScope | null, poll = false) {
   const actor = user?.id, club = scope?.clubId, dealer = scope?.dealerId;
   const enabled = !!(FEATURES.workChat && FEATURES.dealerDispatchNotices && !loading && actor &&
     actor === scope?.userId && club && dealer && scope?.status === "active");
-  const key = ["dealer-dispatch", actor, sessionReadEpoch(session), club, dealer] as const;
+  const access = useForegroundAccess(enabled);
+  const ready = enabled && access.online && access.visible;
+  const scopeKey = ["dealer-dispatch", actor, sessionReadEpoch(session), club, dealer] as const;
+  const key = [...scopeKey, access.epoch] as const;
   const query = useQuery({
-    queryKey: key, enabled, retry: false, gcTime: 0, staleTime: 0,
+    queryKey: key, enabled: ready, retry: false, gcTime: 0, staleTime: 0,
     refetchInterval: poll ? 15000 : false, refetchOnWindowFocus: "always",
     queryFn: async ({signal}) => {
-      const {data,error} = await supabase.rpc("dealer_dispatch_notices_v1" as never,
-        {p_club:club,p_dealer:dealer} as never).abortSignal(signal);
+      const {data,error} = await observeTrackerContextRead(supabase.rpc("dealer_dispatch_notices_v1" as never,
+        {p_club:club,p_dealer:dealer} as never).abortSignal(signal));
       if (error) throw error;
       const result = response.parse(data);
       if (result.actor !== actor || result.club !== club || result.dealer !== dealer)
@@ -43,5 +48,5 @@ export function useDispatchNotices(scope?: DealerScope | null, poll = false) {
       return result.rows;
     },
   });
-  return { key, query, enabled, rows: enabled && query.isSuccess && !query.isPaused ? query.data : [] };
+  return { key, scopeKey, query, enabled, access, ready, rows: ready && query.isSuccess && !query.isPaused ? query.data : [] };
 }
