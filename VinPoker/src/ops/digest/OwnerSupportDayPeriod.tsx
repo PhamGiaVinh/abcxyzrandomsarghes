@@ -41,6 +41,21 @@ const effortSchema=effortCounts.extend({
   from:z.string().date(),until:z.string().date(),samples:measured,
   days:z.array(effortCounts.extend({day:z.string().date(),revision:measured.positive()})).max(366),
 });
+function periodDuration(value:number|null) {
+  if(value===null || Math.abs(value)<60) return effortLabel(value);
+  const total=Math.abs(value);
+  const hours=Math.floor(total/3600), minutes=Math.floor(total%3600/60), seconds=total%60;
+  return (value<0?"Tốn thêm ":"Tiết kiệm ")+[
+    hours && hours.toLocaleString("vi-VN")+" giờ",
+    minutes && minutes+" phút",
+    seconds && seconds.toLocaleString("vi-VN")+" giây",
+  ].filter(Boolean).join(" ");
+}
+
+function daySource(club:string,source:z.infer<typeof schema>["sources"][number]) {
+  return `/club/admin/daily-digest?club=${encodeURIComponent(club)}&date=${source.day}&supportRevision=${source.revision}#support-day`;
+}
+
 function PeriodEffort({report}:{report:z.infer<typeof schema>}) {
   const parsed=effortSchema.safeParse(report.effort);
   const missing=<p className="my-2 text-sm">Chưa đối chiếu được số đo thời gian cho cả kỳ.</p>;
@@ -64,7 +79,7 @@ function PeriodEffort({report}:{report:z.infer<typeof schema>}) {
   return <section aria-label="Thời gian tiết kiệm theo kỳ" className="my-3 space-y-1 rounded-xl border border-white/10 p-3 text-sm">
     <h4 className="font-semibold">Thời gian tiết kiệm theo kỳ</h4>
     {!r.cases ? <p>Không có phiếu đủ điều kiện.</p> : <>
-      <strong className="block text-base">{effortLabel(r.savedSeconds)}</strong>
+      <strong className="block text-base">{periodDuration(r.savedSeconds)}</strong>
       <p>Đủ số đo {complete}/{r.cases} phiếu</p>
       <p>AI giải quyết {r.ai} · Nhân viên đóng {r.cases-r.ai}</p>
       {r.followups>0 && <p>{r.followups} phiếu tiếp nối chỉ trừ thời gian xử lý và sửa lại.</p>}
@@ -73,9 +88,11 @@ function PeriodEffort({report}:{report:z.infer<typeof schema>}) {
       <p>Mẫu thủ công · {date(r.from)} – {date(r.until)} · {r.samples} mẫu riêng biệt</p>
       <details>
         <summary className="cursor-pointer py-2">Đối chiếu theo ngày có phiếu</summary>
-        <p className="text-white/75">Số đo hiện tại dùng chung 30 ngày mẫu trước kỳ. Mở từng bản trong Nguồn theo ngày và chọn cùng khoảng mẫu để đối chiếu. Bản tin đã gửi giữ số đo lúc lập.</p>
+        <p className="text-white/75">Số đo hiện tại dùng chung 30 ngày mẫu trước kỳ. Chọn ngày bên dưới và nhập cùng khoảng mẫu để đối chiếu. Bản tin đã gửi giữ số đo lúc lập.</p>
         <ul className="max-h-64 overflow-auto">{r.days.map(d=><li key={d.day} className="border-t border-white/10 py-2">
-          <p>{date(d.day)} · Bản {d.revision} · {effortLabel(d.savedSeconds)}</p>
+          <a className="inline-flex min-h-11 items-center text-emerald-200 underline" href={daySource(report.club,d)}>
+            {date(d.day)} · Bản {d.revision} · {periodDuration(d.savedSeconds)}
+          </a>
           <p>Đủ số đo {d.cases-d.missingTime-d.missingSample}/{d.cases} phiếu</p>
         </li>)}</ul>
       </details>
@@ -264,7 +281,7 @@ export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;d
         <ul className="max-h-64 overflow-auto">{report.sources.map(s=><li key={s.day}>
           {s.revision===null ? <span>{date(s.day)} · Thiếu báo cáo</span> :
             <a className="inline-flex min-h-11 items-center text-emerald-200 underline"
-              href={`/club/admin/daily-digest?club=${encodeURIComponent(club)}&date=${s.day}&supportRevision=${s.revision}#support-day`}>
+              href={daySource(club,s)}>
               {date(s.day)} · Bản {s.revision}
             </a>}
         </li>)}</ul>

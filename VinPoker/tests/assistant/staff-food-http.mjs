@@ -100,6 +100,11 @@ export async function staffFood({ root, sql, dir, asUser, foodLedger }) {
       await page.addScriptTag({content:bundle.outputFiles[0].text});
       return page;
     }
+    if (foodLedger && process.env.VINPOKER_TEST_PERIOD_YEAR==="1") {
+      const { checkPeriodYear }=await import("./period-year.mjs");
+      await checkPeriodYear({club,proprietor,staff,guest,screen,call,rpc,dir});
+      return;
+    }
     const targets=await rpc(staff,"fnb_list_link_targets",{p_club_id:club});
     if (!targets.players.length) console.log("Active seat evidence",sql(`
       SELECT json_build_object('physical',g.status,'table',t.status,'tour',v.status,'session',z.session_type,

@@ -48,6 +48,20 @@ it("shows negative work, reusable samples and exact daily sources",async()=>{
   for(const text of ["Tốn thêm 9,5 giây","31/10/2026 – 29/11/2026 · 2 mẫu riêng biệt",
     "2 phiếu tiếp nối","01/12/2026 · Bản 2 · Tốn thêm 19,5 giây"]) expect(block.textContent).toContain(text);
 });
+it.each([
+  [85644,"Tiết kiệm 23 giờ 47 phút 24 giây"],
+  [-3600.5,"Tốn thêm 1 giờ 0,5 giây"],
+  [60,"Tiết kiệm 1 phút"],
+  [0,"Không chênh lệch thời gian"],
+] as const)("formats signed period seconds and links directly to the daily revision · %s",async (savedSeconds,label)=>{
+  open({...measuredPeriod,effort:{...effort,savedSeconds,
+    days:[effortDays[0],{...effortDays[1],savedSeconds:savedSeconds-10}]}});
+  const block=await screen.findByRole("region",{name:"Thời gian tiết kiệm theo kỳ"});
+  expect(block.querySelector("strong")?.textContent).toBe(label);
+  const links=block.querySelectorAll("a");
+  expect(links[1]?.getAttribute("href")).toBe("/club/admin/daily-digest?club=a&date=2026-12-01&supportRevision=2#support-day");
+});
+
 it("reports the two measurement gaps without extrapolating",async()=>{
   open({...measuredPeriod,effort:{...effort,missingTime:1,missingSample:1,savedSeconds:null,
     days:[effortDays[0],{...effortDays[1],missingTime:1,missingSample:1,savedSeconds:null}]}});

@@ -163,6 +163,11 @@ try {
 \i tests/assistant/archived-floor.pg17.sql
 \i tests/assistant/archived-staff-food.pg17.sql`,db);
       const { httpFixture } = await import("./http-fixture.mjs");
+      if(process.env.VINPOKER_TEST_PERIOD_YEAR==="1") {
+        const start=performance.now();
+        sql(String.raw`\i tests/assistant/period-year.pg17.sql`,db);
+        console.log("PASS 366 daily snapshots with 6 verified cases each, setup ms",Math.round(performance.now()-start));
+      }
       await httpFixture({root,password,port,sql:q=>sql(q,db).trim(),staffFoodDir:dir,foodLedger});
       break archive;
     }
