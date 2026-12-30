@@ -508,6 +508,24 @@ BEGIN
        IS NOT TRUE OR jsonb_array_length(r->'orders')<>2 THEN RAISE EXCEPTION 'fee mismatch %',r; END IF;
      RESET ROLE;
      IF current_setting('fixture.check_refresh',true)='yes' THEN
+       IF (SELECT count(*) FROM jsonb_array_elements(r->'orders') x
+         JOIN public.assistant_registration_quotes q ON q.registration_id=(x->>'id')::uuid
+         WHERE (x#>>'{confirmation,at}')::timestamptz=q.confirmed_at
+           AND x#>>'{confirmation,kind}'=CASE WHEN q.registration_id=reg THEN 'initial' ELSE 'reentry' END
+           AND NOT (x ?| ARRAY['binding','chat','actor','terms','quote']))<>2
+       THEN RAISE EXCEPTION 'missing fee confirmation receipts'; END IF;
+       -- Inject a mismatched quote only inside this disposable subtransaction.
+       BEGIN
+         UPDATE public.assistant_registration_quotes SET terms=jsonb_set(terms,'{price,rake}','0')
+           WHERE registration_id=second_reg;
+         SET LOCAL ROLE authenticated;
+         r:=public.assistant_bot_fees(cid,current_date,1,tour);
+         IF (r @> jsonb_build_object('rake',12000,'serviceFee',5000,'orders',jsonb_build_array(
+           jsonb_build_object('id',second_reg,'state','review','confirmation',NULL,'rake',NULL,'serviceFee',NULL))))
+           IS NOT TRUE THEN RAISE EXCEPTION 'unmatched quote in fee total'; END IF;
+         RAISE SQLSTATE 'P9901';
+       EXCEPTION WHEN SQLSTATE 'P9901' THEN NULL; END;
+       PERFORM set_config('fixture.confirmation_check','verified',true);
        r:=public.assistant_digest_metrics_v2(cid,now()-interval '1 hour',now()+interval '2 hours');
        IF NOT (r @> '{"registered_players":{"value":1},"attendance_players":{"value":1},"entries_count":{"value":2},
                "rake_paid_vnd":{"value":24000},"service_fee_paid_vnd":{"value":10000}}')
@@ -525,6 +543,7 @@ COMMIT;
 \else
 SELECT 'PASS reproduced mismatched entry table before correction' WHERE current_setting('fixture.mismatch',true)='verified';
 SELECT 'PASS V2 native fee split' WHERE current_setting('fixture.v2_native',true)='verified';
+SELECT 'PASS initial and reentry quote receipts, mismatched fee excluded' WHERE current_setting('fixture.confirmation_check',true)='verified';
 SELECT 'PASS isolated native reentry' WHERE current_setting('fixture.native_reentry',true)='verified';
 SELECT 'PASS native stack without AI' WHERE current_setting('fixture.isolation',true)='verified';
 SELECT 'PASS owner refresh after native reentry' WHERE current_setting('fixture.refresh_result',true)='verified';

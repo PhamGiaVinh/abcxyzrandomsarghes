@@ -153,6 +153,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const confirmation = next.pop();
+      if (confirmation !== "20270130000045_assistant_fee_confirmation.sql") throw Error("Unexpected fee confirmation migration");
       const completeness = next.pop();
       if (completeness !== "20270130000044_assistant_digest_completeness.sql") throw Error("Unexpected completeness migration");
       const payout = next.pop();
@@ -273,9 +275,14 @@ try {
       sql("\\i supabase/pending-migrations/" + payout,db);
       const beforeCompleteness = capture();
       sql("\\i supabase/pending-migrations/" + completeness,db);
+      const fees = () => sql("SELECT pg_get_functiondef('public.assistant_bot_fees(uuid,date,integer,uuid)'::regprocedure)",db);
+      const beforeConfirmation = fees();
+      sql("\\i supabase/pending-migrations/" + confirmation,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
       checkToolCatalog(query => sql(query, db));
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + confirmation,db);
+        if(fees()!==beforeConfirmation) throw Error("Fee confirmation rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + completeness,db);
         if(capture()!==beforeCompleteness) throw Error("Digest completeness rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + payout,db);
@@ -360,6 +367,7 @@ try {
 \i tests/assistant/archived-floor.pg17.sql`,db);
       if (!refreshEvidence.includes("PASS owner refresh after native reentry")) throw Error("Missing seat refresh check");
       if (!refreshEvidence.includes("PASS V2 native fee split")) throw Error("Missing V2 native comparison");
+      if (!refreshEvidence.includes("PASS initial and reentry quote receipts")) throw Error("Missing confirmation comparison");
       console.log(refreshEvidence.trim());
       console.log(sql(String.raw`\i tests/assistant/archived-owner.pg17.sql`,db));
       sql(String.raw`\i tests/assistant/archive-schedule-base.pg17.sql`,db);

@@ -561,6 +561,27 @@ it.each(["verified", "review", "refunded", "wrong", "duplicate", "missing", "sta
   });
 });
 
+it.each(["initial","reentry","wrongKind","late","missing","review"])("checks confirmed quote per registration · %s", async mode => {
+  render(panel());
+  const tour=crypto.randomUUID(), review=mode==="review";
+  rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,
+    created:[id],bot:[id],botTours:{[id]:tour},reentries:mode==="reentry"?[id]:[]}}});
+  load();
+  fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+  const confirmation = ["missing","review"].includes(mode) ? null : {
+    at:mode==="late"?data.endExclusive:data.start,kind:["reentry","wrongKind"].includes(mode)?"reentry":"initial"
+  };
+  const totals={rake:review?null:12000,serviceFee:review?null:5000};
+  rpc.mockResolvedValueOnce({data:{tour,revision:1,asOf:data.generatedAt,...totals,
+    orders:[{id,state:review?"review":"verified",movements:[crypto.randomUUID()],confirmation,...totals}]}});
+  fireEvent.click(screen.getByText("Đối soát phí đăng ký qua bot"));
+  if (mode==="initial" || mode==="reentry") {
+    await screen.findByText((mode==="initial"?"Đăng ký mới":"Đăng ký lại")+" · Xác nhận báo giá lúc "+data.start);
+    expect(screen.getByText(/Chưa tính biên đóng góp/)).toBeTruthy();
+  } else if (review) await screen.findByText("Chưa khớp xác nhận báo giá.");
+  else await screen.findByText(/Chưa xác minh được phí qua bot/);
+});
+
 it.each(["bot", "event"])("clears the entire support report on denied %s fee access", async kind => {
   render(panel());
   const tour = crypto.randomUUID();

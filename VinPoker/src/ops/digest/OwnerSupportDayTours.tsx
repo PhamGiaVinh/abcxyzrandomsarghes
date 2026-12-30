@@ -39,13 +39,17 @@ const fees = z.object({
   orders: z.array(z.object({
     id: z.string().uuid(), state: z.enum(["verified", "review", "refunded"]),
     movements: z.array(z.string().uuid()),
+    confirmation: z.object({
+      at: z.string().datetime({ offset:true }), kind: z.enum(["initial","reentry"]),
+    }).nullable().optional(),
     rake: money.optional(), serviceFee: money.optional(),
   })),
 });
 const states = { verified: "Đã đối soát", review: "Cần kiểm tra", refunded: "Đã hoàn tiền" };
-type Scope = { onDenied: () => void; club: string; day: string; revision: number };
+type Scope = { onDenied: () => void; club: string; day: string; revision: number;
+  reentries: string[]; start: string; endExclusive: string };
 
-function BotFees({ onDenied, club, day, revision, tour, ids }: Scope & { tour: string; ids: string[] }) {
+function BotFees({ onDenied, club, day, revision, tour, ids, reentries, start, endExclusive }: Scope & { tour: string; ids: string[] }) {
   const [filter, setFilter] = useState("all");
   const [result, setResult] = useState<z.infer<typeof fees> | "loading" | "failed" | null>(null);
   async function read() {
@@ -62,8 +66,15 @@ function BotFees({ onDenied, club, day, revision, tour, ids }: Scope & { tour: s
       const movements = row.orders.flatMap(o => o.movements);
       const detailed = row.orders.some(o => o.rake !== undefined || o.serviceFee !== undefined);
       const hasFees = row.orders.some(o => o.state === "verified");
+      const withConfirmations = row.orders.some(o => o.confirmation !== undefined);
+      const repeat = new Set(reentries);
       if (row.tour !== tour || row.revision !== revision ||
           row.orders.some(o => !expected.delete(o.id) ||
+            (withConfirmations && (o.confirmation === undefined || (!o.confirmation && o.state === "verified"))) ||
+            (o.confirmation && (repeat.has(o.id) !== (o.confirmation.kind === "reentry") ||
+              Date.parse(o.confirmation.at) < Date.parse(start) ||
+              Date.parse(o.confirmation.at) >= Date.parse(endExclusive) ||
+              Date.parse(o.confirmation.at) > Date.parse(row.asOf))) ||
             (detailed && (o.state === "verified"
               ? o.rake == null || o.serviceFee == null
               : o.rake !== null || o.serviceFee !== null)) ||
@@ -93,6 +104,8 @@ function BotFees({ onDenied, club, day, revision, tour, ids }: Scope & { tour: s
     {result === "failed" && <p>Chưa xác minh được phí qua bot. Vui lòng thử lại.</p>}
     {result && typeof result === "object" && <>
       <p>Đối soát lúc {result.asOf} · Chỉ tính lượt đã đối soát trong nhóm đăng ký ngày {day}.</p>
+      {result.orders.every(o => o.confirmation === undefined) &&
+        <p>Bản đối soát cũ thiếu thời điểm xác nhận báo giá.</p>}
       {result.rake === null ? <p>Chưa có lượt đủ điều kiện tính phí.</p> :
         <p>Rake qua bot · {result.rake.toLocaleString("vi-VN")} ₫ · Phí dịch vụ · {result.serviceFee?.toLocaleString("vi-VN")} ₫</p>}
       <div className="my-2 space-y-1">
@@ -113,6 +126,8 @@ function BotFees({ onDenied, club, day, revision, tour, ids }: Scope & { tour: s
       </div>
       {result.orders.filter(o => filter === "all" || o.state === filter).map(o => <div key={o.id} className="break-all py-1">
         <p>{states[o.state]} · {o.id}</p>
+        {o.confirmation ? <p>{o.confirmation.kind === "initial" ? "Đăng ký mới" : "Đăng ký lại"} · Xác nhận báo giá lúc {o.confirmation.at}</p>
+          : o.confirmation === null && <p>Chưa khớp xác nhận báo giá.</p>}
         {o.rake != null && o.serviceFee != null &&
           <p>Rake từng lượt · {o.rake.toLocaleString("vi-VN")} ₫ · Phí dịch vụ · {o.serviceFee.toLocaleString("vi-VN")} ₫</p>}
         {o.movements.map(id => <p key={id}>Chứng từ · {id}</p>)}
@@ -134,6 +149,11 @@ export default function BotTours({ bot, sources, ...scope }: Scope & { bot: stri
   return <section className="space-y-2 break-words">
     <h4 className="font-semibold">Đối chiếu giải có đăng ký qua bot</h4>
     <p>Phí qua bot được đối soát tại thời điểm tra cứu, chưa trừ chi phí. Bản chốt toàn giải gồm mọi kênh và có thể bao gồm nhiều ngày. Hai số này có thể trùng nhau, không cộng gộp.</p>
+    <details className="text-sm">
+      <summary className="cursor-pointer py-2">Chưa tính biên đóng góp của giải</summary>
+      <p>Cần đối chiếu phần phí CLB giữ lại và thu khác với khoản bù bảo đảm, lương dealer, quản lý sàn, thu ngân, chi phí tiếp thị, giá vốn món tặng hoặc trợ giá và các chi phí trực tiếp khác của giải.</p>
+      <p>Quỹ thưởng thuộc về người chơi. Biên đóng góp chưa trừ chi phí vận hành chung.</p>
+    </details>
     {Array.from(groups, ([tour, ids]) => <details key={tour}>
       <summary className="cursor-pointer break-all">Giải {tour} · {ids.length} lượt qua bot</summary>
       {ids.map(id => <p className="break-all" key={id}>Đăng ký {id}</p>)}

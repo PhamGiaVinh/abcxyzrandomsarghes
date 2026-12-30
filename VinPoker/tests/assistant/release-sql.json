@@ -205,6 +205,7 @@
   "20270130000042_assistant_digest_payroll.sql": "896d090ff4bc2cd9fb5796bcf9a6c6f852d5f960374919cc7a19155946096624",
   "20270130000043_assistant_digest_payout.sql": "fb7436b306687fbd2feb8fb96a300c9a8ffe4328405708812bba8f71bc2ee345",
   "20270130000044_assistant_digest_completeness.sql": "6f6cac1257577f4dfd496f4708e948558ffecfce387650dbb0be2d6e623a6c52",
+  "20270130000045_assistant_fee_confirmation.sql": "b2f2f08dff9fedc079496ba79ab35f9e9662f14dd9265863d92dfe6a9f902cf5",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -248,5 +249,6 @@
   "ROLLBACK_20270130000041_assistant_owner_digest_v2.sql": "d624690b04fc2eeb0d7b848409ae6b01a35626d3f003f809e739aa5f56370bbb",
   "ROLLBACK_20270130000042_assistant_digest_payroll.sql": "803da24a5029f833892ccb9a47aee46b1a4fd0cd9b521c3d046bec84cd89e82a",
   "ROLLBACK_20270130000043_assistant_digest_payout.sql": "f510358e855a1188eaa08636d4c2cff945b8c3a0a6350d7124a05172c1e1e655",
-  "ROLLBACK_20270130000044_assistant_digest_completeness.sql": "f4a3f582eaa71755ece553af733d84f56b3b391e6843b43e1bf97e3fd78fad47"
+  "ROLLBACK_20270130000044_assistant_digest_completeness.sql": "f4a3f582eaa71755ece553af733d84f56b3b391e6843b43e1bf97e3fd78fad47",
+  "ROLLBACK_20270130000045_assistant_fee_confirmation.sql": "cc8131fd5b93794ffef687a0b0bfb848bcd0a66856f47c82388dbcd4e246797a"
 }

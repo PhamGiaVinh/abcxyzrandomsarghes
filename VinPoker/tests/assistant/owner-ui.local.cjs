@@ -45,7 +45,8 @@ if(name==="assistant_owner_paid_seats")return {data:{
 }};
 if(name==="assistant_bot_fees" && p.p_tour===ids[8])return {data:{
   tour:p.p_tour,revision:p.p_revision,asOf:"2026-12-02T10:00:00Z",rake:20000,serviceFee:5000,
-  orders:ids.slice(0,7).map((id,i)=>({id,state:i?"review":"verified",movements:i?[]:[ids[9]]}))}};
+  orders:ids.slice(0,7).map((id,i)=>({id,state:i?"review":"verified",movements:i?[]:[ids[9]],
+    confirmation:i?null:{kind:"initial",at:"2026-12-01T09:05:00+07:00"},rake:i?null:20000,serviceFee:i?null:5000}))}};
 if(name==="get_tour_revenue_buy_close_v1" && p.p_tournament_id===ids[8]){
   const registrationClosedAt="2026-12-01T15:10:00Z";
   return {data:{status:"final",canExport:true,registrationClosedAt,capturedAt:registrationClosedAt,
@@ -454,6 +455,10 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await page.getByText(/Rake qua bot · 20.000 ₫/).waitFor();
       await feesFilter.selectOption("verified");
       await page.getByText(/^Đã đối soát · [0-9a-f-]{36}$/).waitFor();
+      await page.getByText("Đăng ký mới · Xác nhận báo giá lúc 2026-12-01T09:05:00+07:00").waitFor();
+      const confirmed=page.getByText(/7 lượt qua bot/).locator("..");
+      if(await confirmed.evaluate(el=>el.scrollWidth>el.clientWidth+1)) throw Error("fee evidence overflow");
+      await confirmed.screenshot({path:path.join(out,"confirmation-"+width+".png")});
       await feesFilter.selectOption("all");
       await page.getByText("Xem phí khi đóng đăng ký").click();
       await page.getByText("Rake toàn giải · 125.000 ₫").waitFor();
