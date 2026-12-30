@@ -85,13 +85,13 @@ export function ClubTasks({list,selected,setClub,chat}:{selected?:string;setClub
 }
 
 export type TaskDraftSlot={draft?:{club:string;booking?:string;origin?:Origin;description:string;priority:string;due:string}};
-type WorkspaceProps={draftSlot?:TaskDraftSlot;club:string;booking?:string;bookingSource?:{id:string;at:string};clearSource?:()=>void;origin?:Origin;composerRef?:React.RefCallback<HTMLDetailsElement>};
+type WorkspaceProps={draftSlot?:TaskDraftSlot;club:string;booking?:string;bookingCode?:string;bookingSource?:{id:string;at:string};clearSource?:()=>void;origin?:Origin;composerRef?:React.RefCallback<HTMLDetailsElement>};
 export function TaskWorkspace(props:WorkspaceProps){
   const scope=JSON.stringify([props.club,props.booking,props.origin?.room,props.origin?.seq]);
   return <ScopedTasks key={scope} {...props}/>;
 }
 
-function ScopedTasks({club,booking,origin,composerRef,bookingSource,clearSource,draftSlot}:WorkspaceProps){
+function ScopedTasks({club,booking,bookingCode,origin,composerRef,bookingSource,clearSource,draftSlot}:WorkspaceProps){
   const localDraft=useRef<TaskDraftSlot>({});
   const slot=draftSlot??localDraft.current;
   const label=useLabels();
@@ -172,7 +172,7 @@ function ScopedTasks({club,booking,origin,composerRef,bookingSource,clearSource,
   if(!data||(booking||origin)&&!data.people.length)return null;
   return <fieldset disabled={busy} className="min-w-0 space-y-3">
     {status&&<p role="status" className="text-sm">{label(status)}</p>}
-    {data.people.length>0&&<CreateTask slot={slot} club={club} bookingSource={bookingSource} clearSource={clearSource} composerRef={composerRef} people={data.people} run={run} booking={booking} origin={origin}/>}
+    {data.people.length>0&&<CreateTask bookingCode={bookingCode} slot={slot} club={club} bookingSource={bookingSource} clearSource={clearSource} composerRef={composerRef} people={data.people} run={run} booking={booking} origin={origin}/>}
     {!booking&&!origin&&<>
       {data.owner&&<LeadSettings people={data.people} run={run}/>}
       {!data.tasks.length&&<p className="text-sm text-muted-foreground">{label('empty')}</p>}
@@ -193,7 +193,7 @@ function readTaskDraft(form:HTMLFormElement){
   return {member,description,priority,due:due?new Date(due).toISOString():null};
 }
 
-function CreateTask({people,run,booking,origin,composerRef,bookingSource,clearSource,club,slot}:Controls&WorkspaceProps&{slot:TaskDraftSlot}){
+function CreateTask({people,run,booking,bookingCode,origin,composerRef,bookingSource,clearSource,club,slot}:Controls&WorkspaceProps&{slot:TaskDraftSlot}){
   const formRef=useRef<HTMLFormElement>(null);
   // Restore only unsent fields after the board has revalidated assignment rights.
   useLayoutEffect(()=>{
@@ -216,7 +216,7 @@ function CreateTask({people,run,booking,origin,composerRef,bookingSource,clearSo
   const {i18n,t}=useTranslation();
   // Only the local review depends on the chosen bubble. The command remains booking-scoped.
   const recipient=selected&&people.find(p=>p.id===selected.id&&p.user===selected.user&&p.dept===selected.dept&&p.name===selected.name);
-  useLayoutEffect(()=>{setReviewed(undefined)},[bookingSource?.id,recipient?.name]);
+  useLayoutEffect(()=>{setReviewed(undefined)},[bookingSource?.id,bookingCode,recipient?.name]);
   useLayoutEffect(()=>{
     if(selected&&!recipient){
       select(undefined);
@@ -283,6 +283,7 @@ function CreateTask({people,run,booking,origin,composerRef,bookingSource,clearSo
         }} required/>{label('review')}</label>}
       {booking&&reviewed&&recipient&&<section aria-label={label('reviewSummary')}
         className="min-w-0 space-y-1 rounded-lg border bg-muted/50 p-3 text-sm [overflow-wrap:anywhere]">
+        {bookingCode&&<p className="text-xs text-muted-foreground">{t('bookingSupport.title')} · <bdi className="font-mono">{bookingCode}</bdi></p>}
         <h4 className="font-semibold">{label('reviewSummary')}</h4>
         <p>{recipient.name} · {label(recipient.dept)}</p>
         <p className="whitespace-pre-wrap">{reviewed.description}</p>
