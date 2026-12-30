@@ -137,7 +137,7 @@ export default function AccountantDashboard() {
 
           <TabsContent value="salary" className="space-y-3">
             {FEATURES.ptCashSources && activeClub && dealerAvailable && <PtCashSources key={user.id+activeClub.id} actor={user.id} club={activeClub.id}/>}
-            {FEATURES.payrollDelegation && activeClub && hasOwnerAdmin && <PayrollDelegation key={user.id+activeClub.id} actor={user.id} club={activeClub.id}/>}
+            {FEATURES.payrollDelegation && activeClub && hasOwnerAdmin && <PayrollDelegation clubName={activeClub.name} key={user.id+activeClub.id} actor={user.id} club={activeClub.id}/>}
             <details onToggle={event => setShowStaffSettings(event.currentTarget.open)} className="rounded-lg border border-border p-3">
               <summary className="cursor-pointer text-sm font-medium">Danh sách nhân viên và mức lương</summary>
               {showStaffSettings && (activeClub && staffAvailable

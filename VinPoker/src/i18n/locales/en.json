@@ -52,7 +52,11 @@
     "refresh": "Refresh"
   },
   "payAccess": {
-    "title": "Dealer payroll permissions",
+    "title": "Payroll permissions",
+    "grant": "Grant access",
+    "revoke": "Revoke access",
+    "cancel": "Cancel",
+    "paymentScope": "Payment access covers dealer and part-time staff pay. Part-time dealers use reconciled club cash. Other part-time staff use a separate fund.",
     "hint": "Accountants prepare and submit. Makers and submitters cannot approve. Only unpaid statements can be voided.",
     "approve": "Approve, reject and lock",
     "pay": "Prepare and confirm payment",
