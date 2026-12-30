@@ -198,13 +198,57 @@ describe("Per-tab doctrine (rendered directly — Radix unmounts inactive TabsCo
     expect(screen.getByText(/Chưa xác minh số dư giữ hộ/)).toBeInTheDocument();
   });
 
+  it.each(["vi", "en", "zh-CN", "ko", "ja", "th"])("keeps equal payroll periods distinct by club in %s", async lang => {
+    const { LivePayrollTab } = await import("../live/LivePayrollTab");
+    const previous = i18n.language;
+    const periods = [
+      { id: "p-a", clubId: "a", clubName: "Club A", periodKey: "07/2026", gross: 40000000, net: 37000000, status: "paid" },
+      { id: "p-b", clubId: "b", clubName: "Club B", periodKey: "07/2026", gross: 42000000, net: 41500000, status: "payment_prepared" },
+    ];
+    const report = { cost: { payrollNet: 78500000, payrollGross: 82000000, adjustments: -3500000 },
+      unpaidTotal: 41500000, reconciledTotal: 0, perPeriod: periods };
+    FIN.summary = report;
+    try {
+      await i18n.changeLanguage(lang);
+      const page = render(<LivePayrollTab />);
+      const rows = screen.getAllByRole("listitem");
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toHaveTextContent("Club A");
+      expect(rows[0]).toHaveTextContent("37.000.000");
+      expect(rows[0]).toHaveTextContent(i18n.t("financeDetails.paid"));
+      expect(rows[1]).toHaveTextContent("Club B");
+      expect(rows[1]).toHaveTextContent("41.500.000");
+      expect(rows[1]).toHaveTextContent(i18n.t("financeDetails.payment_prepared"));
+      FIN.summary = { ...report, perPeriod: [...periods].reverse() };
+      page.rerender(<LivePayrollTab />);
+      expect(screen.getAllByRole("listitem")[0]).toBe(rows[1]);
+      expect(rows[1]).toHaveTextContent("Club B");
+      expect(rows[1]).not.toHaveTextContent("37.000.000");
+      if (lang !== "vi") expect(page.container.textContent).not.toMatch(/[ăâđêôơư\u1ea0-\u1ef9]/i);
+      FIN.summary = { ...report, perPeriod: [], unpaidTotal: 0 };
+      page.rerender(<LivePayrollTab />);
+      expect(screen.getByText(i18n.t("financeDetails.noPeriods"))).toBeInTheDocument();
+      expect(screen.queryByText("Đã trả hết trong kỳ")).toBeNull();
+      expect(screen.queryByText("Club B")).toBeNull();
+      page.unmount();
+      const sample = render(<PayrollCostTab />);
+      expect(sample.container.textContent).toContain("8.000.000");
+      expect(sample.container.textContent).toContain("12.000.000");
+      expect(sample.container.textContent).not.toContain("#656");
+      if (lang !== "vi") expect(sample.container.textContent).not.toMatch(/[ăâđêôơư\u1ea0-\u1ef9]/i);
+    } finally {
+      cleanup();
+      await i18n.changeLanguage(previous);
+    }
+  });
+
   it("W4 live payroll: shows real total payroll (incl PT) + banner + per-period, no illustrative breakdown", async () => {
     const { LivePayrollTab } = await import("../live/LivePayrollTab");
     FIN.summary = {
       cost: { payrollNet: 78_500_000, payrollGross: 82_000_000, adjustments: -1_200_000, fnbCogs: 0, compCogs: 0 },
       unpaidTotal: 12_000_000,
       reconciledTotal: 40_000_000,
-      perPeriod: [{ periodKey: "07/2026", gross: 82_000_000, net: 78_500_000, status: "paid" }],
+      perPeriod: [{ id: "period-1", clubName: "Club One", clubId: "club-one", periodKey: "07/2026", gross: 82_000_000, net: 78_500_000, status: "paid" }],
     };
     render(<MemoryRouter><LivePayrollTab /></MemoryRouter>);
     expect(screen.getAllByText(/78\.500\.000/).length).toBeGreaterThan(0); // real payrollNet (card + period row)
