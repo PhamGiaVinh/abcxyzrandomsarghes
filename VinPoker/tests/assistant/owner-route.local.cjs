@@ -800,6 +800,7 @@ async function run(browser, width, root, local, mode = "owner", changedTotal = f
       assert.equal(artifact.schema_version, pgV2?2:1);
       if(pgV2){
         assert.deepEqual(artifact.content_payload.metrics.registered_players,{state:"AVAILABLE",value:0});
+        assert.deepEqual(artifact.content_payload.metrics.dealer_payroll_outstanding_vnd,{state:"AVAILABLE",value:450000});
         assert.deepEqual(artifact.content_payload.metrics.rake_paid_vnd,{state:"AVAILABLE",value:0});
         assert.deepEqual(artifact.content_payload.metrics.fnb_net_revenue_vnd,{state:"UNAVAILABLE",value:null});
       } else assert.equal(artifact.content_payload.metrics.registrations, 137);

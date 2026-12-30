@@ -153,6 +153,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const payroll = next.pop();
+      if (payroll !== "20270130000042_assistant_digest_payroll.sql") throw Error("Unexpected payroll migration");
       const digestV2 = next.pop();
       if (digestV2 !== "20270130000041_assistant_owner_digest_v2.sql") throw Error("Unexpected V2 migration");
       const provenance = next.pop();
@@ -260,9 +262,14 @@ try {
       sql("\\i supabase/pending-migrations/" + inbox,db);
       sql("\\i supabase/pending-migrations/" + provenance,db);
       sql("\\i supabase/pending-migrations/" + digestV2,db);
+      const capture = () => sql("SELECT pg_get_functiondef('public.assistant_capture_owner_digest_v2()'::regprocedure)",db);
+      const priorCapture = capture();
+      sql("\\i supabase/pending-migrations/" + payroll,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
       checkToolCatalog(query => sql(query, db));
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + payroll,db);
+        if(capture()!==priorCapture) throw Error("Digest payroll rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + digestV2,db);
         if(sql("SELECT to_regprocedure('public.assistant_owner_digest_v2(uuid,date,integer)') IS NULL",db).trim()!=="t")
           throw Error("Digest V2 rollback drift");

@@ -38,6 +38,21 @@ BEGIN
    now()+interval '1 day','FRESH','PROVISIONAL',CASE WHEN id=a THEN 137 ELSE 283 END,91,96,6,
    200000,120000,0,50000,encode(sha256(id::text::bytea),'hex') FROM public.clubs WHERE id IN (a,b);
  INSERT INTO public.club_cashiers(club_id,user_id) VALUES(a,agent);
+ IF public.assistant_digest_dealer_due(a) IS NOT NULL THEN RAISE EXCEPTION 'missing payroll became zero'; END IF;
+ DECLARE period uuid:=gen_random_uuid(); dealer uuid:=gen_random_uuid();
+ BEGIN
+   INSERT INTO public.dealers(id,club_id,user_id,full_name,status)
+     VALUES(dealer,a,NULL,'TEST private dealer','active');
+   INSERT INTO public.payroll_periods(id,club_id,period_year,period_month,period_start,period_end,status,locked_at,payment_prepared_at)
+     VALUES(period,a,2026,11,'2026-11-01','2026-11-30','payment_prepared',now(),now());
+   INSERT INTO public.dealer_payroll(dealer_id,club_id,period_id,employment_type,net_pay_vnd)
+     VALUES(dealer,a,period,'full_time',450000);
+   IF public.assistant_digest_dealer_due(a) IS NOT NULL THEN RAISE EXCEPTION 'missing receipt accepted'; END IF;
+   INSERT INTO public.payment_records(period_id,club_id,total_net_vnd,dealer_count,prepared_by)
+     VALUES(period,a,450000,1,owner_a);
+   IF public.assistant_digest_dealer_due(a) IS DISTINCT FROM 450000 OR public.assistant_digest_dealer_due(b) IS NOT NULL
+     THEN RAISE EXCEPTION 'payroll amount or tenant drift'; END IF;
+ END;
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub',owner_a::text,true);
  IF public.get_latest_owner_daily_digest_artifact(a)#>>'{content_payload,metrics,registrations}' IS DISTINCT FROM '137'
