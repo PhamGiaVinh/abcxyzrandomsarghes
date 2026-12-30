@@ -680,6 +680,7 @@
     "rejected": "却下",
     "other": "その他"
   },
+  "financeExports": {"periods":"給与期間をExcelに出力","pt":"現在のPT未払額をExcelに出力","ft":"FT見込額をExcelに出力"},
   "financeFilters": {
     "checking": "クラブの権限を確認中…",
     "denied": "権限を確認できません。ページを再読み込みしてください。",

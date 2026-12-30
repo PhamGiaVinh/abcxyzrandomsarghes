@@ -680,6 +680,7 @@
     "rejected": "반려됨",
     "other": "기타"
   },
+  "financeExports": {"periods":"급여 기간 엑셀 다운로드","pt":"현재 PT 미지급액 엑셀 다운로드","ft":"FT 예상액 엑셀 다운로드"},
   "financeFilters": {
     "checking": "클럽 권한 확인 중…",
     "denied": "클럽 권한을 확인할 수 없습니다. 페이지를 새로고침하세요.",

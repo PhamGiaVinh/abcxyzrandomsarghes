@@ -680,6 +680,7 @@
     "rejected": "已拒绝",
     "other": "其他"
   },
+  "financeExports": {"periods":"导出工资周期 Excel","pt":"导出当前 PT 未付余额 Excel","ft":"导出 FT 预估工资 Excel"},
   "financeFilters": {
     "checking": "正在核实俱乐部权限…",
     "denied": "无法核实俱乐部权限。请刷新页面。",
