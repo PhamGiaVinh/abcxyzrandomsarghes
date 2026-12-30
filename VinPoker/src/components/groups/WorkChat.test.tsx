@@ -426,3 +426,30 @@ it('honors a pending read denial even after a same-thread observer refresh',asyn
    expect(screen.getByText('clubTasks.retry')).toBeVisible();
  }finally{vi.unstubAllGlobals()}
 });
+
+it('acknowledges the visible coworker message only, never a later own reply', async()=>{
+ const normal=h.rpc.getMockImplementation()!;
+ h.rpc.mockImplementation(async(n,args)=>n==='work_page_v1'
+  ? {data:[...page,{...page[0],mine:true,seq:2,body:'Other device'}]}
+  : n==='work_seen_v1'?{data:1}:normal(n,args));
+ let notify!:(events:{isIntersecting:boolean}[])=>void;
+ let target:Element|undefined;
+ vi.stubGlobal('IntersectionObserver',class {
+  constructor(cb:typeof notify){notify=cb}
+  observe(node:Element){target=node}
+  disconnect(){}
+ });
+ try {
+  render(<WorkChat club="A" actor="one"/>);
+  fireEvent.click(await screen.findByText('An A'));
+  await screen.findByText('Other device');
+  expect(target?.closest('[data-find-id]')).toHaveAttribute('data-find-id','1');
+  await act(async()=>notify([{isIntersecting:true},{isIntersecting:false}]));
+  expect(h.rpc.mock.calls.filter(([n])=>n==='work_seen_v1')).toHaveLength(0);
+  await act(async()=>notify([{isIntersecting:true}]));
+  await act(async()=>notify([{isIntersecting:true}]));
+  expect(h.rpc.mock.calls.filter(([n])=>n==='work_seen_v1')).toEqual([
+   ['work_seen_v1',{p_club:'A',p_key:key,p_seq:1}]
+  ]);
+ } finally {vi.unstubAllGlobals()}
+});
