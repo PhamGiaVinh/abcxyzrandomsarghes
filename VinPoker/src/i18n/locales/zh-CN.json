@@ -1348,7 +1348,47 @@
     "youPrefix": "您:",
     "unarchive": "取消归档"
   },
+  "threadFind": {
+    "extend": "搜索更早的消息",
+    "scanning": "正在搜索…",
+    "stop": "停止",
+    "retry": "加载失败 · 重试",
+    "continue": "继续搜索",
+    "end": "已到对话开头",
+    "open": "搜索对话",
+    "loaded": "搜索已加载的消息",
+    "older": "更早的结果",
+    "newer": "更新的结果",
+    "close": "关闭搜索"
+  },
+  "dmResume": {
+    "failed": "可能有部分消息尚未收到。",
+    "retry": "刷新",
+    "disconnected": "实时更新已中断。",
+    "loading": "正在同步…"
+  },
+  "dmRecovery": {
+    "unreadable": "无法读取待确认消息编号，暂时无法发送。",
+    "load": "无法加载对话，请重新加载以核实内容。",
+    "verify": "无法核实待确认消息，请勿用新编号重发。",
+    "image": "尚未确认图片是否发送成功。重试前请检查待确认消息。",
+    "mismatch": "请输入完全相同的原文以使用原编号。",
+    "message": "尚未确认消息是否发送成功。重试前请检查待确认消息。",
+    "prepare": "无法创建消息编号，请重新加载对话后重试。",
+    "reload": "重新加载对话",
+    "missing": "未找到待确认消息。请输入相同内容以使用原编号重发。",
+    "unverified": "消息未经核实，请勿用新编号重发。",
+    "check": "检查待确认消息",
+    "retry": "重发待确认图片",
+    "missingImage": "未找到待确认图片。选择重发图片即可使用原编号。"
+  },
+  "threadActions": {
+    "send": "发送消息"
+  },
   "directChat": {
+    "older": "历史消息",
+    "retryOlder": "重新加载历史消息",
+    "newMessages": "新消息",
     "userNotFound": "未找到该用户",
     "defaultUser": "用户",
     "directLabel": "私信",

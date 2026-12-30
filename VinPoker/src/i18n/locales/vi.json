@@ -1483,7 +1483,47 @@
     "youPrefix": "Bạn: ",
     "unarchive": "Bỏ lưu trữ"
   },
+  "threadFind": {
+    "extend": "Tìm trong tin cũ hơn",
+    "scanning": "Đang tìm tin cũ…",
+    "stop": "Dừng",
+    "retry": "Chưa tải được tin cũ · Thử lại",
+    "continue": "Tìm tiếp trong tin cũ",
+    "end": "Đã đến đầu cuộc trò chuyện",
+    "open": "Tìm trong trò chuyện",
+    "loaded": "Tìm tin đã tải",
+    "older": "Kết quả cũ hơn",
+    "newer": "Kết quả mới hơn",
+    "close": "Đóng tìm kiếm"
+  },
+  "dmResume": {
+    "failed": "Có thể bạn chưa nhận đủ tin nhắn.",
+    "retry": "Tải lại tin",
+    "disconnected": "Kết nối trực tiếp bị gián đoạn.",
+    "loading": "Đang đồng bộ…"
+  },
+  "dmRecovery": {
+    "unreadable": "Không đọc được mã tin nhắn đang chờ. Chưa thể gửi tin nhắn mới.",
+    "load": "Không tải được cuộc trò chuyện. Hãy thử tải lại để xác minh nội dung.",
+    "verify": "Chưa xác minh được tin nhắn đang chờ. Không gửi lại bằng mã mới.",
+    "image": "Chưa xác nhận được ảnh đã gửi. Kiểm tra mã đang chờ trước khi gửi lại.",
+    "mismatch": "Hãy nhập lại đúng nội dung tin nhắn đang chờ để gửi cùng mã.",
+    "message": "Chưa xác nhận được tin nhắn đã gửi. Kiểm tra mã đang chờ trước khi gửi lại.",
+    "prepare": "Chưa gửi tin nhắn vì không chuẩn bị được mã thao tác. Hãy tải lại cuộc trò chuyện rồi thử lại.",
+    "reload": "Thử tải lại cuộc trò chuyện",
+    "missing": "Chưa tìm thấy tin nhắn đang chờ. Nhập lại đúng nội dung để gửi lại cùng mã.",
+    "unverified": "Tin nhắn chưa được xác minh. Không gửi lại bằng mã mới.",
+    "check": "Kiểm tra tin nhắn đang chờ",
+    "retry": "Gửi lại ảnh đang chờ",
+    "missingImage": "Chưa tìm thấy ảnh đang chờ. Chọn gửi lại ảnh để dùng cùng mã."
+  },
+  "threadActions": {
+    "send": "Gửi tin nhắn"
+  },
   "directChat": {
+    "older": "Tin nhắn trước",
+    "retryOlder": "Thử tải lại tin cũ",
+    "newMessages": "Có tin mới",
     "userNotFound": "Không tìm thấy người dùng",
     "defaultUser": "Người dùng",
     "directLabel": "Tin nhắn riêng",
