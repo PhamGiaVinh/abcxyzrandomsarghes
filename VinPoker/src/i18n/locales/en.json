@@ -1483,7 +1483,47 @@
     "youPrefix": "You: ",
     "unarchive": "Unarchive"
   },
+  "threadFind": {
+    "extend": "Search earlier messages",
+    "scanning": "Searching earlier messages…",
+    "stop": "Stop",
+    "retry": "Could not load messages · Retry",
+    "continue": "Continue searching",
+    "end": "Start of conversation reached",
+    "open": "Search conversation",
+    "loaded": "Search loaded messages",
+    "older": "Older match",
+    "newer": "Newer match",
+    "close": "Close search"
+  },
+  "dmResume": {
+    "failed": "Some messages may be missing.",
+    "retry": "Refresh",
+    "disconnected": "Live updates interrupted.",
+    "loading": "Syncing…"
+  },
+  "dmRecovery": {
+    "unreadable": "Cannot read the pending message ID. Sending is unavailable.",
+    "load": "Could not load this chat. Reload to verify its contents.",
+    "verify": "Could not verify the pending message. Do not resend with a new ID.",
+    "image": "Image delivery is unconfirmed. Check the pending message before retrying.",
+    "mismatch": "Enter the exact original text to reuse the pending message ID.",
+    "message": "Message delivery is unconfirmed. Check the pending message before retrying.",
+    "prepare": "Could not create a message ID. Reload the chat and try again.",
+    "reload": "Reload chat",
+    "missing": "Pending message not found. Enter the same text to resend with the original ID.",
+    "unverified": "Message not verified. Do not resend with a new ID.",
+    "check": "Check pending message",
+    "retry": "Retry pending image",
+    "missingImage": "Pending image not found. Retry the image to reuse its original ID."
+  },
+  "threadActions": {
+    "send": "Send message"
+  },
   "directChat": {
+    "older": "Earlier messages",
+    "retryOlder": "Retry earlier messages",
+    "newMessages": "New messages",
     "userNotFound": "User not found",
     "defaultUser": "User",
     "directLabel": "Direct message",
