@@ -61,6 +61,7 @@ Deno.test("private ticket uses server evidence only", async () => {
     return Promise.resolve({ ok: true, result: { message_id: 1 } }) as never;
   });
   let failure = "";
+  let collection: Record<string, unknown> = {collection:"matched", received:"1100000", remaining:null};
   let calls = 0;
   const handle = createServerWebhook(
     { bot, clubId: "A", secret: "local", ticketEnabled: () => true },
@@ -103,6 +104,7 @@ Deno.test("private ticket uses server evidence only", async () => {
           ? {
             registration: "confirmed",
             payment: "confirmed",
+            ...collection,
             seat: "current",
             seatNumber: 8,
             tableNumber: 9,
@@ -223,6 +225,24 @@ Deno.test("private ticket uses server evidence only", async () => {
     }
   }
   if (Number(calls) !== 34 + personalSeats.length) throw Error("refund lookup count");
+  for (const [locale, question] of [
+    ["vi", "Đã thanh toán chưa?"], ["en", "Is my payment confirmed?"],
+    ["zh-CN", "查询付款状态"], ["ja", "支払いは完了していますか？"],
+    ["ko", "결제가 완료됐나요?"], ["th", "ชำระเงินแล้วหรือยัง"],
+  ]) {
+    for (const reply of [true, false]) {
+      const text = reply ? await ask(receipt, question, locale)
+        : await ask(undefined, question + " VINREG12345678", locale);
+      if (!text.includes("1,100,000 VND") || !text.includes("8") || !text.includes("9")) {
+        throw Error("missing verified collection " + locale);
+      }
+    }
+  }
+  if ((await ask(receipt)).includes("VND")) throw Error("seat question disclosed payment");
+  collection = {collection:"no_charge", received:"0", remaining:null};
+  if (!(await ask(receipt, "Kiem tra thanh toan")).includes("Không thu phí.")) throw Error("waiver");
+  collection = {};
+  if (!(await ask(receipt, "Have I paid?", "en")).includes("Do not pay again")) throw Error("missing proof");
   failure = "offline";
   for (const locale of ["en", "zh-CN", "ja", "ko", "th"] as const) {
     if (await ask(receipt, "Which seat am I in?", locale) !== ticketUnavailable[locale]) {

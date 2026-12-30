@@ -1,4 +1,4 @@
-import { ticketPayment, paymentButtons, paymentChoice, ambiguousPayment, paymentScope, protectedReceipt, containsTicketMaterial, isRefundQuestion, isTicketQuestion, receiptReference, ticketReference, ticketText, ticketUnavailable } from "./ticket.ts";
+import { ticketPayment, paymentButtons, paymentChoice, ambiguousPayment, paymentScope, protectedReceipt, containsTicketMaterial, isPaymentQuestion, isRefundQuestion, isTicketQuestion, receiptReference, ticketReference, ticketText, ticketUnavailable } from "./ticket.ts";
 import { feedbackAck } from "./feedback.ts";
 import { supportChoice } from "./support.ts";
 import { type ScheduleReader, verifySchedule } from "./schedule.ts";
@@ -234,7 +234,9 @@ export function createCustomerWebhook(config: Config) {
           const status = await config.ticket(chat.id, ref, ctx.message.date);
           found = !!status && typeof status === "object" && "registration" in status;
           const question = receipt ? command : command.replace(new RegExp(ref, "i"), " ");
-          answer = ticketText(locale, status, isRefundQuestion(question));
+          answer = isPaymentQuestion(question)
+            ? ticketPayment(locale, status)
+            : ticketText(locale, status, isRefundQuestion(question));
         } catch {
           answer = ticketUnavailable[locale];
         }

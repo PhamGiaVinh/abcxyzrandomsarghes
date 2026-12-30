@@ -107,9 +107,15 @@ export function serviceReply(ctx: Context, kind: keyof typeof serviceQuestions) 
   if (lines.length === 1) return lines[0];
 }
 
+export function isPaymentQuestion(question: string) {
+  // Only the existing read-only questions may request collection details.
+  return matchesQuestion(question, statusQuestions) &&
+    matchesQuestion(question, [/\bthanh toan\b/u, /\b(?:paid|payment)\b|付款|支払い|결제|ชำระเงิน/u]);
+}
+
 export function ambiguousPayment(text: string, question: string) {
   return /^(?:\/(?:food|journey|bundle|arrival|cancelservice) |F&B · |🏆 )/m.test(text) &&
-    (isRefundQuestion(question) || /thanh to[aá]n|paid|payment|付款|支払い|결제|ชำระเงิน/iu.test(question.normalize("NFC")));
+    (isRefundQuestion(question) || isPaymentQuestion(question));
 }
 
 export const paymentScope: Record<Locale, string> = {
