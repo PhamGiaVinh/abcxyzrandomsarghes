@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   user: { id: "user-a" } as { id: string } | null,
   read: vi.fn(),
+  filters: vi.fn(),
   write: vi.fn(),
   signals: [] as AbortSignal[],
   subscriptions: new Map<string, boolean>(),
@@ -23,7 +24,8 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
     const query = {
       select: (_columns: string, options?: { head?: boolean }) => { count = Boolean(options?.head); return query; },
       update: () => { mutation = true; return query; },
-      eq: (column: string, value: string | boolean) => { if (column === "user_id") userId = String(value); return query; },
+      in: (column: string, values: string[]) => { state.filters(column, values, count); return query; },
+      eq: (column: string, value: string | boolean) => { if (column === "user_id") userId = String(value); else state.filters(column, value, count); return query; },
       order: () => query,
       limit: () => query,
       abortSignal: (signal: AbortSignal) => {state.signals.push(signal);return query;},
@@ -74,6 +76,7 @@ describe("notification read scope", () => {
   beforeEach(() => {
     state.user = { id: "user-a" };
     state.read.mockReset();
+    state.filters.mockReset();
     state.write.mockReset();
     state.write.mockResolvedValue({ error: null });
     state.listeners = [];
@@ -82,6 +85,45 @@ describe("notification read scope", () => {
     state.read.mockImplementation((userId: string, count: boolean) => count
       ? { count: 1, error: null }
       : { data: [{ id: `notification-${userId}`, user_id: userId, title: userId, is_read: false }], error: null });
+  });
+
+  it("filters before the page limit, retains the global count and drops late feed results", async () => {
+    const pending = deferred<unknown>();
+    state.read.mockImplementationOnce(() => pending.promise);
+    const hook = renderHook((feed: "bulletins" | "chat" | "unread") => useNotifications(100, undefined, feed),
+      { initialProps: "bulletins" as "bulletins" | "chat" | "unread" });
+    expect(state.filters).toHaveBeenCalledWith("type", expect.arrayContaining(["system_announcement", "registration_confirmed", "schedule_updated", "tournament_created", "club_schedule_updated"]), false);
+    expect(state.filters.mock.calls[0][1]).not.toContain("chat_message");
+    hook.rerender("chat");
+    expect(state.filters).toHaveBeenCalledWith("type", "chat_message", false);
+    await waitFor(() => expect(hook.result.current.items).toHaveLength(1));
+    await act(async () => pending.resolve({data:[{id:"old-bulletin"}],error:null}));
+    expect(hook.result.current.items[0].id).toBe("notification-user-a");
+    hook.rerender("unread");
+    expect(hook.result.current.items).toEqual([]);
+    expect(state.filters).toHaveBeenCalledWith("is_read", false, false);
+    await waitFor(() => expect(hook.result.current.unreadCount).toBe(1));
+    expect(state.filters.mock.calls.filter(([, , count]) => count)).toEqual(Array(3).fill(["is_read",false,true]));
+    expect(state.write).not.toHaveBeenCalled();
+  });
+
+  it("keeps realtime on the active tab and cancels stale click navigation", async () => {
+    const write = deferred<{error:null}>();
+    state.write.mockImplementationOnce(() => write.promise);
+    const hook = renderHook((feed: "all" | "chat") => useNotifications(100, undefined, feed),
+      {initialProps:"all" as "all" | "chat"});
+    await waitFor(() => expect(hook.result.current.items).toHaveLength(1));
+    const opening = hook.result.current.markRead("notification-user-a");
+    hook.rerender("chat");
+    expect(hook.result.current.unreadCount).toBe(1);
+    expect(state.listeners.filter(x => x.event === "INSERT")).toHaveLength(1);
+    await act(async () => {
+      write.resolve({error:null});
+      expect(await opening).toBe(false);
+    });
+    state.filters.mockClear();
+    await act(async () => state.listeners.find(x => x.event === "UPDATE")!.callback({new:{}}));
+    expect(state.filters).toHaveBeenCalledWith("type", "chat_message", false);
   });
 
   it("rejects a late previous-account snapshot", async () => {
