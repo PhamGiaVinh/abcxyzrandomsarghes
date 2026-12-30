@@ -1517,8 +1517,24 @@
     "retry": "Retry pending image",
     "missingImage": "Pending image not found. Retry the image to reuse its original ID."
   },
+  "groupPaging": {
+    "deleteUnconfirmed": "Could not confirm group deletion. Reload before trying again.",
+    "verifyTitle": "Group unavailable",
+    "retryRoom": "Retry group",
+    "verifyFailed": "Could not verify group access and recent messages. Try again when connected.",
+    "loading": "Loading earlier messages…",
+    "error": "Could not load earlier messages. Current messages are still available."
+  },
   "threadActions": {
-    "send": "Send message"
+    "removeFile": "Remove attachment",
+    "retryFile": "Message not found. Press send to reuse the uploaded file with the original text, or cancel the pending send.",
+    "send": "Send message",
+    "unconfirmed": "Delivery not confirmed.",
+    "check": "Check again",
+    "missing": "Message not found. Retry with the original content or cancel the pending send.",
+    "cancel": "Cancel send",
+    "confirm": "The message may still arrive. Stop checking and discard the pending file?",
+    "blocked": "Cannot read pending message ID. Sending paused."
   },
   "directChat": {
     "older": "Earlier messages",

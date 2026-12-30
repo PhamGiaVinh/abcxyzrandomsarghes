@@ -1,7 +1,7 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-const h=vi.hoisted(()=>({actor:'a',group:'g-a',session:{access_token:'session-a'},users:{a:{id:'a'},b:{id:'b'}} as Record<string,{id:string}>,read:vi.fn(),write:vi.fn(),rpc:vi.fn(),upload:vi.fn(),nav:vi.fn(),error:vi.fn()}));
+const h=vi.hoisted(()=>({actor:'a',group:'g-a',status:vi.fn(),members:vi.fn(),insert:vi.fn(),session:{access_token:'session-a'},users:{a:{id:'a'},b:{id:'b'}} as Record<string,{id:string}>,read:vi.fn(),write:vi.fn(),rpc:vi.fn(),upload:vi.fn(),nav:vi.fn(),error:vi.fn()}));
 vi.mock('react-router-dom',async()=>({...await vi.importActual<typeof import('react-router-dom')>('react-router-dom'),useParams:()=>({groupId:h.group}),useNavigate:()=>h.nav}));
 const t=(key:string)=>key;
 vi.mock('react-i18next',()=>({useTranslation:()=>({t,i18n:{language:'vi'}})}));
@@ -13,18 +13,19 @@ vi.mock('@/components/groups/MessageAttachment',()=>({MessageAttachment:()=>null
 vi.mock('@/integrations/supabase/client',()=>({supabase:{
  rpc:h.rpc,
  from:(table:string)=>{let action='read',values:unknown;const filters:Record<string,string>={};const q={
-  select:()=>q,eq:(key:string,value:string)=>{filters[key]=value;return q;},lt:(key:string,value:string)=>{filters['before_'+key]=value;return q;},
+  select:()=>q,abortSignal:()=>q,gte:(_:string,stamp:string)=>{filters.since=stamp;return q;},eq:(key:string,value:string)=>{filters[key]=value;return q;},lt:(key:string,value:string)=>{filters['before_'+key]=value;return q;},
   or:(value:string)=>{filters.or=value;filters.before_created_at=value.match(/^created_at\.lt\.([^,]+)/)?.[1]??'';return q;},
   is:()=>q,in:()=>q,order:(key:string)=>{filters.order=filters.order?`${filters.order},${key}`:key;return q;},limit:()=>q,
-  update:()=>{action='update';return q;},insert:(value:unknown)=>{action='insert';values=value;return q;},
-  maybeSingle:()=>h.read(table,filters),
+  update:(value:unknown)=>{values=value;action='update';return q;},insert:(value:unknown)=>{action='insert';values=value;return q;},
+  single:()=>h.write(table,action,filters,values),maybeSingle:()=>h.read(table,filters),
   then:(resolve:(value:unknown)=>unknown,reject:(error:unknown)=>unknown)=>Promise.resolve(action==='read'?h.read(table,filters):h.write(table,action,filters,values)).then(resolve,reject),
- };return q;},storage:{from:()=>({upload:h.upload,getPublicUrl:()=>({data:{publicUrl:'http://test.invalid/attachment'}})})},channel:()=>{const c={on:()=>c,subscribe:()=>c,send:vi.fn()};return c;},removeChannel:vi.fn(),
+ };return q;},storage:{from:()=>({upload:h.upload,getPublicUrl:()=>({data:{publicUrl:'http://test.invalid/attachment'}})})},channel:()=>{const c={on:(_:string,filter:{table?:string;event:string},cb:()=>void)=>{if(filter.table==='chat_group_messages'&&filter.event==='INSERT')h.insert.mockImplementation(cb);if(filter.table==='chat_group_members')h.members.mockImplementation(cb);return c;},subscribe:(cb:()=>void)=>{h.status.mockImplementation(cb);return c;},send:vi.fn()};return c;},removeChannel:vi.fn(),
 }}));
 import GroupChat from './GroupChat';
 const view=()=> <MemoryRouter><GroupChat/></MemoryRouter>;
 function deferred(){let resolve!:(value:unknown)=>void;const promise=new Promise(r=>{resolve=r;});return{promise,resolve};}
 beforeEach(()=>{
+ sessionStorage.clear();
  Object.defineProperty(HTMLElement.prototype,'scrollTo',{configurable:true,value:vi.fn()});
  h.actor='a';h.group='g-a';h.session={access_token:'session-a'};h.nav.mockReset();h.error.mockReset();
  h.upload.mockReset();
@@ -57,9 +58,9 @@ describe('GroupChat scoped reads',()=>{
   vi.useFakeTimers();const normal=h.read.getMockImplementation()!,hung=deferred();let fail=true;
   h.read.mockImplementation((name,filters)=>name===table&&fail?hung.promise:normal(name,filters));
   render(view());await act(async()=>{await vi.advanceTimersByTimeAsync(20000);});
-  expect(screen.getByRole('button',{name:'Thử tải lại nhóm'})).toBeEnabled();
+  expect(screen.getByRole('button',{name:'groupPaging.retryRoom'})).toBeEnabled();
   expect(h.write).not.toHaveBeenCalled();
-  fail=false;fireEvent.click(screen.getByRole('button',{name:'Thử tải lại nhóm'}));
+  fail=false;fireEvent.click(screen.getByRole('button',{name:'groupPaging.retryRoom'}));
   await act(async()=>{await vi.advanceTimersByTimeAsync(1);});
   expect(screen.getByText('PRIVATE GROUP MESSAGE')).toBeTruthy();
   await act(async()=>hung.resolve(table==='chat_groups'?{data:{id:'g-a',name:'LATE OLD GROUP',created_by:'owner',is_public:false},error:null}
@@ -69,6 +70,196 @@ describe('GroupChat scoped reads',()=>{
   expect(screen.getByText('PRIVATE GROUP MESSAGE')).toBeTruthy();
  });
  const page=()=>Array.from({length:50},(_,n)=>({id:`81100000-0000-4000-8000-${String(n+1).padStart(12,'0')}`,group_id:'g-a',sender_id:'peer',content:`CURRENT PAGE ${n}`,created_at:new Date(Date.UTC(2026,9,18,0,0,n)).toISOString()}));
+ it('checks the actor directly when the membership list is truncated on open and resume', async()=>{
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_members'?
+    (filters.user_id?{data:{user_id:'a'}}:{data:[{user_id:'other'}],count:1001}):normal(table,filters));
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  await act(async()=>{h.status('SUBSCRIBED');});
+  expect(screen.getByText('PRIVATE GROUP MESSAGE')).toBeVisible();
+  expect(h.read.mock.calls.filter(([table,filters])=>table==='chat_group_members'&&filters.user_id==='a'&&filters.group_id==='g-a')).toHaveLength(2);
+ });
+ it('holds receipts and sends until reconnection confirms membership',async()=>{
+  let notify!: (entries:{isIntersecting:boolean}[])=>void;
+  vi.stubGlobal('IntersectionObserver',class {
+    constructor(cb:typeof notify){notify=cb}
+    observe(){}
+    disconnect(){}
+  });
+  render(view());
+  await screen.findByText('PRIVATE GROUP MESSAGE');
+  act(()=>h.status('CHANNEL_ERROR'));
+  const input=screen.getByRole('textbox');
+  fireEvent.change(input,{target:{value:'draft during interruption'}});
+  await act(async()=>notify([{isIntersecting:true}]));
+  expect(h.write).not.toHaveBeenCalled();
+  const send=screen.getByRole('button',{name:'threadActions.send'});
+  expect(send).toBeDisabled();
+  fireEvent.keyDown(input,{key:'Enter'});
+  const wait=deferred(),normal=h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_members'?wait.promise:normal(table,filters));
+  await act(async()=>h.status('SUBSCRIBED'));
+  expect(send).toBeDisabled();
+  expect(h.write).not.toHaveBeenCalled();
+  await act(async()=>wait.resolve({data:[{user_id:'a'}],error:null}));
+  expect(input).toHaveValue('draft during interruption');
+  expect(send).toBeEnabled();
+  await act(async()=>notify([{isIntersecting:true}]));
+  expect(h.write).toHaveBeenCalledTimes(1);
+  expect(h.write.mock.calls[0].slice(0,2)).toEqual(['chat_group_members','update']);
+ });
+ it('keeps a disconnected draft local and rejects late channel messages before membership recovery',async()=>{
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  act(()=>window.dispatchEvent(new Event('offline')));
+  const input=screen.getByRole('textbox');
+  fireEvent.change(input,{target:{value:'not yet sent'}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  await act(async()=>h.insert({new:{id:'late',sender_id:'peer',group_id:'g-a',created_at:'2026-10-19T00:00:00Z',content:'AFTER DISCONNECT'}}));
+  expect(screen.queryByText('AFTER DISCONNECT')).toBeNull();
+  expect(h.write).not.toHaveBeenCalled();
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_members'?{data:[]}:normal(table,filters));
+  await act(async()=>window.dispatchEvent(new Event('online')));
+  await screen.findByText('groupChat.chat.forbidden');
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(h.write).not.toHaveBeenCalled();
+ });
+ it('discards the older page requested before a channel loss even when its response follows recovery',async()=>{
+  const normal=h.read.getMockImplementation()!,older=deferred();
+  h.read.mockImplementation((table,filters)=>table!=='chat_group_messages'?normal(table,filters):
+    filters.before_created_at?older.promise:{data:page(),error:null});
+  render(view());await screen.findByText('CURRENT PAGE 1');
+  fireEvent.click(screen.getByRole('button',{name:'directChat.older'}));
+  await waitFor(()=>expect(h.read.mock.calls.some(([,f])=>f.before_created_at)).toBe(true));
+  act(()=>h.status('CLOSED'));
+  await act(async()=>h.status('SUBSCRIBED'));
+  await act(async()=>older.resolve({data:[{...page()[0],id:'late',content:'STALE PAGE'}],error:null}));
+  expect(screen.queryByText('STALE PAGE')).toBeNull();
+  expect(screen.getByText('CURRENT PAGE 1')).toBeVisible();
+ });
+ it('does not restart membership checks for an echo already present in the recovered page',async()=>{
+  const normal=h.read.getMockImplementation()!,wait=deferred();
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  act(()=>h.status('TIMED_OUT'));
+  h.read.mockClear().mockImplementation((table,filters)=>table==='chat_group_members'?wait.promise:normal(table,filters));
+  await act(async()=>h.status('SUBSCRIBED'));
+  await act(async()=>h.insert({new:{id:'m-a',sender_id:'peer',group_id:'g-a',created_at:'2026-10-18T00:00:00Z',content:'PRIVATE GROUP MESSAGE'}}));
+  await act(async()=>wait.resolve({data:[{user_id:'a'}],error:null}));
+  expect(h.read.mock.calls.filter(([table])=>table==='chat_group_members')).toHaveLength(1);
+  expect(screen.getAllByText('PRIVATE GROUP MESSAGE')).toHaveLength(1);
+ });
+ it('checks membership before any recovery read and closes the thread after offline removal',async()=>{
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'GROUP DRAFT'}});
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockClear().mockImplementation((table,filters)=>table==='chat_group_members'?{data:[]}:normal(table,filters));
+  await act(async()=>window.dispatchEvent(new Event('online')));
+  await screen.findByText('groupChat.chat.forbidden');
+  expect(screen.queryByText('PRIVATE GROUP MESSAGE')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(h.read.mock.calls.some(([table])=>table==='chat_group_messages')).toBe(false);
+  expect(h.write).not.toHaveBeenCalled();
+ });
+ it('keeps a failed access check distinct from revocation and recovers the unsent draft on retry',async()=>{
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'draft not sent'}});
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_members'?{data:null,error:{message:'network'}}:normal(table,filters));
+  await act(async()=>{h.status('SUBSCRIBED');});
+  expect(await screen.findByText('groupPaging.verifyFailed')).toBeVisible();
+  expect(screen.queryByText('groupChat.chat.forbidden')).toBeNull();
+  expect(screen.queryByText('PRIVATE GROUP MESSAGE')).toBeNull();
+  h.read.mockImplementation(normal);
+  fireEvent.click(screen.getByRole('button',{name:'dmResume.retry'}));
+  await screen.findByText('PRIVATE GROUP MESSAGE');
+  expect(screen.getByRole('textbox')).toHaveValue('draft not sent');
+  expect(h.write).not.toHaveBeenCalled();
+ });
+ it('replaces deleted history and merges two tied pages plus a live echo on resume', async()=>{
+  const normal=h.read.getMockImplementation()!,stamp='2026-10-18T00:00:00.123456+00:00';
+  const rows=Array.from({length:56},(_,i)=>({...page()[0],created_at:stamp,id:'81100000-0000-4000-8000-'+String(56-i).padStart(12,'0'),content:'Recovered '+(56-i)}));
+  h.read.mockImplementation((table,filters)=>table!=='chat_group_messages'?normal(table,filters):{data:!filters.since?[{...rows[55],content:'REMOVED OFFLINE',id:'old'}]:filters.or?rows.slice(50):rows.slice(0,51)});
+  render(view());await screen.findByText('REMOVED OFFLINE');
+  await act(async()=>{h.status('SUBSCRIBED');h.insert({new:rows[0]});});
+  await screen.findByText('Recovered 1');
+  expect(screen.getAllByText(/^Recovered /).map(x=>x.textContent)).toEqual(rows.slice().reverse().map(x=>x.content));
+  expect(screen.queryByText('REMOVED OFFLINE')).toBeNull();
+  expect(h.read.mock.calls.filter(([table,filters])=>table==='chat_group_messages'&&filters.since)).toHaveLength(2);
+ });
+ it('does not reload group history for another member read receipt', async()=>{
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  const key={group_id:'g-a',user_id:'peer'};
+  h.read.mockClear();
+  await act(async()=>{h.members({eventType:'UPDATE',old:key,new:{...key,last_read_at:'2026-10-19T00:00:00Z'}});});
+  expect(h.read).not.toHaveBeenCalled();
+ });
+ it('rejects mixed group rows and keeps retry available on a stalled keyset',async()=>{
+  const normal=h.read.getMockImplementation()!;
+  const rows=page().reverse();
+  let mixed=true;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages'&&filters.since?
+    {data:mixed?[{...rows[0],group_id:'different'}]:[...rows,rows[49]]}:normal(table,filters));
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  await act(async()=>{h.status('SUBSCRIBED');});
+  expect(await screen.findByText('groupPaging.verifyFailed')).toBeVisible();
+  mixed=false;
+  await act(async()=>fireEvent.click(screen.getByRole('button',{name:'dmResume.retry'})));
+  expect(screen.getByText('groupPaging.verifyFailed')).toBeVisible();
+  expect(screen.queryByText('CURRENT PAGE 49')).toBeNull();
+  expect(h.read.mock.calls.filter(([table,filters])=>table==='chat_group_messages'&&filters.since)).toHaveLength(3);
+ });
+ it('a late page cannot reopen a group after a membership change',async()=>{
+  const normal=h.read.getMockImplementation()!,late=deferred();
+  let member=true;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_members'&&!member?{data:[]}:table==='chat_group_messages'&&filters.since?late.promise:normal(table,filters));
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  await act(async()=>{h.status('SUBSCRIBED');});
+  member=false;
+  await act(async()=>{h.members();});
+  await screen.findByText('groupChat.chat.forbidden');
+  await act(async()=>late.resolve({data:page()}));
+  expect(screen.queryByText('CURRENT PAGE 0')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+ });
+ it('keeps the visible row when history and a new message arrive together', async () => {
+  const normal=h.read.getMockImplementation()!,older=deferred();
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?(filters.before_created_at?older.promise:{data:page(),error:null}):normal(table,filters));
+  render(view());
+  const row=(await screen.findByText('CURRENT PAGE 49')).closest<HTMLElement>('[data-find-id]')!;
+  const area=row.closest<HTMLElement>('[data-thread-history]')!;
+  Object.defineProperties(area,{
+    clientHeight:{get:()=>450},
+    scrollHeight:{get:()=>2000+(screen.queryByText('EARLIER')?80:0)+(screen.queryByText('INCOMING')?120:0)},
+  });
+  area.querySelectorAll<HTMLElement>('[data-find-id]').forEach((node,index)=>{
+    node.getBoundingClientRect=()=>({top:70+index*50-area.scrollTop,bottom:120+index*50-area.scrollTop} as DOMRect);
+  });
+  row.getBoundingClientRect=()=>({top:70-area.scrollTop+(screen.queryByText('EARLIER')?80:0),bottom:120-area.scrollTop+(screen.queryByText('EARLIER')?80:0)} as DOMRect);
+  area.scrollTop=65;
+  fireEvent.scroll(area);
+  await waitFor(()=>expect(h.read.mock.calls.some(([table,filters])=>table==='chat_group_messages'&&filters.before_created_at)).toBe(true));
+  await act(async()=>{
+    older.resolve({data:[{...page()[0],id:'older',content:'EARLIER'}],error:null});
+    await h.insert({new:{...page()[0],id:'incoming',content:'INCOMING'}});
+  });
+  await screen.findByText('EARLIER');
+  expect(screen.getByText('INCOMING')).toBeVisible();
+  expect(screen.getByText('directChat.newMessages')).toBeVisible();
+  await act(async()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve())));
+  expect(row.getBoundingClientRect().top).toBe(5);
+ });
+ it('does not raise a new message prompt on a duplicate event while reading history', async () => {
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?{data:page(),error:null}:normal(table,filters));
+  render(view());
+  const area=(await screen.findByText('CURRENT PAGE 1')).closest<HTMLElement>('[data-thread-history]')!;
+  Object.defineProperties(area,{clientHeight:{value:400},scrollHeight:{value:1800}});
+  area.scrollTop=500;
+  await act(async()=>{await h.insert({new:page()[0]});});
+  expect(screen.queryByText('directChat.newMessages')).toBeNull();
+  expect(screen.getAllByText('CURRENT PAGE 0')).toHaveLength(1);
+  expect(area.scrollTop).toBe(500);
+ });
  it('loads every same-timestamp message across a page boundary with stable ID ordering',async()=>{
   const normal=h.read.getMockImplementation()!,stamp='2026-10-18T00:00:00.123456+00:00';
   const rows=Array.from({length:55},(_,n)=>({...page()[0],id:`81100000-0000-4000-8000-${String(55-n).padStart(12,'0')}`,created_at:stamp,content:`TIED MESSAGE ${55-n}`}));
@@ -91,7 +282,7 @@ describe('GroupChat scoped reads',()=>{
   h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?{data:rows,error:null}:normal(table,filters));
   const mounted=render(view());await screen.findByText('CURRENT PAGE 0');
   fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);
-  await screen.findByRole('button',{name:'Thử tải tin nhắn cũ'});
+  await screen.findByRole('button',{name:'directChat.retryOlder'});
   expect(h.read.mock.calls.filter(([table])=>table==='chat_group_messages')).toHaveLength(1);
  });
  it('coalesces overlapping older-page reads and preserves current messages',async()=>{
@@ -104,13 +295,31 @@ describe('GroupChat scoped reads',()=>{
   await act(async()=>older.resolve({data:[{...page()[0],id:'older',content:'OLDER PAGE'}],error:null}));
   expect(screen.getByText('CURRENT PAGE 0')).toBeTruthy();expect(screen.getByText('OLDER PAGE')).toBeTruthy();
  });
+ it('stops searching while an old page is pending and never jumps on its late response',async()=>{
+  const normal=h.read.getMockImplementation()!,older=deferred();
+  const jump=vi.fn();
+  Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:jump});
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?(filters.before_created_at?older.promise:{data:page(),error:null}):normal(table,filters));
+  render(view());await screen.findByText('CURRENT PAGE 0');
+  fireEvent.click(screen.getByRole('button',{name:'threadFind.open'}));
+  const input=screen.getByRole('searchbox');
+  fireEvent.change(input,{target:{value:'archive'}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  fireEvent.click(await screen.findByText('threadFind.stop'));
+  await act(async()=>older.resolve({data:[{...page()[0],id:'older',content:'ARCHIVE MATCH'}],error:null}));
+  await screen.findByText('ARCHIVE MATCH');
+  expect(document.querySelector('[data-found]')).toBeNull();
+  expect(jump).not.toHaveBeenCalled();
+  fireEvent.keyDown(input,{key:'Enter'});
+  expect(document.querySelector('[data-found]')).toHaveTextContent('ARCHIVE MATCH');
+ });
  it('keeps a failed older page retryable instead of marking history exhausted',async()=>{
   const normal=h.read.getMockImplementation()!;let attempts=0;
   h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?(filters.before_created_at
    ?++attempts===1?{data:null,error:{message:'503'}}:{data:[{...page()[0],id:'older',content:'RECOVERED OLDER'}],error:null}
    :{data:page(),error:null}):normal(table,filters));
   const mounted=render(view());await screen.findByText('CURRENT PAGE 0');fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);
-  const retry=await screen.findByRole('button',{name:'Thử tải tin nhắn cũ'});
+  const retry=await screen.findByRole('button',{name:'directChat.retryOlder'});
   expect(screen.getByText('CURRENT PAGE 0')).toBeTruthy();fireEvent.click(retry);
   await screen.findByText('RECOVERED OLDER');expect(attempts).toBe(2);
  });
@@ -130,7 +339,7 @@ describe('GroupChat scoped reads',()=>{
    ?mode==='throw'?Promise.reject(new TypeError('read failed')):{data:mode==='null'?null:[{...page()[0],group_id:'g-foreign',content:'FOREIGN MESSAGE'}],error:null}
    :{data:page(),error:null}):normal(table,filters));
   const mounted=render(view());await screen.findByText('CURRENT PAGE 0');fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);
-  await screen.findByRole('button',{name:'Thử tải tin nhắn cũ'});
+  await screen.findByRole('button',{name:'directChat.retryOlder'});
   expect(screen.getByText('CURRENT PAGE 0')).toBeTruthy();expect(screen.queryByText('FOREIGN MESSAGE')).toBeNull();
  });
  it('bounds a hung older read without accepting its late response or duplicating reads',async()=>{
@@ -140,7 +349,7 @@ describe('GroupChat scoped reads',()=>{
   const mounted=render(view());await screen.findByText('CURRENT PAGE 0');vi.useFakeTimers();
   act(()=>{fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);});
   await act(async()=>{await vi.advanceTimersByTimeAsync(20001);});
-  expect(screen.getByRole('button',{name:'Thử tải tin nhắn cũ'})).toBeTruthy();expect(attempts).toBe(1);
+  expect(screen.getByRole('button',{name:'directChat.retryOlder'})).toBeTruthy();expect(attempts).toBe(1);
   fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);expect(attempts).toBe(1);
   await act(async()=>older.resolve({data:[{...page()[0],id:'late',content:'LATE TIMED OUT PAGE'}],error:null}));
   expect(screen.queryByText('LATE TIMED OUT PAGE')).toBeNull();expect(screen.getByText('CURRENT PAGE 0')).toBeTruthy();
@@ -153,7 +362,7 @@ describe('GroupChat scoped reads',()=>{
   fireEvent.click(screen.getByTitle('groupChat.chat.deleteTitle'));
   await waitFor(()=>expect(h.rpc).toHaveBeenCalledWith('soft_delete_chat_group_v1',{p_group_id:'g-a'}));
   if(valid)await waitFor(()=>expect(h.nav).toHaveBeenCalledWith('/inbox'));
-  else {await waitFor(()=>expect(h.error).toHaveBeenCalled());expect(h.nav).not.toHaveBeenCalled();}
+  else {await waitFor(()=>expect(h.error).toHaveBeenCalledWith('groupPaging.deleteUnconfirmed'));expect(h.nav).not.toHaveBeenCalled();}
  });
  for(const change of ['actor','group'] as const)it(`clears old private messages and draft immediately on ${change} change`,async()=>{
   const mounted=render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
@@ -172,7 +381,7 @@ describe('GroupChat scoped reads',()=>{
  it('treats network failure as a retryable error, not forbidden',async()=>{
   h.read.mockResolvedValueOnce({data:null,error:{message:'503 LOCAL'}});render(view());
   expect(await screen.findByRole('alert')).toBeTruthy();expect(screen.queryByText('groupChat.chat.forbidden')).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Thử tải lại nhóm'}));await screen.findByText('PRIVATE GROUP MESSAGE');
+  fireEvent.click(screen.getByRole('button',{name:'groupPaging.retryRoom'}));await screen.findByText('PRIVATE GROUP MESSAGE');
  });
  it('does not show message read failure as an empty group',async()=>{
   const normal=h.read.getMockImplementation()!;h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?{data:null,error:{message:'503 LOCAL'}}:normal(table,filters));
@@ -214,7 +423,7 @@ describe('GroupChat scoped reads',()=>{
   render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
   h.write.mockImplementation((_,action)=>action==='insert'?Promise.reject(new TypeError('network')):{data:null,error:null});
   const input=screen.getByRole('textbox');fireEvent.change(input,{target:{value:'UNCONFIRMED TEST'}});fireEvent.keyDown(input,{key:'Enter'});
-  await waitFor(()=>expect(h.error).toHaveBeenCalledWith(expect.stringContaining('Chưa xác minh')));
+  await waitFor(()=>expect(h.error).toHaveBeenCalledWith('threadActions.unconfirmed'));
   expect(input).toHaveValue('UNCONFIRMED TEST');expect(input).toBeEnabled();
  });
  it('does not insert an attachment into the old group after an actor switch during upload',async()=>{
@@ -237,4 +446,215 @@ describe('GroupChat scoped reads',()=>{
   expect(payload.attachment_url).toBe(`private-chat:v1:${h.upload.mock.calls[0][0]}`);
   expect(payload.attachment_url).toMatch(/^private-chat:v1:a\/groups\/g-a\/[a-f0-9-]{36}\.txt$/);
  });
+});
+
+it('keeps unsent text only within the same group and login, and ignores composition Enter', async () => {
+  const mounted = render(view());
+  const input = await screen.findByRole('textbox');
+  fireEvent.change(input, {target:{value:'hẹn ở sảnh'}});
+  fireEvent.keyDown(input, {key:'Enter', isComposing:true});
+  expect(h.write).not.toHaveBeenCalled();
+  h.group = 'g-b';
+  mounted.rerender(view());
+  expect(await screen.findByRole('textbox')).toHaveValue('');
+  h.group = 'g-a';
+  mounted.rerender(view());
+  expect(await screen.findByRole('textbox')).toHaveValue('hẹn ở sảnh');
+  h.session = {access_token:'another'};
+  mounted.rerender(view());
+  expect(await screen.findByRole('textbox')).toHaveValue('');
+});
+
+it('advances only the active member to the visible server timestamp', async () => {
+  let visible!: (value:boolean)=>void;
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(notify:(entries:{isIntersecting:boolean}[])=>void) {
+      visible = value=>notify([{isIntersecting:value}]);
+    }
+    observe() {}
+    disconnect() {}
+  });
+  const mounted = render(view());
+  await screen.findByText('PRIVATE GROUP MESSAGE');
+  const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  try {
+    visible(true);
+    expect(h.write).not.toHaveBeenCalled();
+    visible(false);
+    state.mockReturnValue('visible');
+    await act(async()=>{ document.dispatchEvent(new Event('visibilitychange')); });
+    expect(h.write).not.toHaveBeenCalled();
+    visible(true);
+    visible(true);
+    await waitFor(()=>expect(h.write).toHaveBeenCalledOnce());
+    const time = '2026-10-18T00:00:00Z';
+    expect(h.write).toHaveBeenCalledWith('chat_group_members','update',
+      {group_id:'g-a',user_id:'a',before_last_read_at:time},{last_read_at:time});
+    mounted.unmount();
+    visible(true);
+    expect(h.write).toHaveBeenCalledOnce();
+  } finally { state.mockRestore(); }
+});
+
+it('checks a lost receipt across remounts, rejecting another group without inserting twice', async () => {
+  const first = render(view());
+  const input = await screen.findByRole('textbox');
+  h.write.mockRejectedValue(new TypeError('offline'));
+  fireEvent.change(input,{target:{value:'PRIVATE RETRY'}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  await waitFor(()=>expect(h.error).toHaveBeenCalledWith('threadActions.unconfirmed'));
+  expect(JSON.stringify(sessionStorage)).not.toContain('PRIVATE RETRY');
+  const sent = h.write.mock.calls[0][3];
+  const read = h.read.getMockImplementation()!;
+  let group = 'g-b';
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages' && filters.id
+    ? {data:{...sent,group_id:group,created_at:'2026-10-18T00:02:00Z'},error:null} : read(table,filters));
+  first.unmount();
+  render(view());
+  const check = await screen.findByText('threadActions.check');
+  fireEvent.click(check);
+  await waitFor(()=>expect(h.error).toHaveBeenCalledTimes(2));
+  expect(sessionStorage.length).toBe(1);
+  group = 'g-a';
+  fireEvent.click(check);
+  await waitFor(()=>expect(sessionStorage.length).toBe(0));
+  expect(h.write).toHaveBeenCalledOnce();
+  expect(h.read).toHaveBeenCalledWith('chat_group_messages',{id:sent.id,sender_id:'a',group_id:'g-a'});
+  expect(screen.getByRole('textbox')).toHaveValue('');
+});
+
+it('uses the original message UUID after an absent receipt and rejects changed text', async () => {
+  render(view());
+  const input = await screen.findByRole('textbox');
+  const read = h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages' && filters.id
+    ? {data:null,error:null} : read(table,filters));
+  h.write.mockRejectedValueOnce(new TypeError('offline')).mockImplementation((_,__,___,payload)=>({
+    data:{...payload,created_at:'2026-10-18T00:02:00Z'},error:null}));
+  const send = (value:string) => {
+    fireEvent.change(input,{target:{value}});
+    fireEvent.keyDown(input,{key:'Enter'});
+  };
+  send('ONE');
+  await waitFor(()=>expect(h.error).toHaveBeenCalledWith('threadActions.unconfirmed'));
+  fireEvent.click(screen.getByText('threadActions.check'));
+  await screen.findByText('threadActions.missing');
+  send('TWO');
+  await waitFor(()=>expect(h.error).toHaveBeenCalledWith('threadActions.missing'));
+  expect(h.write).toHaveBeenCalledOnce();
+  send('ONE');
+  await waitFor(()=>expect(sessionStorage.length).toBe(0));
+  expect(h.write).toHaveBeenCalledTimes(2);
+  expect(h.write.mock.calls[1][3]).toEqual(h.write.mock.calls[0][3]);
+});
+
+it('does not reupload a private attachment on a missing receipt retry', async () => {
+  h.upload.mockResolvedValue({error:null});
+  const mounted = render(view());
+  const input = await screen.findByRole('textbox');
+  const read = h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages' && filters.id
+    ? {data:null,error:null} : read(table,filters));
+  h.write.mockRejectedValueOnce(new TypeError('offline')).mockImplementation((_,__,___,payload)=>({
+    data:{...payload,created_at:'2026-10-18T00:02:00Z'},error:null}));
+  fireEvent.change(mounted.container.querySelector('input[type=file]')!, {
+    target:{files:[new File(['TEST'],'private-file.txt',{type:'text/plain'})]}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  fireEvent.click(await screen.findByText('threadActions.check'));
+  expect(JSON.stringify(sessionStorage)).not.toMatch(/private-file|private-chat/);
+  await screen.findByText('threadActions.retryFile');
+  fireEvent.keyDown(input,{key:'Enter'});
+  await waitFor(()=>expect(sessionStorage.length).toBe(0));
+  expect(h.upload).toHaveBeenCalledOnce();
+  expect(h.write).toHaveBeenCalledTimes(2);
+  expect(h.write.mock.calls[0][3]).toEqual(h.write.mock.calls[1][3]);
+});
+
+it.each(['same','session','actor','group','cancel','revoked'] as const)('isolates uploaded file retries after returning to the thread (%s)', async change => {
+  h.upload.mockResolvedValue({error:null});
+  const mounted = render(view());
+  const input = await screen.findByRole('textbox');
+  const read = h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages' && filters.id
+    ? {data:null,error:null} : read(table,filters));
+  h.write.mockRejectedValueOnce(new TypeError('offline')).mockImplementation((_,__,___,payload)=>({
+    data:{...payload,created_at:'2026-10-18T00:02:00Z'},error:null}));
+  fireEvent.change(mounted.container.querySelector('input[type=file]')!, {
+    target:{files:[new File(['TEST'],'private-return.txt',{type:'text/plain'})]}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  await screen.findByText('threadActions.check');
+  mounted.unmount();
+  if(change==='session') h.session.access_token='session-b';
+  if(change==='group') h.group='g-b';
+  if(change==='actor') h.actor='b';
+  const returned=render(view());
+  await screen.findByRole('textbox');
+  expect(JSON.stringify(sessionStorage)).not.toMatch(/private-return|private-chat/);
+  expect(h.write).toHaveBeenCalledTimes(1);
+  if(change==='group'||change==='actor'||change==='session'){
+    expect(screen.queryByText('private-return.txt')).toBeNull();
+    return;
+  }
+  expect(await screen.findByText('private-return.txt')).toBeVisible();
+  const send=screen.getByRole('button',{name:'threadActions.send'});
+  expect(send).toBeDisabled();
+  fireEvent.click(screen.getByText('threadActions.check'));
+  await screen.findByText('threadActions.retryFile');
+  if(change==='revoked'){
+    h.read.mockImplementation((table,filters)=>table==='chat_group_members'?{data:[]}:read(table,filters));
+    await act(async()=>{h.members();});
+    await screen.findByText('groupChat.chat.forbidden');
+    expect(screen.queryByText('private-return.txt')).toBeNull();
+    returned.unmount();
+    h.read.mockImplementation(read);
+    render(view());
+    await screen.findByText('threadActions.check');
+    expect(screen.queryByText('private-return.txt')).toBeNull();
+    expect(h.write).toHaveBeenCalledTimes(1);
+    return;
+  }
+  if(change==='cancel'){
+    const confirm=vi.spyOn(window,'confirm').mockReturnValue(true);
+    try { fireEvent.click(screen.getByText('threadActions.cancel')); } finally { confirm.mockRestore(); }
+    expect(screen.queryByText('private-return.txt')).toBeNull();
+    returned.unmount();
+    render(view());
+    await screen.findByRole('textbox');
+    expect(screen.queryByText('private-return.txt')).toBeNull();
+    expect(h.write).toHaveBeenCalledTimes(1);
+    return;
+  }
+  fireEvent.click(send);
+  await waitFor(()=>expect(sessionStorage.length).toBe(0));
+  expect(h.upload).toHaveBeenCalledOnce();
+  expect(h.write).toHaveBeenCalledTimes(2);
+  expect(h.write.mock.calls[0][3]).toEqual(h.write.mock.calls[1][3]);
+  expect(screen.queryByText('private-return.txt')).toBeNull();
+});
+
+it('observes the incoming timestamp even when another device has already replied',async()=>{
+  const normal=h.read.getMockImplementation()!;
+  const time='2026-10-18T00:00:00Z';
+  h.read.mockImplementation((table,filters)=>table!=='chat_group_messages'?normal(table,filters):{data:[
+    {id:'reply',group_id:'g-a',sender_id:'a',content:'My reply',created_at:'2026-10-18T00:01:00Z'},
+    {id:'incoming',group_id:'g-a',sender_id:'peer',content:'Peer question',created_at:time},
+  ]});
+  let notify!: (entries:{isIntersecting:boolean}[])=>void;
+  let target:Element|undefined;
+  vi.stubGlobal('IntersectionObserver',class {
+    constructor(callback:typeof notify){notify=callback;}
+    observe(node:Element){target=node;}
+    disconnect(){}
+  });
+  render(view());
+  await screen.findByText('My reply');
+  expect(target?.closest('[data-find-id]')).toHaveAttribute('data-find-id','incoming');
+  notify([{isIntersecting:false}]);
+  expect(h.write).not.toHaveBeenCalled();
+  notify([{isIntersecting:true},{isIntersecting:false}]);
+  expect(h.write).not.toHaveBeenCalled();
+  notify([{isIntersecting:true}]);
+  await waitFor(()=>expect(h.write).toHaveBeenCalledWith('chat_group_members','update',
+    {group_id:'g-a',user_id:'a',before_last_read_at:time},{last_read_at:time}));
+  expect(h.write).toHaveBeenCalledOnce();
 });

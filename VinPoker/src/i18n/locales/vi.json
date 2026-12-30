@@ -1517,8 +1517,24 @@
     "retry": "Gửi lại ảnh đang chờ",
     "missingImage": "Chưa tìm thấy ảnh đang chờ. Chọn gửi lại ảnh để dùng cùng mã."
   },
+  "groupPaging": {
+    "deleteUnconfirmed": "Chưa xác minh được kết quả xóa nhóm. Hãy tải lại trước khi thử tiếp.",
+    "verifyTitle": "Chưa thể mở nhóm",
+    "retryRoom": "Thử tải lại nhóm",
+    "verifyFailed": "Chưa thể xác minh quyền truy cập và tin mới của nhóm. Hãy thử lại khi có mạng.",
+    "loading": "Đang tải tin nhắn cũ…",
+    "error": "Chưa tải được tin cũ. Các tin hiện tại vẫn được giữ."
+  },
   "threadActions": {
-    "send": "Gửi tin nhắn"
+    "removeFile": "Bỏ tệp đính kèm",
+    "retryFile": "Chưa tìm thấy tin. Nhấn gửi để dùng lại tệp đã tải lên và nội dung ban đầu, hoặc hủy lần gửi đang chờ.",
+    "send": "Gửi tin nhắn",
+    "unconfirmed": "Chưa xác minh được tin đã gửi.",
+    "check": "Kiểm tra lại",
+    "missing": "Chưa tìm thấy tin. Gửi lại đúng nội dung ban đầu hoặc hủy lần gửi đang chờ.",
+    "cancel": "Hủy lần gửi",
+    "confirm": "Tin cũ vẫn có thể đến. Hủy kiểm tra và bỏ tệp đang chờ?",
+    "blocked": "Không đọc được mã tin đang chờ. Đã tạm dừng gửi."
   },
   "directChat": {
     "older": "Tin nhắn trước",

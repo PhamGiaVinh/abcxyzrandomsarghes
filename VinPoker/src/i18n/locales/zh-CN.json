@@ -1382,8 +1382,24 @@
     "retry": "重发待确认图片",
     "missingImage": "未找到待确认图片。选择重发图片即可使用原编号。"
   },
+  "groupPaging": {
+    "deleteUnconfirmed": "无法确认群组是否已删除。请刷新后重试。",
+    "verifyTitle": "暂时无法打开群组",
+    "retryRoom": "重新加载群组",
+    "verifyFailed": "暂时无法验证群组访问权限及最新消息。请在联网后重试。",
+    "loading": "正在加载更早的消息…",
+    "error": "无法加载更早的消息。现有消息已保留。"
+  },
   "threadActions": {
-    "send": "发送消息"
+    "removeFile": "移除附件",
+    "retryFile": "未找到消息。保留原文并点发送即可复用已上传的文件，也可以取消待发送的消息。",
+    "send": "发送消息",
+    "unconfirmed": "尚未确认发送。",
+    "check": "重新检查",
+    "missing": "未找到消息。请用原内容重试或取消待发送的消息。",
+    "cancel": "取消发送",
+    "confirm": "消息仍可能送达。停止检查并放弃附件？",
+    "blocked": "无法读取消息编号，已暂停发送。"
   },
   "directChat": {
     "older": "历史消息",
