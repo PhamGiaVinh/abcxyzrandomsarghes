@@ -2,7 +2,8 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { computeCheckInState } from "@/lib/dealerApp/checkInWindow";
 import { formatHm } from "@/lib/dealerApp/selectors";
-import { CHECKIN_LATE_AFTER_MIN, DEALER_GOLD } from "@/lib/dealerApp/constants";
+import { DEALER_GOLD } from "@/lib/dealerApp/constants";
+import { ScheduleArrival } from "./ScheduleArrival";
 import { ShiftActionButton } from "../ShiftActionButton";
 import type { DealerShiftView } from "@/types/dealerApp";
 
@@ -19,9 +20,6 @@ export function CheckInTimeline({ shift }: { shift: DealerShiftView }) {
     t("dealer.checkin.step2", "Đang làm"),
     t("dealer.checkin.step3", "Kết thúc ca"),
   ];
-  const latestOnTime = new Date(
-    Date.parse(shift.scheduledStartAt) + CHECKIN_LATE_AFTER_MIN * 60_000
-  ).toISOString();
 
   return (
     <div className="bg-card border border-border rounded-2xl p-4">
@@ -42,8 +40,11 @@ export function CheckInTimeline({ shift }: { shift: DealerShiftView }) {
       </div>
       <div className={cn("grid gap-2", shift.tableName ? "grid-cols-3" : "grid-cols-2")}>
         <Info label={t("dealer.checkin.earliest", "Check-in mở")} value={formatHm(s.windowOpensAt)} accent="primary" />
-        <Info label={t("dealer.checkin.latest", "Muộn nhất")} value={formatHm(latestOnTime)} accent="warning" />
+        <Info label={t("dealer.checkin.shiftStart", "Bắt đầu ca")} value={formatHm(shift.scheduledStartAt)} accent="warning" />
         {shift.tableName && <Info label={t("dealer.checkin.table", "Bàn")} value={shift.tableName} accent="gold" />}
+      </div>
+      <div className="mt-3 text-sm tabular-nums">
+        <ScheduleArrival scheduledStartAt={shift.scheduledStartAt} checkedInAt={shift.checkedInAt} />
       </div>
       <ShiftActionButton shift={shift} className="mt-3" />
     </div>

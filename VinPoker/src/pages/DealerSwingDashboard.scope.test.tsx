@@ -56,3 +56,25 @@ describe("Dealer planner exact club scope", () => {
     expect(screen.queryByRole("option", { name: "Quads" })).not.toBeInTheDocument();
   });
 });
+vi.mock("@/hooks/usePublishedDealerSchedule", () => ({
+  usePublishedDealerSchedule: (clubId: string, [date]: string[]) => ({
+    daysByDate: { [date]: { assignments: [{
+      id: "shift", dealerName: "Dealer " + clubId, scheduledStartAt: "2026-12-30T01:00:00Z",
+      arrivalAt: "2026-12-30T01:10:00Z", payrollStartAt: "2026-12-30T01:03:00Z",
+    }] } },
+  }),
+}));
+
+it("keeps schedule arrival separate from active attendance and clears the view on club change", () => {
+  state.ids = ["center", "quads"];
+  render(<Page />);
+  openPlanner();
+  selectClub("quads");
+  fireEvent.click(screen.getByRole("button", { name: /Đối chiếu giờ vào ca/ }));
+  expect(screen.getByText("Dealer quads")).toBeVisible();
+  expect(screen.getByText("08:10")).toBeVisible();
+  expect(screen.getByText("08:03")).toBeVisible();
+  selectClub("center");
+  expect(screen.queryByText("Dealer quads")).toBeNull();
+  expect(screen.queryByText("08:10")).toBeNull();
+});

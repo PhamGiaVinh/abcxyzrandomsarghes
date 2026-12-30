@@ -107,6 +107,11 @@
       "step1": "Đã check-in",
       "step2": "Đang làm",
       "step3": "Kết thúc ca",
+      "shiftStart": "Bắt đầu ca",
+      "arrival": "Check-in theo lịch",
+      "pendingArrival": "Chưa check-in theo lịch",
+      "delay": "Muộn {{minutes}} phút",
+      "underMinute": "Muộn dưới 1 phút",
       "earliest": "Check-in mở",
       "latest": "Muộn nhất",
       "table": "Bàn"
