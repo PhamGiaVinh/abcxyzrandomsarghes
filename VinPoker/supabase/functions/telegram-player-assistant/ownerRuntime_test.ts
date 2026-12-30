@@ -1021,6 +1021,31 @@ Deno.test("request costs isolate the verified subset and never count unknown usa
   }
 });
 
+Deno.test("linked verified cost uses only confirmed cases and distinguishes unknown model usage", async () => {
+  for (const [usage, cost, share] of [
+    [{without:3, unknown:0, verifiedPending:0, verifiedMicros:"14"}, "0,000005 USD", "3/6 (50%)"],
+    [{without:4, unknown:0, verifiedPending:1, verifiedMicros:null}, "Chờ đối soát", "4/6 (66,7%)"],
+    [{without:3, unknown:1, verifiedPending:0, verifiedMicros:"10"}, "0,000003 USD", "Chờ đối soát"],
+    [{without:5, unknown:0, verifiedPending:0, verifiedMicros:"10"}, null, null],
+    [{without:4, unknown:0, verifiedPending:0, verifiedMicros:"9"}, null, null],
+    [{without:4, unknown:0, verifiedPending:0, verifiedMicros:"22"}, null, null],
+    [{without:4, unknown:0, verifiedPending:0, verifiedMicros:"1.5"}, null, null],
+  ] as const) {
+    const pending = usage.verifiedPending || usage.unknown;
+    const {runtime,sends,enable} = fixture("ok", {
+      verifiedCases:3,resolved:3,queue:{intakeTotal:6,intakeVerified:3,intakeStaff:0,
+        intakeOpen:3,intakeUnknown:0,staffRequests:0,
+        directTurns:{turns:2,threads:1,pending,micros:pending?null:"8",usage},
+        intakeUsage:{cases:6,verified:3,without:4,pending:0,verifiedPending:0,micros:"13",verifiedMicros:"10"}},
+    });
+    enable();
+    await runtime.dispatch();
+    const line=sends[0].split("\n").find(s=>s.startsWith("Gồm hỏi tiếp · AI giải quyết có xác nhận"));
+    if (cost ? line !== "Gồm hỏi tiếp · AI giải quyết có xác nhận (3): "+cost+(cost.endsWith(" USD")?"/yêu cầu":"")+" · Không gọi model: "+share : !!line)
+      throw Error("linked request breakdown");
+  }
+});
+
 Deno.test("linked turns use one opening cohort and do not round before combining", async () => {
   for (const [turns, expected] of [
     [{turns:2,threads:1,pending:0,micros:"8"}, "0,000004 USD"],

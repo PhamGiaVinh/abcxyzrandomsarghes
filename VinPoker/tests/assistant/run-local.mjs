@@ -170,6 +170,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const linkedUsage = next.pop();
+      if (linkedUsage !== "20270130000058_assistant_linked_usage.sql") throw Error("Unexpected linked usage migration");
       const deliveryScope = next.pop();
       if (deliveryScope !== "20270130000057_assistant_owner_delivery_scope.sql") throw Error("Unexpected delivery scope migration");
       const tourCohort = next.pop();
@@ -351,9 +353,14 @@ try {
       const authorizeDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_authorize(uuid,bigint,uuid,bigint,bigint,date,integer)'::regprocedure)",db);
       const beforeScope = claimDefinition(), beforeAuthorize = authorizeDefinition();
       sql("\\i supabase/pending-migrations/" + deliveryScope,db);
+      const countsDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_queue_counts(jsonb)'::regprocedure)", db);
+      const beforeUsage = countsDefinition();
+      sql("\\i supabase/pending-migrations/" + linkedUsage,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
       checkToolCatalog(query => sql(query, db));
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + linkedUsage,db);
+        if (countsDefinition() !== beforeUsage) throw Error("Linked usage rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + deliveryScope,db);
         if (claimDefinition() !== beforeScope || authorizeDefinition() !== beforeAuthorize) throw Error("Delivery scope rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + tourCohort,db);
@@ -1024,7 +1031,13 @@ END $$;
       const { raceCaseRevision } = await import("./case-revision-race.mjs");
       await raceCaseRevision({sql,port,env,password});
     } else {
+      const definition=()=>sql("SELECT pg_get_functiondef('public.assistant_queue_counts(jsonb)'::regprocedure)");
+      const original=definition();
+      sql(String.raw`\i supabase/pending-migrations/20270130000058_assistant_linked_usage.sql`);
       await httpFixture({root,password,port,sql,topicSwitch:true});
+      sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000058_assistant_linked_usage.sql`);
+      if(definition()!==original) throw Error("linked usage rollback drift");
+      console.log("PASS restored queue function after linked usage rollback");
       const frozen = () => sql("SELECT report->'intakeUsage' FROM public.assistant_owner_support_days WHERE report ? 'intakeUsage' ORDER BY club_id,business_day,revision");
       const before = frozen();
       sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000010_assistant_direct_turns.sql`);

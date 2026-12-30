@@ -1,14 +1,14 @@
-import { chromium } from "playwright";
-import { build } from "esbuild";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 
 import { createRequire } from "node:module";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+const { build } = require("esbuild");
 
 async function ownerStyles(page,root){
-  const require = createRequire(import.meta.url);
   const config = require("tailwindcss/loadConfig")(join(root, "tailwind.config.ts"));
   config.content = ["src/ops/digest/OwnerSupportDay*.tsx","src/ops/digest/OpsSupportDay.tsx"];
   const css = await require("postcss")([require("tailwindcss")(config)])
@@ -199,6 +199,9 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false, 
       const direct=region.getByRole("region",{name:"Chi phí gồm lượt hỏi tiếp"});
       await direct.getByText("2 lượt hỏi tiếp · 1 yêu cầu",{exact:true}).waitFor();
       await direct.getByText("Bình quân trên 6 yêu cầu · 0,000004 USD",{exact:true}).waitFor();
+      const solved="Bình quân trên 3 yêu cầu khách xác nhận AI đã giải quyết · 0,000003 USD";
+      await direct.getByText(solved,{exact:true}).waitFor();
+      await direct.getByText("Không gọi model trong cả yêu cầu · 4/6 (66,7%)",{exact:true}).waitFor();
       await direct.getByText("Xem các lượt hỏi tiếp").click();
       await direct.getByText("Cả yêu cầu · 0,000014 USD",{exact:true}).waitFor();
       const turns=Object.entries(intake.directTurns);
@@ -234,6 +237,9 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false, 
       await region.getByText("Mỗi yêu cầu · Chờ đối soát",{exact:true}).waitFor();
       await region.getByText("Chưa rõ · 1/6",{exact:true}).waitFor();
       await direct.getByText("Bình quân trên 6 yêu cầu · Chờ đối soát",{exact:true}).waitFor();
+      await direct.getByText(solved,{exact:true}).waitFor();
+      await direct.getByText("Tỷ lệ yêu cầu không gọi model · Chờ đối soát",{exact:true}).waitFor();
+      console.log("PASS linked verified average and no-model share against frozen owner digest, pending revision");
       // The second follow-up also costs 4 micros and must retain its receipt.
       assert.equal(await direct.getByText("Bình quân trên 6 yêu cầu · 0,000004 USD",{exact:true}).count(),0);
       assert.equal(await direct.getByText("Đã gọi model · 0,000004 USD",{exact:true}).count(),1);

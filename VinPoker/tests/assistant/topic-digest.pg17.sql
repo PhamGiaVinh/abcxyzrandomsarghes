@@ -74,7 +74,7 @@ BEGIN
    JOIN public.assistant_replies r ON r.event_key=i.event_key AND r.club_id=b AND r.event_key LIKE '712:%'
    WHERE c.value->>'outcome'=CASE WHEN r.chat_id%4=0 THEN 'verified' ELSE 'open' END)<>6
  THEN RAISE EXCEPTION 'daily source or count mismatch %',q; END IF;
- IF q->'directTurns' IS DISTINCT FROM '{"turns":2,"threads":1,"pending":0,"micros":"11"}'::jsonb
+ IF q->'directTurns' IS DISTINCT FROM '{"turns":2,"threads":1,"pending":0,"micros":"11","usage":{"without":4,"unknown":0,"verifiedPending":0,"verifiedMicros":"10"}}'::jsonb
  OR snap#>>'{directTurns,712:3000,parent}' IS DISTINCT FROM '712:1005'
  OR snap#>>'{directTurns,712:3001,parent}' IS DISTINCT FROM '712:3000'
  OR (SELECT count(*) FROM public.assistant_direct_turns)<>4
@@ -87,6 +87,27 @@ BEGIN
  OR has_function_privilege('authenticated','public.assistant_queue_counts(jsonb)','EXECUTE')
  OR has_function_privilege('service_role','public.assistant_queue_before_usage(jsonb)','EXECUTE')
  THEN RAISE EXCEPTION 'case costs or grants %',q; END IF;
+ IF EXISTS(SELECT FROM unnest(ARRAY['anon','authenticated','service_role']) role_name
+   WHERE has_function_privilege(role_name,'public.assistant_queue_before_linked_usage(jsonb)','EXECUTE')
+      OR has_function_privilege(role_name,'public.assistant_queue_counts(jsonb)','EXECUTE'))
+ THEN RAISE EXCEPTION 'unexpected queue grants'; END IF;
+ SELECT key INTO STRICT ticket FROM jsonb_each(snap->'intakeUsage')
+ WHERE value->>'state'='no_hold' AND snap->'standaloneCases'->key->>'outcome'='verified' LIMIT 1;
+ sample:=jsonb_set(jsonb_set(jsonb_set(snap,'{directTurns,712:3000,case}',to_jsonb(ticket)),
+   '{directTurns,712:3001,case}',to_jsonb(ticket)),'{directTurns,712:3000,parent}',snap->'intakeUsage'->ticket->'source');
+ IF public.assistant_queue_counts(sample)#>'{directTurns,usage}' IS DISTINCT FROM
+   '{"without":3,"unknown":0,"verifiedPending":0,"verifiedMicros":"21"}'::jsonb
+ THEN RAISE EXCEPTION 'verified turns'; END IF;
+ sample:=jsonb_set(jsonb_set(sample,'{directTurns,712:3001,state}','"pending"'),'{directTurns,712:3001,micros}','null');
+ IF public.assistant_queue_counts(sample)#>'{directTurns,usage}' IS DISTINCT FROM
+   '{"without":3,"unknown":0,"verifiedPending":1,"verifiedMicros":null}'::jsonb
+ THEN RAISE EXCEPTION 'pending verified with known use'; END IF;
+ sample:=jsonb_set(jsonb_set(sample,'{directTurns,712:3000,state}','"pending"'),'{directTurns,712:3000,micros}','null');
+ IF public.assistant_queue_counts(sample)#>'{directTurns,usage}' IS DISTINCT FROM
+   '{"without":3,"unknown":1,"verifiedPending":1,"verifiedMicros":null}'::jsonb
+ OR public.assistant_queue_counts(jsonb_set(sample,'{directTurns,712:3000,parent}','"712:3001"')) ? 'directTurns'
+ OR public.assistant_queue_counts(jsonb_set(sample,'{directTurns,712:3000,request}',snap->'intakeUsage'->ticket->'request')) ? 'directTurns'
+ THEN RAISE EXCEPTION 'pending, cycle or duplicate receipt'; END IF;
  SELECT key INTO STRICT ticket FROM jsonb_each(snap->'intakeUsage') WHERE value->>'source'='712:1005';
  sample:=jsonb_set(jsonb_set(snap,ARRAY['intakeUsage',ticket,'state'],'"pending"'),
    ARRAY['intakeUsage',ticket,'micros'],'null');

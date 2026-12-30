@@ -248,6 +248,7 @@ if (Deno.args[0] === "service") {
       "Mỗi yêu cầu: 0,000002 USD",
       "Mỗi yêu cầu AI đã xác nhận: 0,000003 USD",
       "Tính cả 2 lượt hỏi tiếp cùng nguồn của 1 yêu cầu · Bình quân trên 6 yêu cầu: 0,000004 USD",
+      "Gồm hỏi tiếp · AI giải quyết có xác nhận (3): 0,000003 USD/yêu cầu · Không gọi model: 4/6 (66,7%)",
       "supportRevision=1",
     ]
   ) {

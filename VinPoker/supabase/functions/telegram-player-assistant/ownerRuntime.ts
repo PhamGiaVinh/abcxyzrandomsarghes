@@ -563,7 +563,10 @@ export function ratingLine(score: unknown, samples: unknown) {
 function intakeCostLine(total: number, verified: number, usage?: {
   cases: number; verified: number; without: number; pending: number;
   verifiedPending: number; micros: string | null; verifiedMicros: string | null;
-}, linked?: { turns: number; threads: number; pending: number; micros: string | null }) {
+}, linked?: {
+  turns: number; threads: number; pending: number; micros: string | null;
+  usage?: { without: number; unknown: number; verifiedPending: number; verifiedMicros: string | null };
+}) {
   if (!total) return "Chi phí câu hỏi mở đầu · Không áp dụng";
   const missing = "Chi phí câu hỏi mở đầu · Chưa đủ dữ liệu";
   if (!usage || usage.cases !== total || usage.verified !== verified) return missing;
@@ -595,6 +598,22 @@ function intakeCostLine(total: number, verified: number, usage?: {
       ? null : String(BigInt(micros) + BigInt(linked.micros));
     extra.push("Tính cả " + linked.turns + " lượt hỏi tiếp cùng nguồn của " + linked.threads +
       " yêu cầu · Bình quân trên " + total + " yêu cầu: " + mean(combined, total));
+    const all = linked.usage;
+    if (all && [all.without, all.unknown, all.verifiedPending].every(n => Number.isSafeInteger(n) && n >= 0) &&
+        all.without <= without && without - all.without <= linked.threads &&
+        all.without + all.unknown <= without + pending &&
+        all.unknown <= pending + linked.pending &&
+        all.verifiedPending >= verifiedPending && all.verifiedPending <= Math.min(verified, verifiedPending + linked.pending) &&
+        amount(all.verifiedMicros, verified > 0 && !all.verifiedPending) &&
+        (all.verifiedMicros === null || (verifiedMicros !== null &&
+          BigInt(all.verifiedMicros) >= BigInt(verifiedMicros) &&
+          (linked.micros === null || BigInt(all.verifiedMicros) <= BigInt(verifiedMicros) + BigInt(linked.micros)))) &&
+        (verified !== total || all.verifiedMicros === combined)) {
+      const avg = mean(all.verifiedMicros, verified);
+      const share = all.unknown ? "Chờ đối soát" : all.without + "/" + total + " (" + percentage(all.without, total) + ")";
+      extra.push("Gồm hỏi tiếp · AI giải quyết có xác nhận (" + verified + "): " +
+        avg + (avg.endsWith(" USD") ? "/yêu cầu" : "") + " · Không gọi model: " + share);
+    }
   }
   return [
     "Câu hỏi mở đầu · Không ghi nhận gọi model: " + without + "/" + total +
