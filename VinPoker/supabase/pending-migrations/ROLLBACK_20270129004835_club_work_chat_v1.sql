@@ -1,0 +1,13 @@
+BEGIN;
+SET LOCAL lock_timeout='3s';
+ALTER PUBLICATION supabase_realtime DROP TABLE public.work_chat_signal_v1;
+DROP FUNCTION public.work_task_v1(uuid,text,bigint,uuid,text,uuid,timestamptz,text),public.work_inbox_v1(uuid),public.work_page_v1(uuid,text,bigint),public.work_send_v1(uuid,text,text,uuid),public.work_seen_v1(uuid,text,bigint);
+DROP FUNCTION private.work_rooms_v1(uuid,uuid);
+ALTER TABLE private.work_task_source_v1 RENAME TO work_task_retired_4835;
+DROP VIEW private.work_roster_v1;
+REVOKE SELECT ON public.work_chat_signal_v1 FROM authenticated;
+ALTER TABLE public.work_chat_signal_v1 SET SCHEMA private;
+ALTER TABLE private.work_chat_signal_v1 RENAME TO work_signal_retired_4835;
+ALTER TABLE private.work_read_v1 RENAME TO work_read_retired_4835;
+ALTER TABLE private.work_message_v1 RENAME TO work_message_retired_4835;
+COMMIT;
