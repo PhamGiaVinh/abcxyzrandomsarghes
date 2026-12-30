@@ -10487,6 +10487,12 @@
       "filename": "20270129004859_pt_guards_v1.sql",
       "sha256": "0234c50f5b0092eb754ae8f2d94869f668fe63cd0aa51f06097feef13fefb7f9",
       "domain": "payroll-guards"
+    },
+    {
+      "version": "20270129004860",
+      "filename": "20270129004860_booking_guards_v1.sql",
+      "sha256": "54755f8a3cb724dbad85441da24ab9136e62bd4a4029fdc60fb70f2824515b7b",
+      "domain": "booking-guards"
     }
   ],
   "floorActiveAllowlist": [
