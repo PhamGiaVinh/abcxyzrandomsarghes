@@ -597,6 +597,22 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.deepEqual(report.registrations.created,receipts.slice(1).map(r=>r.order));
       assert.deepEqual(report.registrations.movements,receipts.slice(1).map(r=>r.payment).sort());
       assert.equal(report.registrations.players.length,3);
+      assert.equal(report.privateCampaigns.accepted.length,3);
+      assert.equal(report.privateCampaigns.responded.length,2);
+      assert.equal(report.campaignRegistrations.length,1);
+      const [match]=report.campaignRegistrations;
+      assert.ok(report.privateCampaigns.responded.includes(match.response));
+      assert.deepEqual(match.orders,[reentry.order]);
+      const conversion=page.getByRole("region",{name:"Đăng ký sau phản hồi chiến dịch"});
+      await conversion.getByText("Có đăng ký sau phản hồi · 1/2 tài khoản · 50%",{exact:true}).waitFor();
+      await conversion.getByText("1 lượt đăng ký · 0 lần đầu · 1 đăng ký lại",{exact:true}).waitFor();
+      await conversion.getByText("Xem phản hồi và đăng ký liên quan",{exact:true}).click();
+      await conversion.getByText("Lượt gửi có phản hồi · "+match.response,{exact:true}).waitFor();
+      await conversion.getByText("Đăng ký lại · "+reentry.order,{exact:true}).waitFor();
+      await conversion.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+      assert.equal(await conversion.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+      await conversion.screenshot({path:join(out,"campaign-registration-"+width+".png")});
+      console.log("PASS same-day response then registration, duplicate responses and simultaneous booking excluded",width);
       if(pgV2){
         const trigger=page.getByText("Xem đăng ký, chấm công và F&B",{exact:true});
         const scope=trigger.locator("xpath=ancestor::details[1]");

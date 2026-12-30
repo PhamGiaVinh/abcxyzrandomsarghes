@@ -568,6 +568,10 @@ if (Deno.args[0] === "service") {
       throw Error("unexpected margin delivery or replay in club "+n);
     }
     const text=sent[0].text;
+    const conversion="Đăng ký sau phản hồi trong ngày gửi";
+    if(n===1 ? !text.includes(conversion+" · 1/2 tài khoản · 50% · 2 lượt, gồm 0 đăng ký lại") : text.includes(conversion))
+      throw Error("wrong subsequent registration cohort in club "+n);
+    console.log("PASS same-day campaign registrations in private digest",n,n===1?"one account, two bookings":"no responders");
     const required=n===1 ? [
       "Bot tạo · Thu 0 ₫ · Hủy 70.000 ₫ · Trong đó thu kỳ trước 70.000 ₫ · Còn −70.000 ₫",
       "Nhân viên tạo có AI hỗ trợ · Thu 30.000 ₫ · Hủy 0 ₫ · Trong đó thu kỳ trước 0 ₫ · Còn 30.000 ₫",

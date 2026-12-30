@@ -890,6 +890,23 @@ Deno.test("morning complaint count requires consistent waiting and assigned subs
   }
 });
 
+Deno.test("Owner distinguishes responding accounts and subsequent registrations on the send day", async () => {
+  const good={accounts:1,orders:2,reentries:1};
+  for (const row of [good,{...good,accounts:3},{...good,orders:0},{...good,orders:3},
+    {...good,reentries:2},{...good,accounts:0},null,undefined]) {
+    const f=fixture("ok",{orders:2,reentries:1,privateCampaigns:{accepted:4,accounts:3,responded:2},
+      campaignRegistrations:row});
+    f.enable();
+    if(await f.runtime.dispatch()!=="accepted")throw Error("send");
+    const text=f.sends[0];
+    if(!text.includes("Phản hồi trực tiếp trước 06:00 · 2/3"))throw Error("lost campaign cohort");
+    if(row===good){
+      if(!text.includes("Đăng ký sau phản hồi trong ngày gửi · 1/2 tài khoản · 50% · 2 lượt, gồm 1 đăng ký lại"))
+        throw Error("missing response cohort");
+    }else if(text.includes("Đăng ký sau phản hồi trong ngày gửi"))throw Error("unverified cohort");
+  }
+});
+
 Deno.test("owner shows direct replies by send day without merging overlapping accounts", async () => {
   const recent = { day: "2026-11-30", accounts: 320, responded: 129, complete: false };
   const mature = { day: "2026-11-24", accounts: 320, responded: 131, complete: true };

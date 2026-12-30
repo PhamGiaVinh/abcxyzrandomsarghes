@@ -629,6 +629,34 @@ it("separates Telegram posts, unique peers and receipts and rejects untraceable 
   await screen.findByText("Chưa xác minh được số liệu. Vui lòng thử lại.");
 });
 
+it.each(["ok","zero","legacy","wrongAttempt","shared","missing","extra","duplicate","empty"])(
+  "links campaign responders to subsequent same-day bookings · %s",async mode=>{
+    const second=crypto.randomUUID(),third=crypto.randomUUID(),firstOrder=crypto.randomUUID(),repeat=crypto.randomUUID();
+    const privateCampaigns={accepted:[id,second,third],accounts:[id,second,third],responded:mode==="empty"?[]:[id,second]};
+    const registrations={...data.registrations,created:[firstOrder,repeat],reentries:[repeat]};
+    const pairs=mode==="zero"||mode==="empty"?[]:[
+      {response:mode==="wrongAttempt"?third:id,orders:mode==="duplicate"?[firstOrder,firstOrder]:mode==="missing"?[third]:[firstOrder,repeat]},
+      ...(mode==="shared"?[{response:second,orders:[firstOrder]}]:[]),
+      ...(mode==="extra"?[{response:id,orders:[]}]:[]),
+    ];
+    render(panel());
+    rpc.mockResolvedValueOnce({data:{...data,privateCampaigns,registrations,campaignRegistrations:mode==="legacy"?undefined:pairs}});
+    load();
+    const check=within(await screen.findByRole("region",{name:"Đăng ký sau phản hồi chiến dịch",hidden:true}));
+    if(mode==="ok"){
+      check.getByText("Có đăng ký sau phản hồi · 1/2 tài khoản · 50%");
+      check.getByText("2 lượt đăng ký · 1 lần đầu · 1 đăng ký lại");
+      check.getByText("Lượt gửi có phản hồi · "+id);
+      check.getByText("Đăng ký lại · "+repeat);
+      check.getByText("Đăng ký mới · "+firstOrder);
+    }else if(mode==="zero")check.getByText("Có đăng ký sau phản hồi · 0/2 tài khoản · 0%");
+    else if(mode==="empty")check.getByText("Không áp dụng vì chưa có tài khoản phản hồi.");
+    else {
+      check.getByText("Chưa đủ căn cứ ghép phản hồi với đăng ký.");
+      expect(check.queryByText(/Có đăng ký sau phản hồi/)).toBeNull();
+    }
+  });
+
 it("counts campaign accounts across batches and rejects unmatched response references",async()=>{
   const next=crypto.randomUUID(), other=crypto.randomUUID();
   const privateCampaigns={accepted:[id,next,other],accounts:[id,other],responded:[next]};

@@ -1,5 +1,6 @@
 -- Only after the two-club archived owner fixture and the current day's delivery.
 BEGIN;
+\i tests/assistant/owner-responses.pg17.sql
 \i tests/assistant/individual-payout.pg17.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
@@ -45,6 +46,7 @@ BEGIN
    INSERT INTO public.assistant_links(id,club_id,actor,bot,chat,created_at,confirmed_at,revoked_at)
      VALUES(link,a,guest,721,967,hi-interval '27 hours',hi-interval '26 hours',hi-interval '1 hour'),
        (extra_link,a,newcomer,721,968,hi-interval '9 hours',hi-interval '8 hours',hi-interval '1 hour');
+   PERFORM pg_temp.seed_owner_responses(a,link,extra_link,hi);
    INSERT INTO public.cashier_till_shifts(id,club_id,opening_cash,opened_by,opened_at,closed_by,
      closed_at,counted_cash,expected_cash,variance_cash)
      VALUES(till,a,0,owner_a,hi-interval '26 hours',owner_a,hi-interval '1 hour',468000,468000,0);
@@ -220,16 +222,24 @@ BEGIN
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
  BEGIN
    RESET ROLE;
+   INSERT INTO public.assistant_marketing_choices(binding,revision,enabled,notice_version,decided_at)
+     SELECT id,2,false,1,hi-interval '5 hours' FROM public.assistant_links WHERE club_id=a AND chat=967;
    INSERT INTO public.fnb_orders(club_id,source,status,client_request_id,subtotal_vnd,cogs_vnd,paid_at,created_at)
      VALUES(a,'counter','paid','TEST missing line evidence',10000,4000,hi-interval '1 hour',hi-interval '2 hours');
    SET LOCAL ROLE authenticated;
    snap:=public.assistant_owner_support(a,d);
+   IF snap->'campaignRegistrations' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'withdrawal at registration cutoff'; END IF;
    IF snap ? 'foodMargins' OR snap#>'{foodCosts,net}' IS DISTINCT FROM 'null'::jsonb OR snap#>'{foodCosts,compNet}' IS DISTINCT FROM 'null'::jsonb
      OR (snap#>'{foodCosts,rows}' @> '[{"cost":null,"returned":null,"lines":[]}]') IS NOT TRUE
    THEN RAISE EXCEPTION 'missing lines treated as zero'; END IF;
    RAISE SQLSTATE 'Z0069';
  EXCEPTION WHEN SQLSTATE 'Z0069' THEN NULL; END;
  snap:=public.assistant_owner_support(a,d);
+ IF jsonb_array_length(snap->'campaignRegistrations') IS DISTINCT FROM 1
+   OR snap#>'{campaignRegistrations,0,orders}' IS DISTINCT FROM snap#>'{registrations,reentries}'
+   OR has_function_privilege('authenticated','public.assistant_capture_campaign_registrations()','EXECUTE')
+   OR has_function_privilege('service_role','public.assistant_claim_before_campaign_registrations(uuid,bigint)','EXECUTE')
+ THEN RAISE EXCEPTION 'first response, same instant, registration scope or grants'; END IF;
  IF snap->'foodMargins' IS DISTINCT FROM jsonb_build_object('artifact',snap#>'{foodCosts,artifact}',
      'bot',jsonb_build_object('ids',jsonb_build_array(snap#>'{foodSales,sources,0,order}'),'revenue',-70000,'cost',-10000,'difference',-60000),
      'assisted','{"ids":[],"revenue":0,"cost":0,"difference":0}'::jsonb)

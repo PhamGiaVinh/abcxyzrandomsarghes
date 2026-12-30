@@ -177,6 +177,8 @@ try {
       if (!reminderMode && !ownerMargin && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const conversions = next.pop();
+      if (conversions !== "20270130000072_assistant_campaign_registrations.sql") throw Error("Unexpected campaign registrations migration");
       const digestCosts = next.pop();
       if (digestCosts !== "20270130000071_assistant_owner_food_margin.sql") throw Error("Unexpected owner food margin migration");
       const foodMargin = next.pop();
@@ -418,7 +420,12 @@ try {
       console.log(sql("\\i tests/assistant/owner-food-margin.pg17.sql",db).trim());
       const beforeDigestCosts = claimDefinition();
       sql("\\i supabase/pending-migrations/" + digestCosts,db);
+      const beforeConversions = claimDefinition();
+      sql("\\i supabase/pending-migrations/" + conversions,db);
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + conversions,db);
+        if(claimDefinition()!==beforeConversions || sql("SELECT to_regprocedure('public.assistant_capture_campaign_registrations()') IS NULL",db).trim()!=="t")
+          throw Error("Campaign registration rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + digestCosts,db);
         if(claimDefinition()!==beforeDigestCosts || sql("SELECT to_regprocedure('public.assistant_owner_food_margin(uuid,date,integer,jsonb)') IS NULL",db).trim()!=="t")
           throw Error("Owner food margin rollback drift");

@@ -1211,7 +1211,8 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision }: { club: strin
           <PrivateLookups value={report.privateLookups} />
           <ReplyDelivery value={report.replyDelivery} unconfirmed={report.activity?.unconfirmed} />
           <Reminders value={report.reminderDelivery} start={report.start} end={report.endExclusive} zone={report.timezone} />
-          <OwnerReach privateFollowup={report.privateFollowup} privateCampaigns={report.privateCampaigns} telegramReach={report.telegramReach} />
+          <OwnerReach campaignRegistrations={report.campaignRegistrations} registrations={report.registrations}
+            privateFollowup={report.privateFollowup} privateCampaigns={report.privateCampaigns} telegramReach={report.telegramReach} />
           {report.activity
             ? (
               <>

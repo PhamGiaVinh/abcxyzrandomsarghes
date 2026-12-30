@@ -1,9 +1,11 @@
 -- Disposable historical orders. No real checkout, customer, stock or Telegram connection.
 BEGIN;
+\i tests/assistant/owner-responses.pg17.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';
  agent uuid:='91000000-0000-4000-8000-000000000002';
+ other_guest uuid:=gen_random_uuid(); other_link uuid:=gen_random_uuid(); new_tour uuid;
  guest uuid:=gen_random_uuid(); link uuid:=gen_random_uuid(); reg uuid:=gen_random_uuid();
  tour uuid:=gen_random_uuid(); quote uuid:=gen_random_uuid(); menu uuid:=gen_random_uuid(); second_menu uuid:=gen_random_uuid();
  meal uuid:=gen_random_uuid(); assisted uuid:=gen_random_uuid(); ticket uuid:=gen_random_uuid();
@@ -40,6 +42,19 @@ BEGIN
    created_at,committed_at,confirmed_at,cashier_paid_at)
    VALUES(reg,tour,a,guest,100000,100000,'TESTMARGIN','confirmed',paid-interval '1 hour',paid-interval '1 hour',
      paid-interval '50 minutes',paid-interval '50 minutes');
+ INSERT INTO auth.users(id) VALUES(other_guest);
+ INSERT INTO public.assistant_links(id,club_id,actor,bot,chat,created_at,confirmed_at)
+   VALUES(other_link,a,other_guest,721,912,paid-interval '2 hours',paid-interval '90 minutes');
+ PERFORM pg_temp.seed_owner_responses(a,link,other_link,hi);
+ -- Two registrations at distinct tournaments for the same responder. The earlier meal registration is out of scope.
+ FOR i IN 1..2 LOOP
+   new_tour:=gen_random_uuid();
+   INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,live_status)
+     VALUES(new_tour,a,'TEST later '||i,hi+interval '1 day',100000,'playing');
+   INSERT INTO public.tournament_registrations(id,tournament_id,club_id,player_id,buy_in,total_pay,reference_code,status,created_at,committed_at)
+     VALUES(gen_random_uuid(),new_tour,a,guest,100000,100000,'TESTAFTER'||i,'pending',
+       hi-interval '5 hours',hi-interval '5 hours'+i*interval '1 minute');
+ END LOOP;
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at)
    VALUES('721:851',a,910,'vi','[]',true,'accepted',851,hi-interval '5 hours',hi-interval '5 hours');
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at,offer_key,support_outcome)

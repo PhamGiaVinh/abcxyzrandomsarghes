@@ -11,6 +11,7 @@ function validCampaign(c: z.infer<typeof campaign>) {
 }
 
 export const reachFields = {
+  campaignRegistrations: z.unknown().optional(),
   privateCampaigns: campaign.refine(validCampaign).optional(),
   privateFollowup: z.array(campaign.extend({
     day: z.string().date(), complete: z.boolean(),
@@ -44,7 +45,37 @@ export function validFollowup(report: z.infer<typeof reachSchema> & {day?: strin
   });
 }
 
-export default function OwnerReach(report: z.infer<typeof reachSchema>) {
+const pairs=z.array(z.object({response:z.string().uuid(),orders:ids.min(1)}).strict());
+type DayOrders={created?:string[];reentries?:string[]};
+function CampaignRegistrations({raw,responded,registrations}:{
+  raw:unknown;responded:string[];registrations?:DayOrders;
+}){
+  const rows=pairs.safeParse(raw).data;
+  const orders=rows?.flatMap(x=>x.orders)??[];
+  const daily=new Set(registrations?.created), replies=new Set(responded), repeats=new Set(registrations?.reentries);
+  const reentries=orders.filter(id=>repeats.has(id)).length;
+  const valid=registrations?.created && registrations.reentries && rows && new Set(rows.map(x=>x.response)).size===rows.length &&
+    rows.every(x=>replies.has(x.response)) && orders.every(id=>daily.has(id)) && new Set(orders).size===orders.length;
+  return <section className="space-y-1 border-t border-white/10 pt-2" aria-label="Đăng ký sau phản hồi chiến dịch">
+    {!valid?<p>Chưa đủ căn cứ ghép phản hồi với đăng ký.</p>:!responded.length?
+      <p>Không áp dụng vì chưa có tài khoản phản hồi.</p>:<>
+      <p className="font-semibold">Có đăng ký sau phản hồi · {rows.length}/{responded.length} tài khoản · {(rows.length/responded.length).toLocaleString("vi-VN",{style:"percent",maximumFractionDigits:1})}</p>
+      <p>{orders.length} lượt đăng ký · {orders.length-reentries} lần đầu · {reentries} đăng ký lại</p>
+      <p className="text-sm">Mọi kênh, kể cả lượt đã hủy. Mỗi tài khoản tính một lần từ sau phản hồi đầu tiên đến hết ngày gửi, trong thời gian còn liên kết và đồng ý. Chưa xác định tác động của chiến dịch.</p>
+      {rows.length>0 && <details>
+        <summary className="cursor-pointer py-2">Xem phản hồi và đăng ký liên quan</summary>
+        <ul className="max-h-60 divide-y divide-white/10 overflow-auto break-all text-sm">
+          {rows.map(x=><li key={x.response} className="py-2">
+            <p>Lượt gửi có phản hồi · {x.response}</p>
+            {x.orders.map(id=><p key={id}>{repeats.has(id)?"Đăng ký lại":"Đăng ký mới"} · {id}</p>)}
+          </li>)}
+        </ul>
+      </details>}
+    </>}
+  </section>;
+}
+
+export default function OwnerReach(report: z.infer<typeof reachSchema> & {registrations?:DayOrders}) {
   return (
     <section className="space-y-2 border-t border-white/10 pt-3">
       <h3 className="font-semibold">Telegram · Tin riêng và bài đăng</h3>
@@ -55,6 +86,7 @@ export default function OwnerReach(report: z.infer<typeof reachSchema>) {
           ? (report.privateCampaigns.responded.length/report.privateCampaigns.accounts.length).toLocaleString("vi-VN",{style:"percent",maximumFractionDigits:1})
           : "Chưa tính được tỷ lệ"}</p>
         <p className="text-sm">Mỗi tài khoản tính một lần cho các chiến dịch gửi trong ngày. Tính trả lời trực tiếp hoặc bấm 👍 trước 06:00 hôm sau.</p>
+        <CampaignRegistrations raw={report.campaignRegistrations} registrations={report.registrations} responded={report.privateCampaigns.responded} />
         {(["accepted","accounts","responded"] as const).map(key=>report.privateCampaigns![key].length>0 &&
           <details key={key}>
             <summary className="cursor-pointer py-2">{({accepted:"Mã lượt gửi",accounts:"Lượt gửi đầu tiên mỗi tài khoản",responded:"Lượt gửi có phản hồi đầu tiên"})[key]}</summary>

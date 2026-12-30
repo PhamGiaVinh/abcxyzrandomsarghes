@@ -258,7 +258,7 @@ export function createOwnerRuntime(
       const backlog = queueLine(job.queue, job.opened, job.closed, job.waiting, job.assigned);
       const outcomes = [
         ratingLine(job.csat, job.ratingCount),
-        campaignLines(job.privateCampaigns).join("\n"),
+        campaignLines(job.privateCampaigns, job.campaignRegistrations, job.orders, job.reentries).join("\n"),
       ];
       const summary = [
         ...brief,
@@ -435,7 +435,8 @@ function telegramReachLines(reach?: Record<string, number>) {
   return lines;
 }
 
-function campaignLines(campaign?: Record<string, number>) {
+function campaignLines(campaign?: Record<string, number>, matched?: Record<string, number>,
+  orders = NaN, reentries = NaN) {
   const valid = (n: number) => Number.isSafeInteger(n) && n >= 0;
   const lines: string[] = [];
   if (
@@ -458,6 +459,16 @@ function campaignLines(campaign?: Record<string, number>) {
             maximumFractionDigits: 1,
           }),
       );
+      if (matched && campaign.responded > 0 &&
+        [orders,reentries,matched.accounts,matched.orders,matched.reentries].every(valid) &&
+        matched.accounts <= campaign.responded && matched.accounts <= matched.orders &&
+        !!matched.accounts === !!matched.orders && matched.orders <= orders &&
+        matched.reentries <= Math.min(matched.orders,reentries) &&
+        matched.orders - matched.reentries <= orders - reentries) {
+        lines.push("Đăng ký sau phản hồi trong ngày gửi · " + matched.accounts + "/" + campaign.responded +
+          " tài khoản · " + (matched.accounts/campaign.responded).toLocaleString("vi-VN",{style:"percent",maximumFractionDigits:1}) +
+          " · " + matched.orders + " lượt, gồm " + matched.reentries + " đăng ký lại");
+      }
     }
   } else lines.push("Chiến dịch gửi riêng · Chưa có dữ liệu");
   return lines;
