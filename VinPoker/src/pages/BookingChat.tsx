@@ -142,7 +142,26 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
     setMissing(false);
   }, [recovery, user?.id, chat?.id]);
   const pinned = useRef(true);
-  const anchor = useRef<number | null>(null);
+  const anchor = useRef<{row: HTMLElement; offset: number; scrollTop: number}>();
+  const displayedTail = useRef<string>();
+  const rememberReader = (paging=false) => {
+    const area=scrollRef.current;
+    if (!area || (!paging && pinned.current)) return;
+    // Rows are in chronological order after the optional history button.
+    const top=area.getBoundingClientRect().top;
+    const rows=area.children;
+    let lo=rows[0]?.hasAttribute("data-find-id") ? 0 : 1;
+    let hi=rows.length;
+    while (lo<hi) {
+      const mid=(lo+hi)>>>1;
+      if (rows[mid].getBoundingClientRect().bottom<=top) lo=mid+1;
+      else hi=mid;
+    }
+    const row=rows[lo];
+    if (row instanceof HTMLElement && row.hasAttribute("data-find-id")) {
+      anchor.current={row,scrollTop:area.scrollTop,offset:row.getBoundingClientRect().top-top};
+    }
+  };
   const pagingRef = useRef(false);
   const [more, setMore] = useState(false);
   const [newBelow, setNewBelow] = useState(false);
@@ -228,7 +247,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
     if (personalBookingReads) {
       const older = checkBookingPage(msgs.slice(0,60).reverse(),before);
       if(!before)lastPage.current=older.at(-1);
-      if (before && scrollRef.current) anchor.current = scrollRef.current.scrollHeight-scrollRef.current.scrollTop;
+      if (before) rememberReader(true);
       setMore(msgs.length>60);
       setMessages(current=>{
         const ids=new Set(older.map(m=>m.id));
@@ -311,6 +330,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
         if(previous&&!rows.some(row=>row.id===previous.id))throw new Error('booking_missing_history');
         if(!previous)setMore(batch.more);
         lastPage.current=rows.at(-1);
+        rememberReader();
         setMessages(existing=>{
           const ids=new Set(existing.map(m=>m.id));
           const incoming=rows.filter(m=>!ids.has(m.id));
@@ -333,6 +353,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
         (payload) => {
           if(!alive||!mounted.current||payload.new.chat_id!==chat.id)return;
           const message=payload.new as Message;
+          rememberReader();
           setMessages(prev => prev.some(row=>row.id===message.id)?prev:[...prev,message].sort(compareBookingRows));
           // Play sound + mark read for messages from the other party
           if (payload.new.sender_id !== user?.id) {
@@ -376,12 +397,16 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   useLayoutEffect(()=>{
     const area=scrollRef.current;
     if (!area || loading) return;
-    // Read-receipt mode must not change the reader’s scroll position.
-    if (anchor.current !== null) {
-      area.scrollTop=area.scrollHeight-anchor.current;
-      anchor.current=null;
+    const tail=messages.at(-1)?.id;
+    const changed=tail!==displayedTail.current;
+    displayedTail.current=tail;
+    const saved=anchor.current;
+    anchor.current=undefined;
+    if (saved && saved.scrollTop===area.scrollTop && area.contains(saved.row)) {
+      // Ignore height added below this row in the same render as a prepend.
+      area.scrollTop+=saved.row.getBoundingClientRect().top-area.getBoundingClientRect().top-saved.offset;
     } else if (pinned.current) area.scrollTop=area.scrollHeight;
-    else setNewBelow(true);
+    if (!pinned.current && changed && tail) setNewBelow(true);
   },[loading,messages]);
 
   async function confirmMessage(intent: DirectTextIntent) {
@@ -398,6 +423,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
     const clearText = !intent.kind && receipt.content === draftRef.current.trim();
     if (!mounted.current || chatRef.current?.id !== intent.chatId) return;
     settleDirectTextIntent(sessionStorage, intent, "booking");
+    rememberReader();
     setMessages(rows => rows.some(row => row.id === receipt.id) ? rows : [...rows, receipt]
       .sort(compareBookingRows));
     setPending(null);
@@ -681,6 +707,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
       {newBelow&&<Button className="min-h-11 h-auto shrink-0 self-center whitespace-normal rounded-full" variant="outline" onClick={()=>{
         const area=scrollRef.current;
         if(area)area.scrollTop=area.scrollHeight;
+        anchor.current=undefined;
         pinned.current=true;
         setNewBelow(false);
       }}>{t("bookingSupport.more")}</Button>}

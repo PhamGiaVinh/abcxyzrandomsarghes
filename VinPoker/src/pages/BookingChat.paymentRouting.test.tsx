@@ -503,3 +503,55 @@ it('closes the booking on read denial and rechecks access before restoring a fre
   fireEvent.click(screen.getByRole('button'));
   expect(await screen.findByRole('textbox')).toHaveValue('');
 });
+
+it.each(['delayed','older','both','queued-scroll'] as const)('anchors the actual visible booking row on %s arrivals',async mode=>{
+  h.personal=true;
+  const row=(n:number)=>({chat_id:h.chat,id:'b1150000-0000-4000-8000-'+String(n).padStart(12,'0'),
+    created_at:'2026-10-18T00:00:00Z',kind:'text',sender_id:h.player,content:'Booking row '+n});
+  const recent=Array.from({length:61},(_,i)=>row(122-i*2));
+  let finish!:(result:unknown)=>void;
+  h.history.mockReturnValueOnce({data:recent}).mockImplementation(()=>new Promise(done=>{finish=done}));
+  render(<BookingChat/>);
+  const target=(await screen.findByText('Booking row 10')).closest<HTMLElement>('[data-find-id]')!;
+  const area=target.parentElement!;
+  const contains=(n:number)=>!!area.querySelector('[data-find-id="'+row(n).id+'"]');
+  const shift=()=>Number(contains(2))*80+Number(contains(7))*45;
+  Object.defineProperties(area,{scrollHeight:{get:()=>3100+shift()+Number(contains(124))*120},clientHeight:{value:260}});
+  area.getBoundingClientRect=()=>({top:70,bottom:330} as DOMRect);
+  area.querySelectorAll<HTMLElement>('[data-find-id]').forEach((el,index)=>{
+    el.getBoundingClientRect=()=>{
+      const top=70+index*50+shift()-area.scrollTop;
+      return {top,bottom:top+50} as DOMRect;
+    };
+  });
+  area.scrollTop=165;fireEvent.scroll(area);
+  const input=screen.getByPlaceholderText('bookingChat.typeMsg');
+  fireEvent.change(input,{target:{value:'Still drafting'}});
+  const top=target.getBoundingClientRect().top;
+  if(mode==='delayed'||mode==='queued-scroll'){
+    await act(async()=>{
+      h.insert({new:row(7)});
+      // A pending scroll event from the previous page can arrive without new movement.
+      if(mode==='queued-scroll')fireEvent.scroll(area);
+    });
+  }else{
+    fireEvent.click(screen.getByRole('button',{name:'bookingSupport.older'}));
+    await waitFor(()=>expect(finish).toBeTypeOf('function'));
+    await act(async()=>{
+      const reads=()=>h.read.mock.calls.filter(([table])=>table==='profiles').length;
+      const initial=reads();
+      finish({data:[row(2)]});
+      // Deliver the live row after the history page was queued but before React commits.
+      if(mode==='both'){
+        for(let i=0;i<20&&reads()===initial;i++)await Promise.resolve();
+        expect(reads()).toBeGreaterThan(initial);
+        h.insert({new:row(124)});
+      }
+    });
+  }
+  expect(target.getBoundingClientRect().top).toBe(top);
+  expect(input).toHaveValue('Still drafting');
+  expect(contains(mode==='delayed'||mode==='queued-scroll'?7:2)).toBe(true);
+  expect(!!screen.queryByRole('button',{name:'bookingSupport.more'})).toBe(mode==='both');
+  expect(h.write).not.toHaveBeenCalled();
+});
