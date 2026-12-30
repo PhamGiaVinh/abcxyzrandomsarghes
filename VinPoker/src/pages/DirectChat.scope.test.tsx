@@ -1,10 +1,11 @@
+import viLocale from '@/i18n/locales/vi.json';
 import { FEATURES } from "@/lib/featureFlags";
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 const h=vi.hoisted(()=>({actor:'actor-a',session:{access_token:'session-a'},status:null as null|((status:string)=>void),realtime:null as null|((event:{new:unknown})=>void),users:{'actor-a':{id:'actor-a'},'new-scope':{id:'new-scope'}} as Record<string,{id:string}>,recipient:'person-a',read:vi.fn(),write:vi.fn(),upload:vi.fn(),error:vi.fn(),nav:vi.fn()}));
 vi.mock('react-router-dom',async()=>{const actual=await vi.importActual<typeof import('react-router-dom')>('react-router-dom');return {...actual,useParams:()=>({userId:h.recipient}),useNavigate:()=>h.nav};});
-const translate=(key:string)=>key;
+const translate=(key:string)=>key.startsWith('dmRecovery.') ? viLocale.dmRecovery[key.split('.')[1] as keyof typeof viLocale.dmRecovery] : key;
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:translate,i18n:{language:'vi'}})}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:h.users[h.actor],session:h.session,loading:false})}));
 vi.mock('sonner',()=>({toast:{error:h.error}}));
@@ -305,6 +306,7 @@ describe('DirectChat scope and read failures',()=>{
   expect(screen.queryByRole('button',{name:'Gửi lại ảnh đang chờ'})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Kiểm tra tin nhắn đang chờ'}));
   const retry=await screen.findByRole('button',{name:'Gửi lại ảnh đang chờ'});
+  expect(screen.getByRole('alert')).toHaveTextContent('Chưa tìm thấy ảnh đang chờ');
   act(()=>{fireEvent.click(retry);fireEvent.click(retry);});
   await waitFor(()=>expect(sessionStorage.length).toBe(0));
   const writes=h.write.mock.calls.filter(([table,action])=>table==='direct_messages'&&action==='insert');

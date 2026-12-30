@@ -93,7 +93,7 @@ const DirectChatScope = () => {
   useEffect(()=>{
     if(!chatId||!userId)return;
     try{setPendingSend(readDirectTextIntent(sessionStorage,userId,chatId));setPendingState('unknown');}
-    catch{setSendError('Không đọc được mã tin nhắn đang chờ. Chưa thể gửi tin nhắn mới.');}
+    catch{setSendError('dmRecovery.unreadable');}
   },[chatId,userId]);
 
   useEffect(() => {
@@ -169,7 +169,7 @@ const DirectChatScope = () => {
 
       }catch {
         if(active){
-          setLoadError('Không tải được cuộc trò chuyện. Hãy thử tải lại; chưa thể xác minh nội dung.');
+          setLoadError('dmRecovery.load');
           setBusy(false);
             active=false;
             initialAbort.abort();
@@ -374,7 +374,7 @@ const DirectChatScope = () => {
     if(sendFlight.current||!pendingSend)return;
     sendFlight.current=true;setSending(true);setSendError(null);
     try{await readPendingMessage(pendingSend);}
-    catch{if(current.current){setPendingState('unknown');setSendError('Chưa xác minh được tin nhắn đang chờ. Không gửi lại bằng mã mới.');}}
+    catch{if(current.current){setPendingState('unknown');setSendError('dmRecovery.verify');}}
     finally{sendFlight.current=false;if(current.current)setSending(false);}
   };
   const retryPendingImage = async()=>{
@@ -395,7 +395,7 @@ const DirectChatScope = () => {
       if(!current.current)return;
       if(error){if(error.code==='23505'){await readPendingMessage(intent);return;}throw error;}
       await acceptMessage(intent,data);
-    }catch{if(current.current){setPendingState('unknown');setSendError('Chưa xác nhận được ảnh đã gửi. Kiểm tra mã đang chờ trước khi gửi lại.');}}
+    }catch{if(current.current){setPendingState('unknown');setSendError('dmRecovery.image');}}
     finally{sendFlight.current=false;if(current.current)setSending(false);}
   };
   const send = async () => {
@@ -408,7 +408,7 @@ const DirectChatScope = () => {
       const saved=readDirectTextIntent(sessionStorage,user.id,chatId);
       if(saved&&pendingState!=='missing'){setPendingSend(saved);return;}
       const contentHash=await directTextHash(content);if(!current.current)return;
-      if(saved&&saved.contentHash!==contentHash){setSendError('Hãy nhập lại đúng nội dung tin nhắn đang chờ để gửi cùng mã.');return;}
+      if(saved&&saved.contentHash!==contentHash){setSendError('dmRecovery.mismatch');return;}
       const intent: DirectTextIntent=saved??{version:1,actorId:user.id,chatId,messageId:crypto.randomUUID(),contentHash,...(reply.id ? {replyTo:reply.id} : {})};
       retainDirectTextIntent(sessionStorage,intent);setPendingSend(intent);setPendingState('unknown');
       dispatched=true;
@@ -420,8 +420,8 @@ const DirectChatScope = () => {
       await acceptMessage(intent,data);
     }catch {
       if(current.current){setPendingState('unknown');setSendError(dispatched
-        ?'Chưa xác nhận được tin nhắn đã gửi. Kiểm tra mã đang chờ trước khi gửi lại.'
-        :'Chưa gửi tin nhắn vì không chuẩn bị được mã thao tác. Hãy tải lại cuộc trò chuyện rồi thử lại.');}
+        ?'dmRecovery.message'
+        :'dmRecovery.prepare');}
     }finally{
       sendFlight.current=false;if(current.current)setSending(false);
     }
@@ -461,7 +461,7 @@ const DirectChatScope = () => {
       await acceptMessage(intent,data);
     } catch (err: unknown) {
       if(current.current){
-        if(messageDispatched){setPendingState('unknown');setSendError('Chưa xác nhận được ảnh đã gửi. Kiểm tra mã đang chờ trước khi gửi lại.');}
+        if(messageDispatched){setPendingState('unknown');setSendError('dmRecovery.image');}
         else toast.error(err instanceof Error?err.message:t("directChat.uploadFail"));
       }
     } finally {
@@ -474,7 +474,7 @@ const DirectChatScope = () => {
   if (!user) return <Navigate to="/auth" replace />;
   if (!otherId || user.id === otherId) return <Navigate to="/inbox" replace />;
   if(loadError)return <div role="alert" className="mx-auto max-w-2xl space-y-3 p-4">
-    <p>{loadError}</p><Button onClick={()=>setReadAttempt(attempt=>attempt+1)}>Thử tải lại cuộc trò chuyện</Button>
+    <p>{t(loadError)}</p><Button onClick={()=>setReadAttempt(attempt=>attempt+1)}>{t('dmRecovery.reload')}</Button>
   </div>;
 
   const timeLocale = i18n.resolvedLanguage || i18n.language || "vi-VN";
@@ -542,9 +542,9 @@ const DirectChatScope = () => {
 
       {reply.composer}
       {(pendingSend||sendError)&&<div role="alert" className="space-y-2 border-t border-border py-2 text-sm">
-        <p>{sendError??(pendingState==='missing'?'Chưa tìm thấy tin nhắn đang chờ. Nhập lại đúng nội dung để gửi lại cùng mã.':'Tin nhắn chưa được xác minh. Không gửi lại bằng mã mới.')}</p>
-        {pendingSend&&<Button variant="outline" disabled={sending} onClick={()=>void checkPending()}>Kiểm tra tin nhắn đang chờ</Button>}
-        {pendingSend?.kind==='image'&&pendingState==='missing'&&<Button variant="outline" disabled={sending} onClick={()=>void retryPendingImage()}>Gửi lại ảnh đang chờ</Button>}
+        <p>{t(sendError??(pendingState==='missing'?(pendingSend?.kind==='image'?'dmRecovery.missingImage':'dmRecovery.missing'):'dmRecovery.unverified'))}</p>
+        {pendingSend&&<Button className="h-auto min-h-11 max-w-full whitespace-normal" variant="outline" disabled={sending} onClick={()=>void checkPending()}>{t('dmRecovery.check')}</Button>}
+        {pendingSend?.kind==='image'&&pendingState==='missing'&&<Button className="h-auto min-h-11 max-w-full whitespace-normal" variant="outline" disabled={sending} onClick={()=>void retryPendingImage()}>{t('dmRecovery.retry')}</Button>}
       </div>}
       <div className="flex items-end gap-2 p-2">
         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickImage} />
