@@ -10,19 +10,30 @@ export function DealerNotificationBell() {
   const { t } = useTranslation();
   const { dealer, source, loading } = useDealerLink();
   const today = localTodayDate();
-  const { rows, enabled } = useDispatchNotices(source === "live" && !loading ? dealer : null, true);
+  const { rows, enabled, query } = useDispatchNotices(source === "live" && !loading ? dealer : null, true);
   const week = useWeeklySchedule(dealer?.dealerId, today);
   if (!dealer || loading || dealer.status !== "active") return null;
-  const published = week.isError || week.isPaused ? 0 : publishedShifts(week.data ?? [], dealer, today).length;
-  const count = published + rows.filter(n => !n.seen).length;
+  // A published shift needs confirmation even after every table notice was read.
+  const shifts = week.isSuccess && !week.isPaused && !week.isError
+    ? publishedShifts(week.data, dealer, today).length : undefined;
+  const unread = enabled && query.isSuccess && !query.isPaused
+    ? rows.filter(row => !row.seen).length : undefined;
+  const count = enabled ? unread : shifts;
+  const label = enabled ? [
+    t("dispatch.alerts"),
+    unread !== undefined && t("dispatch.unreadTables") + " " + unread,
+    shifts !== undefined && t("dispatch.weekShifts") + " " + shifts,
+  ].filter(Boolean).join(" · ") : t("dealer.nav.schedule") + (shifts ? " (" + shifts + ")" : "");
+
   return (
     <Link to={enabled ? "/dealer/messages?view=alerts" : "/dealer/week"}
-      aria-label={t(enabled ? "dispatch.alerts" : "dealer.nav.schedule") + (count ? " (" + count + ")" : "")}
-      className="relative grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-card text-muted-foreground transition-colors hover:text-primary">
-      <Bell className="size-[18px]" />
-      {count > 0 && <span aria-hidden className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
+      aria-label={label} title={label}
+      className="relative grid size-11 shrink-0 place-items-center rounded-xl border border-border bg-card text-muted-foreground transition-colors hover:text-primary">
+      <Bell className="size-[18px]" aria-hidden />
+      {count !== undefined && count > 0 && <span aria-hidden className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
         {count > 9 ? "9+" : count}
       </span>}
+      {enabled && !!shifts && <span aria-hidden className="absolute bottom-1 right-1 size-2 rounded-full bg-primary ring-2 ring-card" />}
     </Link>
   );
 }

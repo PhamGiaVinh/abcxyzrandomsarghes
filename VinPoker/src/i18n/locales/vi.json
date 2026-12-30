@@ -2522,6 +2522,8 @@
     "security": "Bảo an"
   },
   "dispatch": {
+    "unreadTables": "Phân công bàn chưa đọc",
+    "weekShifts": "Ca chờ xác nhận tuần này",
     "alerts": "Thông báo",
     "exchange": "Trao đổi",
     "tasks": "Công việc",
