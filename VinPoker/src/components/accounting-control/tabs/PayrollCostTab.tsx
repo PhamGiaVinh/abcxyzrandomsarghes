@@ -54,12 +54,12 @@ const HARD_RULE = (
   </Card>
 );
 
-function TableHourCard({ tableHour, live }: { tableHour: typeof MOCK_TABLE_HOUR; live: boolean }) {
+function TableHourCard({ tableHour }: { tableHour: typeof MOCK_TABLE_HOUR }) {
   return (
     <Card className="p-3 md:p-4 gradient-card">
       <div className="flex items-start justify-between gap-2">
         <span className="text-[11px] uppercase tracking-wider text-muted-foreground">
-          Chi phí giờ-bàn {live && <span className="text-amber-400/80 normal-case">(mock — chưa nối)</span>}
+          Chi phí giờ-bàn
         </span>
         <DataStateBadge state="provisional" />
       </div>
@@ -114,9 +114,7 @@ export function PayrollCostTab({
         <div className="flex items-start gap-2.5 rounded-lg border border-primary/25 bg-primary/[0.06] px-3 py-2.5">
           <PlugZap className="w-4 h-4 mt-0.5 shrink-0 text-primary" />
           <p className="text-[12px] leading-relaxed text-foreground/85">
-            <span className="font-semibold text-primary">Tổng lương là SỐ THẬT</span> (lương dealer đã
-            lưu, đã gồm PT sau #656 R2, Tạm tính). Chi tiết theo vai trò (floor/thu ngân/PT) và chi
-            phí giờ-bàn chưa tách được từ nguồn này — xem «Bảng lương» để chi tiết.
+            {t("financeRead.payrollLimit")}
           </p>
         </div>
       )}
@@ -183,7 +181,7 @@ export function PayrollCostTab({
       )}
 
       {HARD_RULE}
-      <TableHourCard tableHour={tableHour} live={isLive} />
+      {!isLive && <TableHourCard tableHour={tableHour} />}
     </TabShell>
   );
 }

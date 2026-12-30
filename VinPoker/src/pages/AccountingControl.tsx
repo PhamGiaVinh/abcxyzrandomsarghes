@@ -5,7 +5,6 @@ import { FEATURES } from "@/lib/featureFlags";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MockNotice } from "@/components/accounting-control/shared/Notices";
-import { MOCK_OVERVIEW } from "@/components/accounting-control/mock/mockData";
 import { OverviewTab } from "@/components/accounting-control/tabs/OverviewTab";
 import { LiveOverviewTab } from "@/components/accounting-control/live/LiveOverviewTab";
 import { DailyCloseTab } from "@/components/accounting-control/tabs/DailyCloseTab";
@@ -44,7 +43,7 @@ const TAB_DEFS: { id: AccountingTabId; label: string }[] = [
   { id: "fnb", label: "F&B" },
   { id: "payroll", label: "Lương & chi phí" },
   { id: "staking", label: "Ký quỹ staking" },
-  { id: "alerts", label: `Cảnh báo (${MOCK_OVERVIEW.openAlerts})` },
+  { id: "alerts", label: "Cảnh báo" },
   { id: "monthly", label: "Báo cáo tháng" },
 ];
 

@@ -3099,6 +3099,10 @@
     "avatarUnavailable": "暂时无法加载关联账户头像。"
   },
   "financeRead": {
+    "payrollLimit": "已保存的工资包含兼职工资。暂无按岗位划分的明细和每桌每小时成本。",
+    "holdingsUnavailable": "代管资金、未付奖金和质押托管款尚未核实。",
+    "provisionalPayroll": "截至今天的暂估数据，含兼职工资，不含 GTD 补差。",
+    "payoutNotApplied": "服务器尚未启用应付奖金报表，无法核实余额。",
     "forbidden": "您没有权限查看此俱乐部的财务报告。",
     "missingBackend": "服务器缺少所需的报告版本，无法核实数据。",
     "invalid": "报告数据不完整或无效，无法核实数据。",

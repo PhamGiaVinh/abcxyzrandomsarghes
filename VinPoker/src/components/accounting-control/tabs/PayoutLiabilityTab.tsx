@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Card } from "@/components/ui/card";
 import { AlertTriangle, PlugZap } from "lucide-react";
 import { formatVND } from "@/lib/format";
@@ -232,26 +233,24 @@ export function PayoutLiabilityTab({
   payout?: typeof MOCK_PAYOUT;
   live?: LivePayoutState;
 }) {
+  const { t } = useTranslation();
   const isLive = !!live?.active;
   return (
     <TabShell title="Phải trả giải (Payout liability)" question="Club còn nợ người chơi bao nhiêu tiền thưởng?" doctrine={DOCTRINE}>
-      {isLive && live?.notApplied && (
+      {isLive && live?.notApplied ? (
         <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/[0.06] px-3 py-2.5">
           <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-400" />
           <p className="text-[12px] leading-relaxed text-amber-200/90">
-            <span className="font-semibold">Chưa áp dụng.</span> Bảng phải-trả-thật chưa được bật trên
-            máy chủ — đang hiển thị số liệu mẫu. Sẽ có số thật sau khi áp dụng.
+            {t("financeRead.payoutNotApplied")}
           </p>
         </div>
-      )}
-
-      {isLive && live?.loading ? (
+      ) : isLive && live?.loading ? (
         <p role="status" className="text-sm text-muted-foreground">Đang tải phải-trả giải…</p>
       ) : isLive && live?.error ? (
         <p role="alert" className="text-sm text-destructive">Không tải được phải-trả giải: {live.error}</p>
       ) : isLive && live?.data ? (
         <LivePayoutBody d={live.data} />
-      ) : isLive && !live?.notApplied ? (
+      ) : isLive ? (
         <p role="status" className="text-sm text-muted-foreground">Chưa có dữ liệu phải-trả giải đã xác minh.</p>
       ) : (
         <MockBody payout={payout} />

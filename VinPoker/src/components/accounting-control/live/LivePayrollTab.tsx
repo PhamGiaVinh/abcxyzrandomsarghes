@@ -6,8 +6,7 @@ const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 /**
  * W4 live wrapper — mounted ONLY when `accountingControlLivePayroll` is ON. Read-only; maps the
- * club finance summary's cost + per-period payroll into the real "Lương" view. Role split +
- * table-hour stay mock inside PayrollCostTab.
+ * club finance summary's cost + per-period payroll into the real "Lương" view. No sample breakdowns.
  */
 export function LivePayrollTab() {
   const to = financeBusinessToday();

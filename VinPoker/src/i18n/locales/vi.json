@@ -3361,6 +3361,10 @@
     "avatarUnavailable": "Chưa tải được ảnh tài khoản liên kết."
   },
   "financeRead": {
+    "payrollLimit": "Lương đã lưu gồm cả lương PT. Chưa có số liệu theo vai trò hoặc chi phí mỗi giờ bàn.",
+    "holdingsUnavailable": "Chưa xác minh số dư giữ hộ, tiền thưởng phải trả và ký quỹ staking.",
+    "provisionalPayroll": "Số liệu tạm tính đến hôm nay, đã gồm lương PT. Chưa tính bù GTD.",
+    "payoutNotApplied": "Chưa áp dụng báo cáo phải trả giải trên máy chủ. Chưa thể xác minh số dư.",
     "missingEventStart": "Có giải đã phát sinh tiền nhưng thiếu ngày bắt đầu. Hãy xác minh ngày tổ chức của giải để xác định kỳ báo cáo.",
     "forbidden": "Bạn chưa có quyền xem báo cáo tài chính của CLB này.",
     "missingBackend": "Máy chủ chưa có phiên bản báo cáo cần thiết. Không thể xác minh số liệu.",

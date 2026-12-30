@@ -7,7 +7,7 @@ const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
  * W1 live wrapper — mounted ONLY when `accountingControlLiveOverview` is ON, so the
  * `get_club_finance_summary` fetch never runs while the flag is off. Read-only. Maps the
  * club summary (current month, RLS-scoped to the owner's club via clubFilter="all") into the
- * "Tiền của club" block; everything else stays mock inside OverviewTab.
+ * "Tiền của club" block; no sample amounts are shown alongside it.
  */
 export function LiveOverviewTab({ onNavigate }: { onNavigate: (id: string) => void }) {
   const to = financeBusinessToday();

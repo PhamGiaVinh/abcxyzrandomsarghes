@@ -136,7 +136,20 @@ describe("Per-tab doctrine (rendered directly — Radix unmounts inactive TabsCo
     expect(container.textContent).not.toMatch(/0\s*₫/);
   });
 
-  it("W1 live overview: shows real retained/cost/còn-lại + số-thật banner, mock parts tagged", () => {
+  it.each(["loading","error","empty"])("hides sample balances on %s", state => {
+    (FEATURES as { accountingControlLiveOverview: boolean }).accountingControlLiveOverview = true;
+    (FEATURES as { accountingControl: boolean }).accountingControl = true;
+    AUTH.isClubOwner = true;
+    FIN.loading = state === "loading";
+    FIN.error = state === "error" ? "unavailable" : null;
+    FIN.summary = null;
+    renderPage();
+    expect(screen.getByText(/ĐỌC SỐ LIỆU CLB/)).toBeInTheDocument();
+    expect(screen.queryAllByText(/₫|Dự báo entries|Cảnh báo đang mở/)).toHaveLength(0);
+    expect(screen.queryByRole("tab",{name:/Cảnh báo \(\d+\)/})).toBeNull();
+  });
+
+  it("W1 live overview: shows real retained/cost/còn-lại + scope note, no illustrative numbers", () => {
     (FEATURES as { accountingControl: boolean }).accountingControl = true;
     (FEATURES as { accountingControlLiveOverview: boolean }).accountingControlLiveOverview = true;
     AUTH.isClubOwner = true;
@@ -150,14 +163,16 @@ describe("Per-tab doctrine (rendered directly — Radix unmounts inactive TabsCo
     expect(screen.getByText(/12\.345\.000/)).toBeInTheDocument();
     expect(screen.getByText(/8\.345\.000/)).toBeInTheDocument();
     // Canonical net also deducts recorded COGS/club expenses; it is not just after payroll.
-    expect(screen.getByText(/Khối "Tiền của club" đang là SỐ THẬT/)).toBeInTheDocument();
+    expect(screen.getByText(/Số liệu tạm tính đến hôm nay/)).toBeInTheDocument();
     expect(screen.getByText(/Biên đóng góp theo báo cáo tài chính/)).toBeInTheDocument();
-    // page banner reflects partial-live, and mock parts are tagged
+
     expect(screen.getByText(/SỐ THẬT một phần/)).toBeInTheDocument();
-    expect(screen.getAllByText(/\(mock — chưa nối\)/).length).toBeGreaterThan(0);
+    expect(screen.queryAllByText(/Tổng đang giữ hộ|Dự báo entries|Cảnh báo đang mở/)).toHaveLength(0);
+    expect(screen.queryByRole("tab",{name:/Cảnh báo \(\d+\)/})).toBeNull();
+    expect(screen.getByText(/Chưa xác minh số dư giữ hộ/)).toBeInTheDocument();
   });
 
-  it("W4 live payroll: shows real total payroll (incl PT) + banner + per-period, role split stays mock", async () => {
+  it("W4 live payroll: shows real total payroll (incl PT) + banner + per-period, no illustrative breakdown", async () => {
     const { LivePayrollTab } = await import("../live/LivePayrollTab");
     FIN.summary = {
       cost: { payrollNet: 78_500_000, payrollGross: 82_000_000, adjustments: -1_200_000, fnbCogs: 0, compCogs: 0 },
@@ -167,10 +182,10 @@ describe("Per-tab doctrine (rendered directly — Radix unmounts inactive TabsCo
     };
     render(<MemoryRouter><LivePayrollTab /></MemoryRouter>);
     expect(screen.getAllByText(/78\.500\.000/).length).toBeGreaterThan(0); // real payrollNet (card + period row)
-    expect(screen.getByText(/Tổng lương là SỐ THẬT/)).toBeInTheDocument();
+    expect(screen.getByText(/Lương đã lưu gồm cả lương PT/)).toBeInTheDocument();
     expect(screen.getByText(/07\/2026/)).toBeInTheDocument(); // per-period row
-    // table-hour cost stays mock-tagged in live mode
-    expect(screen.getAllByText(/\(mock — chưa nối\)/).length).toBeGreaterThan(0);
+
+    expect(screen.queryByText(/Chi phí giờ-bàn/)).toBeNull();
   });
 
   it("W3-B live payout: real owed/paid/outstanding + honest states; over-pay = variance not negative debt", async () => {
@@ -194,14 +209,14 @@ describe("Per-tab doctrine (rendered directly — Radix unmounts inactive TabsCo
     expect(txt).toContain("chưa chốt kết quả".normalize("NFC"));
   });
 
-  it("W3-B payout notApplied → 'chưa áp dụng' banner + mock body (no real 0)", async () => {
+  it("W3-B payout notApplied → 'chưa áp dụng' banner without substitute balances", async () => {
     const { LivePayoutTab } = await import("../live/LivePayoutTab");
     PAYOUT.notApplied = true;
     PAYOUT.data = null;
     render(<MemoryRouter><LivePayoutTab /></MemoryRouter>);
     expect(screen.getByText(/Chưa áp dụng/)).toBeInTheDocument();
-    // mock body still shows (owed row exists), never a bare real 0
-    expect(screen.getByText(/Còn nợ người chơi/)).toBeInTheDocument();
+    expect(screen.queryByText(/Còn nợ người chơi/)).toBeNull();
+    expect(screen.queryByText(/₫/)).toBeNull();
   });
 
   it("AC PayoutLiabilityTab is READ-ONLY: no 'Đã trả thưởng' button (that lives only in Cashier)", () => {
