@@ -69,6 +69,7 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 export const FEATURES = {
   dealerDutyTime: false, // Requires verified dealer arrival reader and migration 4847.
   dealerDispatchNotices: false, // Requires workChat and approved migration 4845.
+  workChatReplies: false, // Requires workChat and migration 4865.
   workChat: false, // Pending 4835
   clubTasks: false, // Requires 4834, 4835 and 4848 plus owner approval
   chatThreadSound: false, // Browser only. Requires chatInboxSummary.
