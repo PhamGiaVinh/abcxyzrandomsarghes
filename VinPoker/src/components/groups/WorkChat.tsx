@@ -241,7 +241,8 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied,settled,pos
         setMessages(old=>[...page,...old]);setOlder(page.length===60);
       }else{
         const overlap=messages.findIndex(m=>m.seq===page[0]?.seq);
-        if(overlap<=0)setOlder(part.length===60);
+        // An unchanged full page cannot undo a previous empty older-page result.
+        if(overlap<0 || (overlap===0 && part.length<60))setOlder(part.length===60);
         setMessages(overlap>0?[...messages.slice(0,overlap),...page]:page);
       }
     }catch(cause){
@@ -309,9 +310,9 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied,settled,pos
     if(!latest)return;
     // Track geometry only. The next mount must reload every message under current permissions.
     const top=el.getBoundingClientRect().top;
-    // Only message rows are between the optional history button and the end sentinel.
+    // Only message rows are between the history control and the end sentinel.
     const rows=el.children;
-    let lo=older?1:0,hi=rows.length-1;
+    let lo=1,hi=rows.length-1;
     while(lo<hi){
       const mid=Math.floor((lo+hi)/2);
       if(rows[mid].getBoundingClientRect().bottom<=top)lo=mid+1;
@@ -353,7 +354,8 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied,settled,pos
     </div>
     {failed?<Button variant="outline" onClick={()=>bump(n=>n+1)}>{t('clubTasks.retry')}</Button>:<>
       <div data-thread-history className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [overflow-anchor:none]" ref={area} onScroll={e=>remember(e.currentTarget)}>
-        {older&&<Button variant="ghost" disabled={paging} onClick={()=>void loadOlder()}>{t('bookingSupport.older')}</Button>}
+        {older?<Button variant="ghost" className="min-h-11" disabled={paging} onClick={()=>void loadOlder()}>{t('bookingSupport.older')}</Button>
+          :messages.length>0&&<p role="status" className="flex min-h-11 items-center justify-center text-center text-xs text-muted-foreground">{t('threadFind.end')}</p>}
         {messages.map(m=><div data-find-id={m.seq} key={m.seq} className={'w-fit max-w-[87%] '+(m.mine?'ml-auto text-right':'')}>
           {!m.mine&&<span className="block truncate px-1 text-xs text-muted-foreground">{m.name}</span>}
           <p className={'whitespace-pre-wrap rounded-2xl px-3 py-2 text-left [overflow-wrap:anywhere] '+(m.mine?'bg-[#b81029] text-white rounded-br-sm':'bg-muted dark:bg-[#302527] rounded-bl-sm')}>{m.body}</p>
