@@ -427,3 +427,23 @@ it('does not let a late response restore a draft after an intervening transfer',
     expect(await screen.findByLabelText('clubTasks.evidence')).toHaveValue('');
   }finally{vi.restoreAllMocks()}
 });
+
+it.each([['description','Unreviewed text'],['priority','urgent'],['due','2030-02-20T21:22']])('blocks a booking submission if %s changed without a change event',async(name,value)=>{
+  await approved();
+  const form=screen.getByRole('textbox').closest('form')!;
+  const field=form.elements.namedItem(name) as HTMLInputElement;
+  field.value=value;
+  fireEvent.submit(form);
+  expect(rpc.mock.calls.some(([n])=>n==='club_task_create_v2')).toBe(false);
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(screen.getByText('clubTasks.assign')).toBeDisabled();
+});
+it('shows only the confirmed internal description and drops review when the displayed recipient changes',async()=>{
+  await approved();
+  expect(screen.getByRole('region',{name:'clubTasks.reviewSummary'})).toHaveTextContent('Review capacity');
+  rpc.mockResolvedValueOnce({data:{...data,people:[{...data.people[0],name:'Minh'}]}});
+  await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(screen.queryByRole('region',{name:'clubTasks.reviewSummary'})).toBeNull();
+  expect(screen.getByRole('textbox')).toHaveValue('Review capacity');
+});

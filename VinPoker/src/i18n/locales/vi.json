@@ -2552,6 +2552,7 @@
     "send": "Gửi"
   },
   "clubTasks": {
+    "reviewSummary": "Nội dung sẽ giao",
     "openTasks": "Đang mở",
     "myTasks": "Việc của tôi",
     "overdue": "Quá hạn",

@@ -169,39 +169,53 @@ function ScopedTasks({club,booking,origin,composerRef,bookingSource,clearSource}
 }
 
 type Controls={people:Board['people'];run:Run};
+// Capture only the internal fields, never a guest message or attachment.
+function readTaskDraft(form:HTMLFormElement){
+  const fields=new FormData(form);
+  const member=fields.get('member'),priority=fields.get('priority');
+  const description=String(fields.get('description')??'').trim();
+  const due=String(fields.get('due')??'');
+  if(!description||typeof member!=='string'||typeof priority!=='string'||
+     !['normal','high','urgent'].includes(priority)||(due&&!Number.isFinite(Date.parse(due))))return;
+  return {member,description,priority,due:due?new Date(due).toISOString():null};
+}
+
 function CreateTask({people,run,booking,origin,composerRef,bookingSource,clearSource}:Controls&Omit<WorkspaceProps,"club">){
   const label=useLabels();
   const [selected,select]=useState<Board['people'][number]>();
-  const [reviewed,setReviewed]=useState(false);
+  const [reviewed,setReviewed]=useState<ReturnType<typeof readTaskDraft>>();
   const {i18n,t}=useTranslation();
   // Only the local review depends on the chosen bubble. The command remains booking-scoped.
-  useLayoutEffect(()=>{setReviewed(false)},[bookingSource?.id]);
   const recipient=selected&&people.find(p=>p.id===selected.id&&p.user===selected.user&&p.dept===selected.dept);
+  useLayoutEffect(()=>{setReviewed(undefined)},[bookingSource?.id,recipient?.name]);
   useLayoutEffect(()=>{
     if(selected&&!recipient){
       select(undefined);
-      setReviewed(false);
+      setReviewed(undefined);
     }
   },[recipient,selected]);
   return <details ref={composerRef} className="rounded-xl border px-3 py-1"><summary className="min-h-11 cursor-pointer py-3 font-medium">{label('create')}</summary>
     <form className="mt-3 grid min-w-0 gap-2" onChange={e=>{
-      if((e.target as HTMLInputElement).name!=='review')setReviewed(false);
+      if((e.target as HTMLInputElement).name!=='review')setReviewed(undefined);
     }} onSubmit={async e=>{
       e.preventDefault();
-      const form=e.currentTarget,fields=new FormData(form);
-      if(!recipient||fields.get('member')!==recipient.id||(booking&&!reviewed))return;
-      const due=String(fields.get('due'));
-      const description=String(fields.get('description')).trim();
-      if(!description)return;
+      const form=e.currentTarget;
+      const draft=readTaskDraft(form);
+      if(!recipient||!draft||draft.member!==recipient.id||
+         (booking&&(!reviewed||reviewed.description!==draft.description||
+           reviewed.member!==draft.member||reviewed.priority!==draft.priority||reviewed.due!==draft.due))){
+        setReviewed(undefined);
+        return;
+      }
       if(await run('club_task_create_v2',{
-        p_member:recipient.id,p_user:recipient.user,p_dept:recipient.dept,p_description:description,
-        p_priority:fields.get('priority'),p_key:origin?.room??null,p_seq:origin?.seq??null,
-        p_booking:booking??null,p_reviewed:!!booking&&reviewed,p_due:due?new Date(due).toISOString():null
-      },()=>{select(undefined);setReviewed(false)})){
+        p_member:recipient.id,p_user:recipient.user,p_dept:recipient.dept,p_description:draft.description,
+        p_priority:draft.priority,p_key:origin?.room??null,p_seq:origin?.seq??null,
+        p_booking:booking??null,p_reviewed:!!booking&&!!reviewed,p_due:draft.due
+      },()=>{select(undefined);setReviewed(undefined)})){
         form.reset();
         clearSource?.();
         select(undefined);
-        setReviewed(false);
+        setReviewed(undefined);
       }
     }}>
       {bookingSource&&Number.isFinite(Date.parse(bookingSource.at))&&
@@ -217,8 +231,22 @@ function CreateTask({people,run,booking,origin,composerRef,bookingSource,clearSo
       <textarea name="description" className={field} required maxLength={1000} placeholder={label('description')} aria-label={label('description')}/>
       <label className="grid gap-1 text-sm">{label('due')}<input type="datetime-local" name="due" className={field}/></label>
       <select name="priority" className={field} aria-label={label('priority')}>{['normal','high','urgent'].map(p=><option key={p} value={p}>{label(p)}</option>)}</select>
-      {booking&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" name="review" className="mt-1 size-5 shrink-0 accent-primary" checked={reviewed&&!!recipient} disabled={!recipient}
-        onChange={e=>setReviewed(e.target.checked)} required/>{label('review')}</label>}
+      {booking&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" name="review" className="mt-1 size-5 shrink-0 accent-primary" checked={!!reviewed&&!!recipient} disabled={!recipient}
+        onChange={e=>{
+          const form=e.currentTarget.form;
+          if(!form||!e.currentTarget.checked){setReviewed(undefined);return}
+          const draft=readTaskDraft(form);
+          if(!draft)form.querySelector('textarea')?.focus();
+          setReviewed(draft);
+        }} required/>{label('review')}</label>}
+      {booking&&reviewed&&recipient&&<section aria-label={label('reviewSummary')}
+        className="min-w-0 space-y-1 rounded-lg border bg-muted/50 p-3 text-sm [overflow-wrap:anywhere]">
+        <h4 className="font-semibold">{label('reviewSummary')}</h4>
+        <p>{recipient.name} · {label(recipient.dept)}</p>
+        <p className="whitespace-pre-wrap">{reviewed.description}</p>
+        <p className="text-muted-foreground">{label('priority')} · {label(reviewed.priority)}</p>
+        {reviewed.due&&<p>{label('due')} · <time dateTime={reviewed.due}>{new Date(reviewed.due).toLocaleString(i18n?.language,{dateStyle:'short',timeStyle:'long'})}</time></p>}
+      </section>}
       <Button type="submit" className="h-auto min-h-11 whitespace-normal" disabled={!recipient||!!booking&&!reviewed}>{label('assign')}</Button>
     </form>
   </details>;

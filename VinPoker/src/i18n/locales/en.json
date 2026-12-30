@@ -2557,6 +2557,7 @@
     "send": "Send"
   },
   "clubTasks": {
+    "reviewSummary": "Task to assign",
     "openTasks": "Open",
     "myTasks": "My tasks",
     "overdue": "Overdue",
