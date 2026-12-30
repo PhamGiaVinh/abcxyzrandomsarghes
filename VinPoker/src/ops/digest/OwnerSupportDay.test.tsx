@@ -672,6 +672,39 @@ const saleSource = {
   amount: 120000, sale: false,
 };
 const saleReport = { sales: 0, reversals: 120000, review: [], sources: [saleSource] };
+it.each(["ok","wrongArtifact","duplicate","sharedLine","missing","mismatch","excess","legacy","unverified","compOverlap"])(
+  "checks frozen food costs against inventory and revenue · %s",async mode=>{
+    const counter=crypto.randomUUID(),gift=crypto.randomUUID(),line=crypto.randomUUID();
+    const bot={...saleReport,afterCancellations:-120000,priorPeriodReversals:120000};
+    const empty={sales:0,reversals:0,review:[],afterCancellations:0,priorPeriodReversals:0,sources:[]};
+    const prior={id:saleSource.order,comp:false,sale:false,cancel:true,cost:40000,returned:mode==="excess"?41000:10000,lines:[line]};
+    const sale={id:counter,comp:false,sale:true,cancel:false,cost:8000,returned:0,lines:[mode==="sharedLine"?line:crypto.randomUUID()]};
+    const comp={...sale,id:mode==="compOverlap"?counter:gift,comp:true,cost:7000,lines:[crypto.randomUUID()]};
+    const costs={artifact:mode==="wrongArtifact"?crypto.randomUUID():digest.digestId,
+      rows:[mode==="unverified"?{...prior,cost:null,returned:null,lines:[]}:prior,comp,...(mode==="missing"?[]:[sale]),...(mode==="duplicate"?[prior]:[])],
+      net:mode==="mismatch"?0:-2000,compNet:7000};
+    render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,
+      registrations:0,attendance:0,entries:0,staffCount:0,rakeAmount:0,fnbAmount:-95000,
+      snapshot:{...digest.snapshot!,revision:1,asOf:data.generatedAt,serviceFee:0}}} />);
+    rpc.mockResolvedValueOnce({data:{...data,crmSource,foodSales:bot,assistedFoodSales:empty,foodCosts:mode==="legacy"?undefined:costs}});
+    load();
+    const open=await screen.findByText("Xem đăng ký, chấm công và F&B");
+    rpc.mockResolvedValueOnce({data:{artifact:digest.digestId,guests:[],staff:[],food:[
+      {id:saleSource.order,paid:0,cancelled:120000},{id:counter,paid:25000,cancelled:0}]}});
+    fireEvent.click(open);
+    const scope=within(await screen.findByRole("region",{name:"Giá vốn F&B",hidden:true}));
+    if(mode==="ok"){
+      scope.getByText("Giá vốn đơn bán sau hoàn · -2.000 ₫");
+      scope.getByText("Giá vốn món tặng sau hoàn · 7.000 ₫");
+      scope.getByText("Dòng hàng · "+line);
+      scope.getByText("Đơn bot tạo · "+saleSource.order);
+      scope.getByText("Ghi nhận 0 ₫ · Hoàn giá vốn 10.000 ₫");
+    }else{
+      scope.getByText(/Chưa đủ chứng từ giá vốn/);
+      expect(scope.queryByText(/Giá vốn đơn bán sau hoàn/)).toBeNull();
+    }
+  });
+
 it.each(["ok","moved","missing","duplicate","wrongPayment","unresolved","noReply","noSource","legacy","oldRevision"])(
   "matches F&B origin with the same operating revision · %s",async mode=>{
     const other=crypto.randomUUID(), counter=crypto.randomUUID();

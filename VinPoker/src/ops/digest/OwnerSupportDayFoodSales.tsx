@@ -57,7 +57,56 @@ export function MorningFood({jump,...inputs}:Inputs & {jump:(button:HTMLButtonEl
   </div>;
 }
 
-export function FoodOriginCheck({ledger,...inputs}:Inputs & {ledger:LedgerEntry[]}){
+const foodCosts=z.object({
+  artifact:uuid,net:z.number().int().safe().nullable(),compNet:z.number().int().safe().nullable(),
+  rows:z.array(z.object({
+    id:uuid,comp:z.boolean(),sale:z.boolean(),cancel:z.boolean(),
+    cost:amount.nullable(),returned:amount.nullable(),lines:z.array(uuid),
+  }).strict()),
+}).strict();
+
+function FoodCosts({raw,artifact,ledger,origins}:{
+  raw:unknown;artifact:string;ledger:LedgerEntry[];origins:Map<string,string>;
+}){
+  const costs=foodCosts.safeParse(raw).data;
+  const sales=new Map(ledger.map(row=>[row.id,row]));
+  const ids=costs?.rows.flatMap(x=>x.lines)??[];
+  const invalid=costs?.rows.filter(x=>{
+    const row=sales.get(x.id);
+    return x.cost===null || x.returned===null || x.returned>x.cost || !x.lines.length ||
+      (!x.sale && !x.cancel) || (!x.cancel && x.returned!==0) ||
+      (x.comp ? !!row : !row || (!x.sale && row.paid!==0) || (!x.cancel && row.cancelled!==0));
+  });
+  const matches=(comp:boolean,total:number|null)=>total!==null && costs?.rows.filter(x=>x.comp===comp)
+    .reduce((n,x)=>n+BigInt(x.sale?x.cost!:0)-BigInt(x.returned!),BigInt(0))===BigInt(total);
+  const ok=costs && costs.artifact===artifact && !invalid?.length &&
+    new Set(ids).size===ids.length && new Set(costs.rows.map(x=>x.id)).size===costs.rows.length &&
+    costs.rows.filter(x=>!x.comp).length===ledger.length && matches(false,costs.net) && matches(true,costs.compNet);
+  const money=(value:number)=>value.toLocaleString("vi-VN")+" ₫";
+  return <section aria-label="Giá vốn F&B" className="my-3 space-y-1">
+    <h4 className="font-semibold">Giá vốn F&amp;B toàn CLB</h4>
+    {!ok?<div className="text-amber-200">
+      <p>Chưa đủ chứng từ giá vốn của bản này.</p>
+      {costs?.artifact===artifact && invalid?.map(x=><p key={x.id} className="break-all">Cần kiểm tra đơn · {x.id}</p>)}
+    </div>:<>
+      <p>Giá vốn đơn bán sau hoàn · {money(costs.net!)}</p>
+      <p>Giá vốn món tặng sau hoàn · {money(costs.compNet!)}</p>
+      <p>Ghi nhận khi thu, trừ giá vốn được hoàn khi hủy. Có thể gồm đơn kỳ trước. Chưa phân bổ cho giải.</p>
+      {costs.rows.length>0 && <details>
+        <summary className="cursor-pointer py-2">Xem giá vốn theo {costs.rows.length} đơn</summary>
+        <ul className="max-h-80 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
+          {costs.rows.map(x=><li key={x.id} className="py-2">
+            <p>{x.comp?"Món tặng":origins.get(x.id)??"Đơn bán"} · {x.id}</p>
+            <p>Ghi nhận {money(x.sale?x.cost!:0)} · Hoàn giá vốn {money(x.returned!)}</p>
+            {x.lines.map(id=><p key={id}>Dòng hàng · {id}</p>)}
+          </li>)}
+        </ul>
+      </details>}
+    </>}
+  </section>;
+}
+
+export function FoodOriginCheck({ledger,costs,artifact,...inputs}:Inputs & {ledger:LedgerEntry[];costs:unknown;artifact:string}){
   const {bot,staff,complete}=readGroups(inputs);
   const byOrder=new Map(ledger.map(row=>[row.id,row]));
   const rows=complete?[bot,staff].flatMap((group,i)=>group.sources.map(source=>{
@@ -70,6 +119,8 @@ export function FoodOriginCheck({ledger,...inputs}:Inputs & {ledger:LedgerEntry[
   const issues=rows.filter(row=>row.problem);
   const outside=ledger.length-rows.filter(row=>byOrder.has(row.source.order)).length;
   return <section aria-label="Nguồn đơn F&B" className="my-2 space-y-1 rounded-lg border border-white/15 p-3">
+    <FoodCosts raw={costs} artifact={artifact} ledger={ledger} origins={new Map(rows.filter(x=>!x.problem).map(x=>
+      [x.source.order,x.assisted?"Nhân viên tạo có AI hỗ trợ":"Đơn bot tạo"]))} />
     <h4 className="font-semibold">Đối chiếu với đơn F&amp;B trong CRM</h4>
     {!complete?<p>Chưa đủ chứng từ để tách nguồn đơn F&amp;B.</p>:<>
       {issues.length?<p className="text-amber-200">Cần kiểm tra · {issues.length}/{rows.length} đơn</p>:

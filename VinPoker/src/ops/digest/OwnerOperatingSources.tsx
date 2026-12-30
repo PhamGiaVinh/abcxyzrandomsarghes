@@ -171,8 +171,8 @@ function CompareBookings({fees,daily}:{fees:string[];daily:string[]}) {
   </div>;
 }
 
-export default function OperatingSources({data,onDenied,registrations,foodSales,assistedFoodSales}:{
-  foodSales?:unknown;assistedFoodSales?:unknown;
+export default function OperatingSources({data,onDenied,registrations,foodCosts,foodSales,assistedFoodSales}:{
+  foodCosts?:unknown;foodSales?:unknown;assistedFoodSales?:unknown;
   data:OwnerDailyDigestReport;onDenied:()=>void;registrations:SupportDaySource["registrations"];
 }) {
   const groups=registrations && dailyTourGroups(registrations.bot,registrations.botTours);
@@ -240,7 +240,7 @@ export default function OperatingSources({data,onDenied,registrations,foodSales,
       {state.food===null?<p>Chưa có nguồn F&B để đối chiếu.</p>:<details>
         <summary className="cursor-pointer py-2">F&B sau hủy · {vnd(data.fnbAmount!)}</summary>
         <p>Tính khoản thu và khoản hủy theo ngày phát sinh, loại món tặng.</p>
-        <FoodOriginCheck ledger={state.food} value={foodSales} assisted={assistedFoodSales} />
+        <FoodOriginCheck costs={foodCosts} artifact={state.artifact} ledger={state.food} value={foodSales} assisted={assistedFoodSales} />
         <ul className="max-h-64 overflow-auto">{state.food.map(x=><li key={x.id} className="py-2">
           <p>Đơn · {x.id}</p><p>Thu · {vnd(x.paid)} · Hủy · {vnd(x.cancelled)}</p>
         </li>)}</ul>
