@@ -842,7 +842,7 @@
   aspect-ratio: 1.92;
   width: 100%;
   min-height: 10.75rem;
-  padding: 2.8rem 7% 6%;
+  padding: 2.8rem min(7%, 1.75rem) clamp(1.25rem, 6%, 1.65rem);
   overflow-wrap: anywhere;
 }
 .vb-report-card.vb-report-red { background-image: url("./assets/finance-lotus/red.webp"); }
@@ -851,7 +851,24 @@
 .vb-report-card > :is(div, span) { color: #fff1ce; }
 .vb-report-card.vb-report-gold > :is(div, span) { color: #391502; }
 .vb-report-card > :is(div, span):first-child { font-weight: 650; }
-@media (min-width:640px) and (max-width:920px) {
-  .vb-report-card.sm\:col-span-2 { grid-column:span 3; }
-  .vb-report-card.sm\:col-span-2.vb-report-gold { grid-column:1 / -1; max-width: 26rem; justify-self:center; }
+/* Account for the portal sidebar and enlarged text when fitting the three cards. */
+.grid:has(> .vb-report-card) {
+  container: report-totals / inline-size;
+}
+@media (min-width: 640px) {
+  @container report-totals (max-width: 54rem) {
+    .vb-report-card.sm\:col-span-2 { grid-column: span 3; }
+    .vb-report-card.sm\:col-span-2.vb-report-gold {
+      grid-column: 1 / -1;
+      max-width: calc(50% - 0.375rem);
+      justify-self: center;
+    }
+  }
+  @container report-totals (max-width: 32rem) {
+    .vb-report-card.vb-panel.sm\:col-span-2 {
+      grid-column: 1 / -1;
+      max-width: 26rem;
+      justify-self: center;
+    }
+  }
 }
