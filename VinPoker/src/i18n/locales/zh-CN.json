@@ -2396,6 +2396,7 @@
     "send": "发送"
   },
   "clubTasks": {
+    "chooseClub": "选择俱乐部以查看消息和任务",
     "reviewSummary": "将分配的任务",
     "openTasks": "未关闭",
     "myTasks": "我的任务",

@@ -2381,6 +2381,7 @@
     "send": "送信"
   },
   "clubTasks": {
+    "chooseClub": "クラブを選択してメッセージとタスクを表示",
     "reviewSummary": "割り当てるタスク",
     "openTasks": "未完了",
     "myTasks": "自分のタスク",

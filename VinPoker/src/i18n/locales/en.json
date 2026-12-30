@@ -2568,6 +2568,7 @@
     "send": "Send"
   },
   "clubTasks": {
+    "chooseClub": "Choose a club to view messages and tasks",
     "reviewSummary": "Task to assign",
     "openTasks": "Open",
     "myTasks": "My tasks",
