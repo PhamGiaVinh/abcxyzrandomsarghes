@@ -207,6 +207,7 @@
     "restricted": "You can create orders. Cashier access is required to collect, cancel or refund."
   },
   "accountDesk": {
+    "pickFirst": "Choose a club to view its records.",
     "title": "Finance & Reconciliation",
     "accountant": "Club accountant",
     "owner": "Club owner",

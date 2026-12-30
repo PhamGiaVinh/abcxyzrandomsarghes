@@ -207,6 +207,7 @@
     "restricted": "Bạn có thể tạo đơn. Cần quyền thu ngân để thu tiền, hủy hoặc hoàn đơn."
   },
   "accountDesk": {
+    "pickFirst": "Chọn câu lạc bộ để xem dữ liệu của đơn vị đó.",
     "title": "Tài chính & Đối soát",
     "accountant": "Kế toán CLB",
     "owner": "Chủ CLB",

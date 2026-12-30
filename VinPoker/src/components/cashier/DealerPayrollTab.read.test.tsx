@@ -62,6 +62,7 @@ describe('payroll saved-state availability',()=>{
     editablePayroll();state.saved.mockImplementation(async(clubId:string)=>({periodId:`period-${clubId}`,status:'draft',records:[{...state.rows[0],id:`saved-${clubId}`,club_id:clubId,period_id:`period-${clubId}`,status:'pending'}]}));
     let finish!:(value:unknown)=>void;state.rpc.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
     render(<DealerPayrollTab clubIds={['club','other']} clubs={[{id:'club',name:'TEST A'},{id:'other',name:'TEST B'}]}/>);
+ await choosePayrollClub("TEST A");
     fireEvent.click(await screen.findByTitle('Điều chỉnh'));
     fireEvent.change(screen.getByPlaceholderText('VD: 500000'),{target:{value:'1000'}});
     fireEvent.click(screen.getByRole('button',{name:'Thêm'}));
@@ -261,11 +262,13 @@ describe('payroll saved-state availability',()=>{
     state.actor=null;render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
     expect(screen.getByRole('alert')).toHaveTextContent('Đăng nhập');expect(state.saved).not.toHaveBeenCalled();
   });
-  it('switches to an allowed club when the operator club scope changes',async()=>{
+  it('requires an explicit switch when the operator club scope is replaced',async()=>{
     state.saved.mockImplementation(()=>new Promise(()=>{}));
     const view=render(<DealerPayrollTab clubIds={['a']} clubs={[{id:'a',name:'A TEST'}]}/>);
     await waitFor(()=>expect(state.saved).toHaveBeenCalledWith('a',expect.any(Number),expect.any(Number)));
     view.rerender(<DealerPayrollTab clubIds={['b']} clubs={[{id:'b',name:'B TEST'}]}/>);
+    expect(state.saved).not.toHaveBeenCalledWith('b',expect.any(Number),expect.any(Number));
+    await choosePayrollClub('B TEST');
     await waitFor(()=>expect(state.saved).toHaveBeenLastCalledWith('b',expect.any(Number),expect.any(Number)));
   });
   it.each(['adjustments','payment'] as const)('blocks operations when the %s read fails',async(kind)=>{
@@ -352,6 +355,7 @@ it('allows payment in a newly selected club while ignoring the old club completi
  editablePayroll();state.saved.mockImplementation(async(clubId:string)=>({periodId:`period-${clubId}`,status:'locked',records:[{...state.rows[0],id:`saved-${clubId}`,club_id:clubId,period_id:`period-${clubId}`,status:'pending'}]}));
  let finish!:(value:unknown)=>void;state.rpc.mockImplementationOnce(()=>new Promise(done=>{finish=done;}));
  const view=render(<DealerPayrollTab clubIds={['club','other']} clubs={[{id:'club',name:'TEST A'},{id:'other',name:'TEST B'}]}/>);
+ await choosePayrollClub("TEST A");
  fireEvent.click(await screen.findByRole('button',{name:'Chuẩn bị chi trả'}));
  Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:vi.fn()});
  try{
@@ -520,4 +524,29 @@ it('exports only visible payroll rows in the selected group and rank order',asyn
   fireEvent.click(download);
   expect(exportRows).toHaveBeenCalledTimes(3);
   expect(state.rpc).not.toHaveBeenCalled();
+});
+
+async function choosePayrollClub(name:string){
+ Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:vi.fn()});
+ try{
+  fireEvent.keyDown(screen.getByRole('combobox',{name:'Chọn CLB'}),{key:'ArrowDown'});
+  fireEvent.click(await screen.findByRole('option',{name}));
+ }finally{Reflect.deleteProperty(HTMLElement.prototype,'scrollIntoView')}
+}
+it('does not read a default payroll before explicit selection or after the selected club is removed',async()=>{
+ editablePayroll();
+ const list=[{id:'club',name:'TEST A'},{id:'other',name:'TEST B'},{id:'outside',name:'Outside'}];
+ const view=render(<DealerPayrollTab clubIds={['club','other']} clubs={list}/>);
+ expect(state.fetch).not.toHaveBeenCalled();
+ expect(state.saved).not.toHaveBeenCalled();
+ await choosePayrollClub('TEST B');
+ await waitFor(()=>expect(state.fetch).toHaveBeenCalledWith('other',expect.any(String),expect.any(String)));
+ await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
+ state.fetch.mockClear();
+ view.rerender(<DealerPayrollTab clubIds={['club']} clubs={list}/>);
+ expect(screen.queryByText('Chưa lưu — tạm tính, chưa chốt giờ công')).toBeNull();
+ expect(screen.getByRole('combobox',{name:'Chọn CLB'})).toBeVisible();
+ expect(state.fetch).not.toHaveBeenCalled();
+ await choosePayrollClub('TEST A');
+ await waitFor(()=>expect(state.fetch).toHaveBeenCalledWith('club',expect.any(String),expect.any(String)));
 });
