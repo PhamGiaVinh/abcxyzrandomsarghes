@@ -52,7 +52,11 @@
     "refresh": "Cập nhật"
   },
   "payAccess": {
-    "title": "Ủy quyền lương dealer",
+    "title": "Ủy quyền bảng lương",
+    "grant": "Cấp quyền",
+    "revoke": "Thu hồi quyền",
+    "cancel": "Hủy",
+    "paymentScope": "Quyền chi áp dụng cho lương dealer và cả nhân viên PT. Tiền mặt của dealer PT lấy từ két CLB có đối soát. Nhân viên PT khác dùng quỹ riêng.",
     "hint": "Kế toán lập và trình. Người lập hoặc trình không tự duyệt. Quyền hủy chỉ áp dụng cho phiếu chưa chi.",
     "approve": "Duyệt, từ chối và khóa kỳ",
     "pay": "Chuẩn bị và xác nhận chi",
