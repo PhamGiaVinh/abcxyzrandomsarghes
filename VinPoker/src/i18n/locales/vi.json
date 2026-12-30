@@ -1879,6 +1879,20 @@
     "enable": "Bật âm cuộc trò chuyện trên trình duyệt này",
     "failed": "Không lưu được tùy chọn âm báo."
   },
+  "moderator": {
+    "title": "Quyền kiểm duyệt",
+    "note": "Quyền này áp dụng toàn hệ thống. Người được cấp xem mã và lý do báo cáo tin nhắn riêng và nhóm. Nội dung, tệp và người báo cáo được ẩn.",
+    "on": "Đã cấp quyền",
+    "off": "Chưa cấp quyền",
+    "loading": "Đang kiểm tra quyền…",
+    "saving": "Đang lưu…",
+    "changed": "Quyền đã thay đổi. Hãy kiểm tra lại trước khi xác nhận.",
+    "unknown": "Chưa xác nhận được quyền hiện tại. Hãy tải lại.",
+    "saved": "Đã lưu thay đổi.",
+    "revoke": "Thu hồi quyền",
+    "grant": "Cấp quyền",
+    "reload": "Tải lại"
+  },
   "moderation": {
     "title": "Kiểm duyệt tin nhắn",
     "note": "Chỉ hiện mã và lý do. Nội dung, tệp và danh tính người báo cáo được ẩn.",

@@ -67,6 +67,7 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  chatModeratorControl: false, // Requires 4856 and Super Admin.
   chatModeration: false, // Requires 4855. Server checks every page.
   chatReports: false, // Requires 4854, moderation access 4855 and a staffed review queue.
   chatGroupPin: false, // Requires approved group pin migration 4844.
