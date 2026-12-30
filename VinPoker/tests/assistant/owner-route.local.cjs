@@ -239,6 +239,33 @@ async function run(browser, width, root, local, mode = "owner") {
     }
     await page.getByText("Xem báo cáo CSKH · Bản " + revision, { exact: true })
       .click();
+    if (local?.supportOnly) {
+      const block = page.getByRole("region", {name:"Phản hồi CSKH qua Telegram"});
+      await block.getByText("Telegram đã nhận phản hồi CSKH cho 1 tài khoản", {exact:true}).waitFor();
+      await block.getByText("Mã phản hồi đại diện").click();
+      assert.deepEqual(calls, [["assistant_support_version", {
+        p_club:club, p_day:reportDay, p_revision:revision,
+      }]]);
+      const report = responses[0].data;
+      assert.equal(responses[0].status, 200);
+      assert.equal(report.day, reportDay);
+      assert.equal(report.revision, revision);
+      const late = ["422:71","731:1","731:2","731:3"];
+      assert.deepEqual(report.activity.contacts, ["422:1",...late]);
+      assert.deepEqual(report.activity.unconfirmed, late);
+      assert.deepEqual(report.supportAccepted, ["422:1"]);
+      assert.equal(report.telegramServed, undefined);
+      assert.ok(!JSON.stringify(report).includes("423:72"));
+      assert.deepEqual(await block.locator("li:visible").allTextContents(), report.supportAccepted);
+      assert.equal(await block.evaluate(el => el.scrollWidth > el.clientWidth), false);
+      await block.screenshot({path:join(out,"support-only-"+width+".png")});
+      const forbidden = await local.read("assistant_support_version", calls[0][1], true);
+      assert.equal(forbidden.status, 403);
+      assert.equal(forbidden.data.code, "42501");
+      assert.deepEqual(errors, []);
+      console.log("PASS prior support day, cutoff, representative source and foreign owner denial",width);
+      return;
+    }
     if (local?.seatRefresh) {
       const panel = page.getByRole("region",{name:"Kiểm tra lại ghế",exact:true});
       const refresh = panel.getByRole("button",{name:"Kiểm tra lại ghế",exact:true});
@@ -636,6 +663,10 @@ async function checkRoute(directory, local) {
     if (local?.archivedOwner) await run(browser, 390, root, local, "foreign");
     for (const width of [390, 820, 1440]) {
       await run(browser, width, root, local);
+      if (local?.supportDay) {
+        await run(browser,width,root,{...local,day:local.supportDay,revision:1,supportOnly:true,
+          destination:path+"?club="+club+"&date="+local.supportDay+"&supportRevision=1#support-day"});
+      }
       if(local?.archivedOwner && process.env.VINPOKER_INBOX_TARGET==="1"){
         await run(browser,width,root,{...local,inboxTarget:true});
       }

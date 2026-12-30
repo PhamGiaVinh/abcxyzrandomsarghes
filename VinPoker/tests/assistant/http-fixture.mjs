@@ -216,8 +216,12 @@ export async function httpFixture(
             FROM public.assistant_staff_outbox o JOIN public.assistant_staff_content m USING(request_id)
             JOIN public.assistant_support_cases c ON c.id=o.case_id WHERE m.body='Offline receipt TEST 500'`));
           if (retry && queued().length) throw Error("expected clean retry fixture");
+          // Replay an earlier service day through the owner RPC. The same peer
+          // has two accepted replies, another misses cutoff and B shares a chat.
+          const supportDay = archivedOwner ? sql(String.raw`\i tests/assistant/support-accepted.pg17.sql`).trim() : null;
+          if (archivedOwner && !/^\d{4}-\d\d-\d\d$/.test(supportDay)) throw Error("missing support day");
           await checkRoute(process.env.VINPOKER_OWNER_BUILD, {
-            destination, ...receipt, archivedOwner,
+            destination, ...receipt, archivedOwner, supportDay,
             retry: retry ? {queued,text:retryText,uncertainText,dispatch} : null,
             read: async (method, payload, denied) => {
               const replyCall = retry && ["assistant_case_messages","assistant_staff_send","assistant_case_action"].includes(method);
