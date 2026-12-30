@@ -1,3 +1,4 @@
+import { claimWindow } from "./claimWindow.ts";
 import { feedbackButtons } from "./feedback.ts";
 import { supportText } from "./support.ts";
 import { clarificationText } from "./clarification.ts";
@@ -27,15 +28,6 @@ export function createReplyWorker(
     );
     if (!response.ok) throw Error("reply storage unavailable");
     return response;
-  }
-  // Start the clock before claim I/O. A suspended process must not start a
-  // send after another worker has recovered a five-minute-old attempt.
-  function claimWindow() {
-    const wall = Date.now(), monotonic = performance.now();
-    return () => {
-      const age = Date.now() - wall;
-      return age >= 0 && age < 90_000 && performance.now() - monotonic < 90_000;
-    };
   }
   async function deliver(
     current: () => boolean,

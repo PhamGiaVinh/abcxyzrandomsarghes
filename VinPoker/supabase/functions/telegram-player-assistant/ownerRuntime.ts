@@ -1,3 +1,4 @@
+import { claimWindow } from "./claimWindow.ts";
 import type { Bot } from "grammy";
 
 // Dedicated internal bot per club. Only webhook may be exposed publicly.
@@ -104,6 +105,7 @@ export function createOwnerRuntime(
     },
     async dispatch() {
       if (!enabled()) return "disabled";
+      const current = claimWindow();
       const job = await rpc("claim");
       if (job === null) return "empty";
       if (
@@ -288,13 +290,13 @@ export function createOwnerRuntime(
       ];
       const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup), brief, priority);
       let message = null;
-      if (enabled()) {
+      if (enabled() && current()) {
         try {
           const authorized = await rpc("authorize", {
             p_attempt: job.attempt, p_customer_bot: customerBot, p_chat: job.chat,
             p_day: job.day, p_revision: job.revision,
           });
-          if (authorized !== true || !enabled()) throw Error("owner delivery stopped");
+          if (authorized !== true || !current() || !enabled()) throw Error("owner delivery stopped");
           const receipt = await bot.api.sendMessage(
             job.chat,
             report,

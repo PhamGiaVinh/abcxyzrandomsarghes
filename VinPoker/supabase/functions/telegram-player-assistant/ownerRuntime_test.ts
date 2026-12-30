@@ -60,6 +60,11 @@ function fixture(outcome: string, metrics: Record<string, unknown> = {}) {
   }, (path, init) => {
     const args = JSON.parse(String(init.body));
     calls.push(path);
+    if ((outcome === "late" && path.endsWith("claim")) ||
+      (outcome === "late-auth" && path.endsWith("authorize"))) {
+      const late = Date.now() + 90_000;
+      Date.now = () => late;
+    }
     if (path.endsWith("subscribe") && (args.p_customer_bot !== 111 || args.p_sent !== 1700000000)) throw Error("missing consent context");
     if (args.p_club !== club || args.p_bot !== 117) throw Error("scope");
     if (path.endsWith("authorize")) {
@@ -1171,5 +1176,19 @@ Deno.test("daily bot orders count separate service IDs once and never replace mi
     const label = "Bot tạo trong ngày (kể cả hủy) · ";
     if (sends[0]?.split(label).length !== 2 ||
       !sends[0].split("Lời mời phản hồi trong ngày")[0].includes(label + expected)) throw Error(expected);
+  }
+});
+
+Deno.test("a delayed owner claim or authorization cannot start a digest send", async () => {
+  const now = Date.now;
+  for (const mode of ["late", "late-auth"]) {
+    const { runtime, sends, calls, enable } = fixture(mode);
+    enable();
+    try {
+      if (await runtime.dispatch() !== "unknown" || sends.length ||
+        !calls.at(-1)?.endsWith("finish")) throw Error(mode);
+    } finally {
+      Date.now = now;
+    }
   }
 });

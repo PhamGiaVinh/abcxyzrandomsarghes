@@ -144,6 +144,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const ownerRecovery = next.pop();
+      if (ownerRecovery !== "20270130000035_assistant_owner_recovery.sql") throw Error("Unexpected owner recovery migration");
       const replyRecovery = next.pop();
       if (replyRecovery !== "20270130000034_assistant_reply_recovery.sql") throw Error("Unexpected reply recovery migration");
       const foodTotals = next.pop();
@@ -230,7 +232,9 @@ try {
       sql("\\i supabase/pending-migrations/" + accepted,db);
       sql("\\i supabase/pending-migrations/" + foodTotals,db);
       sql("\\i supabase/pending-migrations/" + replyRecovery,db);
+      sql("\\i supabase/pending-migrations/" + ownerRecovery,db);
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + ownerRecovery,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + replyRecovery,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + foodTotals,db);
         if (sql("SELECT to_regprocedure('public.assistant_snapshot_food_totals()') IS NULL",db).trim() !== "t")
@@ -794,6 +798,7 @@ END $$;
       await httpFixture({root,password,port,sql,topicSwitch:"quality"});
       if(sql("SELECT count(*) FROM public.assistant_owner_deliveries WHERE bot=723 AND state='accepted' AND message_id>0").trim()!=="1")
         throw Error("missing staff digest receipt");
+      console.log(sql(String.raw`\i tests/assistant/owner-recovery.pg17.sql`));
       // Hold one receipt open while a second connection recovers a different expired send.
       const clubId = "'92000000-0000-4000-8000-000000000001'";
       sql(`INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,
@@ -819,16 +824,17 @@ END $$;
       if (sql("SELECT state, message_id FROM public.assistant_replies WHERE event_key IN ('799:1','799:2') ORDER BY event_key")
         .trim().replaceAll("\r","") !== "accepted|123\nunknown|") throw Error("receipt race");
       console.log("PASS concurrent receipt preserved while separate expired send recovered");
-      const replyEvidence = () => ["replies","staff_outbox"].map(table =>
+      const replyEvidence = () => ["replies","staff_outbox","owner_deliveries","owner_support_days"].map(table =>
         sql("SELECT jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)) FROM public.assistant_" + table + " t"));
       const saved = replyEvidence();
+      sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000035_assistant_owner_recovery.sql`);
       sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000034_assistant_reply_recovery.sql`);
       if (replyEvidence().some((value,i) => value !== saved[i]) ||
         sql(`SELECT bool_and(to_regprocedure('public.'||fn||'_before_recovery(uuid,bigint)') IS NULL
           AND has_function_privilege('service_role','public.'||fn||'(uuid,bigint)','EXECUTE')
           AND NOT has_function_privilege('authenticated','public.'||fn||'(uuid,bigint)','EXECUTE')
           AND NOT has_function_privilege('anon','public.'||fn||'(uuid,bigint)','EXECUTE'))
-          FROM unnest(ARRAY['assistant_claim_reply','assistant_claim_staff_reply']) fn`).trim() !== "t")
+          FROM unnest(ARRAY['assistant_claim_reply','assistant_claim_staff_reply','assistant_owner_claim']) fn`).trim() !== "t")
         throw Error("reply rollback drift");
       console.log("PASS claim rollback, original grants and unchanged staff and customer receipts");
     } else {

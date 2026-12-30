@@ -41,6 +41,7 @@ export async function httpFixture(
   if (!archivedOwner && (ownerMode || topicSwitch || trip === true)) {
     sql(String.raw`\i supabase/pending-migrations/20270130000018_assistant_owner_authorize.sql`);
   }
+  if (!archivedOwner && topicSwitch === "quality") sql(String.raw`\i supabase/pending-migrations/20270130000035_assistant_owner_recovery.sql`);
   if (ownerMode && !cronDay && !bookingReport && !shiftMode) console.log(sql(String.raw`\i tests/assistant/owner-authorize.pg17.sql`));
   if (!archivedOwner && !staffFoodDir && !ownerMode) {
     // Some single-service fixtures omit the inbox. Install just the empty
