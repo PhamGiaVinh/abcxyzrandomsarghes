@@ -67,6 +67,31 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  dealerDutyTime: false, // Requires verified dealer arrival reader and migration 4847.
+  dealerDispatchNotices: false, // Requires workChat and approved migration 4845.
+  workChat: false, // Pending 4835
+  clubTasks: false, // Requires 4834, 4835 and 4848 plus owner approval
+  chatThreadSound: false, // Browser only. Requires chatInboxSummary.
+  bookingPrivateUploads: false, // Enable only after 4832, private bucket and participant verification.
+  bookingSendRecovery: false, // Verify participant receipt reads and private booking uploads before rollout.
+  directBlock: false, // Requires DM enforcement 4857.
+  chatGroupPin: false, // Requires approved group pin migration 4844.
+  chatReminders: false, // Pending 4849 and owner approval
+  ownerFlightEntrySummary: false,
+  ownerFlightEntryDetail: false, // Owner-only, requires reviewed 4831 and 4846.
+  staffPtFund: false, // requires 4839 and controlled activation
+  ptStatementDelegation: false, // 4838, payrollDelegation and ptCashSources required
+  ptCashSources: false, // 4837 and controlled release required
+  payrollDelegation: false, // 4836 and owner release required
+  chatReplies: false, // Requires reviewed 4843 and verified message policies.
+  bookingSupportImages: false, // Private support reads require 4832, 4833 and 4840.
+  bookingPersonalReads: false, // Requires 4842 and chatInboxSummary
+  bookingSupport: false, // 20270129004833 and owner-approved pilot required
+  pushNoticeResume: false, // Requires 4862 before emitting push references.
+  chatReports: false, // Requires 4854 and approved activation
+  chatModeration: false, // Requires 4855
+  chatModeratorControl: false, // Requires 4856
+  chatInboxSummary: false, // Requires 4841 and owner-approved rollout. Shared booking marker until 4842.
   spectatorLotusTable: import.meta.env.VITE_SPECTATOR_LOTUS_TABLE !== "false",
   /**
    * Owner Daily Digest web report — owner-only, read-only surface in VinPoker Ops.

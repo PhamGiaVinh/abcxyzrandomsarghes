@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {renderToStaticMarkup} from 'react-dom/server';
 const h = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn(), actor: "owner-a" }));
@@ -419,4 +420,70 @@ it.each([{ reversed: true }, { idempotent: true }])("accepts exact canonical rev
   await act(async () => fireEvent.click(retry));
   expect(sessionStorage.getItem(key)).toBeNull();
   expect(h.rpc).toHaveBeenCalledWith(reverseIntent.fn, reverseIntent.args);
+});
+
+describe("explicit color-up count", () => {
+  const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+  beforeEach(() => Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() }));
+  afterEach(() => {
+    if (scroll) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", scroll);
+    else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+  });
+
+  async function openCount() {
+    h.rpc.mockImplementation(async (name: string) => ({data:name==="get_current_chip_inventory"
+      ? {denominations:[
+        {denomination_id:"low",value:100,color:null,current_count:1},
+        {denomination_id:"high",value:500,color:null,current_count:10},
+      ]}
+      : {operations:[]}, error:null}));
+    render(<ColorUpTab tournamentId="tour-a" clubId="club-a" />);
+    fireEvent.keyDown(await screen.findByRole("combobox", {name:"Rút mệnh giá"}), {key:"Enter"});
+    fireEvent.click(await screen.findByRole("option", {name:/T100/}));
+    return screen.findByRole("spinbutton");
+  }
+
+  it.each(["", "0.5", "-1", "9007199254740992"])("never journals or submits invalid count %j even when zero is allowed", async value => {
+    const input = await openCount();
+    fireEvent.change(input, {target:{value:"1"}});
+    fireEvent.change(input, {target:{value}});
+    const submit = screen.getByRole("button",{name:"Xác nhận color-up"});
+    expect(submit).toBeDisabled();
+    fireEvent.click(submit);
+    expect(input).toHaveAttribute("aria-invalid","true");
+    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(h.rpc.mock.calls.every(([name])=>name.startsWith("get_"))).toBe(true);
+  });
+
+  it("explains both directions without issuing more chips on language change", async () => {
+    const input = await openCount();
+    expect(screen.getByText("Giá trị rút cao hơn 100")).toBeVisible();
+    fireEvent.change(input, {target:{value:"1"}});
+    expect(screen.getByText("Giá trị nhận cao hơn 400")).toBeVisible();
+    const reads = h.rpc.mock.calls.length;
+    try {
+      for (const locale of ["en","ko","ja","zh-CN","th","vi"]) {
+        await act(async () => { await i18n.changeLanguage(locale); });
+        expect(screen.getByText(i18n.t("chipRace.negative",{value:"400"}))).toBeVisible();
+        expect(input).toHaveValue(1);
+        expect(h.rpc).toHaveBeenCalledTimes(reads);
+      }
+    } finally {
+      await act(async () => { await i18n.changeLanguage("vi"); });
+    }
+  });
+
+  it("retains the explicit zero and sends the same request only once", async () => {
+    const input = await openCount();
+    fireEvent.change(input, {target:{value:""}});
+    fireEvent.change(input, {target:{value:"0"}});
+    const submit = screen.getByRole("button",{name:"Xác nhận color-up"});
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    await waitFor(()=>expect(h.rpc.mock.calls.filter(([name])=>name==="chip_ops_color_up")).toHaveLength(1));
+    expect(h.rpc).toHaveBeenCalledWith("chip_ops_color_up",expect.objectContaining({
+      p_target_added:0,p_denom_removed:"low",p_denom_target:"high",p_tournament_id:"tour-a",
+    }));
+  });
 });

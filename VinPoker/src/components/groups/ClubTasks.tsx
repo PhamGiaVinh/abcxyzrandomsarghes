@@ -1,0 +1,410 @@
+import {Clock3,MessageSquare,Search} from 'lucide-react';
+import {foldChatSearch} from '@/lib/chatSearch';
+import {useInboxReadLane} from "@/hooks/useInboxReadLane";
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {useTranslation} from 'react-i18next';
+import {z} from 'zod';
+import {Button} from '@/components/ui/button';
+import {supabase} from '@/integrations/supabase/client';
+
+const id=z.string().uuid();
+const clubs=z.array(z.object({id,name:z.string()}));
+const board=z.object({club:id,owner:z.boolean(),people:z.array(z.object({
+  id,user:id,name:z.string(),dept:z.string(),leads:z.array(z.string())
+})),tasks:z.array(z.object({
+  id,code:z.number(),description:z.string(),priority:z.string(),dept:z.string(),member:id,
+  name:z.string().nullable(),due:z.string().nullable(),revision:z.number(),state:z.string(),
+  mine:z.boolean(),manager:z.boolean(),history:z.array(z.object({action:z.string(),at:z.string(),actor:id,recipientName:z.string().nullable().optional(),evidence:z.string().nullable()}))
+}))});
+type Board=z.infer<typeof board>;
+type Task=Board['tasks'][number];
+type Origin={room:string;seq:number};
+type Command='club_task_create_v2'|'club_task_act_v2'|'club_task_lead_v1';
+type Run=(name:Command,args:Record<string,unknown>,resetRecipient?:()=>void)=>Promise<boolean>;
+async function rpc(name:Command|'club_task_board_v1'|'club_task_clubs_v1',args:Record<string,unknown>={}){
+  const client=supabase as unknown as {rpc:(n:string,a:Record<string,unknown>)=>PromiseLike<{data:unknown,error:unknown}>};
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+    const result=await Promise.race([
+      client.rpc(name,args),
+      new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('task_timeout')),12000)}),
+    ]);
+    if(result.error)throw result.error;
+    return result.data;
+  }finally{clearTimeout(timer)}
+}
+const field='min-w-0 max-w-full rounded-lg bg-background p-2 border text-base';
+function useLabels(){
+  const {t}=useTranslation();
+  return (key:string)=>t('clubTasks.'+key);
+}
+// This hook lives inside the inbox's keyed account/session boundary.
+export function useTaskClubs(actor:string|null){
+  const [list,setList]=useState<z.infer<typeof clubs>>([]);
+  const [failed,setFailed]=useState(false);
+  const {refresh}=useInboxReadLane(actor,
+    async()=>clubs.parse(await rpc('club_task_clubs_v1')),
+    rows=>{setList(rows);setFailed(false)},
+    ()=>{setList([]);setFailed(true)});
+  useEffect(()=>{
+    if(!actor)return;
+    const check=()=>{if(!document.hidden&&navigator.onLine)void refresh()};
+    const timer=window.setInterval(check,30000);
+    document.addEventListener('visibilitychange',check);
+    window.addEventListener('online',check);
+    return ()=>{
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange',check);
+      window.removeEventListener('online',check);
+    };
+  },[actor,refresh]);
+  return {list,failed,refresh};
+}
+
+export function ClubTasks({list,chat}:{list:z.infer<typeof clubs>;chat?:(club:string)=>React.ReactNode}){
+  const label=useLabels();
+  const [selected,setClub]=useState('');
+  const club=list.find(c=>c.id===selected)?.id??(list.length===1?list[0].id:'');
+  return <section aria-label={label('title')} className="space-y-3">
+    <div className="flex flex-wrap gap-2">{list.map(c=>list.length===1
+      ?<h2 key={c.id} className="font-semibold [overflow-wrap:anywhere]">{c.name}</h2>
+      :<Button key={c.id} className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere] aria-pressed:border-[#e6b773] aria-pressed:bg-[#841226] aria-pressed:text-white"
+          aria-pressed={club===c.id} variant="outline" onClick={()=>setClub(c.id)}>{c.name}</Button>)}</div>
+    {club&&chat?.(club)}
+    {club&&<TaskWorkspace key={club} club={club}/>}
+  </section>;
+}
+
+type WorkspaceProps={club:string;booking?:string;bookingSource?:{id:string;at:string};clearSource?:()=>void;origin?:Origin;composerRef?:React.RefCallback<HTMLDetailsElement>};
+export function TaskWorkspace(props:WorkspaceProps){
+  const scope=JSON.stringify([props.club,props.booking,props.origin?.room,props.origin?.seq]);
+  return <ScopedTasks key={scope} {...props}/>;
+}
+
+function ScopedTasks({club,booking,origin,composerRef,bookingSource,clearSource}:WorkspaceProps){
+  const label=useLabels();
+  const [data,setData]=useState<Board>();
+  const [error,setError]=useState<false|true|"offline">(false);
+  const [status,setStatus]=useState('');
+  const [busy,setBusy]=useState(false);
+  const locked=useRef(false),epoch=useRef(0),live=useRef(false);
+  // Keep local evidence while the board is hidden. The enclosing workspace
+  // remounts on account, session, club or source changes.
+  const notes=useRef(new Map<string,string>());
+  const pending=useRef(new Map<string,string>());
+  async function read(){
+    if(document.hidden||!navigator.onLine)return;
+    setError(false);
+    const e=++epoch.current;
+    try{
+      const next=board.parse(await rpc('club_task_board_v1',{p_club:club}));
+      if(next.club!==club)throw new Error('task_scope');
+      if(!live.current||epoch.current!==e||document.hidden||!navigator.onLine)return;
+      if(notes.current.size){
+        const allowed=new Set(next.tasks.filter(t=>t.mine&&t.state==='working').map(taskKey));
+        for(const key of notes.current.keys())if(!allowed.has(key))notes.current.delete(key);
+      }
+      setData(next);
+      setError(false);
+    }catch{
+      if(live.current&&epoch.current===e){
+        notes.current.clear();
+        setData(undefined);
+        setError(true);
+      }
+    }
+  }
+  useEffect(()=>{
+    live.current=true;
+    const refresh=()=>{
+      if(document.hidden||!navigator.onLine){epoch.current++;setData(undefined);setError(navigator.onLine?false:"offline")}
+      else if(!locked.current)void read();
+    };
+    refresh();
+    const timer=window.setInterval(refresh,15000);
+    document.addEventListener('visibilitychange',refresh);
+    window.addEventListener('offline',refresh);window.addEventListener('online',refresh);
+    return ()=>{live.current=false;epoch.current++;window.clearInterval(timer);document.removeEventListener('visibilitychange',refresh);
+      window.removeEventListener('offline',refresh);window.removeEventListener('online',refresh)};
+  },[club,booking]);
+  const run:Run=async(name,args,resetRecipient)=>{
+    if(locked.current||!live.current)return false;
+    locked.current=true;epoch.current++;setBusy(true);setStatus('');
+    const key=JSON.stringify([club,name,args]);
+    try{
+      const command:Record<string,unknown>={p_club:club,...args};
+      if(name!=='club_task_lead_v1'){
+        if(!pending.current.has(key))pending.current.set(key,crypto.randomUUID());
+        command.p_request=pending.current.get(key);
+      }
+      const result=await rpc(name,command);
+      if(name==='club_task_create_v2')id.parse(result);
+      else if(result!==(name==='club_task_lead_v1'?true:Number(args.p_revision)+1))throw new Error('task_ack');
+      pending.current.delete(key);setStatus('saved');return true;
+    }catch(cause){
+      if(resetRecipient&&cause&&typeof cause==='object'&&'code' in cause&&cause.code==='40001'
+          &&'message' in cause&&cause.message==='task_recipient_changed'){
+        resetRecipient();
+        setStatus('recipientChanged');
+      }else setStatus('changed');
+      return false;
+    }
+    finally{
+      if(live.current&&!document.hidden&&navigator.onLine)await read();
+      locked.current=false;setBusy(false);
+    }
+  };
+  if(error==="offline")return <p role="status" className="py-2 text-sm text-muted-foreground">{label("offline")}</p>;
+  if(error)return <Button variant="outline" onClick={()=>void read()}>{label('retry')}</Button>;
+  if(!data||(booking||origin)&&!data.people.length)return null;
+  return <fieldset disabled={busy} className="min-w-0 space-y-3">
+    {status&&<p role="status" className="text-sm">{label(status)}</p>}
+    {data.people.length>0&&<CreateTask bookingSource={bookingSource} clearSource={clearSource} composerRef={composerRef} people={data.people} run={run} booking={booking} origin={origin}/>}
+    {!booking&&!origin&&<>
+      {data.owner&&<LeadSettings people={data.people} run={run}/>}
+      {!data.tasks.length&&<p className="text-sm text-muted-foreground">{label('empty')}</p>}
+      {data.tasks.length>0&&<TaskList notes={notes.current} tasks={data.tasks} people={data.people} run={run}/>}
+    </>}
+  </fieldset>;
+}
+
+type Controls={people:Board['people'];run:Run};
+function CreateTask({people,run,booking,origin,composerRef,bookingSource,clearSource}:Controls&Omit<WorkspaceProps,"club">){
+  const label=useLabels();
+  const [selected,select]=useState<Board['people'][number]>();
+  const [reviewed,setReviewed]=useState(false);
+  const {i18n,t}=useTranslation();
+  // Only the local review depends on the chosen bubble. The command remains booking-scoped.
+  useLayoutEffect(()=>{setReviewed(false)},[bookingSource?.id]);
+  const recipient=selected&&people.find(p=>p.id===selected.id&&p.user===selected.user&&p.dept===selected.dept);
+  useLayoutEffect(()=>{
+    if(selected&&!recipient){
+      select(undefined);
+      setReviewed(false);
+    }
+  },[recipient,selected]);
+  return <details ref={composerRef} className="rounded-xl border px-3 py-1"><summary className="min-h-11 cursor-pointer py-3 font-medium">{label('create')}</summary>
+    <form className="mt-3 grid min-w-0 gap-2" onChange={e=>{
+      if((e.target as HTMLInputElement).name!=='review')setReviewed(false);
+    }} onSubmit={async e=>{
+      e.preventDefault();
+      const form=e.currentTarget,fields=new FormData(form);
+      if(!recipient||fields.get('member')!==recipient.id||(booking&&!reviewed))return;
+      const due=String(fields.get('due'));
+      const description=String(fields.get('description')).trim();
+      if(!description)return;
+      if(await run('club_task_create_v2',{
+        p_member:recipient.id,p_user:recipient.user,p_dept:recipient.dept,p_description:description,
+        p_priority:fields.get('priority'),p_key:origin?.room??null,p_seq:origin?.seq??null,
+        p_booking:booking??null,p_reviewed:!!booking&&reviewed,p_due:due?new Date(due).toISOString():null
+      },()=>{select(undefined);setReviewed(false)})){
+        form.reset();
+        clearSource?.();
+        select(undefined);
+        setReviewed(false);
+      }
+    }}>
+      {bookingSource&&Number.isFinite(Date.parse(bookingSource.at))&&
+        <time className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-muted-foreground" dateTime={bookingSource.at}>
+          <MessageSquare aria-hidden className="size-4"/>{t("workChat.title")} ·{" "}
+          {new Date(bookingSource.at).toLocaleString(i18n?.language,{dateStyle:'short',timeStyle:'medium'})}
+        </time>}
+      <select name="member" required className={field} aria-label={label('recipient')} value={recipient?.id??''}
+        onChange={e=>select(people.find(p=>p.id===e.target.value))}>
+        <option value="">{label('recipient')}</option>
+        {people.map(p=><option key={p.id} value={p.id}>{p.name} · {label(p.dept)}</option>)}
+      </select>
+      <textarea name="description" className={field} required maxLength={1000} placeholder={label('description')} aria-label={label('description')}/>
+      <label className="grid gap-1 text-sm">{label('due')}<input type="datetime-local" name="due" className={field}/></label>
+      <select name="priority" className={field} aria-label={label('priority')}>{['normal','high','urgent'].map(p=><option key={p} value={p}>{label(p)}</option>)}</select>
+      {booking&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" name="review" className="mt-1 size-5 shrink-0 accent-primary" checked={reviewed&&!!recipient} disabled={!recipient}
+        onChange={e=>setReviewed(e.target.checked)} required/>{label('review')}</label>}
+      <Button type="submit" className="h-auto min-h-11 whitespace-normal" disabled={!recipient||!!booking&&!reviewed}>{label('assign')}</Button>
+    </form>
+  </details>;
+}
+function LeadSettings({people,run}:Controls){
+  const label=useLabels();
+  const [dept,setDept]=useState('');
+  const [query,setQuery]=useState('');
+  const [review,setReview]=useState<Board['people'][number]>();
+  // A department can lose its last employee while an existing lead still holds a grant.
+  const staffed=new Set(people.map(p=>p.dept));
+  const departments=new Set([...staffed,...people.flatMap(p=>p.leads)]);
+  const selected=departments.has(dept)?dept:'';
+  const enabled=staffed.has(selected);
+  const needle=foldChatSearch(query.trim());
+  const candidates=people.filter(p=>(enabled||p.leads.includes(selected))
+    && (!needle||foldChatSearch(p.name).includes(needle)));
+  const current=review&&candidates.find(p=>p.id===review.id&&p.user===review.user
+    &&p.dept===review.dept&&p.name===review.name&&p.leads.includes(selected)===review.leads.includes(selected));
+  useLayoutEffect(()=>{
+    if(review&&!current)setReview(undefined);
+    if(dept&&!selected)setDept('');
+  },[review,current,dept,selected]);
+  return <details className="min-w-0 rounded-xl border px-3 py-1 [overflow-wrap:anywhere]" onToggle={e=>{
+    if(!e.currentTarget.open){setReview(undefined);setQuery('')}
+  }}>
+    <summary className="min-h-11 cursor-pointer py-3 font-medium">{label('leaders')}</summary>
+    <p className="mb-3 text-sm text-muted-foreground">{label('leadHint')}</p>
+    <select aria-label={label('department')} className={field+' min-h-11 w-full'} value={selected}
+      onChange={e=>{setDept(e.target.value);setReview(undefined);setQuery('')}}>
+      <option value="">{label('department')}</option>
+      {Array.from(departments).map(d=><option key={d} value={d}>{label(d)}</option>)}
+    </select>
+    {selected&&<div className="mt-2 space-y-2 pb-2">
+      {!enabled&&<p className="text-sm text-muted-foreground">{label('emptyDepartment')}</p>}
+      <input type="search" className={field+' min-h-11 w-full'} value={query}
+        aria-label={label('findMember')} placeholder={label('findMember')}
+        onChange={e=>{setQuery(e.target.value);setReview(undefined)}}/>
+      {!candidates.length&&<p role="status" className="text-sm text-muted-foreground">{label('noMember')}</p>}
+      {candidates.map(p=>{
+        const granted=p.leads.includes(selected);
+        const action=label(granted?'revoke':'grant');
+        return <div key={p.id} className="border-t pt-2 [overflow-wrap:anywhere]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 flex-1 basis-28">
+              <bdi className="font-medium">{p.name}</bdi>
+              <p className="text-sm text-muted-foreground">{label(p.dept)}</p>
+            </div>
+            {current!==p&&<Button type="button" variant="outline"
+              aria-label={action+' · '+p.name+' · '+label(selected)}
+              className="h-auto min-h-11 max-w-full whitespace-normal"
+              onClick={()=>setReview(p)}>{action}</Button>}
+          </div>
+          {current===p&&<div className="mt-2 space-y-2 rounded-lg bg-primary/5 p-3">
+            <p role="status" className="text-sm">{label('leadScope')} · <strong>{label(selected)}</strong></p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal"
+                onClick={()=>setReview(undefined)}>{label('cancelReview')}</Button>
+              <Button type="button" variant={granted?'destructive':'default'}
+                className="h-auto min-h-11 max-w-full whitespace-normal"
+                onClick={()=>{
+                  setReview(undefined);
+                  void run('club_task_lead_v1',{p_member:p.id,p_user:p.user,p_dept:selected,p_enabled:!granted});
+                }}>{label(granted?'confirmRevoke':'confirmGrant')}</Button>
+            </div>
+          </div>}
+        </div>;
+      })}
+    </div>}
+  </details>;
+}
+function taskCode(task:Task){return 'TASK-'+String(task.code).padStart(6,'0')}
+function taskKey(task:Task){
+  return JSON.stringify([task.id,task.revision,task.member,task.dept,task.mine,task.state]);
+}
+// The board joins on member, account, club and department. A relinked
+// staff ID alone must never imply the replacement has accepted this task.
+function needsHandoff(task:Task){
+  return task.manager&&!task.mine&&task.name===null&&['assigned','accepted','working','help'].includes(task.state);
+}
+function TaskList({tasks,people,run,notes}:Controls&{tasks:Task[];notes:Map<string,string>}){
+  const label=useLabels();
+  const [query,setQuery]=useState('');
+  const [filter,choose]=useState('openTasks');
+  const now=Date.now(); // Display only. The board refreshes every 15 seconds.
+  const overdue=(task:Task)=>!!task.due&&Date.parse(task.due)<now&&['assigned','accepted','working','help'].includes(task.state);
+  const match=foldChatSearch(query.trim());
+  const found=match?tasks.filter(task=>foldChatSearch([
+    taskCode(task),task.name,task.description,label(task.dept)
+  ].join(' ')).includes(match)):tasks;
+  const open=found.filter(task=>task.state!=='closed');
+  const groups:Record<string,Task[]>={
+    openTasks:open,
+    myTasks:open.filter(task=>task.mine),
+    overdue:open.filter(overdue),
+    help:open.filter(task=>task.state==='help'),
+    ...(tasks.some(needsHandoff)?{reassign:open.filter(needsHandoff)}:{}),
+    ...(tasks.some(task=>task.manager)?{toReview:open.filter(task=>task.manager&&['finished','verified'].includes(task.state))}:{}),
+    closed:found.filter(task=>task.state==='closed')
+  };
+  const active=groups[filter]?filter:'openTasks';
+  return <section className="min-w-0 space-y-3" aria-label={label('title')}>
+    <label className="flex min-h-11 items-center gap-2 rounded-xl border bg-background px-3 focus-within:ring-2 focus-within:ring-primary">
+      <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden/>
+      <input type="search" className="min-w-0 flex-1 bg-transparent text-base outline-none" autoComplete="off"
+        aria-label={label('findTask')} placeholder={label('findTask')} value={query} onChange={e=>setQuery(e.target.value)}/>
+    </label>
+    <div className="flex flex-wrap gap-1.5">
+      {Object.entries(groups).map(([key,rows])=><button type="button" key={key} aria-pressed={active===key}
+        className="flex min-h-11 max-w-full items-center gap-2 rounded-xl border px-2.5 text-sm font-medium hover:bg-muted aria-pressed:border-primary aria-pressed:bg-[#841226] aria-pressed:text-white"
+        onClick={()=>choose(key)}>{label(key)} <span className="tabular-nums">{rows.length}</span></button>)}
+    </div>
+    {!groups[active].length&&<p role="status" className="py-3 text-sm text-muted-foreground">{label('noMatch')}</p>}
+    {groups[active].map(task=><TaskRow key={taskKey(task)} task={task} people={people} run={run}
+      late={overdue(task)} notes={notes}/>)}
+  </section>;
+}
+function TaskRow({people,run,task,late,notes}:Controls&{task:Task;late:boolean;notes:Map<string,string>}){
+  const {i18n}=useTranslation();
+  const format=(value:string)=>Number.isFinite(Date.parse(value))?
+    new Date(value).toLocaleString(i18n?.resolvedLanguage,{dateStyle:'short',timeStyle:'short'}):'—';
+  const proof=task.history.at(-1)?.evidence;
+  const label=useLabels();
+  const [chosen,choose]=useState<Board['people'][number]>();
+  const [evidence,setEvidence]=useState(()=>notes.get(taskKey(task))??'');
+  const [restored,setRestored]=useState(!!evidence);
+  const actions:Record<string,string[]>={assigned:['accept'],accepted:['start'],working:['help','finish'],help:['resume']};
+  const next=[...(task.mine?actions[task.state]??[]:[]),...(task.manager&&task.state==='finished'?['verify']:task.manager&&task.state==='verified'?['close']:[])];
+  const handoff=needsHandoff(task);
+  const targets=people.filter(p=>p.dept===task.dept&&(p.id!==task.member||handoff));
+  const recipient=chosen&&targets.find(p=>p.id===chosen.id&&p.user===chosen.user&&p.dept===chosen.dept);
+  useLayoutEffect(()=>{if(chosen&&!recipient)choose(undefined)},[chosen,recipient]);
+  const act=(action:string)=>{
+    const to=action==='transfer'?recipient:undefined;
+    if(action==='transfer'&&!to)return;
+    return run('club_task_act_v2',{
+      p_task:task.id,p_revision:task.revision,p_action:action,p_member:to?.id??null,
+      p_user:to?.user??null,p_dept:to?.dept??null,p_evidence:action==='finish'?evidence.trim()||null:null
+    },to?()=>choose(undefined):undefined);
+  };
+  return <article className="space-y-2 border-t py-3 [overflow-wrap:anywhere]">
+    <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+      <span className="font-medium tabular-nums text-muted-foreground">{taskCode(task)} · {label(task.dept)}</span>
+      <span className={task.priority==='urgent'?'font-bold text-red-700 dark:text-red-300':'font-semibold text-primary'}>{label(task.priority)}</span>
+    </div>
+    <h3 className="whitespace-pre-wrap font-semibold">{task.description}</h3>
+    <p className="text-sm">{task.name?task.name+' · ':''}{label(task.state)}</p>
+    {handoff&&<p className="rounded-lg border border-primary/40 bg-primary/5 p-2 text-sm font-medium">
+      {label(targets.length?'chooseReplacement':'noReplacement')}
+    </p>}
+    {task.due&&<time dateTime={task.due} className={'flex items-center gap-1.5 text-sm '+(late?'font-medium text-red-700 dark:text-red-300':'text-muted-foreground')}>
+      <Clock3 aria-hidden className="size-4 shrink-0"/>{label(late?'overdue':'due')} · {format(task.due)}
+    </time>}
+    {task.state==='finished'&&proof&&<p className="rounded-lg bg-muted p-2 text-sm">{label('evidence')} · {proof}</p>}
+    {next.includes('finish')&&<label className="grid min-w-0 gap-1 text-sm">
+      {label('evidence')}
+      <input className={field+' min-h-11 w-full'} maxLength={500} value={evidence}
+        aria-label={label('evidence')} onChange={e=>{
+          const text=e.target.value;
+          setEvidence(text);
+          setRestored(false);
+          if(text)notes.set(taskKey(task),text);
+          else notes.delete(taskKey(task));
+        }}/>
+      {restored&&<span role="status" className="text-xs text-muted-foreground">{label('draftRestored')}</span>}
+    </label>}
+    <div className="flex flex-wrap gap-2">{next.map(action=><Button key={action} className="h-auto min-h-11 max-w-full whitespace-normal" variant={action==='help'?'outline':'default'} onClick={()=>void act(action)}>{label(action)}</Button>)}
+      {task.manager&&actions[task.state]&&targets.length>0&&<>
+        <select className={field} aria-label={label('transfer')} value={recipient?.id??''} onChange={e=>choose(targets.find(p=>p.id===e.target.value))}>
+          <option value="">{label('transfer')}</option>{targets.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        {recipient&&<Button variant="outline" onClick={()=>void act('transfer')}>{label('transfer')}</Button>}
+      </>}
+    </div>
+    <details className="text-sm"><summary className="min-h-11 cursor-pointer py-3 text-muted-foreground">{label('history')}</summary>
+      <ol className="ml-1 space-y-3 border-l border-primary/40 pl-4">
+        {task.history.map((h,i)=><li key={i} className="relative">
+          <span aria-hidden className="absolute -left-[21px] top-1.5 size-2 rounded-full bg-primary"/>
+          <p className="font-medium">{label(h.action)} · {people.find(p=>p.user===h.actor)?.name??h.actor.slice(0,8)}</p>
+          {task.manager&&h.recipientName!==undefined&&(
+            <p className="text-muted-foreground">{label('recipient')} · <bdi className="text-foreground">{h.recipientName||'—'}</bdi></p>
+          )}
+          <time dateTime={h.at} className="text-xs text-muted-foreground">{format(h.at)}</time>
+          {h.evidence&&<p>{label('evidence')} · {h.evidence}</p>}
+        </li>)}
+      </ol>
+    </details>
+  </article>;
+}

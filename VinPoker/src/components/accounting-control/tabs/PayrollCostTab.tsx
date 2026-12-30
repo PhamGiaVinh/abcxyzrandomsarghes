@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { ShieldCheck, TriangleAlert, PlugZap } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { formatVND } from "@/lib/format";
@@ -22,6 +23,7 @@ export interface LivePayrollState {
   active: boolean;
   loading: boolean;
   error: string | null;
+  errorKey?: string;
   data: LivePayrollData | null;
 }
 
@@ -92,6 +94,7 @@ export function PayrollCostTab({
   tableHour?: typeof MOCK_TABLE_HOUR;
   live?: LivePayrollState;
 }) {
+  const { t } = useTranslation();
   const isLive = !!live?.active;
   const d = live?.data ?? null;
   const showLiveNumbers = isLive && !live?.loading && !live?.error && !!d;
@@ -121,7 +124,7 @@ export function PayrollCostTab({
       {isLive && live?.error && (
         <div role="alert" className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5">
           <TriangleAlert className="w-4 h-4 mt-0.5 shrink-0 text-destructive" />
-          <p className="text-[12px] text-foreground/85">Không tải được số thật ({live.error}). Không thay số chưa xác minh bằng dữ liệu mẫu.</p>
+          <p className="text-[12px] text-foreground/85">{t(live.errorKey ?? "financeRead.unavailable")}</p>
         </div>
       )}
 
