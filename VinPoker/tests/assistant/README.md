@@ -4457,3 +4457,11 @@ Tra VP-AI-07, Storage và sổ tới 1ef62d2d7. Migration 071 và rollback bọc
 - Deno cached-only với grammY giả lập. Ca mới thất bại trước sửa, sau sửa 72/72 đạt, gồm số âm, dữ liệu mâu thuẫn, thiếu nguồn, độ dài và liên kết. Kiểm tra thứ tự SQL 2/2. PostgreSQL 17 trên schema lưu trữ kiểm hàm tổng hợp của đơn hủy 70.000 ₫ hoàn giá vốn 10.000 ₫, sai CLB, revision, lệch thu và tắt nhận V2. Kiểm quyền gọi và khôi phục định nghĩa RPC.
 - PostgREST 14.1 và Telegram mô phỏng kiểm gửi một lần khi thiếu nguồn kho. Số khác 0 kiểm riêng ở SQL và Deno, chưa xác nhận gửi thật. Dùng lại bản web TEST 1798650250422 do chỉ đổi SQL và Edge. Kiểm nghiệp vụ gốc trước và sau 228 migration với 69 bảng AI khóa. Chưa UAT hoặc phát hành.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-bb6526542.sha256, SHA-256 E26BD70567B1CCD899CF8089718C4DDFF006C6927A684AB57E97E24AC5E1EE48. Ảnh ở C:/Users/Lenovo/AppData/Local/VinPokerEvidence/ai-1231/vp-owner-route-3swoM3.
+
+### VP-AI-07 · Kiểm tra gửi chênh lệch F&B qua hai CLB · 9f317cf32
+
+Tra VP-AI-07, Storage và sổ tới bb6526542. Trước đó số khác 0 mới kiểm riêng ở SQL và Deno. Lệnh node tests/assistant/run-local.mjs --archived-owner-margin chạy trên schema lưu trữ, PostgreSQL 17 và PostgREST 14.1 cục bộ. Dùng dữ liệu giả về thanh toán, tồn kho, liên kết và bàn giao. Dùng hàm chốt ngày, RPC và ownerService của ứng dụng. grammY chặn gửi để trả biên nhận Telegram mô phỏng trong tiến trình.
+
+- CLB A hủy 70.000 ₫ của kỳ trước, hoàn giá vốn 10.000 ₫, chênh lệch −60.000 ₫. Đơn nhân viên có AI hỗ trợ thu 30.000 ₫, giá vốn 19.000 ₫, còn 11.000 ₫. CLB B không có đơn, hai nhóm đều 0 ₫.
+- Hai lần gọi tick đồng thời và một lần thử lại trên mỗi CLB. Mỗi chủ nhận một tin riêng có bảo vệ nội dung, đúng CLB, revision 1 và không có UUID chứng từ trong nội dung. Hai biên nhận V2 đã nhận vẫn nguyên sau rollback. Deno check --frozen và Node --check đạt. Kế thừa kiểm tra tắt AI và kiểm tra web vì chỉ đổi bộ thử. Chưa gửi ra ngoài, chưa UAT hoặc phát hành.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-9f317cf32.sha256, SHA-256 C5A2F0941DECD3562FE4AB7128C614898612D30A5C991B2F034B69E44EA26CFD. Cụm đã dừng tại vp-ai-00-D0uQWd cùng thư mục.
