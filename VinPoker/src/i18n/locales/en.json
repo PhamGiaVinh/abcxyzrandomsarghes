@@ -680,6 +680,7 @@
     "rejected": "Rejected",
     "other": "Other"
   },
+  "financeExports": {"periods":"Export payroll periods to Excel","pt":"Export current PT balance to Excel","ft":"Export FT estimate to Excel"},
   "financeFilters": {
     "checking": "Checking club access…",
     "denied": "Could not verify club access. Reload the page.",

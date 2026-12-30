@@ -680,6 +680,7 @@
     "rejected": "Từ chối",
     "other": "Khác"
   },
+  "financeExports": {"periods":"Xuất Excel kỳ lương","pt":"Xuất Excel PT hiện tại","ft":"Xuất Excel FT dự tính"},
   "financeFilters": {
     "checking": "Đang xác minh quyền CLB…",
     "denied": "Chưa xác minh được quyền CLB. Vui lòng tải lại trang.",

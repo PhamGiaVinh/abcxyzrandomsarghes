@@ -100,9 +100,9 @@ const ClubFinanceDashboard = () => {
     return <Navigate to="/" replace />;
   }
 
-  const exportXlsx = () => {
+  const exportXlsx = (report: "clubs" | "periods" | "pt" | "ft") => {
     if (!summary || !canExport() || error) return;
-    exportToExcel(
+    if (report === "clubs") return exportToExcel(
       summary.perClub.map((c, i) => ({ ...c, _stt: i + 1 })),
       [
         { header: "STT", get: (r) => r._stt },
@@ -114,7 +114,7 @@ const ClubFinanceDashboard = () => {
       `tai-chinh-clb_${from}_${to}`,
       "TỔNG HỢP THEO CLB",
     );
-    exportToExcel(
+    if (report === "periods" && summary.perPeriod.length) return exportToExcel(
       summary.perPeriod.map((p, i) => ({ ...p, _stt: i + 1 })),
       [
         { header: "STT", get: (r) => r._stt },
@@ -127,7 +127,7 @@ const ClubFinanceDashboard = () => {
       `tai-chinh-clb-ky-luong_${from}_${to}`,
       "THEO KỲ LƯƠNG DEALER",
     );
-    if(summary.dealerLive) exportToExcel(
+    if(report === "pt" && summary.dealerLive) return exportToExcel(
       [{...summary.dealerLive,clubScope:clubFilter==='all'?'Tất cả CLB được quyền xem':clubs.find(c=>c.id===clubFilter)?.name??'CLB đã chọn'}],
       [
         {header:'PHẠM VI CLB',get:r=>r.clubScope},
@@ -139,7 +139,7 @@ const ClubFinanceDashboard = () => {
       'tai-chinh-clb-luong-dealer-pt-hien-tai',
       'PT DEALER HIỆN TẠI',
     );
-    if(summary.dealerFtLive) exportToExcel(
+    if(report === "ft" && summary.dealerFtLive) return exportToExcel(
       [{...summary.dealerFtLive,clubScope:clubFilter==='all'?'Tất cả CLB được quyền xem':clubs.find(c=>c.id===clubFilter)?.name??'CLB đã chọn'}],
       [
         {header:'PHẠM VI CLB',get:r=>r.clubScope},
@@ -153,6 +153,15 @@ const ClubFinanceDashboard = () => {
       'DEALER FT DỰ TÍNH',
     );
   };
+
+  const exportButton = (kind: "periods" | "pt" | "ft") => (
+    <Button type="button" size="sm" variant="outline"
+      className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]"
+      disabled={!canExport() || !summary || !!error} onClick={() => exportXlsx(kind)}>
+      <Download aria-hidden className="mr-2 size-4 shrink-0" />
+      {t("financeExports." + kind)}
+    </Button>
+  );
 
   const r = summary?.revenue;
   const seg = (v: number) => (r && r.total > 0 ? (v / r.total) * 100 : 0);
@@ -185,7 +194,7 @@ const ClubFinanceDashboard = () => {
             <Button aria-label={t("financeFilters.refresh")} size="sm" variant="outline" className="h-11 w-11 px-3 sm:w-auto" onClick={reload} disabled={loading}>
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /><span className="ml-2 hidden sm:inline">{t("financeFilters.refresh")}</span>
             </Button>
-            <Button aria-label={t("financeFilters.export")} size="sm" variant="outline" className="h-11 w-11 px-3 sm:w-auto" onClick={exportXlsx} disabled={!canExport() || !summary || !!error}>
+            <Button aria-label={t("financeFilters.export")} size="sm" variant="outline" className="h-11 w-11 px-3 sm:w-auto" onClick={() => exportXlsx("clubs")} disabled={!canExport() || !summary || !!error}>
               <Download className="h-4 w-4" /><span className="ml-2 hidden sm:inline">{t("financeFilters.export")}</span>
             </Button>
           </div>
@@ -275,6 +284,7 @@ const ClubFinanceDashboard = () => {
                 <PayReading label={t("financeDetails.dealerNet")} amount={summary.dealerFtLive.net} />
               </dl>
               <p className="text-xs text-muted-foreground">{t("financeDetails.ftNote", {period: summary.dealerFtLive.period})}</p>
+              {exportButton("ft")}
             </> : <p className="text-sm text-muted-foreground">{t("financeDetails.ftMissing")}</p>}
           </Card>
 
@@ -287,6 +297,7 @@ const ClubFinanceDashboard = () => {
                 <PayReading label={t("financeDetails.totalDue")} amount={summary.dealerLive.ptTotalUnpaid} />
               </dl>
               <p className="text-xs text-muted-foreground">{t("financeDetails.ptNote")}</p>
+              {exportButton("pt")}
             </> : <p className="text-sm text-muted-foreground">{t("financeDetails.ptMissing")}</p>}
           </Card>
 
@@ -500,7 +511,10 @@ const ClubFinanceDashboard = () => {
 
           {/* Per-period table */}
           <Card className="p-0 gradient-card border-primary/20 overflow-hidden">
-            <div className="px-4 py-3 border-b border-border/50 text-sm font-semibold">{t("financeDetails.periods")}</div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 px-4 py-3 text-sm font-semibold">
+              {t("financeDetails.periods")}
+              {summary.perPeriod.length > 0 && exportButton("periods")}
+            </div>
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
