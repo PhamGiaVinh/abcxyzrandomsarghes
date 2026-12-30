@@ -456,9 +456,9 @@ const ScopedLeaderboard = () => {
                             </div>
                           </TableCell>
                           <TableCell className="text-right">{p.played}</TableCell>
-                          <TableCell className="text-right text-gold font-display">{fmtVnd(p.total)}</TableCell>
-                          <TableCell className="text-right">{fmtVnd(p.avg)}</TableCell>
-                          <TableCell className="text-right">{fmtVnd(p.biggest)}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right tabular-nums text-gold font-display">{fmtVnd(p.total)}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtVnd(p.avg)}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtVnd(p.biggest)}</TableCell>
                           <TableCell className="text-right">
                             <Button size="sm" variant="outline" onClick={() => openHistory(p)}>{t("leaderboardPage.view")}</Button>
                           </TableCell>

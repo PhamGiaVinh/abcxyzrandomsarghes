@@ -2280,6 +2280,9 @@
     "registeredCount": "已报名：{{registered}} / {{max}}"
   },
   "playerHistory": {
+    "scope": "已核实成绩 · 全部时间",
+    "totalBuyIn": "总买入",
+    "close": "关闭",
     "loading": "正在加载已验证的结果…",
     "loadError": "无法加载玩家历史记录。结果尚未验证。",
     "retry": "重试",
