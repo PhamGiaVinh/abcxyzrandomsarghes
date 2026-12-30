@@ -46,7 +46,7 @@ export type FloorTableControlV3RpcName =
   | "floor_break_table_v4"
   | "floor_break_table_v5"
   | "floor_plan_break_table_v1"
-  | "floor_bust_player_v3"
+  | "floor_bust_player_v4"
   | "get_floor_entry_arrival_v1"
   | "resolve_floor_entry_arrival_v1"
   | "floor_free_sit_player_v1"
@@ -1128,15 +1128,22 @@ export function createFloorTableControlV3Client(
       }
       return response;
     },
-    bustPlayer: (args: { entryId: string; expectedRevision: number; expectedControlEpoch: number; expectedChipCount: number; requestId: string; reason?: string }) =>
-      call("floor_bust_player_v3", {
+    bustPlayer: async (args: { entryId: string; tableSessionId: string; expectedRevision: number; expectedControlEpoch: number; expectedChipCount: number; requestId: string; reason?: string }): Promise<FloorTableControlV3Result<MutationResult>> => {
+      const response = mutationFromResponse(await call("floor_bust_player_v4", {
         p_entry_id: args.entryId,
+        p_expected_table_session_id: args.tableSessionId,
         p_expected_revision: args.expectedRevision,
         p_expected_control_epoch: args.expectedControlEpoch,
         p_expected_chip_count: args.expectedChipCount,
         p_request_id: args.requestId,
         p_reason: args.reason ?? "floor_bust",
-      }).then(mutationFromResponse),
+      }));
+      if (response.ok && (response.data.entry_id !== args.entryId
+        || response.data.table_session_id !== args.tableSessionId)) {
+        return { ok: false, error: "V3_BUST_RECEIPT_UNVERIFIED" };
+      }
+      return response;
+    },
 
     freeSitPlayer: (args: { entryId: string; expectedRevision: number; expectedControlEpoch: number; expectedChipCount: number; requestId: string; reason?: string }) =>
       call("floor_free_sit_player_v1", {

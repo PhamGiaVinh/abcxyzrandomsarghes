@@ -646,3 +646,30 @@ describe("floorTableControlV3 browser boundary", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 });
+
+describe("Floor bust session binding", () => {
+  const args = { entryId: "entry", tableSessionId: "session-a", expectedRevision: 3,
+    expectedControlEpoch: 1, expectedChipCount: 20000, requestId: "request" };
+
+  it("sends the original session and never retries an unscoped bust", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { ok: false, error: "table_session_mismatch" }, error: null });
+    const client = createFloorTableControlV3Client(rpc, { enabled: true });
+    expect(await client.bustPlayer(args)).toEqual({ ok: false, error: "table_session_mismatch" });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("floor_bust_player_v4", {
+      p_entry_id: "entry", p_expected_table_session_id: "session-a", p_expected_revision: 3,
+      p_expected_control_epoch: 1, p_expected_chip_count: 20000, p_request_id: "request", p_reason: "floor_bust",
+    });
+  });
+
+  it("requires the original entry and session on the receipt", async () => {
+    const rpc = vi.fn();
+    const client = createFloorTableControlV3Client(rpc, { enabled: true });
+    for (const [entry, session, ok] of [
+      ["entry", "session-b", false], ["other", "session-a", false], ["entry", "session-a", true],
+    ] as const) {
+      rpc.mockResolvedValueOnce({ data: { ok: true, entry_id: entry, table_session_id: session }, error: null });
+      expect((await client.bustPlayer(args)).ok).toBe(ok);
+    }
+  });
+});
