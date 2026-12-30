@@ -112,10 +112,10 @@ try {
       const native = phase => {
         const output = sql("SET track_functions='all'; SET lock_timeout='2s'; SET statement_timeout='15s'; SET fixture.bot='" + phase +
           "';\n\\i tests/assistant/archived-floor.pg17.sql",db);
-        if (output.trim() !== "PASS native stack without AI") throw Error("Missing native checks " + phase);
+        if (output.trim().replaceAll("\r","") !== "PASS isolated native reentry\nPASS native stack without AI") throw Error("Missing native checks " + phase);
       };
       native("native_baseline");
-      console.log("PASS native Tournament, Cashier, Floor, Dealer Swing and F&B before assistant migrations");
+      console.log("PASS native Tournament, Cashier, Floor, Dealer Swing, F&B, reentry access and intent conflicts before assistant migrations");
       const all = [...selected, ...next];
       sql(all.map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
       const { withAssistantLocks } = await import("./assistant-locks.mjs");
@@ -124,7 +124,7 @@ try {
         (check,count) => {
           native("native_release");
           check();
-          console.log("PASS native operations, move replay, corrected seat and receipt after",all.length,"migrations,",count,"assistant tables locked");
+          console.log("PASS native operations, move replay, corrected seat, reentry, access, changed intent rejection and payment replay after",all.length,"migrations,",count,"assistant tables locked");
         });
       break archive;
     }

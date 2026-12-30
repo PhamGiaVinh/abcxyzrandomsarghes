@@ -307,6 +307,91 @@ BEGIN
      OR (SELECT count(*) FROM public.fnb_order_events WHERE order_id=oid AND action='shipped')<>1
      THEN RAISE EXCEPTION 'counter receipts'; END IF;
    END;
+   IF scenario IN ('native_baseline','native_release') THEN
+     DECLARE cur record; second_reg uuid; second_entry uuid; intent jsonb; replay jsonb;
+     BEGIN
+       PERFORM set_config('request.jwt.claim.sub','',true);
+       PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
+       SET LOCAL ROLE service_role;
+       r:=public.cashier_create_app_reentry_v1(tour,guest);
+       IF r->>'error' IS DISTINCT FROM 'entry_not_reenterable'
+         THEN RAISE EXCEPTION 'active player allowed to reenter'; END IF;
+       RESET ROLE;
+       IF (SELECT count(*) FROM public.tournament_registrations WHERE tournament_id=tour)<>1
+         THEN RAISE EXCEPTION 'premature reentry'; END IF;
+       SELECT revision,control_epoch INTO STRICT cur FROM public.table_sessions WHERE id=dst.table_session_id;
+       PERFORM set_config('request.jwt.claim.sub',staff::text,true);
+       PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',staff)::text,true);
+       SET LOCAL ROLE authenticated;
+       r:=public.floor_bust_player_v3(src.entry_id,cur.revision,cur.control_epoch,20000,gen_random_uuid(),'Native reentry TEST');
+       IF r->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'native bust %',r->>'error'; END IF;
+       RESET ROLE;
+       PERFORM set_config('request.jwt.claim.sub','',true);
+       PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
+       SET LOCAL ROLE service_role;
+       r:=public.cashier_create_app_reentry_v1(tour,guest);
+       replay:=public.cashier_create_app_reentry_v1(tour,guest);
+       RESET ROLE;
+       second_reg:=(r->>'registration_id')::uuid;
+       IF second_reg IS NULL OR second_reg=reg OR r->>'status' IS DISTINCT FROM 'pending'
+         OR r->>'already_registered' IS DISTINCT FROM 'false'
+         OR replay IS DISTINCT FROM (r||'{"already_registered":true}'::jsonb)
+         OR r->>'total_pay' IS DISTINCT FROM second_price::text
+         OR r#>>'{price_snapshot,source_entry_id}' IS DISTINCT FROM src.entry_id::text
+         OR EXISTS(SELECT FROM public.cashier_buyin_movements WHERE registration_id=second_reg)
+         OR EXISTS(SELECT FROM public.tournament_seats WHERE tournament_id=tour AND is_active)
+         THEN RAISE EXCEPTION 'native pending reentry, price, seat or replay mismatch'; END IF;
+       PERFORM set_config('request.jwt.claim.sub',staff::text,true);
+       PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',staff)::text,true);
+       SET LOCAL ROLE authenticated;
+       intent:=jsonb_build_object('actor_id',staff,'club_id',cid,'tournament_id',tour,
+         'registration_id',second_reg,'amount',second_price,'request_id',gen_random_uuid());
+       IF public.resolve_cashier_cash_buyin_intent_v1(intent,'read')->>'status' IS DISTINCT FROM 'unknown'
+         THEN RAISE EXCEPTION 'nonexistent receipt reported as recorded'; END IF;
+       PERFORM set_config('request.jwt.claim.sub',guest::text,true);
+       PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',guest)::text,true);
+       IF public.resolve_cashier_cash_buyin_intent_v1(intent||jsonb_build_object('actor_id',guest),'record')->>'error'
+         IS DISTINCT FROM 'actor_not_allowed' THEN RAISE EXCEPTION 'guest collected reentry'; END IF;
+       RESET ROLE;
+       IF EXISTS(SELECT FROM public.cashier_buyin_movements WHERE registration_id=second_reg)
+         THEN RAISE EXCEPTION 'cash collected on read or denied write'; END IF;
+       PERFORM set_config('request.jwt.claim.sub',staff::text,true);
+       PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',staff)::text,true);
+       SET LOCAL ROLE authenticated;
+       r:=public.resolve_cashier_cash_buyin_intent_v1(intent,'record');
+       replay:=public.resolve_cashier_cash_buyin_intent_v1(intent,'record');
+       IF public.resolve_cashier_cash_buyin_intent_v1(intent||jsonb_build_object('amount',second_price+1),'record')->>'error'
+            IS DISTINCT FROM 'IDEMPOTENCY_CONFLICT'
+         OR public.resolve_cashier_cash_buyin_intent_v1(intent||jsonb_build_object('registration_id',reg),'record')->>'error'
+            IS DISTINCT FROM 'IDEMPOTENCY_CONFLICT'
+         OR public.resolve_cashier_cash_buyin_intent_v1(intent,'read') IS DISTINCT FROM r
+         THEN RAISE EXCEPTION 'changed intent accepted or original receipt lost'; END IF;
+       PERFORM set_config('request.jwt.claim.sub',guest::text,true);
+       PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',guest)::text,true);
+       IF public.resolve_cashier_cash_buyin_intent_v1(intent||jsonb_build_object('actor_id',guest),'read')->>'error'
+         IS DISTINCT FROM 'actor_not_allowed' THEN RAISE EXCEPTION 'guest read cashier receipt'; END IF;
+       RESET ROLE;
+       second_entry:=(r#>>'{result,entry_id}')::uuid;
+       IF replay IS DISTINCT FROM r OR r#>>'{result,entry_no}' IS DISTINCT FROM '2'
+         OR r#>>'{result,seating_state}' IS DISTINCT FROM 'seated' OR second_entry=src.entry_id
+         OR (SELECT count(*) FROM public.tournament_registrations WHERE tournament_id=tour)<>2
+         OR (SELECT count(*) FROM public.cashier_buyin_movements WHERE tournament_id=tour)<>2
+         OR (SELECT count(DISTINCT registration_id) FROM public.cashier_buyin_movements
+           WHERE tournament_id=tour AND club_id=cid AND registration_id IN (reg,second_reg)
+           AND actor_id=staff AND method='cash' AND direction='in' AND purpose='buyin'
+           AND amount=applied_amount AND amount=CASE WHEN registration_id=reg THEN first_price ELSE second_price END)<>2
+         OR NOT EXISTS(SELECT FROM public.tournament_entries WHERE id=src.entry_id AND status='busted' AND current_stack=0)
+         OR (SELECT count(*) FROM public.tournament_seats WHERE tournament_id=tour AND is_active)<>1
+         OR NOT EXISTS(SELECT FROM public.tournament_entries e JOIN public.tournament_seats s ON e.seat_id=s.id
+           JOIN public.tournament_tables t ON t.id=s.tournament_table_id AND t.table_session_id=s.table_session_id
+           JOIN public.seat_draw_receipts x ON x.seat_id=s.id AND x.entry_id=e.id AND x.cancelled_at IS NULL
+           WHERE e.id=second_entry AND s.entry_id=e.id AND e.player_id=guest AND s.player_id=guest
+             AND e.tournament_id=tour AND t.tournament_id=tour AND s.is_active AND e.seat_number=s.seat_number
+             AND x.table_id=t.game_table_id AND e.current_stack=20000 AND s.chip_count=20000)
+         THEN RAISE EXCEPTION 'native reentry cash, seat or stack mismatch'; END IF;
+       PERFORM set_config('fixture.native_reentry','verified',true);
+     END;
+   END IF;
    IF scenario IN ('native_baseline','native_release') AND EXISTS(
      SELECT FROM pg_stat_xact_user_functions
      WHERE schemaname='public' AND funcname ~ '^assistant_' AND calls>0)
@@ -431,6 +516,7 @@ SELECT current_setting('fixture.bot') IN ('contest','staff_food','reminder') AS 
 COMMIT;
 \else
 SELECT 'PASS reproduced mismatched entry table before correction' WHERE current_setting('fixture.mismatch',true)='verified';
+SELECT 'PASS isolated native reentry' WHERE current_setting('fixture.native_reentry',true)='verified';
 SELECT 'PASS native stack without AI' WHERE current_setting('fixture.isolation',true)='verified';
 SELECT 'PASS owner refresh after native reentry' WHERE current_setting('fixture.refresh_result',true)='verified';
 SELECT 'PASS native reentry, replay, current seat and owner fees' WHERE current_setting('fixture.reentry',true)='verified';
