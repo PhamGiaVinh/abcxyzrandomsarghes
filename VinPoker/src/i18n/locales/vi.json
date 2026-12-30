@@ -1,4 +1,26 @@
 {
+  "tourAgenda": {
+    "switchClub": "Đổi CLB sẽ bỏ ảnh và các dòng chưa gửi trên máy này. Tiếp tục?",
+    "title": "Duyệt lịch giải từ ảnh",
+    "reload": "Tải lại",
+    "unknown": "Chưa xác minh được kết quả. Tải lại để kiểm tra quyền và phiên bản trước khi tiếp tục.",
+    "loading": "Đang đọc lịch…",
+    "empty": "Chưa có đề xuất.",
+    "published": "Đã công bố bản {{revision}}",
+    "expired": "Bản {{revision}} đã hết hạn",
+    "approved": "Đã duyệt bản {{revision}} · Chờ công bố",
+    "rejected": "Đã từ chối bản {{revision}}",
+    "waiting": "Bản {{revision}} đang chờ duyệt",
+    "until": "Hạn duyệt và công bố {{time}} · {{zone}}",
+    "approve": "Duyệt bản {{revision}}",
+    "reject": "Từ chối",
+    "publish": "Công bố bản {{revision}}",
+    "deadline": "Hạn duyệt theo giờ máy · {{zone}}",
+    "note": "Chọn thời hạn trước giải đầu tiên. Gửi bản mới sẽ hủy hiệu lực duyệt bản trước.",
+    "submit": "Gửi duyệt {{n}} giải",
+    "confirm": "Công bố bản {{revision}} và tạo {{n}} giải trên lịch CLB?",
+    "intro": "Nhân viên kiểm tra lịch từ ảnh rồi gửi duyệt. Chủ CLB chỉ công bố đúng bản đã duyệt bên dưới."
+  },
   "ownerDigest": {
     "dateLabel": "Ngày báo cáo",
     "latest": "Mới nhất",

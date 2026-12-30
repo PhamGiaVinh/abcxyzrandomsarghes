@@ -1,4 +1,26 @@
 {
+  "tourAgenda": {
+    "switchClub": "切换俱乐部将清除本机图片和未提交的条目。是否继续？",
+    "title": "审核图片赛程",
+    "reload": "重新加载",
+    "unknown": "结果尚未核实。请重新加载以检查权限和版本，再继续操作。",
+    "loading": "正在读取赛程…",
+    "empty": "暂无提案。",
+    "published": "已发布版本 {{revision}}",
+    "expired": "版本 {{revision}} 已过期",
+    "approved": "版本 {{revision}} 已通过 · 待发布",
+    "rejected": "版本 {{revision}} 已拒绝",
+    "waiting": "版本 {{revision}} 待审核",
+    "until": "审核和发布截止时间 {{time}} · {{zone}}",
+    "approve": "批准版本 {{revision}}",
+    "reject": "拒绝",
+    "publish": "发布版本 {{revision}}",
+    "deadline": "按设备时间设置截止时间 · {{zone}}",
+    "note": "截止时间须早于首场比赛。提交新版本后，之前的批准将失效。",
+    "submit": "提交 {{n}} 场比赛供审核",
+    "confirm": "发布版本 {{revision}}，并在俱乐部日历中添加 {{n}} 场比赛？",
+    "intro": "工作人员核对图片中的赛程并提交审核。俱乐部所有者只能发布下方已批准的版本。"
+  },
   "ownerDigest": {
     "dateLabel": "报告日期",
     "latest": "最新报告",

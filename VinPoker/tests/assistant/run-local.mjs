@@ -25,10 +25,11 @@ function run(program, args, input, client = false, childEnv = env) {
 const nativeCron = process.argv[2] === "--pg-cron";
 const foodLedger = process.argv[2] === "--food-ledger-http";
 const staffFoodHttp = foodLedger || process.argv[2] === "--staff-food-http";
+const agendaMode = process.argv[2] === "--archived-agenda";
 const archivedOff = process.argv[2] === "--archived-off";
 const reminderMode = process.argv[2] === "--archived-reminder";
 const archivedOwner = reminderMode || process.argv[2] === "--archived-owner-http";
-const clusterOwner = ["--archived-off","--archived-reminder","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--pg-cron"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
+const clusterOwner = agendaMode || ["--archived-off","--archived-reminder","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--pg-cron"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
 const sql = (query, db = "vp_ai_00") => run("psql", [
   "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,
   "-U", clusterOwner, "-d", db,
@@ -86,7 +87,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", clusterOwner, "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--archived-off","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--quality-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--archived-agenda","--archived-off","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--quality-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -99,7 +100,7 @@ if (nativeCron) {
 ctl("start");
 try {
   sql("CREATE DATABASE vp_ai_00;", "postgres");
-  if (archivedOff || archivedOwner || process.argv[2] === "--archived-schema" || staffFoodHttp) archive: {
+  if (agendaMode || archivedOff || archivedOwner || process.argv[2] === "--archived-schema" || staffFoodHttp) archive: {
     const db = "vinpoker_ops_ai_archive";
     sql("CREATE DATABASE " + db, "postgres");
     Object.assign(env, {
@@ -108,6 +109,13 @@ try {
     });
     run(process.execPath, ["scripts/ops/restore-schema-test-baseline.mjs"], undefined, true);
     const { base: selected, extensions: next, activations } = loadSequence();
+    if (agendaMode) {
+      const { agendaRace } = await import("./agenda-race.mjs");
+      if (next[36] !== "20270130000037_assistant_tour_agenda.sql") throw Error("Unexpected agenda migration");
+      sql("\\i supabase/pending-migrations/" + next[36],db);
+      await agendaRace({sql:q=>sql(q,db),port,env,password});
+      break archive;
+    }
     if (archivedOff) {
       const native = phase => {
         const output = sql("SET track_functions='all'; SET lock_timeout='2s'; SET statement_timeout='15s'; SET fixture.bot='" + phase +
@@ -144,6 +152,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const agenda = next.pop();
+      if (agenda !== "20270130000037_assistant_tour_agenda.sql") throw Error("Unexpected agenda migration");
       const caseRevision = next.pop();
       if (caseRevision !== "20270130000036_assistant_case_revision_order.sql") throw Error("Unexpected ticket revision migration");
       const ownerRecovery = next.pop();
@@ -236,9 +246,11 @@ try {
       sql("\\i supabase/pending-migrations/" + replyRecovery,db);
       sql("\\i supabase/pending-migrations/" + ownerRecovery,db);
       sql("\\i supabase/pending-migrations/" + caseRevision,db);
+      sql("\\i supabase/pending-migrations/" + agenda,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
       checkToolCatalog(query => sql(query, db));
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + agenda,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + caseRevision,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + ownerRecovery,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + replyRecovery,db);

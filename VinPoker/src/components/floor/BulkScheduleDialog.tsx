@@ -1,5 +1,6 @@
 import {observeScheduleAnalysis} from '@/lib/scheduleAnalysisRead';
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Loader2, Trash2, ImagePlus, Wand2, CheckCircle2, AlertCircle, Images } from "lucide-react";
 import {useScheduleBatchCreate} from '@/hooks/useScheduleBatchCreate';
 import {ScheduleBatchRecovery} from './ScheduleBatchRecovery';
+import {AgendaReview,agendaEnabled} from './AgendaReview';
 import {useAuth} from '@/hooks/useAuth';
 import {parseTournamentSchedule} from '@/lib/parsedTournamentSchedule';
 import type { ClubRow } from "./TournamentManagerShared";
@@ -58,8 +60,13 @@ export function BulkScheduleDialog(props:BulkScheduleProps) {
   return <ScopedBulkScheduleDialog key={JSON.stringify([user?.id,props.defaultClubId])} {...props}/>;
 }
 function ScopedBulkScheduleDialog({ clubs, defaultClubId, multiClub, onCreated }:BulkScheduleProps) {
+  const {user}=useAuth();
   const [open, setOpen] = useState(false);
   const [clubId, setClubId] = useState(defaultClubId);
+  const review=agendaEnabled(clubId);
+  const {t}=useTranslation();
+  const [staffClub,setStaffClub]=useState("");
+  const canUpload=!review || staffClub===clubId;
   const [images, setImages] = useState<UploadedImage[]>([]);
   const [parsed, setParsed] = useState<ParsedTour[]>([]);
   const batch=useScheduleBatchCreate(),creating=batch.busy;
@@ -76,7 +83,7 @@ function ScopedBulkScheduleDialog({ clubs, defaultClubId, multiClub, onCreated }
   };
 
   const onFiles = (files: FileList | null) => {
-    if(batch.blocked||batch.busy)return;
+    if(!canUpload||batch.blocked||batch.busy)return;
     if (!files) return;
     const arr: UploadedImage[] = Array.from(files).filter((f) => f.type.startsWith("image/")).map((f) => ({
       id: crypto.randomUUID(), file: f, url: URL.createObjectURL(f), status: "pending" as Status, count: 0,
@@ -93,7 +100,7 @@ function ScopedBulkScheduleDialog({ clubs, defaultClubId, multiClub, onCreated }
   };
 
   const processAll = async () => {
-    if(processingRef.current)return;
+    if(!canUpload||processingRef.current)return;
     const todo = images.filter((i) => i.status === "pending" || i.status === "error");
     if (!todo.length) { toast.info("Không có ảnh mới để phân tích"); return; }
     processingRef.current=true;
@@ -145,7 +152,7 @@ function ScopedBulkScheduleDialog({ clubs, defaultClubId, multiClub, onCreated }
   const removeRow = (id: string) => setParsed((prev) => prev.filter((p) => p.tempId !== id));
 
   const createAll = async () => {
-    if(batch.blocked||creating||processingRef.current)return;
+    if(review||batch.blocked||creating||processingRef.current)return;
     const rows = parsed.filter((p) => p.selected);
     if (!rows.length) return toast.error("Chọn ít nhất 1 giải");
     if (!clubId) return toast.error("Chọn câu lạc bộ");
@@ -190,20 +197,36 @@ function ScopedBulkScheduleDialog({ clubs, defaultClubId, multiClub, onCreated }
         <ScheduleBatchRecovery batch={batch} onRecovered={()=>{setParsed([]);discardImagePreviews();setOpen(false);onCreated();}}/>
         <fieldset disabled={batch.blocked||batch.busy} className="min-w-0 space-y-3">
           <DialogDescription className="text-xs text-muted-foreground">
-            Tải ảnh lịch giải (theo ngày / theo tuần) → AI đọc → sửa lại → tạo. Giải tạo ra là giải thường — sửa được + chỉnh cấu trúc blind như bình thường.
+            {review?t("tourAgenda.intro"):"Tải ảnh lịch giải (theo ngày / theo tuần) → AI đọc → sửa lại → tạo. Giải tạo ra là giải thường — sửa được + chỉnh cấu trúc blind như bình thường."}
           </DialogDescription>
           <p className="text-sm text-muted-foreground">Chỉ tạo lịch giải, chưa có cấu hình blind. Sau khi lưu, mở cấu hình giải để bổ sung blind trước khi bắt đầu clock.</p>
           {multiClub && (
             <div>
               <Label className="text-xs">Câu lạc bộ</Label>
-              <Select value={clubId} onValueChange={setClubId}>
+              <Select value={clubId} onValueChange={next=>{
+                if (next===clubId || processingRef.current) return;
+                if (clubId && (review || agendaEnabled(next)) && (images.length || parsed.length)) {
+                  if (!window.confirm(t("tourAgenda.switchClub"))) return;
+                  discardImagePreviews();
+                  setParsed([]);
+                }
+                setClubId(next);
+              }}>
                 <SelectTrigger className="h-9"><SelectValue placeholder="Chọn CLB" /></SelectTrigger>
                 <SelectContent>{clubs.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
           )}
 
+          {canUpload && <>
           <div
+            role="button" tabIndex={0}
+            onKeyDown={event=>{
+              if (event.target===event.currentTarget && (event.key==="Enter" || event.key===" ")) {
+                event.preventDefault();
+                inputRef.current?.click();
+              }
+            }}
             className="cursor-pointer rounded-lg border-2 border-dashed border-border p-6 text-center transition hover:bg-muted/40"
             onClick={() => inputRef.current?.click()}
             onDragOver={(e) => e.preventDefault()}
@@ -212,7 +235,7 @@ function ScopedBulkScheduleDialog({ clubs, defaultClubId, multiClub, onCreated }
             <ImagePlus className="mx-auto mb-1 h-8 w-8 text-primary" />
             <p className="text-sm font-medium">Kéo thả hoặc bấm để chọn ảnh lịch</p>
             <p className="text-xs text-muted-foreground">PNG/JPG · nhiều ảnh (mỗi ngày / mỗi tuần 1 ảnh)</p>
-            <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => onFiles(e.target.files)} />
+            <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { onFiles(e.target.files); e.target.value=""; }} />
           </div>
 
           {images.length > 0 && (
@@ -241,9 +264,9 @@ function ScopedBulkScheduleDialog({ clubs, defaultClubId, multiClub, onCreated }
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-semibold">Xem &amp; sửa ({selectedCount}/{parsed.length})</span>
-                <Button size="sm" onClick={createAll} disabled={creating||batch.blocked||images.some(i=>i.status==='processing')} className="gap-1 gradient-neon text-primary-foreground border-0">
+                {!review && <Button size="sm" onClick={createAll} disabled={creating||batch.blocked||images.some(i=>i.status==='processing')} className="gap-1 gradient-neon text-primary-foreground border-0">
                   {creating && <Loader2 className="h-4 w-4 animate-spin" />} Tạo {selectedCount} giải
-                </Button>
+                </Button>}
               </div>
               {Object.entries(groups).map(([day, rows]) => (
                 <div key={day} className="space-y-1.5">
@@ -273,6 +296,15 @@ function ScopedBulkScheduleDialog({ clubs, defaultClubId, multiClub, onCreated }
               <p className="text-[11px] text-muted-foreground">Tạo xong, mỗi giải sửa được (tên/giờ/buy-in) + chỉnh cấu trúc blind ở danh sách giải như giải thường.</p>
             </div>
           )}
+          </>}
+          {open && review && user && <AgendaReview club={clubId} viewer={user.id} onStaff={setStaffClub}
+            disabled={creating || batch.blocked || images.some(image=>image.status==="processing")}
+            onPublished={()=>{setParsed([]);discardImagePreviews();onCreated();}}
+            rows={parsed.filter(row=>row.selected).map(row=>({
+              club_id:clubId,name:row.name.trim(),game_type:row.game_type,location:row.venue ?? null,
+              buy_in:row.buy_in===""?NaN:row.buy_in,starting_stack:row.starting_stack===""?NaN:row.starting_stack,
+              start_time:Number.isFinite(Date.parse(row.start_time))?new Date(row.start_time).toISOString():"",
+            }))}/>}
         </fieldset>
       </DialogContent>
     </Dialog>

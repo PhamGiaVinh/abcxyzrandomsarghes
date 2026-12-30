@@ -1,4 +1,26 @@
 {
+  "tourAgenda": {
+    "switchClub": "Changing clubs will discard local images and unsent rows. Continue?",
+    "title": "Review schedule from image",
+    "reload": "Reload",
+    "unknown": "The result is unverified. Reload to check access and the latest version before continuing.",
+    "loading": "Loading schedule…",
+    "empty": "No proposals yet.",
+    "published": "Published version {{revision}}",
+    "expired": "Version {{revision}} expired",
+    "approved": "Version {{revision}} approved · Awaiting publication",
+    "rejected": "Version {{revision}} rejected",
+    "waiting": "Version {{revision}} awaiting review",
+    "until": "Review and publish by {{time}} · {{zone}}",
+    "approve": "Approve version {{revision}}",
+    "reject": "Reject",
+    "publish": "Publish version {{revision}}",
+    "deadline": "Deadline in device time · {{zone}}",
+    "note": "Choose a deadline before the first tournament. A new submission invalidates the previous approval.",
+    "submit": "Submit {{n}} for review",
+    "confirm": "Publish version {{revision}} and add {{n}} tournaments to the club calendar?",
+    "intro": "Staff check the schedule from the image and submit it. The club owner can publish only the approved version below."
+  },
   "ownerDigest": {
     "dateLabel": "Report date",
     "latest": "Latest",

@@ -1,4 +1,26 @@
 {
+  "tourAgenda": {
+    "switchClub": "クラブを変更すると、端末の画像と未送信の行がクリアされます。続けますか？",
+    "title": "画像から読み取った日程の承認",
+    "reload": "再読み込み",
+    "unknown": "結果を確認できません。再読み込みして権限と版を確認してください。",
+    "loading": "日程を読み込み中…",
+    "empty": "提案はまだありません。",
+    "published": "第{{revision}}版を公開済み",
+    "expired": "第{{revision}}版は期限切れです",
+    "approved": "第{{revision}}版を承認済み · 公開待ち",
+    "rejected": "第{{revision}}版を却下済み",
+    "waiting": "第{{revision}}版は承認待ちです",
+    "until": "承認・公開期限 {{time}} · {{zone}}",
+    "approve": "第{{revision}}版を承認",
+    "reject": "却下",
+    "publish": "第{{revision}}版を公開",
+    "deadline": "端末の時刻で期限を設定 · {{zone}}",
+    "note": "最初の大会より前に期限を設定してください。新版を提出すると以前の承認は無効になります。",
+    "submit": "{{n}}件の承認を申請",
+    "confirm": "第{{revision}}版を公開し、クラブの日程に大会を{{n}}件追加しますか？",
+    "intro": "スタッフは画像から読み取った日程を確認して申請します。クラブのオーナーは下記の承認済みの版だけを公開できます。"
+  },
   "ownerDigest": {
     "dateLabel": "レポートの日付",
     "latest": "最新のレポート",

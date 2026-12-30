@@ -197,6 +197,7 @@
   "20270130000034_assistant_reply_recovery.sql": "638e2fddbbb9bf7bf583a33f5c4f2bc04456043f0c8a8ee283efc094165a446b",
   "20270130000035_assistant_owner_recovery.sql": "a51040a3d044453d0dbfbfa9234f59e5b030291c869c13e57be578d707239f32",
   "20270130000036_assistant_case_revision_order.sql": "9d7d476ee74a7b11b12c6879cde23926bbad1d652d89f7133539cfa640b31a4a",
+  "20270130000037_assistant_tour_agenda.sql": "dc54bf6c9424885cb627108bf53f90a77f130e3f4f1895ad97a96ed8ceffe096",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -232,5 +233,6 @@
   "ROLLBACK_20270130000033_assistant_food_totals.sql": "0999c8a230bfb09d5f60824ad767d41b4e4fba56515e702dec22348dcc4aeb89",
   "ROLLBACK_20270130000034_assistant_reply_recovery.sql": "1ef82a230dc85f27cccfc735bb37b3cae2d564307ff4b35051e651046af6057b",
   "ROLLBACK_20270130000035_assistant_owner_recovery.sql": "ef52ca1274e57487882069db5ffbc36a4ef6bfb8f8d68d9350b9c12fe490a2c6",
-  "ROLLBACK_20270130000036_assistant_case_revision_order.sql": "53da8170b311ced362fd0b249df3dba47a2c443e54a1d5c63a1fc7520b0637f5"
+  "ROLLBACK_20270130000036_assistant_case_revision_order.sql": "53da8170b311ced362fd0b249df3dba47a2c443e54a1d5c63a1fc7520b0637f5",
+  "ROLLBACK_20270130000037_assistant_tour_agenda.sql": "fc0eed1f333e8568f6e1fa3ad62d1d6bed6b78a68d1a32a7dd85dcbd7167cd4b"
 }
