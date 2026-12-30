@@ -101,3 +101,38 @@ it("opens the selected flight's re-entries directly from the KPI and closes on b
  try{fireEvent(document,new Event("visibilitychange"));expect(screen.queryByText("R-B2")).toBeNull();}
  finally{hidden.mockRestore()}
 });
+
+it.each([
+  { rows:[{...rows[0],flight:B},...rows.slice(1)] },
+  { rows:[rows[0],rows[1],{...rows[2],again:true}] },
+  { summary:{...scope,event:{...event,uniquePlayers:3}} },
+  { rows:[rows[0],{...rows[1],created:"2026-12-29T10:12:34.123457Z"},rows[2]] },
+  { rows:[rows[0],{...rows[1],created:"2026-12-29T17:12:34.123456+07:00",id:uid(9)},rows[2]] },
+])("hides contradictory flight rows instead of showing misleading receipts %#",async bad=>{
+  h.rpc.mockReturnValueOnce({abortSignal:async()=>({data:{...all,...bad}})});
+  await open();
+  expect(await screen.findByRole("alert")).toHaveTextContent("flightKpi.unknown");
+  expect(screen.queryByText("R-B2")).toBeNull();
+});
+
+it("keeps valid sub-millisecond ordering even with a larger next ID",()=>{
+  const ordered=[rows[0],{...rows[1],created:"2026-12-29T10:12:34.123455Z",id:uid(9)},
+    {...rows[2],created:"2026-12-29T10:12:34.123454Z"}];
+  expect(parseEntryDetail({...all,rows:ordered},scope,null,"all").rows).toEqual(ordered);
+});
+
+it("does not reopen receipt details after the event becomes unverified and recovers",async()=>{
+  Object.defineProperty(HTMLElement.prototype,"scrollIntoView",{value:vi.fn(),configurable:true});
+  const panel=(revision:string)=><FlightEntrySummary clubId={scope.clubId} tournamentId={B} revision={revision}/>;
+  h.rpc.mockReturnValueOnce({abortSignal:async()=>({data:scope})});
+  const view=render(panel("1"));
+  fireEvent.click(await screen.findByRole("button",{name:"flightKpi.flight · flightKpi.reentries"}));
+  await screen.findByText("R-B2");
+  h.rpc.mockReturnValueOnce({abortSignal:async()=>({data:{...scope,event:null}})});
+  view.rerender(panel("2"));
+  await screen.findByText("flightKpi.unknown");
+  h.rpc.mockReturnValueOnce({abortSignal:async()=>({data:scope})});
+  await act(async()=>view.rerender(panel("3")));
+  expect(screen.getByText("flightDetail.open")).toHaveAttribute("aria-expanded","false");
+  expect(h.rpc).toHaveBeenCalledTimes(4);
+});

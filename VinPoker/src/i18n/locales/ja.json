@@ -1921,7 +1921,7 @@
     "prev": "前へ",
     "next": "次へ"
   },
-  "flightKpi": {"title":"フライト別参加数","scope":"支払確認済み、返金を除く","flight":"選択中のフライト","event":"イベント全体","buys":"合計","firstEntries":"初回","reentries":"リエントリー","uniquePlayers":"参加者数","unknown":"未確認"},
+  "flightKpi": {"title":"フライト別参加数","scope":"支払確認済み、返金を除く","flight":"選択中のフライト","event":"イベント全体","buys":"合計","firstEntries":"初回参加","reentries":"リエントリー","uniquePlayers":"実参加人数","unknown":"未確認","rule":"同じフライトで敗退後に再参加した場合だけリエントリーに数えます。別のフライトでは初回参加です。"},
   "financeRead": {
     "forbidden": "このクラブの財務レポートを閲覧する権限がありません。",
     "missingBackend": "サーバーに必要なレポートのバージョンがありません。数値を確認できません。",

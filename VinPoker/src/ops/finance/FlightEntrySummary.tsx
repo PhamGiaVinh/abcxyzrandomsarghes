@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { summary, type Summary, type Kind } from "./flightEntryContract";
+import { compareEntryTime, summary, type Summary, type Kind } from "./flightEntryContract";
 import { FlightEntryDetail } from "./FlightEntryDetail";
 import { FEATURES } from "@/lib/featureFlags";
 import { MetricValue } from "@/components/ui/MetricValue";
@@ -14,8 +14,7 @@ export function FlightEntrySummary(props:Props) {
 
 function FlightReadings({clubId,tournamentId,revision}:Props) {
   const client = useSupabaseClient();
-  const {t,i18n} = useTranslation();
-  const [drill, setDrill] = useState<{selected:string|null;kind:Kind}>();
+  const {t} = useTranslation();
   const [data,setData] = useState<Summary|null|"error">();
   const [syncing,setSyncing] = useState(false);
   const [stale,setStale] = useState(false);
@@ -71,7 +70,7 @@ function FlightReadings({clubId,tournamentId,revision}:Props) {
           const value=summary.parse(response.data);
           if(value.clubId!==clubId||value.tournamentId!==tournamentId)throw Error("SCOPE_MISMATCH");
           setData(previous => previous && previous !== "error" &&
-            Date.parse(previous.asOf) > Date.parse(value.asOf) ? previous : value);
+            compareEntryTime(previous.asOf,value.asOf) > 0 ? previous : value);
         }catch{
           if(!controller.signal.aborted)setData("error");
         }finally{
@@ -94,8 +93,19 @@ function FlightReadings({clubId,tournamentId,revision}:Props) {
   if(data===undefined)return status || null;
   if(data===null)return null;
   if(data==="error"||data.clubId!==clubId||data.tournamentId!==tournamentId)
-    return <p role="alert">{t("flightKpi.unknown")}</p>;
-  return <section className="mt-4 space-y-3 border-t border-white/10 pt-4 text-white">
+    return <div role="alert" className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+      {t("flightKpi.unknown")}
+      <button type="button" className="min-h-11 rounded-lg px-3 font-semibold text-[#ffda94] underline"
+        disabled={syncing} onClick={()=>refresh.current?.()}>{t("flightDetail.refresh")}</button>
+    </div>;
+  return <FlightMetrics key={JSON.stringify([data.eventId,!!data.event])} data={data} status={status}/>;
+}
+
+function FlightMetrics({data,status}:{data:Summary;status:React.ReactNode}) {
+  const {t,i18n} = useTranslation();
+  const {clubId,tournamentId} = data;
+  const [drill, setDrill] = useState<{selected:string|null;kind:Kind}>();
+  return <section className="mt-4 space-y-3 border-t border-white/10 pt-4 text-white [overflow-wrap:anywhere]">
     <h3 className="text-sm font-semibold">{t("flightKpi.title")}</h3>
     {status}
     <p className="text-xs text-[#d4bbb1]">{t("flightKpi.scope")} · {new Date(data.asOf).toLocaleTimeString(i18n.language,{timeZone:"Asia/Ho_Chi_Minh"})} · GMT+7</p>
@@ -105,7 +115,7 @@ function FlightReadings({clubId,tournamentId,revision}:Props) {
         <h4 className="text-xs font-semibold text-[#ffda94]">{t("flightKpi."+group)}</h4>
         {!values?<p>{t("flightKpi.unknown")}</p>:<dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {(["buys","firstEntries","reentries","uniquePlayers"] as const).map(k=>
-            <div key={k} className="relative min-w-0"><dt className="text-xs text-[#d4bbb1]">
+            <div key={k} className="relative min-h-11 min-w-0"><dt className="text-xs text-[#d4bbb1]">
               {FEATURES.ownerFlightEntryDetail && data.event && k!=="uniquePlayers" ?
                 <button type="button" className="text-left underline decoration-[#ffda94]/50 underline-offset-4 after:absolute after:inset-0"
                   aria-label={t("flightKpi."+group)+" · "+t("flightKpi."+k)}
@@ -118,6 +128,7 @@ function FlightReadings({clubId,tournamentId,revision}:Props) {
         </dl>}
       </div>;
     })}
+    <p className="text-xs leading-relaxed text-[#d4bbb1]">{t("flightKpi.rule")}</p>
     {FEATURES.ownerFlightEntryDetail && data.event && <FlightEntryDetail key={[clubId,tournamentId,data.eventId].join(":")} scope={data} drill={drill}/>}
   </section>;
 }
