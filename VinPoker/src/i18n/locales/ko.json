@@ -1769,6 +1769,11 @@
     "finance": "재무"
   },
   "notifications": {
+    "allFeed": "전체",
+    "bulletins": "공지",
+    "discussions": "대화",
+    "groupMessage": "그룹 메시지",
+    "latestLimit": "이 항목의 최근 알림 100개를 표시합니다.",
     "loadError": "알림을 확인할 수 없습니다. 표시된 데이터가 오래되었을 수 있습니다.",
     "retry": "다시 시도",
     "title": "알림",
