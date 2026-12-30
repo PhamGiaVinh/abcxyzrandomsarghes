@@ -1,4 +1,16 @@
 {
+  "directBlock": {
+    "block": "Chặn tin nhắn",
+    "unblock": "Bỏ chặn",
+    "paused": "Bạn đã chặn tin nhắn",
+    "note": "Cả hai sẽ không thể gửi tin riêng cho nhau. Lịch sử trò chuyện vẫn được giữ nguyên.",
+    "resume": "Bạn sẽ cho phép nhắn tin riêng trở lại nếu người kia cũng cho phép.",
+    "confirm": "Xác nhận",
+    "cancel": "Hủy",
+    "retry": "Chưa xác minh được trạng thái. Kiểm tra lại",
+    "loading": "Đang kiểm tra trạng thái…",
+    "unavailable": "Hiện không thể gửi tin trong cuộc trò chuyện này."
+  },
   "ownerDigest": {
     "dateLabel": "Ngày báo cáo",
     "latest": "Mới nhất",

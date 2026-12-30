@@ -3,13 +3,14 @@ import { FEATURES } from "@/lib/featureFlags";
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-const h=vi.hoisted(()=>({actor:'actor-a',session:{access_token:'session-a'},status:null as null|((status:string)=>void),realtime:null as null|((event:{new:unknown})=>void),users:{'actor-a':{id:'actor-a'},'new-scope':{id:'new-scope'}} as Record<string,{id:string}>,recipient:'person-a',read:vi.fn(),write:vi.fn(),upload:vi.fn(),error:vi.fn(),nav:vi.fn()}));
+const h=vi.hoisted(()=>({actor:'actor-a',session:{access_token:'session-a'},status:null as null|((status:string)=>void),realtime:null as null|((event:{new:unknown})=>void),users:{'actor-a':{id:'actor-a'},'new-scope':{id:'new-scope'}} as Record<string,{id:string}>,recipient:'person-a',rpc:vi.fn(),read:vi.fn(),write:vi.fn(),upload:vi.fn(),error:vi.fn(),nav:vi.fn()}));
 vi.mock('react-router-dom',async()=>{const actual=await vi.importActual<typeof import('react-router-dom')>('react-router-dom');return {...actual,useParams:()=>({userId:h.recipient}),useNavigate:()=>h.nav};});
 const translate=(key:string)=>key.startsWith('dmRecovery.') ? viLocale.dmRecovery[key.split('.')[1] as keyof typeof viLocale.dmRecovery] : key;
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:translate,i18n:{language:'vi'}})}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:h.users[h.actor],session:h.session,loading:false})}));
 vi.mock('sonner',()=>({toast:{error:h.error}}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{
+ rpc:h.rpc,
  storage:{from:()=>({upload:h.upload,getPublicUrl:(path:string)=>({data:{publicUrl:`https://test.invalid/${path}`}})})},
  from:(table:string)=>{let action='read',values:unknown;const filters:Record<string,string>={};const q={
   select:()=>q,gte:(_:string,stamp:string)=>{filters.since=stamp;return q;},eq:(key:string,value:string)=>{filters[key]=value;return q;},order:(key:string,o:{ascending:boolean})=>{filters.order=(filters.order||"")+key+":"+o.ascending+";";return q;},or:(v:string)=>{filters.or=v;return q;},limit:(n:number)=>{filters.limit=String(n);return q;},abortSignal:(signal:AbortSignal)=>{initialSignals.push(signal);return q;},
@@ -32,6 +33,32 @@ describe('DirectChat scope and read failures',()=>{
   h.upload.mockReset().mockResolvedValue({data:null,error:null});
  });
 
+ it('keeps history and prevents text and image sends when the current user has blocked the thread',async()=>{
+  const previous=FEATURES.directBlock;
+  Object.assign(FEATURES,{directBlock:true});
+  try {
+   h.rpc.mockResolvedValue({data:{blocked:true,revision:1},error:null});
+   const mounted=render(<MemoryRouter><DirectChat/></MemoryRouter>);
+   await screen.findByText('PRIVATE OLD MESSAGE');
+   await screen.findByText('directBlock.unblock');
+   expect(screen.getByRole('textbox')).toBeDisabled();
+   fireEvent.change(mounted.container.querySelector('input[type=file]')!,{target:{files:[new File(['TEST'],'local.png',{type:'image/png'})]}});
+   expect(h.upload).not.toHaveBeenCalled();
+   expect(h.write).not.toHaveBeenCalled();
+  } finally { Object.assign(FEATURES,{directBlock:previous}); }
+ });
+ it('keeps the draft and clears only a definitively refused new send',async()=>{
+  h.write.mockResolvedValue({data:null,error:{code:'42501',message:'direct_unavailable'}});
+  render(<MemoryRouter><DirectChat/></MemoryRouter>);
+  await screen.findByText('PRIVATE OLD MESSAGE');
+  const field=screen.getByRole('textbox');
+  fireEvent.change(field,{target:{value:'draft'}});
+  fireEvent.keyDown(field,{key:'Enter'});
+  await waitFor(()=>expect(h.error).toHaveBeenCalledWith('directBlock.unavailable'));
+  expect(field).toHaveValue('draft');
+  expect(field).toBeEnabled();
+  expect(screen.queryByText('dmRecovery.check')).toBeNull();
+ });
  const row=(n:number)=>({id:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),chat_id:'chat-a',sender_id:'person-a',kind:'text',content:'Resume '+n,created_at:'2026-10-18T00:00:00.123456Z'});
  it('recovers two missed pages after subscribe and merges a simultaneous echo in server order',async()=>{
   const normal=h.read.getMockImplementation()!,pending=deferred();

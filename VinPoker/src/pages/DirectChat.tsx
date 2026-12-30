@@ -1,3 +1,4 @@
+import { useDirectBlock } from "@/components/groups/DirectBlock";
 import { MessageActions } from "@/components/groups/MessageActions";
 import {messageOrder, olderFilter} from "@/lib/chatOrder";
 import { ThreadSound } from "@/components/groups/ThreadSound";
@@ -62,6 +63,7 @@ const DirectChatScope = () => {
   const { root, text, setText } = useThreadScreen(session, user?.id, "dm", otherId, !busy);
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const block = useDirectBlock(user?.id, chatId, sending || uploading);
   const [loadError,setLoadError]=useState<string|null>(null);
   const [readAttempt,setReadAttempt]=useState(0);
   const [pendingSend,setPendingSend]=useState<DirectTextIntent|null>(null);
@@ -378,7 +380,7 @@ const DirectChatScope = () => {
     finally{sendFlight.current=false;if(current.current)setSending(false);}
   };
   const retryPendingImage = async()=>{
-    if(sendFlight.current||uploadFlight.current||pendingState!=='missing'||pendingSend?.kind!=='image')return;
+    if(block.locked||sendFlight.current||uploadFlight.current||pendingState!=='missing'||pendingSend?.kind!=='image')return;
     const intent=pendingSend;
     sendFlight.current=true;setSending(true);setSendError(null);
     try{
@@ -398,9 +400,18 @@ const DirectChatScope = () => {
     }catch{if(current.current){setPendingState('unknown');setSendError('dmRecovery.image');}}
     finally{sendFlight.current=false;if(current.current)setSending(false);}
   };
+  // A denied new INSERT cannot have committed. An earlier timed-out attempt
+  // with the same ID still needs its normal receipt lookup.
+  const refusedNewSend = (error: {code:string; message:string} | null, intent: DirectTextIntent) => {
+    if (error?.code !== "42501" || error.message !== "direct_unavailable") return false;
+    settleDirectTextIntent(sessionStorage, intent);
+    setPendingSend(null);
+    toast.error(t("directBlock.unavailable"));
+    return true;
+  };
   const send = async () => {
     const content = text.trim();
-    if (!content || !chatId || !user||sendFlight.current||uploadFlight.current||uploading||sendError||pendingSend?.kind==='image') return;
+    if (block.locked || !content || !chatId || !user||sendFlight.current||uploadFlight.current||uploading||sendError||pendingSend?.kind==='image') return;
     if (content.length > 2000) return toast.error(t("directChat.msgMax"));
     sendFlight.current=true;setSending(true);
     let dispatched=false;
@@ -416,6 +427,7 @@ const DirectChatScope = () => {
         .insert<TablesInsert<"direct_messages">>({id:intent.messageId,chat_id:chatId,sender_id:user.id,kind:'text',content,...replyFields(intent.replyTo)})
         .select('*').single()));
       if(!current.current)return;
+      if(!saved && refusedNewSend(error, intent)) return;
       if(error){if(error.code==='23505'){await readPendingMessage(intent);return;}throw error;}
       await acceptMessage(intent,data);
     }catch {
@@ -430,7 +442,7 @@ const DirectChatScope = () => {
   const onPickImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || !chatId || !user || uploadFlight.current || sendFlight.current
+    if (block.locked || !file || !chatId || !user || uploadFlight.current || sendFlight.current
       || pendingSend || sendError || busy || loadError || !current.current) return;
     if (!file.type.startsWith("image/")) return toast.error(t("directChat.imgOnly"));
     if (file.size > 8 * 1024 * 1024) return toast.error(t("directChat.max8"));
@@ -457,6 +469,7 @@ const DirectChatScope = () => {
         .insert<TablesInsert<"direct_messages">>({id:intent.messageId,chat_id:chatId,sender_id:user.id,kind:'image',content,...replyFields(intent.replyTo)})
         .select('*').single()));
       if(!current.current)return;
+      if(refusedNewSend(error, intent)) return;
       if(error){if(error.code==='23505'){await readPendingMessage(intent);return;}throw error;}
       await acceptMessage(intent,data);
     } catch (err: unknown) {
@@ -500,6 +513,7 @@ const DirectChatScope = () => {
         <ThreadFind history={scrollRef} paging={{ more, busy: paging, failed: pageFailed, load: loadOlder }} messages={msgs}/>
       </div>
 
+      {block.control}
       {(sync==="failed" || disconnected) && <div role="alert" className="flex items-center gap-2 border-b px-3 py-1 text-sm">
         <span className="min-w-0 flex-1">{t(disconnected ? "dmResume.disconnected" : "dmResume.failed")}</span>
         <Button variant="outline" className="h-auto min-h-11 whitespace-normal" disabled={sync==="loading"} onClick={()=>retrySync.current?.()}>{t(sync==="loading" ? "dmResume.loading" : "dmResume.retry")}</Button>
@@ -544,7 +558,7 @@ const DirectChatScope = () => {
       {(pendingSend||sendError)&&<div role="alert" className="space-y-2 border-t border-border py-2 text-sm">
         <p>{t(sendError??(pendingState==='missing'?(pendingSend?.kind==='image'?'dmRecovery.missingImage':'dmRecovery.missing'):'dmRecovery.unverified'))}</p>
         {pendingSend&&<Button className="h-auto min-h-11 max-w-full whitespace-normal" variant="outline" disabled={sending} onClick={()=>void checkPending()}>{t('dmRecovery.check')}</Button>}
-        {pendingSend?.kind==='image'&&pendingState==='missing'&&<Button className="h-auto min-h-11 max-w-full whitespace-normal" variant="outline" disabled={sending} onClick={()=>void retryPendingImage()}>{t('dmRecovery.retry')}</Button>}
+        {pendingSend?.kind==='image'&&pendingState==='missing'&&<Button className="h-auto min-h-11 max-w-full whitespace-normal" variant="outline" disabled={block.locked || sending} onClick={()=>void retryPendingImage()}>{t('dmRecovery.retry')}</Button>}
       </div>}
       <div className="flex items-end gap-2 p-2">
         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickImage} />
@@ -552,7 +566,7 @@ const DirectChatScope = () => {
           variant="ghost" className="size-11 shrink-0 dark:text-[#edcb94]"
           size="icon"
           onClick={() => fileRef.current?.click()}
-          disabled={uploading || sending||!!pendingSend||!!sendError}
+          disabled={block.locked || uploading || sending||!!pendingSend||!!sendError}
           title={t("directChat.sendImg")}
         >
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
@@ -563,9 +577,9 @@ const DirectChatScope = () => {
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
           placeholder={t("directChat.typeMsg")}
           maxLength={2000}
-          disabled={sending || uploading||pendingSend?.kind==='image'||(!!pendingSend&&pendingState!=='missing')}
+          disabled={block.locked || sending || uploading||pendingSend?.kind==='image'||(!!pendingSend&&pendingState!=='missing')}
         />
-        <Button aria-label={t("threadActions.send")} onClick={send} disabled={!text.trim() || sending||!!sendError||pendingSend?.kind==='image'||(!!pendingSend&&pendingState!=='missing')} className={threadSend}>
+        <Button aria-label={t("threadActions.send")} onClick={send} disabled={block.locked || !text.trim() || sending||!!sendError||pendingSend?.kind==='image'||(!!pendingSend&&pendingState!=='missing')} className={threadSend}>
           <Send className="w-4 h-4" />
         </Button>
       </div>
