@@ -437,6 +437,9 @@ if (Deno.args[0] === "reminder") {
     if (!text.includes("Tra cứu riêng đã ghi nhận · 2 tài khoản VinPoker · Vé 1 · Món 1 · Hành trình 1")) {
       throw Error("missing linked lookup cohort");
     }
+    if (!text.includes("Doanh thu F&B sau giảm trừ do hủy · Bot tạo 0 ₫ · Nhân viên tạo có AI hỗ trợ 0 ₫") ||
+      text.includes("Chưa có số đối soát trong bản tin")) throw Error("missing verified F&B totals");
+    console.log("PASS owner message includes both verified zero F&B groups");
     if (!text.includes("Tiết kiệm ước tính · Chưa đủ dữ liệu · Đã đo 1/10 phiếu") ||
       !text.includes("Thiếu thời gian xử lý và sửa lại: 8 · Thiếu mẫu thủ công: 1") ||
       !text.includes("Trong 10 phiếu đủ điều kiện: AI 0 · Nhân viên 10") ||

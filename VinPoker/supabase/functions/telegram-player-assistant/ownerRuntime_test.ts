@@ -477,6 +477,26 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
   ) throw Error("digest length " + text.length + " unpaired surrogate " + /[\ud800-\udfff]/u.test(text));
 });
 
+Deno.test("Owner reports separate signed F&B receipts after cancellations only for a complete pair", async () => {
+  for (const [foodRevenue, expected] of [
+    [{ bot: -40000, assisted: 130000 }, "Bot tạo −40.000 ₫ · Nhân viên tạo có AI hỗ trợ 130.000 ₫"],
+    [{ bot: 0, assisted: 0 }, "Bot tạo 0 ₫ · Nhân viên tạo có AI hỗ trợ 0 ₫"],
+    [{ bot: 90000 }, null],
+    [{ bot: 1.5, assisted: 100 }, null],
+    [{ bot: "90000", assisted: 100 }, null],
+    [{ bot: 100, assisted: Number.MAX_SAFE_INTEGER + 1 }, null],
+  ] as const) {
+    const f = fixture("ok", { foodRevenue });
+    f.enable();
+    if (await f.runtime.dispatch() !== "accepted" || f.sends.length !== 1) throw Error("send");
+    const text = f.sends[0];
+    const label = "Doanh thu F&B sau giảm trừ do hủy · ";
+    if (expected ? !text.includes(label + expected) || text.includes("Chưa có số đối soát")
+      : text.includes(label) || !text.includes("Chưa có số đối soát")) throw Error("F&B coverage");
+    if (!text.endsWith("&supportRevision=1#support-day")) throw Error("revision");
+  }
+});
+
 Deno.test("Owner distinguishes the bot share of registrations from financial contribution", async () => {
   for (const [orders, botOrders, expected] of [
     [6, 3, "3/6 (50%)"], [3, 1, "1/3 (33,3%)"], [2, 0, "0/2 (0%)"],

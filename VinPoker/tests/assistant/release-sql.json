@@ -215,6 +215,7 @@
   "20270130000052_assistant_operating_sources.sql": "219eba9a03aa0da27eef941bfb82bce5ba9e3d3b0c3c0ce60cfe03a66cec093a",
   "20270130000053_assistant_finance_match.sql": "03eac11bbb8925d7b0836b5ddb5f01599398f1f17ec12c91720294d2738bfad4",
   "20270130000054_assistant_individual_payout.sql": "4bf42e555d5947cfba7070c7c8a52294e209913dee4e9968f56328f583eae0ed",
+  "20270130000055_assistant_owner_food_revenue.sql": "804f5277c93b1d60ddd5d60a34305b0dc9c3ec129ae6015632dbc127784b9f0f",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -268,5 +269,6 @@
   "ROLLBACK_20270130000051_assistant_payroll_sources.sql": "1e8bc939f8574493c7b138d97c856147d41fb6eb4a3c94e254c3bcd5739ea9d7",
   "ROLLBACK_20270130000052_assistant_operating_sources.sql": "bb11bb2f0f32f35428941f35fa496e1272328ed488f70cc4e8e91c79056accc5",
   "ROLLBACK_20270130000053_assistant_finance_match.sql": "65f6df12080dccb3943e69123193e332a57e515f4403eed49f576384d54f5c61",
-  "ROLLBACK_20270130000054_assistant_individual_payout.sql": "d7112d7237e06e620e450d70c71db6d69e517d5a1f97404c9ce697a6325a2835"
+  "ROLLBACK_20270130000054_assistant_individual_payout.sql": "d7112d7237e06e620e450d70c71db6d69e517d5a1f97404c9ce697a6325a2835",
+  "ROLLBACK_20270130000055_assistant_owner_food_revenue.sql": "d25e46fe7205c5e7a55041edcc61a77201838eeb1b07b07303af0ac12f92aa68"
 }

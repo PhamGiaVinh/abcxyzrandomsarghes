@@ -72,6 +72,9 @@ BEGIN
  SET LOCAL ROLE service_role;
  IF public.assistant_owner_claim(a,333) IS NOT NULL THEN RAISE EXCEPTION 'wrong bot'; END IF;
  job:=public.assistant_owner_claim(a,222);
+ IF job->'foodRevenue' IS DISTINCT FROM '{"bot":0,"assisted":0}'::jsonb
+ OR job ?| ARRAY['foodSales','assistedFoodSales']
+ THEN RAISE EXCEPTION 'missing frozen food totals or exposed sources'; END IF;
  IF job->>'supportAccepted' IS DISTINCT FROM '4' OR job->>'contacts' IS DISTINCT FROM '5'
  OR job ? 'telegramServed' OR job ? 'privateLookups' OR strpos(job::text,'422:')>0
  OR jsonb_array_length(snap->'supportAccepted') IS DISTINCT FROM 4

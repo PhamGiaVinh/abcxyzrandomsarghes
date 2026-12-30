@@ -192,6 +192,12 @@ export function createOwnerRuntime(
         return "Telegram đã nhận phản hồi cho " + total + " tài khoản · Chỉ CSKH " + supportOnly +
           " · Chỉ tra cứu " + lookupOnly + " · Cả hai " + both;
       };
+      const revenue = job.foodRevenue;
+      const money = (v: number) => (v < 0 ? "−" : "") + Math.abs(v).toLocaleString("vi-VN") + " ₫";
+      const contribution = Number.isSafeInteger(revenue?.bot) && Number.isSafeInteger(revenue?.assisted)
+        ? "Doanh thu F&B sau giảm trừ do hủy · Bot tạo " + money(revenue.bot) +
+          " · Nhân viên tạo có AI hỗ trợ " + money(revenue.assisted)
+        : "Đóng góp tài chính · Chưa có số đối soát trong bản tin";
       const brief = [
         "CSKH · " + clubLabel(job.name),
         job.day + " · Bản " + count(job.revision),
@@ -209,7 +215,7 @@ export function createOwnerRuntime(
         count(orderSubset(job.reentries)) + " · Lần đầu: " +
         (withinOrders(job.reentries) ? count(job.orders - job.reentries) : "—"),
         "Tỷ trọng đăng ký qua bot · " + registrationShare,
-        "Đóng góp tài chính · Chưa có số đối soát trong bản tin",
+        contribution,
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
         " đêm · Chuyến xe: " + count(job.rides),
       ];

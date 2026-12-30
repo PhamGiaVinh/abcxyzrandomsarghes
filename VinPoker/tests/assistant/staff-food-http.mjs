@@ -284,6 +284,13 @@ async function checkBalances({sql,club,proprietor,staff,guest,table,menu,order,t
   check(third.foodSales,0,15000,15000,[{...bot,sale:false,cancel:botCancel}]);
   check(third.assistedFoodSales,0,0,0,[]);
   assert.deepEqual(await read(earlier),first);
+  for (const [scope,botNet] of [[earlier,15000],[later,-15000]]) {
+    const totals=sql(`SELECT public.assistant_owner_food_revenue(report)
+      FROM public.assistant_owner_support_days WHERE club_id='${club}' AND business_day='${scope.p_day}'
+        AND revision=${scope.p_revision}`);
+    assert.deepEqual(JSON.parse(totals),{bot:botNet,assisted:0});
+  }
+  console.log("PASS signed owner F&B delivery totals match frozen native receipts across the cutoff");
   console.log("PASS separate native sales, same-window cancellation, prior sale reversal at cutoff, retry, denied actors and immutable versions");
 
   const botBlock=owner.getByText("Doanh thu F&B từ đơn bot tạo",{exact:true}).locator("..");
