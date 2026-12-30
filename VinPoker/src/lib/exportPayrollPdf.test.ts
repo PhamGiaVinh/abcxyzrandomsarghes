@@ -50,3 +50,14 @@ describe("legacy payroll preview", () => {
     expect(html).toContain("&lt;b&gt;HSOP&lt;/b&gt;");
   });
 });
+
+it('retains small fractions of an hour in individual and summary payroll previews', () => {
+  const sample = {...row, total_hours: 8.58, regular_hours: 8.56, ot_hours: 0.02, ot_pay_vnd: 1500};
+  const single = buildPayrollPreviewHtml([sample], 'TEST', '12/2026', sample.dealer_id);
+  expect(single).toContain('8.58 giờ');
+  expect(single).toContain('8.56 giờ');
+  expect(single).toContain('0.02 giờ');
+  const summary = buildPayrollPreviewHtml([sample], 'TEST', '12/2026');
+  expect(summary).toContain('8.58h');
+  expect(summary).toContain('0.02h');
+});
