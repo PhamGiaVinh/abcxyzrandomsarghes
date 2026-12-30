@@ -71,6 +71,24 @@ BEGIN
        direction,method,purpose,amount,applied_amount,actor_id,idempotency_key,created_at)
      VALUES(a,tour,reg,till,'in','cash','buyin',117000,117000,owner_a,'TESTFEE'||n,stamp+interval '2 minutes');
    END LOOP;
+   -- Historical TEST order collected before this day and cancelled just before cutoff.
+   -- The counter sale belongs to the club, but neither AI origin.
+   DECLARE meal uuid:=gen_random_uuid(); quote uuid:=gen_random_uuid(); registered uuid;
+     paid timestamptz:=hi-interval '24 hours 30 minutes'; reversed timestamptz:=hi-interval '1 microsecond';
+   BEGIN
+     SELECT registration_id INTO STRICT registered FROM public.tournament_entries WHERE id=first_entry;
+     INSERT INTO public.fnb_settings(club_id,fnb_in_club_net) VALUES(a,true)
+       ON CONFLICT(club_id) DO UPDATE SET fnb_in_club_net=true;
+     PERFORM floor_private.fnb_cash_event_gate_v1(a);
+     INSERT INTO public.fnb_orders(id,club_id,source,status,client_request_id,subtotal_vnd,paid_by,paid_at,created_at)
+     VALUES(meal,a,'counter','paid','assistant:'||quote::text,70000,owner_a,paid,paid-interval '2 minutes'),
+       (gen_random_uuid(),a,'counter','paid','TEST independent counter',45000,owner_a,hi-interval '1 hour',hi-interval '2 hours');
+     UPDATE public.fnb_orders SET status='cancelled',cancelled_by=owner_a,cancelled_at=reversed WHERE id=meal;
+     INSERT INTO public.assistant_fnb_quotes(id,binding,registration_id,request_id,destination,terms,expires_at,order_id,confirmed_at)
+     VALUES(quote,link,registered,819,'{}','{"currency":"VND","method":"cash","total":70000}',paid,meal,paid-interval '3 minutes');
+     INSERT INTO public.fnb_order_events(order_id,club_id,action,old_status,new_status,actor,created_at)
+     VALUES(meal,a,'paid','pending','paid',owner_a,paid),(meal,a,'cancelled','paid','cancelled',owner_a,reversed);
+   END;
    -- Paid but waiting for a seat belongs to Finance only. Never merge unlike cohorts.
    BEGIN
      DECLARE waiting_player uuid:=gen_random_uuid();
@@ -190,6 +208,10 @@ BEGIN
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
  snap:=public.assistant_owner_support(a,d);
+ IF snap#>>'{foodSales,afterCancellations}' IS DISTINCT FROM '-70000'
+ OR snap#>>'{foodSales,priorPeriodReversals}' IS DISTINCT FROM '70000'
+ OR snap#>>'{assistedFoodSales,afterCancellations}' IS DISTINCT FROM '0'
+ THEN RAISE EXCEPTION 'prior-day F&B attribution'; END IF;
  IF snap->'supportAccepted' IS DISTINCT FROM '["422:1"]'::jsonb OR snap ? 'telegramServed'
  -- The quality fixture's three replies finish the following day.
  OR snap#>'{activity,unconfirmed}' IS DISTINCT FROM '["422:71","731:1","731:2","731:3"]'::jsonb

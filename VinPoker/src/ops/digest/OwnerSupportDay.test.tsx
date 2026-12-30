@@ -638,6 +638,51 @@ const saleSource = {
   amount: 120000, sale: false,
 };
 const saleReport = { sales: 0, reversals: 120000, review: [], sources: [saleSource] };
+it.each(["ok","moved","missing","duplicate","wrongPayment","unresolved","noReply","noSource","legacy","oldRevision"])(
+  "matches F&B origin with the same operating revision · %s",async mode=>{
+    const other=crypto.randomUUID(), counter=crypto.randomUUID();
+    const staff={order:other,amount:50000,sale:true,payment:crypto.randomUUID(),cancel:crypto.randomUUID(),
+      ticket:crypto.randomUUID(),reply:mode==="noReply"?undefined:crypto.randomUUID()};
+    const bot={...saleReport,afterCancellations:-120000,priorPeriodReversals:120000};
+    const assisted={sales:50000,reversals:50000,review:[],afterCancellations:0,priorPeriodReversals:0,
+      sources:[{...staff,payment:mode==="duplicate"?saleSource.payment:staff.payment}]};
+    render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,
+      registrations:0,attendance:0,entries:0,staffCount:0,rakeAmount:0,fnbAmount:-95000,
+      snapshot:{...digest.snapshot!,revision:mode==="oldRevision"?2:1,asOf:data.generatedAt,serviceFee:0}}} />);
+    rpc.mockResolvedValueOnce({data:{...data,crmSource,
+      foodSales:mode==="unresolved"?{sales:null,reversals:null,sources:[],review:[saleSource.order]}:mode==="legacy"?saleReport:bot,
+      assistedFoodSales:mode==="noSource"?undefined:assisted}});
+    load();
+    const morning=within(await screen.findByRole("navigation",{name:"Tóm tắt đầu ngày"}));
+    if(mode==="ok"){
+      fireEvent.click(morning.getByRole("button",{name:"Đơn bot tạo · -120.000 ₫"}));
+      expect(screen.getByText("Thu kỳ trước · "+saleSource.payment).closest("details")?.open).toBe(true);
+      fireEvent.click(morning.getByRole("button",{name:"Nhân viên tạo có AI hỗ trợ · 0 ₫"}));
+      expect(screen.getByText("Phản hồi nhân viên · "+staff.reply).closest("details")?.open).toBe(true);
+    }
+    if(["duplicate","noReply","noSource","legacy","unresolved"].includes(mode))
+      expect(morning.queryByText(/-120.000/)).toBeNull();
+    if(mode==="oldRevision"){
+      expect(screen.queryByText("Xem đăng ký, chấm công và F&B")).toBeNull();return;
+    }
+    const moved=mode==="moved";
+    rpc.mockResolvedValueOnce({data:{artifact:digest.digestId,guests:[],staff:[],food:[
+      {id:mode==="missing"?crypto.randomUUID():saleSource.order,paid:0,cancelled:moved?119999:120000},
+      {id:other,paid:mode==="wrongPayment"?0:50000,cancelled:mode==="wrongPayment"?0:50000},
+      {id:counter,paid:moved?24999:25000,cancelled:0},
+    ]}});
+    fireEvent.click(screen.getByText("Xem đăng ký, chấm công và F&B"));
+    const result=within(await screen.findByRole("region",{name:"Nguồn đơn F&B",hidden:true}));
+    if(mode==="ok"){
+      expect(result.getByText("Khớp từng khoản thu và hủy · 2/2 đơn")).toBeTruthy();
+      expect(result.getByText("Ngoài hai nhóm · 1 đơn")).toBeTruthy();
+      expect(result.getByText("Thu kỳ trước · "+saleSource.payment)).toBeTruthy();
+      expect(result.getByText("Hủy · "+staff.cancel)).toBeTruthy();
+    }else if(["moved","missing","wrongPayment"].includes(mode)){
+      expect(result.getByText("Cần kiểm tra · 1/2 đơn")).toBeTruthy();
+      expect(result.getByText(mode==="missing"?"Thiếu mã đơn trong sổ CLB":"Lệch khoản thu hoặc hủy")).toBeTruthy();
+    }else expect(result.getByText("Chưa đủ chứng từ để tách nguồn đơn F&B.")).toBeTruthy();
+  });
 it("shows prior-day collection separately from the reversal, with receipt IDs", async () => {
   render(panel());
   rpc.mockResolvedValueOnce({ data: { ...data, foodSales: saleReport } });

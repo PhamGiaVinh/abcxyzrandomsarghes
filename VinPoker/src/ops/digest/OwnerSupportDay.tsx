@@ -12,7 +12,7 @@ import { FlightReview, EntryCheckins, CustomerRatings, feedbackSchema, Registrat
 import Bundles from "./OwnerSupportDayBundles";
 import OwnerSupportDayPeriod from "./OwnerSupportDayPeriod";
 import BotTours from "./OwnerSupportDayTours";
-import FoodSales from "./OwnerSupportDayFoodSales";
+import FoodSales,{MorningFood} from "./OwnerSupportDayFoodSales";
 import Queue, { Policy } from "./OwnerSupportDayQueue";
 import { Timing, timingSchema, timingMatchesSources } from "./OwnerSupportDayTiming";
 import Work from "./OwnerSupportDayWork";
@@ -770,7 +770,7 @@ const schema = z.object({
   ) &&
   new Set([...r.sources.waiting, ...r.sources.assigned]).size === r.backlog
 );
-export type SupportDaySource = Pick<z.infer<typeof schema>, "day" | "timezone" | "start" | "endExclusive" | "revision" | "generatedAt" | "crmSource" | "registrations">;
+export type SupportDaySource = Pick<z.infer<typeof schema>, "day" | "timezone" | "start" | "endExclusive" | "revision" | "generatedAt" | "crmSource" | "registrations" | "foodSales" | "assistedFoodSales">;
 function duration(seconds: number) {
   if (seconds < 60) return seconds + " giây";
   const hours = Math.floor(seconds / 3600);
@@ -859,6 +859,7 @@ function Morning({club,report,onDenied}:{club:string;report:z.infer<typeof schem
   function jump(button:HTMLButtonElement,key:string) {
     const target=button.closest("[data-support-panel]")?.querySelector<HTMLElement>(`[data-morning="${key}"]`);
     if (!target) return;
+    if (key==="food-bot" || key==="food-staff") target.querySelectorAll("details").forEach(d=>{d.open=true;});
     if (key==="cases") target.querySelectorAll<HTMLDetailsElement>("details[data-morning^='case-']").forEach(d=>{d.open=true;});
     if (target instanceof HTMLDetailsElement) target.open=true;
     const focus=target instanceof HTMLDetailsElement ? target.querySelector("summary") : target;
@@ -889,6 +890,7 @@ function Morning({club,report,onDenied}:{club:string;report:z.infer<typeof schem
       {!!count("unknown") && <button className="min-h-11 text-amber-200 underline" type="button" onClick={e=>jump(e.currentTarget,"case-unknown")}>Chưa phân loại · {count("unknown")}</button>}
       {!!review && <button className="min-h-11 text-amber-200 underline" type="button" onClick={e=>jump(e.currentTarget,"seat-review")}>Cần kiểm tra ghế · {review}</button>}
     </div>
+    <MorningFood value={report.foodSales} assisted={report.assistedFoodSales} jump={jump} />
     <p className="text-xs leading-5 text-white/75">Telegram đã tiếp nhận tin, chưa biết khách đã đọc. Tỷ lệ AI tính trên yêu cầu mới trong ngày. Phiếu gồm cả tồn cũ. Ghế tính toàn CLB tại lúc đối chiếu. Dấu — là thiếu dữ liệu.</p>
     <div className="flex flex-wrap gap-x-4 text-sm text-emerald-200">
       {ids.length ? <button type="button" disabled={effort==="loading"} className="min-h-11 underline" onClick={readEffort}>

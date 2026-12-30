@@ -26,27 +26,91 @@ const sales = z.object({
     r.reversals === r.sources.reduce((n, s) => n + (s.cancel ? s.amount : 0), 0);
 });
 
-export default function FoodSales({ value, assisted }: { value: unknown; assisted?: unknown }) {
-  const bot = sales.safeParse(value);
-  const staff = sales.safeParse(assisted);
-  const ids = (r: z.infer<typeof sales>) => [...r.review,
-    ...r.sources.flatMap(s => [s.order, s.payment, ...(s.cancel ? [s.cancel] : [])])];
-  if (bot.success && staff.success) {
-    const automatic = new Set(ids(bot.data));
-    if (ids(staff.data).some(id => automatic.has(id))) {
-      return <p>Cần đối soát F&B vì có chứng từ trùng giữa hai nguồn.</p>;
-    }
-  }
+type Inputs={value:unknown;assisted?:unknown};
+type GroupData=z.infer<typeof sales>;
+type LedgerEntry={id?:string;paid?:number;cancelled?:number};
+
+function readGroups({value,assisted}:Inputs) {
+  const bot=sales.safeParse(value).data;
+  const staff=sales.safeParse(assisted).data;
+  const ids=(r:GroupData)=>[...r.review,...r.sources.flatMap(s=>[s.order,s.payment,...(s.cancel?[s.cancel]:[])])];
+  const automated=new Set(bot?ids(bot):[]);
+  const overlap=!!staff && ids(staff).some(id=>automated.has(id));
+  const complete=!overlap && bot?.afterCancellations!==undefined && staff?.afterCancellations!==undefined &&
+    staff.sources.every(s=>s.ticket && s.reply);
+  return {bot,staff,overlap,complete};
+}
+
+export function MorningFood({jump,...inputs}:Inputs & {jump:(button:HTMLButtonElement,key:string)=>void}){
+  const {bot,staff,complete}=readGroups(inputs);
+  if(!complete)return <p className="text-sm text-white/75">F&amp;B sau giảm trừ · Chưa đủ chứng từ theo nguồn tạo đơn</p>;
+  return <div className="space-y-1 border-t border-white/10 pt-2 text-sm">
+    <p>F&amp;B sau giảm trừ · Theo ngày thu và hủy</p>
+    <div className="grid gap-2 sm:grid-cols-2">
+      {[bot,staff].map((group,i)=><button type="button" key={i}
+        onClick={e=>jump(e.currentTarget,i?"food-staff":"food-bot")}
+        className="min-h-11 rounded-lg bg-white/5 px-3 py-2 text-left tabular-nums underline">
+        {i?"Nhân viên tạo có AI hỗ trợ":"Đơn bot tạo"} · {group.afterCancellations.toLocaleString("vi-VN")} ₫
+      </button>)}
+    </div>
+    <p className="text-xs text-white/75">Gồm cả đơn tạo trước ngày báo cáo. Số âm có thể do hủy khoản thu kỳ trước.</p>
+  </div>;
+}
+
+export function FoodOriginCheck({ledger,...inputs}:Inputs & {ledger:LedgerEntry[]}){
+  const {bot,staff,complete}=readGroups(inputs);
+  const byOrder=new Map(ledger.map(row=>[row.id,row]));
+  const rows=complete?[bot,staff].flatMap((group,i)=>group.sources.map(source=>{
+    const row=byOrder.get(source.order);
+    const problem=!row?"Thiếu mã đơn trong sổ CLB":
+      row.paid!==(source.sale?source.amount:0) || row.cancelled!==(source.cancel?source.amount:0)
+        ?"Lệch khoản thu hoặc hủy":null;
+    return {source,problem,assisted:i===1};
+  })):[];
+  const issues=rows.filter(row=>row.problem);
+  const outside=ledger.length-rows.filter(row=>byOrder.has(row.source.order)).length;
+  return <section aria-label="Nguồn đơn F&B" className="my-2 space-y-1 rounded-lg border border-white/15 p-3">
+    <h4 className="font-semibold">Đối chiếu với đơn F&amp;B trong CRM</h4>
+    {!complete?<p>Chưa đủ chứng từ để tách nguồn đơn F&amp;B.</p>:<>
+      {issues.length?<p className="text-amber-200">Cần kiểm tra · {issues.length}/{rows.length} đơn</p>:
+        rows.length?<p>Khớp từng khoản thu và hủy · {rows.length}/{rows.length} đơn</p>:
+          <p>Không có khoản thu hoặc hủy từ hai nhóm đơn AI.</p>}
+      <p>Ngoài hai nhóm · {outside} đơn</p>
+      <p className="text-xs text-white/75">Đơn đã khớp nằm trong sổ CLB. Không cộng thêm vào doanh thu. Hủy đơn chưa xác nhận hoàn tiền.</p>
+      {rows.length>0 && <details>
+        <summary className="cursor-pointer py-2">Xem mã đơn và chứng từ theo nguồn</summary>
+        <ul className="max-h-72 divide-y divide-white/10 overflow-auto">
+          {[...issues,...rows.filter(row=>!row.problem)].map(({source:s,problem,assisted})=>{
+            const row=byOrder.get(s.order);
+            return <li key={s.order} className="break-all py-2">
+              <p>{assisted?"Nhân viên tạo có AI hỗ trợ":"Bot tạo"} · {s.order}</p>
+              {problem && <p className="text-amber-200">{problem}</p>}
+              <p>CRM · Thu {(s.sale?s.amount:0).toLocaleString("vi-VN")} ₫ · Hủy {(s.cancel?s.amount:0).toLocaleString("vi-VN")} ₫</p>
+              {row && problem && <p>Sổ CLB · Thu {row.paid.toLocaleString("vi-VN")} ₫ · Hủy {row.cancelled.toLocaleString("vi-VN")} ₫</p>}
+              <p>{s.sale?"Thu trong kỳ":"Thu kỳ trước"} · {s.payment}</p>
+              {s.cancel && <p>Hủy · {s.cancel}</p>}
+              {assisted && <p>Phiếu · {s.ticket} · Phản hồi · {s.reply}</p>}
+            </li>;
+          })}
+        </ul>
+      </details>}
+    </>}
+  </section>;
+}
+
+export default function FoodSales(inputs:Inputs) {
+  const {bot,staff,overlap}=readGroups(inputs);
+  if(overlap)return <p>Cần đối soát F&B vì có chứng từ trùng giữa hai nguồn.</p>;
   return <>
-    {bot.success ? <Group r={bot.data} /> : <p>Chưa đối soát được doanh thu F&B do bot tạo.</p>}
-    {staff.success && staff.data.sources.every(s => s.ticket && s.reply)
-      ? <Group r={staff.data} assisted />
+    {bot ? <Group r={bot} /> : <p>Chưa đối soát được doanh thu F&B do bot tạo.</p>}
+    {staff && staff.sources.every(s => s.ticket && s.reply)
+      ? <Group r={staff} assisted />
       : <p>Chưa đối soát được doanh thu F&B có AI hỗ trợ.</p>}
   </>;
 }
 
 function Group({ r, assisted }: { r: z.infer<typeof sales>; assisted?: boolean }) {
-  return <section className="space-y-2 border-t border-white/10 py-3 text-sm">
+  return <section tabIndex={-1} data-morning={assisted?"food-staff":"food-bot"} className="space-y-2 border-t border-white/10 py-3 text-sm">
     <h4 className="font-semibold">{assisted ? "Doanh thu F&B từ đơn nhân viên tạo có AI hỗ trợ" : "Doanh thu F&B từ đơn bot tạo"}</h4>
     {assisted && <p>Chỉ gồm đơn khách xác nhận gắn với phiếu chuyển từ AI cho nhân viên. Khoản thu này chưa chứng minh AI làm tăng doanh thu.</p>}
     <p>Tính theo ngày thu và ngày hủy, gồm cả đơn tạo trước đó. Loại đơn tặng.</p>
