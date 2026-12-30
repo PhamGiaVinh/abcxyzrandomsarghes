@@ -1,3 +1,4 @@
+import { WorkDraftScope, useWorkDraftScope } from "@/components/groups/WorkDraftScope";
 import { ClubMembershipPicker } from "@/components/ClubMembershipPicker";
 import { DealerSchedule } from "./DealerSchedule";
 import { useTranslation } from "react-i18next";
@@ -26,8 +27,10 @@ import { BackButton } from "@/components/BackButton";
  */
 export default function DealerAppShell() {
   const { t } = useTranslation();
-  const { user, isAdmin, isClubOwner, loading: authLoading } = useAuth();
+  const { user, session, isAdmin, isClubOwner, loading: authLoading } = useAuth();
   const { loading, source, dealer, memberships, unavailable, retry, selectionLost, setSelectedDealerId } = useDealerLink(true);
+  const drafts = useWorkDraftScope(user?.id, session, source === "live" ? dealer : null,
+    authLoading || loading || !!unavailable);
 
   const compact = (memberships?.length ?? 0) > 1;
   const flagOn = FEATURES.dealerMobileApp;
@@ -78,7 +81,9 @@ export default function DealerAppShell() {
 
       <main className="flex-1 mx-auto w-full max-w-md px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] animate-fade-in">
         <BackButton to="/" label={t("dealer.exitToMain", "Về app chính")} className="mb-2" />
-        <DealerSchedule key={JSON.stringify([user?.id, dealer?.clubId, dealer?.dealerId])} />
+        <WorkDraftScope.Provider value={drafts}>
+          <DealerSchedule key={JSON.stringify([user?.id, dealer?.clubId, dealer?.dealerId])} />
+        </WorkDraftScope.Provider>
       </main>
 
       <DealerBottomNav />

@@ -1,3 +1,4 @@
+import {WorkDraftScope,useWorkDraftScope} from './WorkDraftScope';
 import {FEATURES} from '@/lib/featureFlags';
 import {act,render as mount,screen,fireEvent,waitFor} from '@testing-library/react';
 import {it,expect,vi,beforeEach} from 'vitest';
@@ -683,4 +684,77 @@ it('keeps the filtered row on Back, marks a draft without leaking its text and c
  await screen.findByText('Binh');
  expect(screen.getByRole('searchbox')).toHaveValue('');
  expect(screen.queryByText('workChat.draft')).toBeNull();
+});
+
+it.each([new TypeError('Failed to fetch'),new DOMException('Aborted','AbortError')])('hides on transport rejection and revalidates the draft after %s',async cause=>{
+  await draftThread();
+  h.rpc.mockRejectedValueOnce(cause);
+  fireEvent(window,new Event('online'));
+  const retry=await screen.findByText('clubTasks.retry');
+  expect(screen.queryByRole('textbox')).toBeNull();
+  fireEvent.click(retry);
+  await screen.findByText('Only A');
+  expect(screen.getByRole('textbox')).toHaveValue('handover');
+});
+
+const session={access_token:'fixture'};
+function Portal({away=false,offline=false,link='first',auth=session,club='A',actor='one'}){
+  const value=useWorkDraftScope(actor,auth,offline||!link?null:{staffId:link,status:'active',clubId:club,userId:actor},offline);
+  return <WorkDraftScope.Provider value={value}>
+    {!away&&!offline&&link&&<WorkChat club={club} actor={actor}/>}
+  </WorkDraftScope.Provider>;
+}
+async function portalDraft(){
+  const view=render(<Portal/>);
+  fireEvent.click(await screen.findByText('An A'));
+  await screen.findByText('Only A');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'handover'}});
+  return view;
+}
+it.each([{offline:true},{away:true}])('retains a draft across %j only after a fresh writable inbox',async props=>{
+  const view=await portalDraft();
+  view.rerender(<Portal {...props}/>);
+  expect(screen.queryByRole('textbox')).toBeNull();
+  view.rerender(<Portal/>);
+  expect(screen.queryByText('workChat.draft')).toBeNull();
+  fireEvent.click(await screen.findByText('An A'));
+  expect(await screen.findByRole('textbox')).toHaveValue('handover');
+});
+it.each([{link:''},{link:'replacement'},{actor:'two'},{club:'B'},{auth:{...session}}])('forgets text after a scope change %j',async props=>{
+  const view=await portalDraft();
+  view.rerender(<Portal away {...props}/>);
+  view.rerender(<Portal/>);
+  fireEvent.click(await screen.findByText('An A'));
+  expect(await screen.findByRole('textbox')).toHaveValue('');
+});
+it('settles a late send in the reopened portal without duplicating it',async()=>{
+  const view=await portalDraft();
+  let resolve!:(result:unknown)=>void;
+  h.rpc.mockImplementationOnce(()=>new Promise(done=>{resolve=done}));
+  fireEvent.click(screen.getByLabelText('workChat.send'));
+  view.rerender(<Portal offline/>);
+  view.rerender(<Portal/>);
+  fireEvent.click(await screen.findByText('An A'));
+  await screen.findByText('Only A');
+  expect(screen.getByRole('textbox')).toHaveValue('handover');
+  await act(async()=>resolve({data:2}));
+  expect(screen.getByRole('textbox')).toHaveValue('');
+  expect(h.rpc.mock.calls.filter(([name])=>name==='work_send_v1')).toHaveLength(1);
+});
+
+it('clears a reopened room on late access denial and keeps it empty on regrant',async()=>{
+  const view=await portalDraft();
+  let resolve!:(result:unknown)=>void;
+  h.rpc.mockImplementationOnce(()=>new Promise(done=>{resolve=done}));
+  fireEvent.click(screen.getByLabelText('workChat.send'));
+  view.rerender(<Portal offline/>);
+  view.rerender(<Portal/>);
+  fireEvent.click(await screen.findByText('An A'));
+  await screen.findByText('Only A');
+  await act(async()=>resolve({error:{code:'42501'}}));
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByText('Only A')).toBeNull();
+  fireEvent.click(screen.getByText('clubTasks.retry'));
+  fireEvent.click(await screen.findByText('An A'));
+  expect(await screen.findByRole('textbox')).toHaveValue('');
 });

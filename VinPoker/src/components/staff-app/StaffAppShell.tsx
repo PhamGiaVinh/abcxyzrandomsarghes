@@ -1,3 +1,4 @@
+import { WorkDraftScope, useWorkDraftScope } from "@/components/groups/WorkDraftScope";
 import { ClubMembershipPicker } from "@/components/ClubMembershipPicker";
 import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, useSearchParams } from "react-router-dom";
@@ -15,8 +16,10 @@ import { Button } from "@/components/ui/button";
 
 export default function StaffAppShell() {
   const { t } = useTranslation();
-  const { user, isAdmin, isClubOwner, loading: authLoading } = useAuth();
+  const { user, session, isAdmin, isClubOwner, loading: authLoading } = useAuth();
   const { loading, source, error, refetch, isFetching, memberships, staff, selectionLost, setSelectedStaffId } = useStaffLink(true);
+  const drafts = useWorkDraftScope(user?.id, session, source === "live" ? staff : null,
+    authLoading || loading || !!error);
   const [searchParams] = useSearchParams();
   const mockPreview = !FEATURES.staffApp && searchParams.get("preview") === "mock";
   const allowPreview = isAdmin || isClubOwner || mockPreview;
@@ -62,7 +65,9 @@ export default function StaffAppShell() {
             {t("staffTime.preview")}
           </div>
         )}
-        <Outlet key={JSON.stringify([user?.id, staff?.clubId, staff?.staffId])} />
+        <WorkDraftScope.Provider value={drafts}>
+          <Outlet key={JSON.stringify([user?.id, staff?.clubId, staff?.staffId])} />
+        </WorkDraftScope.Provider>
       </main>
 
       <StaffBottomNav />

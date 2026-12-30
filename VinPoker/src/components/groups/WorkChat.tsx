@@ -1,10 +1,11 @@
+import {WorkDraftScope,type Draft} from './WorkDraftScope';
 import { useInboxTime } from "@/hooks/useInboxTime";
 import {useLocation,useNavigate} from 'react-router-dom';
 import {threadField,threadHeader,threadSend,threadFrame,useThreadViewport} from '@/hooks/useThreadScreen';
 import {useThreadReply} from './ThreadReply';
 import {foldChatSearch} from '@/lib/chatSearch';
 import {ThreadFind} from './ThreadFind';
-import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {useContext,useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {ChevronLeft,Send,ClipboardPlus,Loader2,RotateCw,Search} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {z} from 'zod';
@@ -20,7 +21,6 @@ const message=z.object({seq,reply:quote.nullish(),body:z.string(),sent_at:z.stri
 type Room=z.infer<typeof room>;
 type Message=z.infer<typeof message>;
 type Position={seq:number;offset:number;latest:number};
-type Draft={replyTo?:number;body:string;request:string;state?:'sending'|'unknown'};
 type Props={club:string;clubName?:string;actor:string;beforeRooms?:React.ReactNode;section?:'exchange'|'notice'|'hidden'};
 class DeniedWorkError extends Error {}
 class TemporaryWorkError extends Error {}
@@ -47,6 +47,11 @@ async function call(n:'work_page_v2'|'work_reply_v1'|'work_send_v1'|'work_seen_v
       throw error;
     }
     return data;
+  } catch(cause) {
+    if(cause instanceof TypeError || (cause instanceof DOMException && cause.name==='AbortError')){
+      throw new TemporaryWorkError();
+    }
+    throw cause;
   } finally {clearTimeout(timer)}
 }
 export function WorkChat(props:Props){
@@ -77,7 +82,21 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   useLayoutEffect(()=>{
     if(taskDraft.current.draft?.origin?.room!==selected)delete taskDraft.current.draft;
   },[selected]);
-  const drafts=useRef(new Map<string,Draft>());
+  const scope=useContext(WorkDraftScope);
+  const slot=scope?.actor===actor && scope.club===club ? scope : null;
+  const drafts=useRef(slot?.drafts??new Map<string,Draft>());
+  // A send started before a route switch may settle after the next mount.
+  useLayoutEffect(()=>{
+    if(!slot)return;
+    const sync=()=>update(n=>n+1);
+    const revoke=()=>{inboxVersion.current++;setRooms([]);setVisit(undefined);setError(true);resetFilters()};
+    slot.events.addEventListener('settled',sync);
+    slot.events.addEventListener('denied',revoke);
+    return ()=>{
+      slot.events.removeEventListener('settled',sync);
+      slot.events.removeEventListener('denied',revoke);
+    };
+  },[slot]);
   const visible = section ? rooms.filter(r => (r.key === "notice") === (section === "notice")) : rooms;
   const label=(r:Room)=>r.key==='notice'?t('workChat.notice'):r.key.startsWith('dept:')?t('clubTasks.'+r.label):r.label;
   const [query,setQuery]=useState('');
@@ -165,10 +184,14 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   if(section==="hidden")return null;
   if(error)return <>{beforeRooms}<Button variant="outline" onClick={()=>reload(n=>n+1)}>{t('clubTasks.retry')}</Button></>;
   if(current)return <Thread taskDraft={taskDraft.current} key={selected+":"+current.writable} club={club} channel={current} title={label(current)} tick={tick}
-    clubName={clubName} settled={()=>{if(activeRoom.current===current.key)update(n=>n+1)}} denied={()=>{
+    clubName={clubName} settled={()=>{
+      if(slot)slot.events.dispatchEvent(new Event('settled'));
+      else if(activeRoom.current===current.key)update(n=>n+1);
+    }} denied={()=>{
       inboxVersion.current++;
       if(taskDraft.current.draft?.origin?.room===current.key)delete taskDraft.current.draft;
       drafts.current.delete(current.key);positions.current.delete(current.key);
+      if(slot && !activeRoom.current)slot.events.dispatchEvent(new Event('denied'));
       if(activeRoom.current!==current.key){
         setRooms(list=>list.filter(room=>room.key!==current.key));
         setVisit(v=>v?.key===current.key?undefined:v);
