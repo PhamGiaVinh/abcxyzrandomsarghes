@@ -1,3 +1,4 @@
+import { InboxDraft } from "@/components/groups/InboxDraft";
 import { useInboxTime } from "@/hooks/useInboxTime";
 import { ReminderFilter, ReminderRow, type useInboxReminders } from "@/components/InboxReminders";
 import type { ThreadIndex } from "@/lib/chatInboxSummary";
@@ -136,6 +137,7 @@ export const GroupList = ({ threads, marks }: { marks?: ReturnType<typeof useInb
                     <div className="flex flex-wrap items-baseline gap-x-2">
                       <span className="flex min-w-0 items-center gap-1"><span className="font-semibold text-sm truncate">{g.name}</span>
                       {g.is_public ? <Globe className="w-3 h-3 text-muted-foreground shrink-0" /> : <Lock className="w-3 h-3 text-muted-foreground shrink-0" />}</span>
+                      <InboxDraft space="group" id={g.id} />
                       {stamp(lm?.created_at)}
                     </div>
                     <div className="text-xs text-muted-foreground truncate mt-0.5">

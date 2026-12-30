@@ -1,3 +1,8 @@
+import {InboxDraft} from '@/components/groups/InboxDraft';
+import {retainDirectTextIntent,settleDirectTextIntent} from '@/lib/directTextIntent';
+import {renderHook} from '@testing-library/react';
+import {useThreadDraft,useThreadScreen} from '@/hooks/useThreadScreen';
+import {sessionReadEpoch} from '@/lib/sessionReadEpoch';
 import { FEATURES } from '@/lib/featureFlags';
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
@@ -29,6 +34,62 @@ const view=()=> <MemoryRouter><ChatInbox/></MemoryRouter>;
 describe('ChatInbox private account incarnation',()=>{
  afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
  beforeEach(()=>{h.user={id:'actor-a'};h.session={access_token:'test-a'};h.admin=false;h.write.mockReset();h.read.mockReset().mockImplementation(packet);h.search.mockReset().mockResolvedValue({data:[],error:null});h.signals=[];h.unread.error=null;h.unread.refresh.mockReset().mockResolvedValue(undefined);});
+ it('keeps group drafts separate from DM and suppresses ambiguous sends and blank text',()=>{
+  const group=renderHook(()=>useThreadScreen(h.session,'actor-a','group','friend-a',false));
+  const rows=<><InboxDraft space="group" id="friend-a"/><InboxDraft space="dm" peer="friend-a" id="dm-a"/></>;
+  act(()=>group.result.current.setText('   '));
+  expect(render(rows).queryByText('workChat.draft')).toBeNull();
+  act(()=>group.result.current.setText('Unsent'));
+  const intent={version:1 as const,actorId:'actor-a',chatId:'group:friend-a',messageId:crypto.randomUUID(),contentHash:'a'.repeat(64)};
+  retainDirectTextIntent(sessionStorage,intent);
+  try{
+   const pending=render(rows);
+   expect(pending.queryByText('workChat.draft')).toBeNull();
+   pending.unmount();
+  }finally{settleDirectTextIntent(sessionStorage,intent)}
+  const visible=render(rows);
+  expect(visible.getAllByText('workChat.draft')).toHaveLength(1);
+  expect(document.body).not.toHaveTextContent('Unsent');
+ });
+ it('marks unsent text without exposing it or replacing the DM preview, and forgets it on session switch',async()=>{
+  const d=renderHook(()=>useThreadScreen(h.session,'actor-a','dm','friend-a',false));
+  act(()=>d.result.current.setText('secret unsent'));
+  d.unmount();
+  const mounted=render(view());
+  const label=await screen.findByText('workChat.draft');
+  expect(label.closest('a')).toHaveAttribute('href','/dm/friend-a');
+  expect(label.closest('a')).toHaveTextContent('PRIVATE DM');
+  expect(document.body).not.toHaveTextContent('secret unsent');
+  h.session={access_token:'next'};
+  mounted.rerender(view());
+  await screen.findByText('PRIVATE FRIEND');
+  expect(screen.queryByText('workChat.draft')).toBeNull();
+  expect(h.write).not.toHaveBeenCalled();
+ });
+ it('requires the matching open booking, admin context and recovery gate for a draft label',async()=>{
+  const original=FEATURES.bookingSendRecovery;
+  Object.assign(FEATURES,{bookingSendRecovery:true});
+  try{
+   const key=JSON.stringify([sessionReadEpoch(h.session),'actor-a',false,false,'club-a','tour-a','booking-a','actor-a']);
+   const d=renderHook(()=>useThreadDraft(h.session,key));
+   act(()=>d.result.current.setText('staff note'));
+   d.unmount();
+   const first=render(view());
+   const label=await screen.findByText('workChat.draft');
+   expect(label.closest('a')).toHaveAttribute('href','/chat/tour-a');
+   expect(document.body).not.toHaveTextContent('staff note');
+   first.unmount();
+   for(const [admin,enabled,closed] of [[true,true,false],[false,false,false],[false,true,true]]){
+    h.admin=admin;
+    Object.assign(FEATURES,{bookingSendRecovery:enabled});
+    if(closed)h.read.mockImplementation(table=>table==='booking_chats'?{data:[{...booking,status:'closed'}]}:packet(table));
+    const next=render(view());
+    await screen.findByText('PRIVATE BOOKING');
+    expect(screen.queryByText('workChat.draft')).toBeNull();
+    next.unmount();
+   }
+  }finally{Object.assign(FEATURES,{bookingSendRecovery:original})}
+ });
  it('discards cached profiles and bookings when summary access disappears',async()=>{
   const original=FEATURES.chatInboxSummary;
   const latest={kind:'text',content:'Preview',sender_id:'friend-a',created_at:booking.updated_at};

@@ -1,6 +1,6 @@
 import { isThreadShortcut } from "@/lib/threadKeyboard";
 import { bookingImageMatches } from "@/lib/bookingMedia";
-import {threadFrame,useThreadViewport,useThreadDraft} from '@/hooks/useThreadScreen';
+import {bookingDraftKey,threadFrame,useThreadViewport,useThreadDraft} from '@/hooks/useThreadScreen';
 import {bookingWindow,checkBookingPage,compareBookingRows} from '@/lib/bookingHistory';
 import { isQuiet } from "@/lib/threadSound";
 import { ThreadSound } from "@/components/groups/ThreadSound";
@@ -89,8 +89,8 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   // Only restore when the send journal can reconcile an ambiguous prior submission.
   const draftKey = FEATURES.bookingSendRecovery && !authLoading && !loading && !setupError
     && session && user && chat && club && tournament && chat.status !== "closed" && !chat.archived_at
-    ? JSON.stringify([sessionReadEpoch(session), user.id, isAdmin, !!asReceptionistChatId,
-        club.id, tournament.id, chat.id, chat.player_id])
+    ? bookingDraftKey(session, user.id, isAdmin, !!asReceptionistChatId,
+        club.id, tournament.id, chat.id, chat.player_id)
     : null;
   const {text, setText, draftReply, discardDraft} = useThreadDraft(session, draftKey);
   const draftRef=useRef(text);draftRef.current=text;
