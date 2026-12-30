@@ -31,8 +31,9 @@ const earlyRace = process.argv[2] === "--archived-early-race";
 const finalPayout = earlyRace || process.argv[2] === "--archived-final-payout";
 const archivedOff = process.argv[2] === "--archived-off";
 const reminderMode = process.argv[2] === "--archived-reminder";
-const archivedOwner = reminderMode || process.argv[2] === "--archived-owner-http";
-const clusterOwner = finalPayout || agendaMode || ["--archived-off","--archived-reminder","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--pg-cron"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
+const ownerMargin = process.argv[2] === "--archived-owner-margin";
+const archivedOwner = reminderMode || ownerMargin || process.argv[2] === "--archived-owner-http";
+const clusterOwner = ownerMargin || finalPayout || agendaMode || ["--archived-off","--archived-reminder","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--pg-cron"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
 const sql = (query, db = "vp_ai_00") => run("psql", [
   "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,
   "-U", clusterOwner, "-d", db,
@@ -90,7 +91,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", clusterOwner, "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--archived-agenda","--archived-agenda-browser","--archived-early-race","--archived-final-payout","--archived-off","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--service-http","--calendar-http","--conversation-http","--quality-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--archived-owner-margin","--archived-agenda","--archived-agenda-browser","--archived-early-race","--archived-final-payout","--archived-off","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--service-http","--calendar-http","--conversation-http","--quality-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -173,7 +174,7 @@ try {
       break archive;
     }
     if (archivedOwner) {
-      if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
+      if (!reminderMode && !ownerMargin && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
       const digestCosts = next.pop();
@@ -558,6 +559,22 @@ try {
         if (sql("SELECT count(*) FROM pg_proc WHERE proname LIKE 'assistant_reminder_%' AND has_function_privilege('service_role',oid,'EXECUTE')",db).trim()!=="0" ||
             sql("SELECT count(*) FROM public.assistant_reminders WHERE state='accepted'",db).trim()!=="1") throw Error("reminder rollback");
         console.log("PASS reminder shutdown retained receipt");
+        break archive;
+      }
+      if (ownerMargin) {
+        sql(String.raw`\i tests/assistant/archived-owner.pg17.sql
+\i tests/assistant/owner-margin-delivery.pg17.sql`,db);
+        const {httpFixture}=await import("./http-fixture.mjs");
+        await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"owner-margin",archivedOwner});
+        const receipts=()=>sql(`SELECT jsonb_agg(to_jsonb(t) ORDER BY club_id) FROM public.assistant_owner_deliveries t`,db).trim();
+        const before=receipts();
+        const rows=JSON.parse(before);
+        if(rows.length!==2 || new Set(rows.map(x=>x.club_id)).size!==2 ||
+          rows.some(x=>x.state!=="accepted" || !x.includes_digest_v2 || x.revision!==1 || x.message_id!==101))
+          throw Error("wrong delivery evidence");
+        stopRecovery();
+        if(before!==receipts())throw Error("lost margin delivery receipt");
+        console.log("PASS both V2 delivery receipts retained through rollback");
         break archive;
       }
       const refreshEvidence = sql(String.raw`SET fixture.bot='priced'; SET fixture.check_refresh='yes';

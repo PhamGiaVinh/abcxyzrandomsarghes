@@ -244,6 +244,13 @@ export async function httpFixture(
         sql("SELECT count(*) FROM public.tournament_registrations").trim()!=="1") throw Error("reminder side effect or history");
       return;
     }
+    if(topicSwitch==="owner-margin"){
+      if(!archivedOwner)throw Error("margin requires archived owner fixture");
+      const result=runWebhook("owner-margin");
+      if(result.status!==0)throw Error((result.stderr||"margin delivery failed").replaceAll(token,"[hidden]").slice(-900));
+      console.log(result.stdout.trim());
+      return;
+    }
     if(topicSwitch){
       for(const phase of topicSwitch==="quality" ? ["offer","decision","staff","staff-owner"] : ["customer","owner"]){
         const run = runWebhook(phase, ...(archivedOwner && phase === "staff-owner" ? ["--partial-effort"] : []));

@@ -558,6 +558,37 @@ if (Deno.args[0] === "service") {
     sent[0].text !== (uncertain ? "Unknown receipt TEST 500" : "Offline receipt TEST 500")
   ) throw Error("browser reply dispatch " + results.join(","));
   console.log("PASS one protected Telegram simulation, concurrent workers, foreign isolation", expected);
+} else if (Deno.args[0] === "owner-margin") {
+  for (const n of [1,2]) {
+    const {bot,sent}=offline(723);
+    const owner=ownerService({...config,bot,club:club(n),customerBot:721});
+    const results=await Promise.all([owner.tick(),owner.tick()]);
+    if (!results.includes("accepted") || !results.includes("empty") ||
+      await owner.tick()!=="empty" || sent.length!==1 || sent[0].chat!==86+n) {
+      throw Error("unexpected margin delivery or replay in club "+n);
+    }
+    const text=sent[0].text;
+    const required=n===1 ? [
+      "Bot tạo · Thu 0 ₫ · Hủy 70.000 ₫ · Trong đó thu kỳ trước 70.000 ₫ · Còn −70.000 ₫",
+      "Nhân viên tạo có AI hỗ trợ · Thu 30.000 ₫ · Hủy 0 ₫ · Trong đó thu kỳ trước 0 ₫ · Còn 30.000 ₫",
+      "Bot tạo · Giá vốn sau hoàn −10.000 ₫ · Chênh lệch −60.000 ₫",
+      "Nhân viên tạo có AI hỗ trợ · Giá vốn sau hoàn 19.000 ₫ · Chênh lệch 11.000 ₫",
+      "Hủy đơn chưa xác nhận đã hoàn tiền",
+    ] : [
+      "Bot tạo · Giá vốn sau hoàn 0 ₫ · Chênh lệch 0 ₫",
+      "Nhân viên tạo có AI hỗ trợ · Giá vốn sau hoàn 0 ₫ · Chênh lệch 0 ₫",
+    ];
+    if (text.length>4096 || required.some(line=>text.split(line).length!==2) ||
+      (n===2 && /(?:70|60|30|19|11|10)\.000 ₫/.test(text)) ||
+      !text.includes("Chưa trừ chi phí AI và vận hành") || !text.includes("club="+club(n)) ||
+      !text.endsWith("&supportRevision=1#support-day") ||
+      /[0-9a-f]{8}-[0-9a-f]{4}-/i.test(text.replace("club="+club(n),""))) {
+      throw Error("wrong amounts, identifiers or digest link in club "+n);
+    }
+    await owner.stop();
+    console.log("PASS protected Owner digest club",n,n===1?"prior cancellation -60000 and assisted +11000":"both origins zero",
+      "two workers and replay, one send");
+  }
 } else if (Deno.args[0] === "staff-owner") {
   const { bot, sent } = offline(723);
   const owner = ownerService({
