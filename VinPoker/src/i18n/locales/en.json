@@ -2152,6 +2152,8 @@
     "close": "Close task",
     "transfer": "Reassign",
     "history": "History",
+    "offline": "Offline. Tasks will reload when you reconnect.",
+    "draftRestored": "Draft restored. Check the reference before marking this task complete.",
     "evidence": "Evidence reference",
     "unavailable": "Inactive member"
   },

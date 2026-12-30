@@ -337,3 +337,93 @@ it('grants only the department explicitly selected, even for a lead working in a
   await screen.findByText('clubTasks.saved');
   expect(leadCalls()).toEqual([['club_task_lead_v1',{p_club:club,p_member:club,p_user:booking,p_dept:'floor',p_enabled:true}]]);
 });
+
+async function evidenceDraft(){
+  const task=taskRow(17,'working',true);
+  const board={...data,people:[],tasks:[task]};
+  rpc.mockResolvedValue({data:board});
+  const view=render(<TaskWorkspace club={club}/>);
+  fireEvent.change(await screen.findByLabelText('clubTasks.evidence'),{target:{value:'UNSENT-71'}});
+  return {view,board,task};
+}
+function changeVisibility(hidden:boolean){
+  vi.spyOn(document,'hidden','get').mockReturnValue(hidden);
+  fireEvent(document,new Event('visibilitychange'));
+}
+
+it.each(['offline','hidden'])('restores only revalidated unsent evidence after %s, never sending it automatically',async reason=>{
+  const {board}=await evidenceDraft();
+  try{
+    if(reason==='offline'){
+      vi.spyOn(navigator,'onLine','get').mockReturnValue(false);
+      fireEvent(window,new Event('offline'));
+      expect(screen.getByText('clubTasks.offline')).toBeVisible();
+      expect(screen.queryByText('clubTasks.retry')).toBeNull();
+      expect(rpc).toHaveBeenCalledTimes(1);
+    }else changeVisibility(true);
+    expect(screen.queryByDisplayValue('UNSENT-71')).toBeNull();
+    let resolve!:(reply:unknown)=>void;
+    rpc.mockImplementationOnce(()=>new Promise(done=>{resolve=done}));
+    if(reason==='offline'){
+      vi.spyOn(navigator,'onLine','get').mockReturnValue(true);
+      fireEvent(window,new Event('online'));
+    }else changeVisibility(false);
+    expect(screen.queryByLabelText('clubTasks.evidence')).toBeNull();
+    await act(async()=>resolve({data:board}));
+    expect(await screen.findByLabelText('clubTasks.evidence')).toHaveValue('UNSENT-71');
+    expect(screen.getByText('clubTasks.draftRestored')).toBeVisible();
+    expect(rpc.mock.calls.map(([name])=>name)).toEqual(['club_task_board_v1','club_task_board_v1']);
+    expect(JSON.stringify([sessionStorage,localStorage])).not.toContain('UNSENT-71');
+    fireEvent.change(screen.getByLabelText('clubTasks.evidence'),{target:{value:''}});
+    expect(screen.queryByText('clubTasks.draftRestored')).toBeNull();
+    changeVisibility(true);
+    changeVisibility(false);
+    expect(await screen.findByLabelText('clubTasks.evidence')).toHaveValue('');
+  }finally{vi.restoreAllMocks()}
+});
+
+it.each(['removed','changed','reassigned','member','dept','state','denied','other club'])('discards unsent evidence after %s even if the old board later returns',async reason=>{
+  const {board,task}=await evidenceDraft();
+  const updated={...task,...({
+    changed:{revision:2},reassigned:{mine:false,manager:true},member:{member:booking},
+    dept:{dept:'dealer'},state:{state:'finished'},
+  } as Record<string,Partial<typeof task>>)[reason]};
+  rpc.mockResolvedValueOnce(reason==='denied'?{error:{code:'42501'}}:
+    {data:{...board,club:reason==='other club'?booking:club,tasks:reason==='removed'?[]:[updated]}});
+  await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(screen.queryByDisplayValue('UNSENT-71')).toBeNull();
+  await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(await screen.findByLabelText('clubTasks.evidence')).toHaveValue('');
+  expect(rpc.mock.calls.every(([name])=>name==='club_task_board_v1')).toBe(true);
+});
+
+it('never restores the same task ID across clubs or after leaving the workspace',async()=>{
+  const {view,board}=await evidenceDraft();
+  rpc.mockResolvedValueOnce({data:{...board,club:booking}});
+  view.rerender(<TaskWorkspace club={booking}/>);
+  const field=await screen.findByLabelText('clubTasks.evidence');
+  expect(field).toHaveValue('');
+  fireEvent.change(field,{target:{value:'SECOND'}});
+  view.rerender(<TaskWorkspace club={club}/>);
+  expect(await screen.findByLabelText('clubTasks.evidence')).toHaveValue('');
+  view.unmount();
+  render(<TaskWorkspace club={booking}/>);
+  expect(await screen.findByText('clubTasks.retry')).toBeVisible();
+  expect(screen.queryByDisplayValue('SECOND')).toBeNull();
+});
+
+it('does not let a late response restore a draft after an intervening transfer',async()=>{
+  const {board,task}=await evidenceDraft();
+  let resolve!:(reply:unknown)=>void;
+  rpc.mockImplementationOnce(()=>new Promise(done=>{resolve=done}));
+  fireEvent(window,new Event('online'));
+  changeVisibility(true);
+  try{
+    rpc.mockResolvedValueOnce({data:{...board,tasks:[{...task,mine:false,manager:true}]}});
+    await act(async()=>changeVisibility(false));
+    await act(async()=>resolve({data:board}));
+    expect(screen.queryByLabelText('clubTasks.evidence')).toBeNull();
+    await act(async()=>{fireEvent(window,new Event('online'))});
+    expect(await screen.findByLabelText('clubTasks.evidence')).toHaveValue('');
+  }finally{vi.restoreAllMocks()}
+});
