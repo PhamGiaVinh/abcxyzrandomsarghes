@@ -23,11 +23,12 @@ function run(program, args, input, client = false, childEnv = env) {
   return result.stdout;
 }
 const nativeCron = process.argv[2] === "--pg-cron";
-const staffFoodHttp = process.argv[2] === "--staff-food-http";
+const foodLedger = process.argv[2] === "--food-ledger-http";
+const staffFoodHttp = foodLedger || process.argv[2] === "--staff-food-http";
 const archivedOff = process.argv[2] === "--archived-off";
 const reminderMode = process.argv[2] === "--archived-reminder";
 const archivedOwner = reminderMode || process.argv[2] === "--archived-owner-http";
-const clusterOwner = ["--archived-off","--archived-reminder","--archived-owner-http","--staff-food-http","--archived-schema","--migration-chain","--pg-cron"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
+const clusterOwner = ["--archived-off","--archived-reminder","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--pg-cron"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
 const sql = (query, db = "vp_ai_00") => run("psql", [
   "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,
   "-U", clusterOwner, "-d", db,
@@ -85,7 +86,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", clusterOwner, "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--archived-off","--archived-owner-http","--staff-food-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--archived-off","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -129,6 +130,16 @@ try {
     }
     sql(selected.map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
     console.log("PASS archived schema without schedule activations", selected.length);
+    if (foodLedger) {
+      sql(next.map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
+      console.log("PASS complete food ledger baseline without schedule activations", selected.length+next.length);
+      sql(String.raw`SET fixture.bot='staff_food';
+\i tests/assistant/archived-floor.pg17.sql
+\i tests/assistant/archived-staff-food.pg17.sql`,db);
+      const { httpFixture } = await import("./http-fixture.mjs");
+      await httpFixture({root,password,port,sql:q=>sql(q,db).trim(),staffFoodDir:dir,foodLedger});
+      break archive;
+    }
     if (archivedOwner) {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);

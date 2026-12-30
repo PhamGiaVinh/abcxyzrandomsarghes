@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 
-export async function staffFood({ root, sql, dir, asUser }) {
+export async function staffFood({ root, sql, dir, asUser, foodLedger }) {
   const origin = "http://127.0.0.1:56484";
   const [club, proprietor, staff, guest, binding, ticket, reply, menu, table] = sql(`
     SELECT c.id,c.owner_id,r.actor,l.actor,l.id,t.id,r.request_id,m.id,g.game_table_id
@@ -147,14 +147,20 @@ export async function staffFood({ root, sql, dir, asUser }) {
     assert.equal(sql("SELECT count(*) FROM public.assistant_staff_food"),"1");
     console.log("PASS browser player confirmation, staff denied, one attribution after replay");
     // Simulated window only. Native order, payment and ledger timestamps stay unchanged.
-    const capture = revision => {
+    const capture = (revision, windowStart) => {
       const day=sql(`INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
-        VALUES('${club}',current_date,${revision},jsonb_build_object('start',now()-interval '1 hour',
-        'endExclusive',now()+interval '1 hour','timezone','Asia/Ho_Chi_Minh','revision',${revision}))
+        SELECT '${club}',${windowStart ? "(lo AT TIME ZONE 'Asia/Ho_Chi_Minh')::date" : "current_date"},${revision},
+          jsonb_build_object('start',lo,'endExclusive',lo+interval '${windowStart ? "24 hours" : "2 hours"}',
+            'timezone','Asia/Ho_Chi_Minh','revision',${revision})
+        FROM (SELECT ${windowStart ?? "now()-interval '1 hour'"} AS lo) bounds
         RETURNING business_day`);
       return {p_club:club,p_day:day,p_revision:revision};
     };
     const report="assistant_support_version";
+    if (foodLedger) {
+      await checkBalances({sql,club,proprietor,staff,guest,table,menu,order,ticket,reply,owner,call,rpc,capture,report,dir});
+      return;
+    }
     const version=capture(1);
     assert.equal((await call(guest,report,version)).status,403);
     assert.equal((await call(staff,report,version)).status,403);
@@ -220,4 +226,92 @@ export async function movedSeatRace(context) {
   assert.equal(targets.players[0].table_id,physical);
   assert.equal(targets.players[0].seat_number,4);
   console.log("PASS concurrent move replay, actor denial, changed seat conflict, one active seat and ticket, stack conserved, F&B follows updated table");
+}
+
+// Isolated archived schema only. Use the linked player's live seat and native guest
+// order function. Split the simulated reporting windows without rewriting receipts.
+async function checkBalances({sql,club,proprietor,staff,guest,table,menu,order,ticket,reply,owner,call,rpc,capture,report,dir}) {
+  const botOrder=sql(String.raw`
+    INSERT INTO public.fnb_settings(club_id,guest_order_enabled) VALUES('${club}',true)
+      ON CONFLICT(club_id) DO UPDATE SET guest_order_enabled=true;
+    INSERT INTO public.fnb_table_qr_tokens(club_id,table_ref,token,created_by)
+      VALUES('${club}','${table}',gen_random_uuid()::text,'${proprietor}');
+    SELECT upper(r.reference_code) AS ref FROM public.tournament_registrations r
+      JOIN public.tournament_entries e ON r.id=e.registration_id
+      WHERE r.club_id='${club}' AND r.player_id='${guest}' AND e.status='seated' AND e.table_id='${table}' \gset
+    SET request.jwt.claims='{"role":"service_role"}';
+    SET ROLE service_role;
+    SELECT public.assistant_fnb_quote('${club}',111,81,:'ref',9091,
+      floor(extract(epoch FROM statement_timestamp()))::bigint,
+      jsonb_build_array(jsonb_build_object('menu_item_id','${menu}','qty',1)))->>'id' AS quote \gset
+    SELECT public.assistant_fnb_confirm('${club}',111,81,:'quote')->>'order';`);
+  assert.match(botOrder,/^[0-9a-f-]{36}$/);
+  assert.notEqual(botOrder,order);
+  assert.equal((await rpc(staff,"fnb_mark_paid",{p_order_id:botOrder})).status,"ok");
+  const event=(id,action)=>{
+    const key=sql(`SELECT id FROM public.fnb_order_events WHERE order_id='${id}' AND club_id='${club}' AND action='${action}'`);
+    assert.match(key,/^[0-9a-f-]{36}$/);
+    return key;
+  };
+  const bot={order:botOrder,payment:event(botOrder,"paid"),amount:15000,sale:true,cancel:null};
+  const assisted={order,ticket,reply,payment:event(order,"paid"),amount:30000,sale:true,cancel:null};
+  const check=(r,sales,reversals,priorPeriodReversals,sources)=>{
+    assert.deepEqual(r,{sales,reversals,afterCancellations:sales-reversals,priorPeriodReversals,review:[],sources});
+  };
+  const read=async scope=>{
+    for (const actor of [guest,staff]) assert.equal((await call(actor,report,scope)).status,403);
+    return rpc(proprietor,report,scope);
+  };
+  const cancel=async id=>{
+    const args={p_order_id:id,p_reason:"TEST"};
+    assert.equal((await rpc(staff,"fnb_cancel_order",args)).status,"ok");
+    assert.equal((await rpc(staff,"fnb_cancel_order",args)).idempotent,true);
+    return event(id,"cancelled");
+  };
+  const staffCancel=await cancel(order);
+  const botCancel=await cancel(botOrder);
+  // Anchor adjacent simulated 24h windows at the native cancellation without JS time rounding.
+  const cutoff=`(SELECT cancelled_at FROM public.fnb_orders WHERE id='${botOrder}')`;
+  const earlier=capture(1,cutoff+" - interval '24 hours'");
+  const first=await read(earlier);
+  check(first.foodSales,15000,0,0,[bot]);
+  check(first.assistedFoodSales,30000,30000,0,[{...assisted,cancel:staffCancel}]);
+  const later=capture(1,cutoff);
+  const third=await read(later);
+  assert.notEqual(earlier.p_day,later.p_day);
+  assert.equal(first.endExclusive,third.start);
+  assert.equal(first.endExclusive,sql(`SELECT to_jsonb(cancelled_at)#>>'{}' FROM public.fnb_orders WHERE id='${botOrder}'`));
+  check(third.foodSales,0,15000,15000,[{...bot,sale:false,cancel:botCancel}]);
+  check(third.assistedFoodSales,0,0,0,[]);
+  assert.deepEqual(await read(earlier),first);
+  console.log("PASS separate native sales, same-window cancellation, prior sale reversal at cutoff, retry, denied actors and immutable versions");
+
+  const botBlock=owner.getByText("Doanh thu F&B từ đơn bot tạo",{exact:true}).locator("..");
+  const staffBlock=owner.getByText("Doanh thu F&B từ đơn nhân viên tạo có AI hỗ trợ",{exact:true}).locator("..");
+  async function show(scope,block,balance,ids) {
+    await owner.evaluate(v=>window.showReport(v),scope);
+    await block.getByText("Sau giảm trừ · "+balance+" ₫",{exact:true}).waitFor();
+    if (ids.length) {
+      const disclosure=block.locator("details");
+      if (!await disclosure.evaluate(el=>el.open)) await disclosure.locator("summary").click();
+      const text=await disclosure.innerText();
+      for (const key of ids) assert.ok(text.includes(key),"missing receipt "+key);
+    }
+    assert.equal(await owner.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  }
+  for (const width of [390,820,1440]) {
+    await owner.setViewportSize({width,height:900});
+    await show(earlier,botBlock,"15.000",[botOrder,bot.payment]);
+    assert.ok(!(await botBlock.innerText()).includes(botCancel));
+    await show(earlier,staffBlock,"0",[order,ticket,reply,assisted.payment,staffCancel]);
+    await staffBlock.getByText("Trong đó, đơn thu kỳ trước · 0 ₫").waitFor();
+    await owner.screenshot({path:join(dir,"same-period-"+width+".png"),fullPage:true});
+    await show(later,botBlock,"-15.000",[botOrder,bot.payment,botCancel]);
+    await botBlock.getByText("Trong đó, đơn thu kỳ trước · 15.000 ₫").waitFor();
+    await staffBlock.getByText("Sau giảm trừ · 0 ₫").waitFor();
+    assert.equal(await staffBlock.locator("li").count(),0);
+    assert.ok(!(await owner.locator("body").innerText()).includes(staffCancel));
+    await owner.screenshot({path:join(dir,"prior-period-"+width+".png"),fullPage:true});
+    console.log("PASS browser receipt sources and balances",width);
+  }
 }

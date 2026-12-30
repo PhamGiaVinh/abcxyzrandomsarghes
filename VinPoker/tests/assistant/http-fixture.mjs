@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, topicSwitch=false },
+  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, foodLedger=false, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, topicSwitch=false },
 ) {
   const realCron = ownerMode && (Boolean(cronDay) || (bookingReport && process.env.VP_TEST_OWNER_CRON === "1"));
   const secret = randomBytes(32).toString("hex");
@@ -112,7 +112,7 @@ export async function httpFixture(
     if (!ready) throw Error("PostgREST not ready or anonymous grant mismatch");
     if (staffFoodDir) {
       const { staffFood } = await import("./staff-food-http.mjs");
-      await staffFood({root,sql,dir:staffFoodDir,asUser:id=>sign("authenticated",id)});
+      await staffFood({root,sql,dir:staffFoodDir,foodLedger,asUser:id=>sign("authenticated",id)});
       return;
     }
     if (shutdown) {
