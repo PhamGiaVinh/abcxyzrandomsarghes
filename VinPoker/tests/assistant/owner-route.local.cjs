@@ -260,7 +260,13 @@ async function run(browser, width, root, local, mode = "owner") {
       await panel.locator("summary").first().click();
       await panel.getByText(registrations[0],{exact:true}).waitFor();
       assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+      await page.getByText("Đăng nhập thành công!",{exact:true}).waitFor({state:"hidden"});
+      const last=panel.getByRole("link").last();
+      await last.focus();
+      await last.click({trial:true});
+      if(width===390)await page.setViewportSize({width,height:1180});
       await panel.screenshot({path:join(out,"approvals-"+width+".png")});
+      if(width===390)await page.setViewportSize({width,height:900});
       console.log("PASS simulated live approval list and source",width);
     }
     await page.getByText("Xem báo cáo CSKH · Bản " + revision, { exact: true })
