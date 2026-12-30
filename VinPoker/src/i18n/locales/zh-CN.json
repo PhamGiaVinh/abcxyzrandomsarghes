@@ -2383,6 +2383,7 @@
     "send": "发送"
   },
   "clubTasks": {
+    "reviewSummary": "将分配的任务",
     "openTasks": "未关闭",
     "myTasks": "我的任务",
     "overdue": "已逾期",

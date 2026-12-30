@@ -2314,6 +2314,7 @@
     "send": "보내기"
   },
   "clubTasks": {
+    "reviewSummary": "배정할 업무",
     "openTasks": "진행 중",
     "myTasks": "내 작업",
     "overdue": "기한 초과",

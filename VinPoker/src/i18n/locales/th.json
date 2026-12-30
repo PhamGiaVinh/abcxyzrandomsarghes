@@ -2368,6 +2368,7 @@
     "send": "ส่ง"
   },
   "clubTasks": {
+    "reviewSummary": "งานที่จะมอบหมาย",
     "openTasks": "เปิดอยู่",
     "myTasks": "งานของฉัน",
     "overdue": "เกินกำหนด",
