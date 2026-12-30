@@ -1,4 +1,26 @@
 {
+  "ownerApproval": {
+    "title": "当前审批",
+    "open": "查看待审批事项",
+    "reload": "重新加载",
+    "loading": "正在加载…",
+    "unavailable": "数据已过期或无法验证。请重新加载。",
+    "empty": "暂无待审批事项",
+    "total": "{{n}} 项待处理",
+    "checkClub": "审批前，请在相应页面核对俱乐部和版本。",
+    "shift": "排班",
+    "agenda": "赛程",
+    "campaign": "营销活动",
+    "private": "私信",
+    "review": "待审批",
+    "publish": "待发布",
+    "preview": "需要预览",
+    "check": "需要检查",
+    "until": "截止时间",
+    "send": "发送时间",
+    "source": "来源和版本",
+    "go": "打开"
+  },
   "tourAgenda": {
     "switchClub": "切换俱乐部将清除本机图片和未提交的条目。是否继续？",
     "title": "审核图片赛程",

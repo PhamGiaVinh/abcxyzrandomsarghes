@@ -106,6 +106,8 @@ async function run(browser, width, root, local, mode = "owner") {
   page.on("pageerror", (e) => errors.push(e.name));
   let denied = false, logins = 0, disconnected = false;
   const attempts = [];
+  const approvalTest=!local && process.env.VINPOKER_APPROVAL_TEST==="1";
+  const approvalReads=[];
   await context.route("**/*", async (route) => {
     const req = route.request(), url = new URL(req.url());
     const p = url.pathname;
@@ -182,6 +184,16 @@ async function run(browser, width, root, local, mode = "owner") {
     }
     if (p.startsWith("/rest/v1/rpc/assistant_")) {
       const method = p.split("/").pop();
+      if(approvalTest && method==="assistant_approval_inbox"){
+        approvalReads.push(req.postDataJSON());
+        return send({club_id:club,viewer:id,as_of:"2031-01-01T10:00:00Z",
+          items:["shift","agenda","campaign","private"].map((kind,i)=>({
+            kind,id:registrations[i],creator:ticket,revision:"3",source:"TEST",
+            stage:i===0?"publish":"review",deadline:"2031-01-01T14:00:00Z",
+            ...(i===0?{work_day:"2031-01-03"}:{}),
+            ...(i>=2?{post_id:registrations[2],send_at:"2031-01-01T18:00:00Z"}:{}),
+          }))});
+      }
       calls.push([method, req.postDataJSON()]);
       if (local) {
         if (disconnected && method==="assistant_inbox") return route.abort("internetdisconnected");
@@ -236,6 +248,20 @@ async function run(browser, width, root, local, mode = "owner") {
       }
       console.log("PASS no support read", mode);
       return;
+    }
+    if(approvalTest){
+      assert.deepEqual(approvalReads,[]);
+      const panel=page.getByRole("heading",{name:/Phê duyệt hiện tại/}).locator("../..");
+      await panel.getByRole("button",{name:"Xem việc cần duyệt"}).press("Enter");
+      await panel.getByText(/4 việc cần xử lý/).waitFor();
+      assert.deepEqual(approvalReads,[{p_club:club}]);
+      assert.deepEqual(await panel.getByRole("link").evaluateAll(links=>links.map(a=>a.getAttribute("href"))),
+        ["/dealer-swing","/floor","/marketing","/marketing"]);
+      await panel.locator("summary").first().click();
+      await panel.getByText(registrations[0],{exact:true}).waitFor();
+      assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+      await panel.screenshot({path:join(out,"approvals-"+width+".png")});
+      console.log("PASS simulated live approval list and source",width);
     }
     await page.getByText("Xem báo cáo CSKH · Bản " + revision, { exact: true })
       .click();
@@ -630,6 +656,7 @@ async function run(browser, width, root, local, mode = "owner") {
       "Quyền xem báo cáo đã thay đổi. Vui lòng kiểm tra tài khoản.",
     ).waitFor();
     await page.locator("#support-day").waitFor({ state: "detached" });
+    if(approvalTest)assert.equal(await page.getByRole("heading",{name:/Phê duyệt hiện tại/}).count(),0);
     assert.equal(await page.locator("[data-owner-digest-report]").count(), 0);
     assert.equal(await page.locator("#daily-digest-club").count(), 0);
     assert.equal(await botGroup.count(), 0);

@@ -1,5 +1,6 @@
 import { digestLoginUrl, digestSourceRevision } from "@/lib/digestNavigation";
 import OwnerSupportDay from "@/ops/digest/OwnerSupportDay";
+import OwnerApprovals from "@/ops/digest/OwnerSupportDayApprovals";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDigestHistory } from "@/ops/digest/useDigestHistory";
 import { Navigate, useSearchParams } from "react-router-dom";
@@ -156,6 +157,9 @@ function ScopedDigest({ auth, onRefresh, onDenied }: DigestProps & { onDenied: (
         </div>
       )}
 
+      {import.meta.env.VITE_ASSISTANT_APPROVALS === "true" && isClubOwner && user &&
+        !clubsLoading && !clubsError && selectedClub && dateValid &&
+        <OwnerApprovals club={selectedClub.id} viewer={user.id} name={selectedClub.name} onDenied={onDenied}/>}
       {clubsLoading ? (
         <div className="h-80 animate-pulse rounded-3xl border border-white/7 bg-[#191215]" aria-label="Đang tải danh sách CLB" />
       ) : clubsError ? (

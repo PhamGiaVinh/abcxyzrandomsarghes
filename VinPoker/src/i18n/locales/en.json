@@ -1,4 +1,26 @@
 {
+  "ownerApproval": {
+    "title": "Current approvals",
+    "open": "View pending work",
+    "reload": "Reload",
+    "loading": "Loading…",
+    "unavailable": "Data expired or could not be verified. Reload to continue.",
+    "empty": "No pending approvals",
+    "total": "{{n}} pending items",
+    "checkClub": "Verify the club and version in the relevant section before approving.",
+    "shift": "Shifts",
+    "agenda": "Tournaments",
+    "campaign": "Campaigns",
+    "private": "Private messages",
+    "review": "Awaiting review",
+    "publish": "Awaiting publication",
+    "preview": "Preview needed",
+    "check": "Check required",
+    "until": "Due by",
+    "send": "Send time",
+    "source": "Source and version",
+    "go": "Open"
+  },
   "tourAgenda": {
     "switchClub": "Changing clubs will discard local images and unsent rows. Continue?",
     "title": "Review schedule from image",

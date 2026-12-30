@@ -1,4 +1,26 @@
 {
+  "ownerApproval": {
+    "title": "Phê duyệt hiện tại",
+    "open": "Xem việc cần duyệt",
+    "reload": "Tải lại",
+    "loading": "Đang tải…",
+    "unavailable": "Dữ liệu đã hết hạn hoặc chưa xác minh được. Hãy tải lại.",
+    "empty": "Không có việc chờ duyệt",
+    "total": "{{n}} việc cần xử lý",
+    "checkClub": "Khi mở từng khu vực, kiểm tra lại CLB và phiên bản trước khi duyệt.",
+    "shift": "Phân ca",
+    "agenda": "Lịch giải",
+    "campaign": "Chiến dịch",
+    "private": "Tin riêng",
+    "review": "Chờ duyệt",
+    "publish": "Chờ công bố",
+    "preview": "Cần xem trước",
+    "check": "Cần kiểm tra",
+    "until": "Hạn xử lý",
+    "send": "Lịch gửi",
+    "source": "Nguồn và phiên bản",
+    "go": "Mở"
+  },
   "tourAgenda": {
     "switchClub": "Đổi CLB sẽ bỏ ảnh và các dòng chưa gửi trên máy này. Tiếp tục?",
     "title": "Duyệt lịch giải từ ảnh",

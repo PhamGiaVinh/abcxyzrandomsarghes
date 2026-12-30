@@ -1,4 +1,26 @@
 {
+  "ownerApproval": {
+    "title": "현재 승인 항목",
+    "open": "대기 항목 보기",
+    "reload": "새로고침",
+    "loading": "불러오는 중…",
+    "unavailable": "데이터가 만료되었거나 확인할 수 없습니다. 새로고침하세요.",
+    "empty": "승인 대기 없음",
+    "total": "처리할 항목 {{n}}개",
+    "checkClub": "승인 전에 해당 화면에서 클럽과 버전을 확인하세요.",
+    "shift": "근무 일정",
+    "agenda": "대회 일정",
+    "campaign": "캠페인",
+    "private": "개인 메시지",
+    "review": "승인 대기",
+    "publish": "게시 대기",
+    "preview": "미리보기 필요",
+    "check": "확인 필요",
+    "until": "마감",
+    "send": "발송 예정",
+    "source": "출처와 버전",
+    "go": "열기"
+  },
   "tourAgenda": {
     "switchClub": "클럽을 변경하면 이 기기의 이미지와 제출하지 않은 항목이 지워집니다. 계속할까요?",
     "title": "이미지 일정 검토",
