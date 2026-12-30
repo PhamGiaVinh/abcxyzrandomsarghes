@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useMatch } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { localTodayDate } from "@/lib/dealerApp/clock";
 
@@ -14,9 +14,9 @@ export function useScheduleDate(): DateChoice {
 
 export function DealerSchedule() {
   const date = useState(localTodayDate);
-  const { pathname } = useLocation();
+  const match = useMatch("/dealer/:period");
   const { t } = useTranslation();
-  const schedule = pathname === "/dealer/day" || pathname === "/dealer/week";
+  const schedule = match?.params.period === "day" || match?.params.period === "week";
   return <ScheduleDate.Provider value={date}>
     {schedule && <nav aria-label={t("dealer.nav.schedule")} className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-border bg-card p-1">
       {(["day","week"] as const).map(period => (

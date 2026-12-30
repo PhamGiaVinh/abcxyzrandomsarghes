@@ -1,6 +1,6 @@
 import {render, screen, fireEvent} from "@testing-library/react";
 import {DealerSchedule,useScheduleDate} from "./DealerSchedule";
-import {MemoryRouter, Route, Routes} from "react-router-dom";
+import {MemoryRouter, Route, Routes, useLocation} from "react-router-dom";
 import {expect,it,vi} from "vitest";
 import {DealerBottomNav} from "./DealerBottomNav";
 import {StaffBottomNav} from "../staff-app/StaffBottomNav";
@@ -44,4 +44,29 @@ it.each(['dealer','staff'])('places work messages third for %s with salary enabl
   expect(tabs[2]).toHaveAttribute('href','/'+portal+'/messages');
   expect(tabs[2]).toHaveAttribute('aria-current','page');
   expect(tabs[3]).toHaveAttribute('href','/'+portal+'/salary');
+});
+
+function CurrentRoute(){
+  const location=useLocation();
+  return <output>{location.pathname+location.search+location.hash+"|"+(location.state?.workVisit??"")}</output>;
+}
+
+it.each(["dealer","staff"])("keeps the current work conversation on repeated %s tab taps",portal=>{
+  const path="/"+portal+"/messages";
+  render(<MemoryRouter initialEntries={[{pathname:path,search:"?view=exchange",hash:"#work",state:{workVisit:"visit"}}]}>
+    {portal==="dealer"?<DealerBottomNav/>:<StaffBottomNav/>}
+    <CurrentRoute/>
+  </MemoryRouter>);
+  fireEvent.click(screen.getByText("workChat.title"));
+  expect(screen.getByRole("status").textContent).toBe(path+"?view=exchange#work|visit");
+  fireEvent.click(screen.getAllByRole("link")[0]);
+  expect(screen.getByRole("status").textContent).toBe("/"+portal+"|");
+});
+
+it.each(["week","day"])("recognizes a trailing slash on a %s link",period=>{
+  render(<MemoryRouter initialEntries={["/dealer/"+period+"/"]}>
+    <DealerSchedule/><DealerBottomNav/>
+  </MemoryRouter>);
+  expect(screen.getByText("dealer.nav."+period)).toHaveAttribute("aria-current","page");
+  expect(screen.getByText("dealer.nav.schedule").closest("a")).toHaveAttribute("aria-current","page");
 });
