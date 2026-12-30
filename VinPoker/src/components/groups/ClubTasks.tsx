@@ -14,7 +14,7 @@ const board=z.object({club:id,owner:z.boolean(),people:z.array(z.object({
 })),tasks:z.array(z.object({
   id,code:z.number(),description:z.string(),priority:z.string(),dept:z.string(),member:id,
   name:z.string().nullable(),due:z.string().nullable(),revision:z.number(),state:z.string(),
-  mine:z.boolean(),manager:z.boolean(),history:z.array(z.object({action:z.string(),at:z.string(),actor:id,evidence:z.string().nullable()}))
+  mine:z.boolean(),manager:z.boolean(),history:z.array(z.object({action:z.string(),at:z.string(),actor:id,recipientName:z.string().nullable().optional(),evidence:z.string().nullable()}))
 }))});
 type Board=z.infer<typeof board>;
 type Task=Board['tasks'][number];
@@ -308,6 +308,9 @@ function TaskRow({people,run,task,late,notes}:Controls&{task:Task;late:boolean;n
         {task.history.map((h,i)=><li key={i} className="relative">
           <span aria-hidden className="absolute -left-[21px] top-1.5 size-2 rounded-full bg-primary"/>
           <p className="font-medium">{label(h.action)} · {people.find(p=>p.user===h.actor)?.name??h.actor.slice(0,8)}</p>
+          {task.manager&&h.recipientName!==undefined&&(
+            <p className="text-muted-foreground">{label('recipient')} · <bdi className="text-foreground">{h.recipientName||'—'}</bdi></p>
+          )}
           <time dateTime={h.at} className="text-xs text-muted-foreground">{format(h.at)}</time>
           {h.evidence&&<p>{label('evidence')} · {h.evidence}</p>}
         </li>)}

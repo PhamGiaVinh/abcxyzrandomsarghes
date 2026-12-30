@@ -247,3 +247,29 @@ it('drops a handoff choice when the original account returns without a new task 
  expect(screen.queryByRole('combobox',{name:'clubTasks.transfer'})).toBeNull();
  expect(rpc).toHaveBeenCalledTimes(2);
 });
+it('shows recipients per managed revision without guessing from the latest assignment',async()=>{
+ const event={action:'create',actor:club,at:'2026-12-30T00:00:00Z',evidence:null};
+ const task={...orphan,name:'An',history:[
+   {...event,recipientName:'Mai'},
+   {...event,action:'transfer',recipientName:null},
+   {...event,action:'transfer',recipientName:'An'},
+   {...event,action:'accept'}
+ ]};
+ rpc.mockResolvedValueOnce({data:{...data,tasks:[task]}});
+ render(<TaskWorkspace club={club}/>);
+ fireEvent.click(await screen.findByText('clubTasks.history'));
+ const entries=screen.getAllByRole('listitem');
+ expect(entries[0].textContent).toContain('clubTasks.recipient · Mai');
+ expect(entries[1].textContent).toContain('clubTasks.recipient · —');
+ expect(entries[2].textContent).toContain('clubTasks.recipient · An');
+ expect(entries[3].textContent).not.toContain('clubTasks.recipient');
+});
+it('keeps legacy history and hides recipient metadata on worker boards',async()=>{
+ const event={action:'create',actor:club,at:'2026-12-30T00:00:00Z',evidence:null};
+ const task={...orphan,name:'An',manager:false,mine:true,history:[event,{...event,action:'transfer',recipientName:'Hidden'}]};
+ rpc.mockResolvedValueOnce({data:{...data,people:[],tasks:[task]}});
+ render(<TaskWorkspace club={club}/>);
+ fireEvent.click(await screen.findByText('clubTasks.history'));
+ expect(screen.queryByText(/Hidden/)).toBeNull();
+ expect(screen.getAllByRole('listitem')).toHaveLength(2);
+});
