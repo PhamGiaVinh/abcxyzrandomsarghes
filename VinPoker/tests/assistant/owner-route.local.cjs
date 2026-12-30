@@ -201,6 +201,10 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     if (p === "/rest/v1/rpc/list_owner_daily_digest_clubs") {
       return send([{ club_id: club, club_name: "VinPoker TEST" }]);
     }
+    if (pgV2 && p === "/rest/v1/rpc/assistant_owner_payroll_sources") {
+      const result=await local.read("assistant_owner_payroll_sources",req.postDataJSON(),denied);
+      return send(result.data,result.status);
+    }
     if (pgV2 && p === "/rest/v1/rpc/assistant_owner_payout_sources") {
       const result=await local.read("assistant_owner_payout_sources",req.postDataJSON(),denied);
       return send(result.data,result.status);
@@ -575,6 +579,12 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
           await sources.getByText("Xem payout theo giải",{exact:true}).click();
           await sources.getByText("Payout còn lại · 400.000 ₫",{exact:true}).waitFor();
           await sources.getByText(/^Bản chia thưởng · /).waitFor();
+          await sources.getByText("Xem lương dealer theo kỳ",{exact:true}).click();
+          await sources.getByText("Lương dealer chờ chi · 450.000 ₫",{exact:true}).waitFor();
+          await sources.getByText("2026-11-01 – 2026-11-30 · Đã lập chứng từ",{exact:true}).waitFor();
+          await sources.getByText(/^Chứng từ thanh toán · /).waitFor();
+          const wages=await local.read("assistant_owner_payroll_sources",artifactReads[0].payload,true);
+          assert.equal(wages.status,403);
           const foreign=await local.read("assistant_owner_payout_sources",artifactReads[0].payload,true);
           assert.equal(foreign.status,403);
         }

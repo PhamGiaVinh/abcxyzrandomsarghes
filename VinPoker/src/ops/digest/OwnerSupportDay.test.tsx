@@ -54,6 +54,25 @@ const load = () =>
   fireEvent.click(screen.getByRole("button", { name: "Xem báo cáo CSKH" }));
 const digest = parseOwnerDailyDigestArtifact(ownerDailyDigestV2Fixture);
 const crmSource = {club:digest.clubId, day, revision:1, readAt:data.generatedAt};
+it.each(["ok","paid","missing","wrong","duplicate","noReceipt","paidDue","range","denied"])("checks payroll sources · %s",async mode=>{
+  const total=mode==="paid"?0:450000;
+  render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,
+    provisionalPayrollAmount:total,snapshot:{...digest.snapshot!,revision:1,asOf:data.generatedAt}}} />);
+  rpc.mockResolvedValueOnce({data:{...data,crmSource}});
+  load();
+  const open=await screen.findByText("Xem lương dealer theo kỳ");
+  const period={id,from:"2026-11-01",to:mode==="range"?"2026-10-31":"2026-11-30",
+    receipt:mode==="noReceipt"?null:crypto.randomUUID(),due:mode==="duplicate"?225000:total,
+    status:mode==="paid"||mode==="paidDue"?"paid":"payment_prepared"};
+  rpc.mockResolvedValueOnce(mode==="denied"?{status:403}:{data:mode==="missing"?null:{
+    artifact:mode==="wrong"?crypto.randomUUID():digest.digestId,total,rows:mode==="duplicate"?[period,period]:[period]}});
+  fireEvent.click(open);
+  if(mode==="ok"||mode==="paid"){
+    await screen.findByText("Lương dealer chờ chi · "+(total?"450.000":"0")+" ₫");
+    expect(screen.getByText("Chứng từ thanh toán · "+period.receipt)).toBeTruthy();
+  } else if(mode==="denied") await waitFor(()=>expect(screen.queryByText("Xem lương dealer theo kỳ")).toBeNull());
+  else await screen.findByText("Chưa xác minh được nguồn lương của bản này.");
+});
 it.each(["ok","wrongArtifact","sum","duplicate","future","denied"] )("checks payout sources · %s",async mode=>{
   render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,
     outstandingPayoutAmount:1150000,snapshot:{...digest.snapshot!,revision:1,asOf:data.generatedAt}}} />);

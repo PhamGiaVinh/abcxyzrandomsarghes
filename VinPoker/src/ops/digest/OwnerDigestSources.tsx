@@ -68,6 +68,58 @@ function PayoutSources({data,onDenied}:{data:OwnerDailyDigestReport;onDenied:()=
   </section>;
 }
 
+const payrollStatus={
+  submitted:"Đã trình",approved:"Đã duyệt",locked:"Đã khóa",payment_prepared:"Đã lập chứng từ",
+  paid:"Đã trả",reconciled:"Đã đối soát",
+};
+const payroll=z.object({
+  artifact:z.string().uuid(),total:money,rows:z.array(z.object({
+    id:z.string().uuid(),from:z.string().date(),to:z.string().date(),due:money,
+    status:z.enum(["submitted","approved","locked","payment_prepared","paid","reconciled"]),
+    receipt:z.string().uuid().nullable(),
+  }).strict()).min(1),
+}).strict();
+
+function PayrollSources({data,onDenied}:{data:OwnerDailyDigestReport;onDenied:()=>void}) {
+  const [state,setState]=useState<z.infer<typeof payroll>|"loading"|"failed"|null>(null);
+  async function load() {
+    setState("loading");
+    try {
+      const {supabase}=await import("@/integrations/supabase/client");
+      const response=await supabase.rpc("assistant_owner_payroll_sources" as never,{
+        p_club_id:data.clubId,p_business_date:data.reportDate,p_revision:data.snapshot!.revision,
+      } as never);
+      if(response.status===401 || response.status===403 || response.error?.code==="42501") return onDenied();
+      if(response.error) throw response.error;
+      const r=payroll.parse(response.data);
+      const receipts=r.rows.flatMap(x=>x.receipt?[x.receipt]:[]);
+      if(r.artifact!==data.digestId || r.total!==data.provisionalPayrollAmount ||
+        new Set(r.rows.map(x=>x.id)).size!==r.rows.length || new Set(receipts).size!==receipts.length ||
+        r.rows.some(x=>x.from>x.to ||
+          (["payment_prepared","paid","reconciled"].includes(x.status)!==(x.receipt!==null)) ||
+          (["paid","reconciled"].includes(x.status) && x.due!==0)) ||
+        r.rows.reduce((s,x)=>s+BigInt(x.due),BigInt(0))!==BigInt(r.total)) throw Error("Payroll source mismatch");
+      setState(r);
+    } catch {setState("failed");}
+  }
+  return <section className="pb-3">
+    <button type="button" className="py-3 underline" onClick={load} disabled={state==="loading"}>
+      {state==="loading"?"Đang đọc kỳ lương…":"Xem lương dealer theo kỳ"}
+    </button>
+    {state==="failed" && <p>Chưa xác minh được nguồn lương của bản này.</p>}
+    {state && typeof state==="object" && <>
+      <p className="font-semibold">Lương dealer chờ chi · {state.total.toLocaleString("vi-VN")} ₫</p>
+      <p>Số còn phải trả tại thời điểm lập báo cáo, gồm cả kỳ đã trình đang chờ duyệt. Chưa phân bổ cho từng giải.</p>
+      <ul className="max-h-80 overflow-auto">{state.rows.map(x=><li key={x.id} className="mt-2 border-t border-white/10 pt-2">
+        <p>{x.from} – {x.to} · {payrollStatus[x.status]}</p>
+        <p>Chờ chi · {x.due.toLocaleString("vi-VN")} ₫</p>
+        <p>Mã kỳ lương · {x.id}</p>
+        {x.receipt && <p>Chứng từ thanh toán · {x.receipt}</p>}
+      </li>)}</ul>
+    </>}
+  </section>;
+}
+
 export default function OwnerDigestSources({club,report,digest,onDenied}:{
   club:string; report:Daily; digest?:OwnerDailyDigestReport; onDenied:()=>void;
 }) {
@@ -96,8 +148,10 @@ export default function OwnerDigestSources({club,report,digest,onDenied}:{
         </> : <dd>Thiếu báo cáo cùng CLB và ngày</dd>}</div>
     </dl>
     {data && snapshot && source && source.revision===snapshot.revision && snapshot.timezone===report.timezone &&
-      sameInstant(snapshot.asOf,source.readAt) && data.outstandingPayoutAmount!==null &&
-      <PayoutSources key={data.digestId} data={data} onDenied={onDenied} />}
+      sameInstant(snapshot.asOf,source.readAt) && <>
+        {data.outstandingPayoutAmount!==null && <PayoutSources key={"p"+data.digestId} data={data} onDenied={onDenied} />}
+        {data.provisionalPayrollAmount!==null && <PayrollSources key={"w"+data.digestId} data={data} onDenied={onDenied} />}
+      </>}
     <p className="pb-3 text-white/75">Số liệu từng nguồn được trình bày riêng. Chưa ghép tỷ lệ hoặc tính đóng góp khi chưa đối chiếu nhóm khách và chứng từ.</p>
   </details>;
 }

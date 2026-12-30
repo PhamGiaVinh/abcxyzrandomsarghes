@@ -19,6 +19,7 @@ BEGIN
  IF public.assistant_digest_payout_due(a) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'paid payout remains'; END IF;
  UPDATE public.payment_records SET total_net_vnd=449999 WHERE club_id=a;
  IF public.assistant_digest_dealer_due(a) IS NOT NULL THEN RAISE EXCEPTION 'unmatched payout'; END IF;
+ IF public.assistant_digest_payroll_sources(a) IS NOT NULL THEN RAISE EXCEPTION 'partial payroll sources'; END IF;
  UPDATE public.payment_records SET total_net_vnd=450000,dealer_count=2 WHERE club_id=a;
  IF public.assistant_digest_dealer_due(a) IS NOT NULL THEN RAISE EXCEPTION 'dealer count drift'; END IF;
  UPDATE public.payment_records SET dealer_count=1,status='paid',paid_at=now() WHERE club_id=a;
@@ -27,6 +28,7 @@ BEGIN
  IF EXISTS(SELECT FROM unnest(ARRAY['anon','service_role','authenticated']) role_name
    WHERE has_function_privilege(role_name,'public.assistant_digest_metrics_v2(uuid,timestamptz,timestamptz)','EXECUTE')
    OR has_function_privilege(role_name,'public.assistant_digest_payout_sources(uuid)','EXECUTE')
+   OR has_function_privilege(role_name,'public.assistant_digest_payroll_sources(uuid)','EXECUTE')
    OR has_table_privilege(role_name,'public.assistant_owner_support_days','SELECT'))
  THEN RAISE EXCEPTION 'unexpected raw V2 access'; END IF;
  SET LOCAL ROLE authenticated;
@@ -34,6 +36,10 @@ BEGIN
  BEGIN
    PERFORM public.assistant_owner_digest_v2(a,d);
    RAISE EXCEPTION 'cashier read V2';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN
+   PERFORM public.assistant_owner_payroll_sources(a,d,1);
+   RAISE EXCEPTION 'cashier read payroll evidence';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
  IF public.assistant_owner_digest_v2(a,d,1) IS DISTINCT FROM first_report
@@ -52,12 +58,46 @@ BEGIN
    OR public.assistant_owner_digest_v2(a,d) IS DISTINCT FROM v2
    OR public.assistant_owner_digest_v2(a,d,1) IS DISTINCT FROM first_report
  THEN RAISE EXCEPTION 'correction, retry or prior V2 drift'; END IF;
+ DECLARE prior jsonb:=public.assistant_owner_payroll_sources(a,d,1);
+   current_rows jsonb:=public.assistant_owner_payroll_sources(a,d,2);
+ BEGIN
+   IF prior->'artifact' IS DISTINCT FROM first_report->'artifact_id'
+     OR prior->>'total' IS DISTINCT FROM '450000' OR prior#>>'{rows,0,due}' IS DISTINCT FROM '450000'
+     OR prior#>>'{rows,0,status}' IS DISTINCT FROM 'payment_prepared'
+     OR prior#>>'{rows,0,receipt}' IS NULL OR prior::text LIKE '%dealer_id%' OR prior::text LIKE '%TEST private%'
+     OR current_rows->'artifact' IS DISTINCT FROM v2->'artifact_id'
+     OR current_rows#>>'{rows,0,receipt}' IS DISTINCT FROM prior#>>'{rows,0,receipt}'
+     OR current_rows#>>'{rows,0,status}' IS DISTINCT FROM 'paid' OR current_rows->>'total' IS DISTINCT FROM '0'
+     OR public.assistant_owner_payroll_sources(a,d,3) IS NOT NULL
+   THEN RAISE EXCEPTION 'payroll evidence revision drift'; END IF;
+ END;
  PERFORM public.assistant_daily_schedule(a,false);
+ IF public.assistant_owner_payroll_sources(a,d,1) IS NOT NULL THEN RAISE EXCEPTION 'disabled payroll read'; END IF;
  IF public.assistant_owner_payout_sources(a,d,1) IS NOT NULL THEN RAISE EXCEPTION 'disabled payout read'; END IF;
  IF public.assistant_owner_digest_v2(a,d) IS NOT NULL THEN RAISE EXCEPTION 'disabled V2 read'; END IF;
 END $$;
 ROLLBACK;
 SELECT 'PASS V2 scheduled capture, cashier exclusion, V1 coexistence, historical correction replay and disable';
+SELECT 'PASS payroll evidence frozen at preparation, same receipt paid in revision two, cashier and disabled reads refused';
+
+BEGIN;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; p uuid:=gen_random_uuid(); evidence jsonb;
+BEGIN
+ INSERT INTO public.payroll_periods(id,club_id,period_year,period_month,period_start,period_end,status)
+ VALUES(p,a,2026,10,'2026-10-01','2026-10-31','submitted');
+ INSERT INTO public.dealer_payroll(dealer_id,club_id,period_id,employment_type,net_pay_vnd)
+ SELECT dealer_id,a,p,'full_time',100000 FROM public.dealer_payroll WHERE club_id=a LIMIT 1;
+ evidence:=public.assistant_digest_payroll_sources(a);
+ IF evidence->>'total' IS DISTINCT FROM '550000' OR jsonb_array_length(evidence->'rows') IS DISTINCT FROM 2
+   OR evidence#>>'{rows,1,id}' IS DISTINCT FROM p::text OR evidence#>'{rows,1,receipt}' IS DISTINCT FROM 'null'::jsonb
+   OR evidence#>>'{rows,1,due}' IS DISTINCT FROM '100000'
+ THEN RAISE EXCEPTION 'submitted and prepared period rollup'; END IF;
+ UPDATE public.payment_records SET total_net_vnd=449999 WHERE club_id=a;
+ IF public.assistant_digest_payroll_sources(a) IS NOT NULL THEN RAISE EXCEPTION 'partial payroll after mismatch'; END IF;
+END $$;
+ROLLBACK;
+SELECT 'PASS two outstanding periods, pending approval without receipt and no partial total on mismatch';
 
 -- A synthetic finalized source, not a simulation of tournament close or disbursement.
 BEGIN;

@@ -153,6 +153,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const payrollSources = next.pop();
+      if (payrollSources !== "20270130000051_assistant_payroll_sources.sql") throw Error("Unexpected payroll sources migration");
       const payoutSources = next.pop();
       if (payoutSources !== "20270130000050_assistant_payout_sources.sql") throw Error("Unexpected payout sources migration");
       const ptShifts = next.pop();
@@ -299,9 +301,14 @@ try {
       const payoutDefinition=()=>sql("SELECT pg_get_functiondef('public.assistant_digest_payout_due(uuid)'::regprocedure)",db);
       const beforeSources=[capture(),payoutDefinition()];
       sql("\\i supabase/pending-migrations/" + payoutSources,db);
+      const payrollDefinition=()=>sql("SELECT pg_get_functiondef('public.assistant_digest_dealer_due(uuid)'::regprocedure)",db);
+      const beforePayrollSources=[capture(),payrollDefinition()];
+      sql("\\i supabase/pending-migrations/" + payrollSources,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
       checkToolCatalog(query => sql(query, db));
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + payrollSources,db);
+        if(capture()!==beforePayrollSources[0] || payrollDefinition()!==beforePayrollSources[1]) throw Error("Payroll sources rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + payoutSources,db);
         if(capture()!==beforeSources[0] || payoutDefinition()!==beforeSources[1]) throw Error("Payout sources rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + ptShifts,db);
