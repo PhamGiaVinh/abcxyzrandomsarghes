@@ -17,7 +17,14 @@ function TourFees({ tour, onDenied, zone }: { tour: string; onDenied: () => void
     setResult("loading");
     try {
       const { supabase } = await import("@/integrations/supabase/client");
-      setResult(await loadFinalTourRevenue(supabase, tour));
+      const final = await loadFinalTourRevenue(supabase, tour);
+      const s = final.snapshot;
+      if (s && (s.uniquePlayers > s.paidBuys || s.waitingSeatBuys > s.paidBuys ||
+        s.rake === null || s.serviceFee === null || s.platformFee === null || s.collected === null ||
+        s.rake + s.serviceFee + s.platformFee > s.collected)) {
+        throw Error("Inconsistent final tour receipts");
+      }
+      setResult(final);
     } catch (error) {
       if (error instanceof TourRevenueAccessDenied) return onDenied();
       setResult("failed");
@@ -32,10 +39,14 @@ function TourFees({ tour, onDenied, zone }: { tour: string; onDenied: () => void
     {result === "failed" && <p>Không đọc được bản chốt. Kiểm tra quyền tài chính hoặc thử lại.</p>}
     {report && !row && <p>{report.status === "buy_open" ? "Giải còn mở đăng ký." :
       report.status === "closure_changed" ? "Mốc đóng đăng ký đã thay đổi." : "Chưa có bản chốt hợp lệ."}</p>}
-    {row && <div>
+    {row && <div className="space-y-1 border-l-2 border-emerald-300/30 pl-3">
       <p>{row.name} · Ngày giải {row.eventDay}</p>
+      <p className="font-semibold">{row.uniquePlayers.toLocaleString("vi-VN")} người chơi · {row.paidBuys.toLocaleString("vi-VN")} lượt đã thu</p>
+      {row.waitingSeatBuys > 0 && <p>Trong đó, {row.waitingSeatBuys.toLocaleString("vi-VN")} lượt chờ ghế</p>}
+      {row.refundedBuys > 0 && <p>Đã loại {row.refundedBuys.toLocaleString("vi-VN")} lượt hoàn tiền</p>}
       <p>Rake toàn giải · {row.rake?.toLocaleString("vi-VN")} ₫</p>
       <p>Phí dịch vụ toàn giải · {row.serviceFee?.toLocaleString("vi-VN")} ₫</p>
+      {row.registrationClosedAt && <p>Đóng đăng ký lúc <ClubTime at={row.registrationClosedAt} zone={zone} /> ({zone})</p>}
       {report?.capturedAt && <p>Ghi nhận lúc <ClubTime at={report.capturedAt} zone={zone} /> ({zone})</p>}
     </div>}
   </>;

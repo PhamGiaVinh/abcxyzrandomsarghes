@@ -16,11 +16,11 @@ BEGIN
    tour uuid:=gen_random_uuid(); guest uuid:=gen_random_uuid(); manual uuid:=gen_random_uuid();
    owner_a uuid:='91000000-0000-4000-8000-000000000001';
    link uuid:=gen_random_uuid(); till uuid:=gen_random_uuid(); first_entry uuid:=gen_random_uuid();
-   reg uuid; stamp timestamptz; price jsonb;
+   reg uuid; stamp timestamptz; price jsonb; closed jsonb; final_report jsonb;
  BEGIN
    INSERT INTO auth.users(id) VALUES(guest),(manual);
    INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,live_status)
-     VALUES(tour,a,'TEST prior fee receipts',hi-interval '5 hours',100000,'finished');
+     VALUES(tour,a,'TEST prior fee receipts',hi-interval '5 hours',100000,'playing');
    INSERT INTO public.assistant_links(id,club_id,actor,bot,chat,created_at,confirmed_at,revoked_at)
      VALUES(link,a,guest,721,967,hi-interval '9 hours',hi-interval '8 hours',hi-interval '1 hour');
    INSERT INTO public.cashier_till_shifts(id,club_id,opening_cash,opened_by,opened_at,closed_by,
@@ -49,6 +49,21 @@ BEGIN
        direction,method,purpose,amount,applied_amount,actor_id,idempotency_key,created_at)
      VALUES(a,tour,reg,till,'in','cash','buyin',117000,117000,owner_a,'TESTFEE'||n,stamp+interval '2 minutes');
    END LOOP;
+   SET LOCAL ROLE authenticated;
+   PERFORM set_config('request.jwt.claim.sub',owner_a::text,true);
+   IF public.get_tour_revenue_buy_close_v1(tour)->>'status' IS DISTINCT FROM 'buy_open'
+   THEN RAISE EXCEPTION 'unexpected close before owner action'; END IF;
+   closed:=public.close_tournament_buy_v1(tour);
+   final_report:=public.get_tour_revenue_buy_close_v1(tour);
+   IF closed->>'status' IS DISTINCT FROM 'closed'
+     OR final_report->>'registrationClosedAt' IS DISTINCT FROM closed->>'registrationClosedAt'
+     OR (final_report @> '{"status":"final","canExport":true,"snapshot":{"paidBuys":3,"uniquePlayers":2,
+       "rake":36000,"serviceFee":15000,"collected":351000,"unavailableBuys":0,"provisional":false}}') IS NOT TRUE
+   THEN RAISE EXCEPTION 'all-channel fee snapshot mismatch'; END IF;
+   IF public.close_tournament_buy_v1(tour) IS DISTINCT FROM (closed||'{"status":"already_closed"}'::jsonb)
+     OR public.get_tour_revenue_buy_close_v1(tour) IS DISTINCT FROM final_report
+   THEN RAISE EXCEPTION 'closure replay changed snapshot'; END IF;
+   RESET ROLE;
  END;
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at)
  VALUES('422:71',a,951,'vi','[]',true,'accepted',71,hi-interval '1 minute',hi),

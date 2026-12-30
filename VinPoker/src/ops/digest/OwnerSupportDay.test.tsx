@@ -496,7 +496,7 @@ it.each(["missing", "empty", "duplicate", "cutoff", "total"])("checks usage evid
   await screen.findByText(mode === "empty" ? "0 tài khoản · 0 đơn nhận phòng · 0 đơn lên xe" : "Chưa có dữ liệu sử dụng phòng và xe");
 });
 
-it.each(["final", "denied", "open", "wrong", "missing"])("reads closed tournament fees separately · %s", async mode => {
+it.each(["final", "denied", "open", "wrong", "missing", "tooManyPlayers", "tooManyWaiting", "feesAboveCollection"])("reads closed tournament fees separately · %s", async mode => {
   render(panel());
   const second = crypto.randomUUID();
   const tour = crypto.randomUUID();
@@ -513,8 +513,8 @@ it.each(["final", "denied", "open", "wrong", "missing"])("reads closed tournamen
   fireEvent.click(await screen.findByText(/2 lượt qua bot/));
   const snapshot = {
     tournamentId: mode === "wrong" ? second : tour, name: "Main", eventDay: day, provisional: false,
-    paidBuys: 4, uniquePlayers: 3, waitingSeatBuys: 0, refundedBuys: 0, unavailableBuys: 0,
-    rake: 125000, serviceFee: 0, platformFee: 100, collected: 900000, registrationClosedAt: data.endExclusive,
+    paidBuys: 4, uniquePlayers: mode==="tooManyPlayers"?5:3, waitingSeatBuys: mode==="tooManyWaiting"?5:1, refundedBuys: 2, unavailableBuys: 0,
+    rake: 125000, serviceFee: 0, platformFee: 100, collected: mode==="feesAboveCollection"?125099:900000, registrationClosedAt: data.endExclusive,
   };
   rpc.mockResolvedValueOnce(mode === "denied" ? { error: {} } : { data: mode === "open" ?
     { status: "buy_open", canExport: false } : { status: "final", canExport: true, snapshot,
@@ -523,6 +523,11 @@ it.each(["final", "denied", "open", "wrong", "missing"])("reads closed tournamen
   if (mode === "final") {
     await screen.findByText("Rake toàn giải · 125.000 ₫");
     expect(screen.getByText("Phí dịch vụ toàn giải · 0 ₫")).toBeTruthy();
+    expect(screen.getByText("3 người chơi · 4 lượt đã thu")).toBeTruthy();
+    expect(screen.getByText("Trong đó, 1 lượt chờ ghế")).toBeTruthy();
+    expect(screen.getByText("Đã loại 2 lượt hoàn tiền")).toBeTruthy();
+    expect(screen.getByText(/Đóng đăng ký lúc/).textContent).toContain("06:00:00 02/12/2026");
+    expect(screen.queryByText(/900\.000/)).toBeNull();
   } else {
     await screen.findByText(mode === "open" ? /Giải còn mở/ : /Không đọc được bản chốt/);
     expect(screen.queryByText(/Rake toàn giải/)).toBeNull();

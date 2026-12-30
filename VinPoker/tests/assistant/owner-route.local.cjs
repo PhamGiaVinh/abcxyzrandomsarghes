@@ -211,7 +211,8 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     if (p === "/rest/v1/rpc/get_latest_owner_daily_digest_artifact") {
       return send(v2);
     }
-    if (p.startsWith("/rest/v1/rpc/assistant_")) {
+    if (p.startsWith("/rest/v1/rpc/assistant_") ||
+        (local?.supportOnly && p==="/rest/v1/rpc/get_tour_revenue_buy_close_v1")) {
       const method = p.split("/").pop();
       if(approvalTest && method==="assistant_approval_inbox"){
         approvalReads.push(req.postDataJSON());
@@ -405,6 +406,27 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       }
       const body=await group.innerText();
       assert.ok(!body.includes(manual.order) && !body.includes(manual.payment));
+      const closeMethod="get_tour_revenue_buy_close_v1";
+      const closeArgs={p_tournament_id:initial.tour};
+      await group.getByText("Xem phí khi đóng đăng ký",{exact:true}).click();
+      await group.getByText("2 người chơi · 3 lượt đã thu",{exact:true}).waitFor();
+      assert.deepEqual(calls.slice(2),[[closeMethod,closeArgs]]);
+      assert.equal(responses[2].status,200);
+      const closed=responses[2].data;
+      assert.equal(closed.status,"final");
+      assert.equal(closed.snapshot.tournamentId,initial.tour);
+      assert.equal(closed.snapshot.collected,351000);
+      assert.equal(closed.snapshot.registrationClosedAt,closed.registrationClosedAt);
+      assert.equal(await group.getByText(/Đóng đăng ký lúc/).locator("time").getAttribute("datetime"),closed.registrationClosedAt);
+      assert.equal(await group.getByText(/Ghi nhận lúc/).locator("time").getAttribute("datetime"),closed.capturedAt);
+      await group.getByText("Rake toàn giải · 36.000 ₫",{exact:true}).waitFor();
+      await group.getByText("Phí dịch vụ toàn giải · 15.000 ₫",{exact:true}).waitFor();
+      await group.getByText("Rake qua bot · 24.000 ₫ · Phí dịch vụ · 10.000 ₫",{exact:true}).waitFor();
+      assert.ok(!(await group.innerText()).includes("351.000"));
+      const foreignClose=await local.read(closeMethod,closeArgs,true);
+      assert.equal(foreignClose.status,403);
+      assert.equal(foreignClose.data.code,"42501");
+      console.log("PASS native buy close, replay, separate all-channel and bot fees, foreign denied",width);
       assert.equal(await group.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
       await page.getByText("Đăng nhập thành công!",{exact:true}).waitFor({state:"hidden"});
       await page.setViewportSize({width,height:Math.max(900,Math.ceil((await group.boundingBox()).height)+300)});
