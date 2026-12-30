@@ -207,6 +207,7 @@
     "restricted": "您可以创建订单。收款、取消订单或退款需要收银权限。"
   },
   "accountDesk": {
+    "pickFirst": "请选择要查看数据的俱乐部。",
     "title": "财务与对账",
     "accountant": "俱乐部会计",
     "owner": "俱乐部所有者",

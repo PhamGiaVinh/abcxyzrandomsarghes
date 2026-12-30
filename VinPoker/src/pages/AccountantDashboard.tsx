@@ -7,7 +7,8 @@ import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import { PtCashSources } from '@/components/accountant/PtCashSources';
 import { PayrollDelegation } from '@/components/cashier/PayrollDelegation';
 import { useOperationalCapabilities } from "@/hooks/useOperationalCapabilities";
-import { useEffect, useState } from "react";
+import { usePayrollClubSelection } from "@/hooks/usePayrollClubSelection";
+import { useState } from "react";
 import { Navigate } from "react-router-dom";
 import { BarChart3, Calculator, ReceiptText, Table2, Wallet } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -44,18 +45,16 @@ export default function AccountantDashboard() {
   const { loading, authError, user, session, isAdmin } = useAuth();
   const source = staffSalarySource();
   const access = useOperationalCapabilities();
-  const gateOk = !loading && !access.loading && !access.error && !!user && access.allows("accountant");
+  const gateOk = !loading && !authError && !access.loading && !access.error && !!user && access.allows("accountant");
 
   const clubsQuery = useSalaryClubs(source, gateOk && FEATURES.accountantWorkspace);
   const clubs = clubsQuery.isError ? [] : clubsQuery.data ?? [];
-  const [clubId, setClubId] = useState("");
-  const activeClub = clubId ? clubs.find((club) => club.id === clubId) : clubs[0];
+  const {selected:activeClub, choose:setClubId, removed} = usePayrollClubSelection(
+    JSON.stringify([user?.id, sessionReadEpoch(session), source, isAdmin]),
+    gateOk && !clubsQuery.isPaused ? clubs : [],
+  );
   const activeClubId = activeClub?.id ?? null;
   const { caps } = useAccountantCapabilities(FEATURES.accountantWorkspace ? activeClubId : null);
-
-  useEffect(() => {
-    if (!clubId && activeClubId) setClubId(activeClubId);
-  }, [clubId, activeClubId]);
 
   if (loading || access.loading) return <RouteLoader />;
   if (authError || access.error) return <p role="alert" className="p-6">{t("accountDesk.authError")}</p>;
@@ -91,7 +90,7 @@ export default function AccountantDashboard() {
               </SelectTrigger>
               <SelectContent>
                 {clubs.map((club) => (
-                  <SelectItem key={club.id} value={club.id}>
+                  <SelectItem className="min-h-11 [overflow-wrap:anywhere]" key={club.id} value={club.id}>
                     {club.name}
                   </SelectItem>
                 ))}
@@ -109,7 +108,7 @@ export default function AccountantDashboard() {
         <p role="status">{t("accountDesk.loading")}</p>
       ) : !activeClub ? (
         <p role="status">{clubs.length
-          ? t("accountDesk.missing")
+          ? t(removed ? "accountDesk.missing" : "accountDesk.pickFirst")
           : t("accountDesk.empty")}</p>
       ) : (
         <ClubTabs

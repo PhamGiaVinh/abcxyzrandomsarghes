@@ -152,3 +152,28 @@ it("discards the owner directory and PT context immediately after a role change"
   expect(screen.queryByText("Directory test-club")).toBeNull();
   expect(screen.queryByText(/PT test-club/)).toBeNull();
 });
+
+it('requires an explicit accounting club per session and does not resurrect a removed selection',async()=>{
+ const other={...owner,id:'other',name:'TEST Y'};
+ clubs.mockReturnValue({data:[owner,other]});
+ const renderDesk=()=> <MemoryRouter><AccountantDashboard/></MemoryRouter>;
+ const view=render(renderDesk());
+ expect(capabilities).toHaveBeenLastCalledWith(null);
+ expect(screen.queryByText('Salary fixture')).toBeNull();
+ Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:vi.fn()});
+ const choose=async()=>{
+   fireEvent.keyDown(screen.getByRole('combobox'),{key:'ArrowDown'});
+   fireEvent.click(await screen.findByRole('option',{name:'TEST Y'}));
+   expect(capabilities).toHaveBeenLastCalledWith('other');
+ };
+ try{
+   await choose();
+   clubs.mockReturnValue({data:[owner]});view.rerender(renderDesk());
+   clubs.mockReturnValue({data:[other,owner]});view.rerender(renderDesk());
+   expect(screen.queryByText('Salary fixture')).toBeNull();
+   await choose();
+   auth.session={};view.rerender(renderDesk());
+   expect(capabilities).toHaveBeenLastCalledWith(null);
+   expect(screen.queryByText('Salary fixture')).toBeNull();
+ }finally{Reflect.deleteProperty(HTMLElement.prototype,'scrollIntoView')}
+});

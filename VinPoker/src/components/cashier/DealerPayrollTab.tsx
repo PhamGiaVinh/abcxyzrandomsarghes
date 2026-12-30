@@ -1,3 +1,4 @@
+import { usePayrollClubSelection } from "@/hooks/usePayrollClubSelection";
 import { useTranslation } from "react-i18next";
 import { usePayrollActions } from './PayrollDelegation';
 import { FEATURES } from '@/lib/featureFlags';
@@ -389,24 +390,49 @@ interface DealerPayrollTabProps {
 
 export default function DealerPayrollTab(props: DealerPayrollTabProps) {
   const { user, loading, session } = useAuth();
+  const { t } = useTranslation();
+  const clubs = props.clubs.filter(club => props.clubIds.includes(club.id));
+  const scope = JSON.stringify([user?.id, sessionReadEpoch(session)]);
+  const {selected, choose, removed} = usePayrollClubSelection(scope, clubs);
+  const monthOptions = useMemo(() => getMonthYearOptions(), []);
+  const [selectedMonth, setSelectedMonth] = useState(monthOptions[0]?.value ?? "");
+
   if (loading) return <p role="status">Đang xác minh phiên đăng nhập…</p>;
   if (!user) return <p role="alert">Đăng nhập để xem bảng lương.</p>;
-  if (props.clubIds.length === 0) return <p role="status">Chưa có phạm vi CLB để tải bảng lương.</p>;
-  return <DealerPayrollScope key={`${user.id}:${sessionReadEpoch(session)}:${[...props.clubIds].sort().join(':')}`} {...props}/>;
+  if (clubs.length === 0) return <p role="status">Chưa có phạm vi CLB để tải bảng lương.</p>;
+  const clubPicker = (
+    <Select value={selected?.id ?? ""} onValueChange={choose}>
+      <SelectTrigger aria-label={t("paySummary.club")} className="h-auto min-h-11 w-full text-left sm:w-48 [&>span]:line-clamp-none [&>span]:break-words">
+        <SelectValue placeholder={t("paySummary.club")} />
+      </SelectTrigger>
+      <SelectContent>
+        {clubs.map(c => <SelectItem className="min-h-11 [overflow-wrap:anywhere]" key={c.id} value={c.id}>{c.name}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
+  if (!selected) return <div className="mx-auto w-full max-w-lg space-y-3 rounded-xl border border-border bg-card p-4">
+    <h2 className="font-semibold">{t("paySummary.title")}</h2>
+    <p role="status">{t(removed ? "accountDesk.missing" : "accountDesk.pickFirst")}</p>
+    {clubPicker}
+  </div>;
+  return <DealerPayrollScope key={JSON.stringify([scope,selected.id])} {...props}
+    clubIds={[selected.id]} activeClubId={selected.id} clubPicker={clubs.length>1 ? clubPicker : null}
+    monthOptions={monthOptions} selectedMonth={selectedMonth} setSelectedMonth={setSelectedMonth}/>;
 }
 
-function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftReviews }: DealerPayrollTabProps) {
+function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftReviews,
+  activeClubId, clubPicker, monthOptions, selectedMonth, setSelectedMonth }: DealerPayrollTabProps & {
+  activeClubId:string; clubPicker:ReactNode; monthOptions:ReturnType<typeof getMonthYearOptions>;
+  selectedMonth:string; setSelectedMonth:(value:string)=>void;
+}) {
   const { t, i18n } = useTranslation();
   const payLocale = i18n.language === "vi" ? "vi-VN" : i18n.language;
   const { user, isAdmin } = useAuth();
   const { scope: operatorScope } = useOperatorClubs();
-  const monthOptions = useMemo(() => getMonthYearOptions(), []);
-  const [selectedMonth, setSelectedMonth] = useState(monthOptions[0]?.value ?? "");
   const currentRange = useMemo(() => monthOptions.find((o) => o.value === selectedMonth), [monthOptions, selectedMonth]);
-  const [clubFilter, setClubFilter] = useState<string>(clubIds.length === 1 ? clubIds[0] : "");
 
   const { data: payrollRows, period, loading, error, fetchPayroll } = useDealerPayroll(clubIds);
-  const activeClubId = clubFilter || clubIds[0] || "";
+
   const savedReadScope = `${user?.id ?? ''}:${activeClubId}:${currentRange?.start ?? ''}:${currentRange?.end ?? ''}`;
   const savedReadScopeRef = useRef(savedReadScope);
   savedReadScopeRef.current = savedReadScope;
@@ -1263,19 +1289,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
         <DealerShiftReviewList key={savedReadScope} club={activeClubId} from={currentRange.start} to={currentRange.end} />}
       {/* Toolbar */}
       <div className="flex items-center gap-2 flex-wrap">
-        {clubs.length > 1 && (
-          <Select value={clubFilter} onValueChange={(v) => setClubFilter(v)}>
-            <SelectTrigger className="w-48 h-8 text-xs">
-              <SelectValue placeholder={t("paySummary.club")} />
-            </SelectTrigger>
-            <SelectContent>
-              {clubs.map((c) => (
-                <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-
+        {clubPicker}
         <Select value={selectedMonth} onValueChange={setSelectedMonth}>
           <SelectTrigger className="w-40 h-8 text-xs">
             <SelectValue />
