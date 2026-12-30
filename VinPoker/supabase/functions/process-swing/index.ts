@@ -1,4 +1,5 @@
-﻿import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { BreakEvidenceUnavailable } from "../_shared/evaluateBreakNeed.ts";
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   pickNextDealer,
@@ -78,7 +79,7 @@ import {
 import { runDealerShortageAlert } from "./shortageAlert.ts";
 import { manualDealerIntentHeaders } from "../_shared/dealerMutationIntent.ts";
 import { getDealerOperationalTables, type DealerOperationalTable } from "../_shared/dealerOperationalTables.ts";
-import { isExactOperationalAssignment } from "./pass3SessionFence.ts";
+import { isEmergencyTimeReady, isExactOperationalAssignment } from "./pass3SessionFence.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -230,33 +231,6 @@ async function transitionDealerState(
     console.error(`[state] ❌ Exception ${attendanceId}:`, err.message);
     return { success: false, error: err.message };
   }
-}
-
-// ─── Break settings cache ─────────────────────────────────────────────────────
-const breakSettingsCache = new Map<string, { breakDuration: number; maxBreak: number; cachedAt: number }>();
-
-async function getBreakSettings(
-  admin: any,
-  clubId: string
-): Promise<{ breakDuration: number; maxBreak: number }> {
-  const CACHE_TTL = 5 * 60 * 1000;
-  const now = Date.now();
-  const cached = breakSettingsCache.get(clubId);
-  if (cached && now - cached.cachedAt < CACHE_TTL) {
-    return { breakDuration: cached.breakDuration, maxBreak: cached.maxBreak };
-  }
-
-  const { data: clubCfg } = await admin
-    .from("club_settings")
-    .select("break_duration_minutes, max_break_duration_minutes")
-    .eq("club_id", clubId)
-    .maybeSingle();
-
-  const breakDuration = Math.max(5, Math.min(60, clubCfg?.break_duration_minutes ?? 15));
-  const maxBreak = Math.max(breakDuration, Math.min(120, clubCfg?.max_break_duration_minutes ?? 60));
-
-  breakSettingsCache.set(clubId, { breakDuration, maxBreak, cachedAt: now });
-  return { breakDuration, maxBreak };
 }
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -2615,11 +2589,12 @@ if (tier2Count > 0) {
           continue;
         }
 
+        const dueAtMs = Date.parse(now);
         const dueAssignments = sortPass3Candidates([
           ...(preAssignedDueAssignments ?? []),
           ...(normalDueAssignments ?? []),
           ...(zombieDueAssignments ?? []),
-        ]).slice(0, 8);
+        ].filter((row) => isEmergencyTimeReady(row, dueAtMs))).slice(0, 8);
 
         const validatedBreakDuration = clubCfg.break_duration_minutes == null
           ? DEFAULT_BREAK_DURATION_MINUTES
@@ -2674,6 +2649,18 @@ if (tier2Count > 0) {
             updated_at: string | null;
             last_swing_attempted_at: string | null;
           } | null;
+        };
+
+        const refreshClearedSlotLock = async (locked: any, expectedVersion: number, requireOvertime: boolean) => {
+          const current = await fetchAssignmentSnapshot(locked.id).catch(() => null);
+          if (current && current.id === locked.id && current.status === "assigned" &&
+              current.swing_processed_at === null && current.pre_assigned_attendance_id === null &&
+              (!requireOvertime || current.overtime_started_at) &&
+              current.swing_in_progress === true && locked.last_swing_attempted_at &&
+              current.last_swing_attempted_at === locked.last_swing_attempted_at &&
+              current.version === expectedVersion + 1) {
+            locked.__lockedVersion = current.version;
+          }
         };
 
         const releasePass3Lock = async (locked: any, reason: string) => {
@@ -2741,12 +2728,11 @@ if (tier2Count > 0) {
           });
 
           if (fbDealer) {
-            const { breakDuration: fbBreakDuration } = await getBreakSettings(admin, cid);
             const { data: fbResult } = await performSwingWithDispatchSafety(cid, {
               p_assignment_id: fallbackAssignment.id,
               p_duration_minutes: swingDurResult.durationMinutes,
               p_send_to_break: fbBreakDecision.shouldBreak,
-              p_break_duration_minutes: fbBreakDuration,
+              p_break_duration_minutes: validatedBreakDuration,
               p_expected_version: activeVersion,
               p_next_attendance_id: fbDealer.id,
             });
@@ -2793,12 +2779,11 @@ if (tier2Count > 0) {
             return;
           }
 
-          const { breakDuration: otBreakDur } = await getBreakSettings(admin, cid);
           const { data: otResult } = await performSwingWithDispatchSafety(cid, {
             p_assignment_id: fallbackAssignment.id,
             p_duration_minutes: swingDurResult.durationMinutes,
             p_send_to_break: false,
-            p_break_duration_minutes: otBreakDur,
+            p_break_duration_minutes: validatedBreakDuration,
             p_expected_version: activeVersion,
             p_next_attendance_id: null,
           });
@@ -3357,6 +3342,11 @@ if (tier2Count > 0) {
             );
 
             if (rpcErr) {
+              // Concurrent checkout can clear the reservation and advance the row once.
+              // Keep this tick failed. Only release our attempt for a fresh decision next tick.
+              if (!executionSlot && rpcErr.code === "P0001" && rpcErr.message === "SWING_VERSION_CONFLICT") {
+                await refreshClearedSlotLock(assignment, executionArgs.p_expected_version, false);
+              }
               const failure = assessCoreQueryFailure("swing_execution_rpc", rpcErr);
               recordDispatchSafetyOutcome(cid, failure);
               clubHadPass3Error = true;
@@ -3406,6 +3396,14 @@ if (tier2Count > 0) {
                       refreshed,
                     );
                     break;
+                  }
+                  // A committed handoff advances the outgoing assignment once. Only
+                  // release that exact generation when our original attempt still owns it.
+                  if (refreshed.id === assignment.id && refreshed.swing_processed_at &&
+                      refreshed.swing_in_progress === true && assignment.last_swing_attempted_at &&
+                      refreshed.last_swing_attempted_at === assignment.last_swing_attempted_at &&
+                      refreshed.version === executionArgs.p_expected_version + 1) {
+                    (assignment as any).__lockedVersion = refreshed.version;
                   }
                 }
 
@@ -3578,12 +3576,18 @@ if (tier2Count > 0) {
                     break; // End of no-show handling (scheduler path)
                   }
 
-                  // 2. Clear pre-assign
-                  await admin.from("dealer_assignments").update({
-                    pre_assigned_attendance_id: null,
-                    is_emergency_pre_assign: false,
-                    pre_assigned_at: null,
-                  }).eq("id", assignment.id);
+                  // The executor clears the lost slot. Never clear a newer reservation by id.
+                  const released = await fetchAssignmentSnapshot(assignment.id);
+                  if (!released || released.id !== assignment.id || released.status !== "assigned" ||
+                      released.swing_processed_at || released.pre_assigned_attendance_id ||
+                      !released.swing_in_progress || !assignment.last_swing_attempted_at ||
+                      released.last_swing_attempted_at !== assignment.last_swing_attempted_at ||
+                      released.version !== executionArgs.p_expected_version + 1) {
+                    clubHadPass3Error = true;
+                    metrics.failed++;
+                    break;
+                  }
+                  (assignment as any).__lockedVersion = released.version;
 
                   // 3. Find replacement (exclude the no-show dealer to prevent ping-pong)
                   const noShowExcludes = new Set([...cycleExcludedIds, incomingId]);
@@ -3603,8 +3607,7 @@ if (tier2Count > 0) {
                   const minutesOverdue = Math.max(0, -Math.round((new Date(assignment.swing_due_at).getTime() - Date.now()) / 60000));
                   const { data: escalationConfig } = await admin
                     .rpc("get_escalation_config", { p_club_id: cid })
-                    .single()
-                    .catch(() => ({ data: null }));
+                    .single();
                   const esc = escalationConfig ?? {
                     tier_1_min_overdue_min: 5, tier_1_min_rest_min: 5,
                     tier_2_min_overdue_min: 15, tier_2_min_rest_min: 3, tier_2_skip_priority_break: true,
@@ -3635,26 +3638,14 @@ if (tier2Count > 0) {
                   }
 
                   if (replacementDealer) {
-                    // 4a. Emergency Re-assign with delay
-                    const notifyMinutes = clubCfg.pre_announce_minutes ?? 3;
-                    const newSwingDueAt = new Date(Date.now() + notifyMinutes * 60_000);
-
-                    const { error: emErr } = await admin
-                      .from("dealer_assignments")
-                      .update({
-                        pre_assigned_attendance_id: replacementDealer.id,
-                        pre_assigned_at: new Date().toISOString(),
-                        swing_due_at: newSwingDueAt.toISOString(),
-                        is_emergency_pre_assign: true,
-                      })
-                      .eq("id", assignment.id)
-                      .is("pre_assigned_attendance_id", null);
-
-                    if (!emErr) {
-                      await admin.from("dealer_attendance")
-                        .update({ current_state: "pre_assigned" })
-                        .eq("id", replacementDealer.id);
-
+                    const { data: reservation, error: emErr } = await admin.rpc("worker_reserve_emergency_relief_v1", {
+                      p_club_id: cid, p_table_id: assignment.table_id, p_session_id: assignment.table_session_id,
+                      p_assignment_id: assignment.id, p_version: released.version,
+                      p_attempt: released.last_swing_attempted_at, p_incoming: replacementDealer.id,
+                    });
+                    if (!emErr && reservation?.outcome === "reserved" && reservation.version === released.version + 1) {
+                      (assignment as any).__lockedVersion = reservation.version;
+                      const notifyMinutes = reservation.delay_minutes;
                       // Log success (no Telegram)
                       await admin.from("diagnostic_logs").insert({
                         club_id: cid,
@@ -3664,7 +3655,7 @@ if (tier2Count > 0) {
                           level: "INFO",
                           new_attendance_id: replacementDealer.id,
                           delay_minutes: notifyMinutes,
-                          swing_at: newSwingDueAt.toISOString(),
+                          swing_at: reservation.swing_at,
                         },
                         metadata: { no_show_dealer_id: incomingId },
                       }).then((result: any) => {
@@ -3676,42 +3667,46 @@ if (tier2Count > 0) {
                       cycleExcludedIds.add(replacementDealer.id);
                       console.log(`[Pass 3] 🔄 No-show re-assign: ${replacementDealer.full_name} → ${tableName} in ${notifyMinutes} min`);
                     } else {
-                      console.error(`[Pass 3] Failed to re-assign after no-show for ${tableName}:`, emErr);
-                      // Fallback to OT
-                      const { breakDuration: otBreakDur } = await getBreakSettings(admin, cid);
-                      await performSwingWithDispatchSafety(cid, {
-                        p_assignment_id: assignment.id,
-                        p_duration_minutes: swingDurResult.durationMinutes,
-                        p_send_to_break: false,
-                        p_break_duration_minutes: otBreakDur,
-                        p_expected_version: (assignment as any).__lockedVersion ?? assignment.version,
-                        p_next_attendance_id: null,
-                      });
-                      metrics.no_dealer++;
-                      await admin.from("diagnostic_logs").insert({
-                        club_id: cid,
-                        diagnostic_type: "swing_ot_fallback",
-                        result: {
-                          message: `No replacement after no-show for ${tableName}. ${outgoingDealer.full_name} continues OT.`,
-                          level: "ERROR",
-                        },
-                        metadata: { table_id: assignment.table_id, outgoing_dealer_id: assignment.attendance_id },
-                      }).then((result: any) => {
-                        const { error } = result ?? {};
-                        if (error) console.warn("[diagnostic_logs] ot_fallback insert failed:", error.message);
-                      });
+                      // A lost response might already have committed. Never dispatch a second dealer.
+                      const confirmed = await fetchAssignmentSnapshot(assignment.id).catch(() => null);
+                      if (confirmed && confirmed.id === assignment.id && confirmed.status === "assigned" &&
+                          confirmed.pre_assigned_attendance_id === replacementDealer.id &&
+                          confirmed.swing_in_progress && confirmed.last_swing_attempted_at === released.last_swing_attempted_at &&
+                          confirmed.version === released.version + 1) {
+                        (assignment as any).__lockedVersion = confirmed.version;
+                        cycleExcludedIds.add(replacementDealer.id);
+                      }
+                      recordDispatchSafetyOutcome(cid, assessCoreQueryFailure("emergency_reservation", emErr ?? { code: "RESERVATION_UNCONFIRMED" }));
+                      clubHadPass3Error = true;
+                      metrics.failed++;
+                      console.warn("[Pass 3] Emergency reservation unconfirmed", emErr?.code ?? reservation?.outcome);
                     }
                   } else {
-                    // 4b. No replacement → OT mode
-                    const { breakDuration: otBreakDur } = await getBreakSettings(admin, cid);
-                    await performSwingWithDispatchSafety(cid, {
+                    // 4b. The server may still pick a replacement from the live pool.
+                    const { data: result } = await performSwingWithDispatchSafety(cid, {
                       p_assignment_id: assignment.id,
                       p_duration_minutes: swingDurResult.durationMinutes,
-                      p_send_to_break: false,
-                      p_break_duration_minutes: otBreakDur,
-                      p_expected_version: (assignment as any).__lockedVersion ?? assignment.version,
+                      p_send_to_break: executionArgs.p_send_to_break,
+                      p_break_duration_minutes: validatedBreakDuration,
+                      p_expected_version: released.version,
                       p_next_attendance_id: null,
                     });
+                    if (result?.outcome !== "no_dealer" && result?.outcome !== "swung") {
+                      clubHadPass3Error = true;
+                      metrics.failed++;
+                      break;
+                    }
+                    const after = await fetchAssignmentSnapshot(assignment.id);
+                    if (after && after.id === assignment.id && after.swing_in_progress &&
+                        after.last_swing_attempted_at === assignment.last_swing_attempted_at &&
+                        after.version === released.version + 1 &&
+                        (result.outcome === "swung" ? after.swing_processed_at : after.overtime_started_at)) {
+                      (assignment as any).__lockedVersion = after.version;
+                    }
+                    if (result.outcome === "swung") {
+                      metrics.success++;
+                      break;
+                    }
                     metrics.no_dealer++;
                     await admin.from("diagnostic_logs").insert({
                       club_id: cid,
@@ -3788,56 +3783,42 @@ if (tier2Count > 0) {
                   minInterSwingRestMinutes: clubCfg.min_inter_swing_rest_minutes,
                 });
 
-                if (fbDealer) {
-                  const { breakDuration: fbBreakDuration } = await getBreakSettings(admin, cid);
-                  const { data: fbResult } = await performSwingWithDispatchSafety(cid, {
-                    p_assignment_id: assignment.id,
-                    p_duration_minutes: swingDurResult.durationMinutes,
-                    p_send_to_break: fbBreakDecision.shouldBreak,
-                    p_break_duration_minutes: fbBreakDuration,
-                    p_expected_version: freshRow.version,
-                    p_next_attendance_id: fbDealer.id,
-                  });
+                // A null candidate still lets the server pick a replacement. Preserve rest in either case.
+                const { data: fbResult } = await performSwingWithDispatchSafety(cid, {
+                  p_assignment_id: assignment.id,
+                  p_duration_minutes: swingDurResult.durationMinutes,
+                  p_send_to_break: executionArgs.p_send_to_break || fbBreakDecision.shouldBreak,
+                  p_break_duration_minutes: validatedBreakDuration,
+                  p_expected_version: freshRow.version,
+                  p_next_attendance_id: fbDealer?.id ?? null,
+                });
 
-                  if (fbResult?.outcome === "swung") {
-                    metrics.success++;
-                    cycleExcludedIds.add(fbDealer.id);
-                    if (SWING_CONFIRM_TELEGRAM_ENABLED && botToken && pass2ChatId) {
-                      const swingMsg = `🔵 ${mention({ full_name: fbDealer.full_name, telegram_username: fbDealer.telegram_username ?? null })} vào ${tableName}${outgoingDealer.full_name !== "Unknown" ? ` - Thay ${mention({ full_name: outgoingDealer.full_name, telegram_username: (outgoingDealer as any).telegram_username ?? null })}` : ""}`;
-                      sendTelegramNotification(botToken, pass2ChatId, swingMsg).catch(err => console.error("[process-swing] Telegram error:", err));
-                    }
-                  } else if (fbResult?.outcome === "no_dealer") {
-                    metrics.no_dealer++;
-                    if (fbResult.is_new_overtime) {
-                      const chatId = await getClubTelegramChatId(admin, cid);
-                      if (botToken && chatId) {
-                        await sendTelegramNotification(botToken, chatId,
-                          `⏱ *${tableName}* — Dealer đang OT (fallback sau race_lost).`, {});
-                      }
-                    }
-                  } else {
-                    metrics.failed++;
-                    console.warn(`[process-swing] Fallback perform_swing outcome: ${fbResult?.outcome}`);
+                if (fbResult?.outcome === "swung") {
+                  metrics.success++;
+                  const refreshed = await fetchAssignmentSnapshot(assignment.id).catch(() => null);
+                  if (refreshed && refreshed.id === assignment.id && refreshed.swing_processed_at &&
+                      refreshed.swing_in_progress === true && assignment.last_swing_attempted_at &&
+                      refreshed.last_swing_attempted_at === assignment.last_swing_attempted_at &&
+                      refreshed.version === freshRow.version + 1) {
+                    (assignment as any).__lockedVersion = refreshed.version;
                   }
-                } else {
-                  // No fallback → OT path
-                  const { breakDuration: otBreakDur } = await getBreakSettings(admin, cid);
-                  const { data: otResult } = await performSwingWithDispatchSafety(cid, {
-                    p_assignment_id: assignment.id,
-                    p_duration_minutes: swingDurResult.durationMinutes,
-                    p_send_to_break: false,
-                    p_break_duration_minutes: otBreakDur,
-                    p_expected_version: freshRow.version,
-                    p_next_attendance_id: null,
-                  });
+                  if (fbDealer) cycleExcludedIds.add(fbDealer.id);
+                  if (fbDealer && SWING_CONFIRM_TELEGRAM_ENABLED && botToken && pass2ChatId) {
+                    const swingMsg = `🔵 ${mention({ full_name: fbDealer.full_name, telegram_username: fbDealer.telegram_username ?? null })} vào ${tableName}${outgoingDealer.full_name !== "Unknown" ? ` - Thay ${mention({ full_name: outgoingDealer.full_name, telegram_username: (outgoingDealer as any).telegram_username ?? null })}` : ""}`;
+                    sendTelegramNotification(botToken, pass2ChatId, swingMsg).catch(err => console.error("[process-swing] Telegram error:", err));
+                  }
+                } else if (fbResult?.outcome === "no_dealer") {
                   metrics.no_dealer++;
-                  if (otResult?.outcome === "no_dealer" && otResult?.is_new_overtime) {
+                  if (fbResult.is_new_overtime) {
                     const chatId = await getClubTelegramChatId(admin, cid);
                     if (botToken && chatId) {
                       await sendTelegramNotification(botToken, chatId,
-                        `⏱ *${tableName}* — Dealer OT (không người thay sau race_lost).`, {});
+                        `⏱ *${tableName}* — Dealer đang OT (fallback sau race_lost).`, {});
                     }
                   }
+                } else {
+                  metrics.failed++;
+                  console.warn(`[process-swing] Fallback perform_swing outcome: ${fbResult?.outcome}`);
                 }
                 break;
               }
@@ -4056,77 +4037,49 @@ if (tier2Count > 0) {
               }
             }
 
+            // Reserve the assignment and attendance together. Only this attempt's
+            // committed version may be used by the finally block to release its lock.
+            const reserveEmergency = async (incoming: string) => {
+              const expectedVersion = (assignment as any).__lockedVersion ?? assignment.version;
+              const { data: reservation, error } = await admin.rpc("worker_reserve_emergency_relief_v1", {
+                p_club_id: cid, p_table_id: assignment.table_id, p_session_id: assignment.table_session_id,
+                p_assignment_id: assignment.id, p_version: expectedVersion,
+                p_attempt: assignment.last_swing_attempted_at, p_incoming: incoming,
+              });
+              if (error || reservation?.outcome !== "reserved" || reservation.version !== expectedVersion + 1) {
+                recordDispatchSafetyOutcome(cid, assessCoreQueryFailure("emergency_reservation", error ?? { code: "RESERVATION_UNCONFIRMED" }));
+                clubHadPass3Error = true;
+                metrics.failed++;
+                return null;
+              }
+              (assignment as any).__lockedVersion = reservation.version;
+              return { notifyMinutes: reservation.delay_minutes, newSwingDueAt: new Date(reservation.swing_at) };
+            };
+
             // ── Emergency Pre-assign (Hướng 2) ────────────────────────────────
             // Nếu Pass 3 mới tìm được dealer (không có pre-assign trước đó),
             // delay thêm X phút để dealer chuẩn bị + gửi Telegram ngay.
             if (nextDealer) {
-              const notifyMinutes = clubCfg.pre_announce_minutes ?? 3;
-              const newSwingDueAt = new Date(Date.now() + notifyMinutes * 60_000);
+              const reservation = await reserveEmergency(nextDealer.id);
+              if (!reservation) continue;
+              const { notifyMinutes, newSwingDueAt } = reservation;
 
-              // Cập nhật assignment CHỈ NẾU chưa có pre_assigned (race-safe)
-              const { data: emUpdated, error: emErr } = await admin
-                .from("dealer_assignments")
-                .update({
-                  pre_assigned_attendance_id: nextDealer.id,
-                  pre_assigned_at: new Date().toISOString(),
-                  swing_due_at: newSwingDueAt.toISOString(),
-                  pre_announce_due_at: new Date().toISOString(),
-                  is_emergency_pre_assign: true,
-                })
-                .eq("id", assignment.id)
-                .is("pre_assigned_attendance_id", null)
-                .select("id")
-                .single();
-
-              if (emErr || !emUpdated) {
-                console.error(`[Pass 3] ❌ Emergency pre-assign DB race for ${tableName}:`, emErr?.message);
-                // Fallback: swing ngay lập tức nếu không thể pre-assign
-                const { breakDuration: fbBreakDur } = await getBreakSettings(admin, cid);
-                const { data: fbSwingResult } = await performSwingWithDispatchSafety(cid, {
-                  p_assignment_id: assignment.id,
-                  p_duration_minutes: swingDurResult.durationMinutes,
-                  p_send_to_break: breakDecision.shouldBreak,
-                  p_break_duration_minutes: fbBreakDur,
-                  p_expected_version: (assignment as any).__lockedVersion ?? assignment.version,
-                  p_next_attendance_id: nextDealer.id,
+              // Gửi Telegram Emergency NGAY
+              const emChatId = botToken ? await getClubTelegramChatId(admin, cid).catch(() => null) : null;
+              if (botToken && emChatId) {
+                const emMsg = formatEmergencyPreAssignMessage({
+                  tableName,
+                  outDealer: { full_name: outgoingDealer.full_name ?? "Unknown", telegram_username: (outgoingDealer as any).telegram_username ?? null },
+                  inDealer: { full_name: nextDealer.full_name, telegram_username: nextDealer.telegram_username ?? null },
+                  swingAt: newSwingDueAt,
+                  minutesLeft: notifyMinutes,
                 });
-                if (fbSwingResult?.outcome === "swung") {
-                  metrics.success++;
-                  cycleExcludedIds.add(nextDealer.id);
-                  if (SWING_CONFIRM_TELEGRAM_ENABLED && botToken && pass2ChatId) {
-                    const swingMsg = `🔵 ${mention({ full_name: nextDealer.full_name, telegram_username: nextDealer.telegram_username ?? null })} vào ${tableName}${outgoingDealer.full_name !== "Unknown" ? ` - Thay ${mention({ full_name: outgoingDealer.full_name, telegram_username: (outgoingDealer as any).telegram_username ?? null })}` : ""}`;
-                    sendTelegramNotification(botToken, pass2ChatId, swingMsg).catch(err => console.error("[process-swing] Telegram error:", err));
-                  }
-                }
-              } else {
-                // Set dealer thành pre_assigned để bàn khác không pick
-                // + ghi metadata để Pass 0c không detect là stuck
-                await admin
-                  .from("dealer_attendance")
-                  .update({
-                    current_state: "pre_assigned",
-                    pre_assigned_table_id: assignment.table_id,
-                    pre_assigned_at: new Date().toISOString(),
-                  })
-                  .eq("id", nextDealer.id);
-
-                // Gửi Telegram Emergency NGAY
-                const emChatId = botToken ? await getClubTelegramChatId(admin, cid).catch(() => null) : null;
-                if (botToken && emChatId) {
-                  const emMsg = formatEmergencyPreAssignMessage({
-                    tableName,
-                    outDealer: { full_name: outgoingDealer.full_name ?? "Unknown", telegram_username: (outgoingDealer as any).telegram_username ?? null },
-                    inDealer: { full_name: nextDealer.full_name, telegram_username: nextDealer.telegram_username ?? null },
-                    swingAt: newSwingDueAt,
-                    minutesLeft: notifyMinutes,
-                  });
-                  await sendTelegramNotification(botToken, emChatId, emMsg, {});
-                }
-
-                console.log(`[Pass 3] 🚨 Emergency pre-assign: ${nextDealer.full_name} → ${tableName} in ${notifyMinutes} min`);
-                metrics.success++;
-                cycleExcludedIds.add(nextDealer.id);
+                await sendTelegramNotification(botToken, emChatId, emMsg, {});
               }
+
+              console.log(`[Pass 3] 🚨 Emergency pre-assign: ${nextDealer.full_name} → ${tableName} in ${notifyMinutes} min`);
+              metrics.success++;
+              cycleExcludedIds.add(nextDealer.id);
               continue; // Skip perform_swing this tick; next tick sẽ chạy path pre-assigned
             }
 
@@ -4165,83 +4118,35 @@ if (tier2Count > 0) {
 
             if (emergencyCandidates && emergencyCandidates.length > 0) {
               const nextDealer = emergencyCandidates[0];
-              const notifyMinutes = clubCfg.pre_announce_minutes ?? 3;
-              const newSwingDueAt = new Date(Date.now() + notifyMinutes * 60_000);
+              const reservation = await reserveEmergency(nextDealer.id);
+              if (!reservation) continue;
+              const { notifyMinutes, newSwingDueAt } = reservation;
 
-              // Cập nhật assignment CHỈ NẾU chưa có pre_assigned (race-safe)
-              const { data: emUpdated, error: emErr } = await admin
-                .from("dealer_assignments")
-                .update({
-                  pre_assigned_attendance_id: nextDealer.id,
-                  pre_assigned_at: new Date().toISOString(),
-                  swing_due_at: newSwingDueAt.toISOString(),
-                  pre_announce_due_at: new Date().toISOString(),
-                  is_emergency_pre_assign: true,
-                })
-                .eq("id", assignment.id)
-                .is("pre_assigned_attendance_id", null)
-                .select("id")
-                .single();
-
-              if (emErr || !emUpdated) {
-                console.error(`[Pass 3] ❌ Emergency pre-assign DB race for ${tableName}:`, emErr?.message);
-                // Fallback: swing ngay lập tức nếu không thể pre-assign
-                const { breakDuration: fbBreakDur } = await getBreakSettings(admin, cid);
-                const { data: fbSwingResult } = await performSwingWithDispatchSafety(cid, {
-                  p_assignment_id: assignment.id,
-                  p_duration_minutes: swingDurResult.durationMinutes,
-                  p_send_to_break: breakDecision.shouldBreak,
-                  p_break_duration_minutes: fbBreakDur,
-                  p_expected_version: (assignment as any).__lockedVersion ?? assignment.version,
-                  p_next_attendance_id: nextDealer.id,
+              // Gửi Telegram Emergency NGAY
+              const emChatId = botToken ? await getClubTelegramChatId(admin, cid).catch(() => null) : null;
+              if (botToken && emChatId) {
+                const emMsg = formatEmergencyPreAssignMessage({
+                  tableName,
+                  outDealer: { full_name: outgoingDealer?.full_name ?? "Unknown", telegram_username: (outgoingDealer as any)?.telegram_username ?? null },
+                  inDealer: { full_name: (nextDealer.dealers as any)?.full_name ?? "Unknown", telegram_username: (nextDealer.dealers as any)?.telegram_username ?? null },
+                  swingAt: newSwingDueAt,
+                  minutesLeft: notifyMinutes,
                 });
-                if (fbSwingResult?.outcome === "swung") {
-                  metrics.success++;
-                  cycleExcludedIds.add(nextDealer.id);
-                  if (SWING_CONFIRM_TELEGRAM_ENABLED && botToken && pass2ChatId) {
-                    const swingMsg = `🔵 ${mention({ full_name: (nextDealer.dealers as any)?.full_name ?? "Dealer", telegram_username: (nextDealer.dealers as any)?.telegram_username ?? null })} vào ${tableName}${outgoingDealer?.full_name && outgoingDealer.full_name !== "Unknown" ? ` - Thay ${mention({ full_name: outgoingDealer.full_name, telegram_username: (outgoingDealer as any).telegram_username ?? null })}` : ""}`;
-                    sendTelegramNotification(botToken, pass2ChatId, swingMsg).catch(err => console.error("[process-swing] Telegram error:", err));
-                  }
-                }
-              } else {
-                // Set dealer thành pre_assigned để bàn khác không pick
-                // + ghi metadata để Pass 0c không detect là stuck
-                await admin
-                  .from("dealer_attendance")
-                  .update({
-                    current_state: "pre_assigned",
-                    pre_assigned_table_id: assignment.table_id,
-                    pre_assigned_at: new Date().toISOString(),
-                  })
-                  .eq("id", nextDealer.id);
-
-                // Gửi Telegram Emergency NGAY
-                const emChatId = botToken ? await getClubTelegramChatId(admin, cid).catch(() => null) : null;
-                if (botToken && emChatId) {
-                  const emMsg = formatEmergencyPreAssignMessage({
-                    tableName,
-                    outDealer: { full_name: outgoingDealer?.full_name ?? "Unknown", telegram_username: (outgoingDealer as any)?.telegram_username ?? null },
-                    inDealer: { full_name: (nextDealer.dealers as any)?.full_name ?? "Unknown", telegram_username: (nextDealer.dealers as any)?.telegram_username ?? null },
-                    swingAt: newSwingDueAt,
-                    minutesLeft: notifyMinutes,
-                  });
-                  await sendTelegramNotification(botToken, emChatId, emMsg, {});
-                }
-
-                console.log(`[Pass 3] 🚨 Emergency pre-assign (from OT path): ${(nextDealer.dealers as any)?.full_name} → ${tableName} in ${notifyMinutes} min`);
-                metrics.success++;
-                cycleExcludedIds.add(nextDealer.id);
+                await sendTelegramNotification(botToken, emChatId, emMsg, {});
               }
+
+              console.log(`[Pass 3] 🚨 Emergency pre-assign (from OT path): ${(nextDealer.dealers as any)?.full_name} → ${tableName} in ${notifyMinutes} min`);
+              metrics.success++;
+              cycleExcludedIds.add(nextDealer.id);
               continue; // Skip perform_swing this tick; next tick chạy path pre-assigned
             }
 
             // ── Thật sự không có dealer → OT path ──────────────────────────────
-            const { breakDuration: pBreakDuration } = await getBreakSettings(admin, cid);
             const { data: swingResult } = await performSwingWithDispatchSafety(cid, {
               p_assignment_id: assignment.id,
               p_duration_minutes: swingDurResult.durationMinutes,
               p_send_to_break: breakDecision.shouldBreak,
-              p_break_duration_minutes: pBreakDuration,
+              p_break_duration_minutes: validatedBreakDuration,
               p_expected_version: (assignment as any).__lockedVersion ?? assignment.version,
               p_next_attendance_id: null,
             });
@@ -4299,6 +4204,9 @@ if (tier2Count > 0) {
                 } satisfies BreakStartEvent);
               }
             } else if (outcome === "no_dealer") {
+              if (swingResult.is_new_overtime) {
+                await refreshClearedSlotLock(assignment, (assignment as any).__lockedVersion ?? assignment.version, true);
+              }
               metrics.no_dealer++;
               // Patch 5b clean-shortage alert: no_dealer on a feature/final table = no eligible pool
               // relief (NOT a generic shortage). The seat is kept (OT) by this no_dealer path — the
@@ -4362,6 +4270,14 @@ if (tier2Count > 0) {
             }
           }
           } catch (swingErr: any) {
+            if (swingErr instanceof BreakEvidenceUnavailable) {
+              // A failed read does not authorize cancelling the next dealer's reservation.
+              metrics.failed++;
+              clubHadPass3Error = true;
+              recordDispatchSafetyOutcome(cid, assessSwingExecutionFailure(swingErr.message));
+              console.warn("[Pass 3] Break evidence unavailable, retaining assignment for retry");
+              continue;
+            }
             if (isCandidateSnapshotFailure(swingErr)) throw swingErr;
             metrics.failed++;
             console.error(
