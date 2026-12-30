@@ -2558,6 +2558,9 @@
     "registeredCount": "Đã đăng ký: {{registered}} / {{max}}"
   },
   "playerHistory": {
+    "scope": "Kết quả đã xác minh · Mọi thời điểm",
+    "totalBuyIn": "Tổng buy-in",
+    "close": "Đóng",
     "loading": "Đang tải kết quả đã xác minh…",
     "loadError": "Không tải được lịch sử người chơi. Kết quả chưa được xác minh.",
     "retry": "Thử tải lại",

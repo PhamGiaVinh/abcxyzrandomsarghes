@@ -2280,6 +2280,9 @@
     "registeredCount": "登録済み: {{registered}} / {{max}}"
   },
   "playerHistory": {
+    "scope": "確認済みの結果 · 全期間",
+    "totalBuyIn": "バイイン合計",
+    "close": "閉じる",
     "loading": "確認済みの結果を読み込み中…",
     "loadError": "プレイヤー履歴を読み込めません。結果は未確認です。",
     "retry": "再試行",

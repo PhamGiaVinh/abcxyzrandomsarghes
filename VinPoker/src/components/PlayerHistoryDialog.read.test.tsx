@@ -58,4 +58,31 @@ describe('PlayerHistoryDialog read integrity',()=>{
   render(<PlayerHistoryDialog {...props}/>);await waitFor(()=>expect(h.reads).toHaveLength(1));
   await act(async()=>h.reads[0].resolve({data:[],error:null}));expect(screen.getByText('playerHistory.noVerifiedResults')).toBeInTheDocument();
  });
+ it('presents complete verified sums and losses without abbreviating mobile amounts',async()=>{
+  render(<PlayerHistoryDialog {...props}/>);
+  await waitFor(()=>expect(h.reads).toHaveLength(1));
+  await act(async()=>h.reads[0].resolve({data:[
+    {...row(),buy_in:1234567890,prize:1000000001},
+    {...row(),id:'second',buy_in:100,prize:0}
+  ],error:null}));
+  const summary=screen.getByRole('dialog').querySelector('dl');
+  expect(summary).toHaveTextContent('₫1.234.567.990');
+  expect(summary).toHaveTextContent('₫1.000.000.001');
+  expect(summary).toHaveTextContent('-₫234.567.989');
+  expect(screen.getByRole('button',{name:'playerHistory.close'})).toBeInTheDocument();
+ });
+ it.each([{prize:null},{prize:NaN},{buy_in:' '},{prize:'1.2'},{buy_in:true},{prize:Number.MAX_SAFE_INTEGER+1},{position:{}}])('does not display invalid result fields as verified totals %j',async invalid=>{
+  render(<PlayerHistoryDialog {...props}/>);
+  await waitFor(()=>expect(h.reads).toHaveLength(1));
+  await act(async()=>h.reads[0].resolve({data:[{...row(),...invalid}],error:null}));
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  expect(screen.queryByText('playerHistory.totalCashout')).toBeNull();
+ });
+ it('hides an unsafe aggregate even when the individual values fit',async()=>{
+  render(<PlayerHistoryDialog {...props}/>);
+  await waitFor(()=>expect(h.reads).toHaveLength(1));
+  await act(async()=>h.reads[0].resolve({data:[{...row(),prize:Number.MAX_SAFE_INTEGER},{...row(),id:'second'}],error:null}));
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  expect(screen.queryByText('playerHistory.totalCashout')).toBeNull();
+ });
 });

@@ -2558,6 +2558,9 @@
     "registeredCount": "Registered: {{registered}} / {{max}}"
   },
   "playerHistory": {
+    "scope": "Verified results · All time",
+    "totalBuyIn": "Total buy-ins",
+    "close": "Close",
     "loading": "Loading verified results…",
     "loadError": "Unable to load player history. Results are not verified.",
     "retry": "Try again",
