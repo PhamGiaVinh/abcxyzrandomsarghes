@@ -24,6 +24,9 @@ const user = {
 };
 const registrations = Array.from({ length: 7 }, (_, i) =>
   "94000000-0000-4000-8000-00000000000" + (i + 1));
+const opening = "95000000-0000-4000-8000-000000000001";
+const other = "95000000-0000-4000-8000-000000000002";
+const charge = n => "96000000-0000-4000-8000-00000000000"+n;
 const snap = {
   revision: 2,
   day,
@@ -46,14 +49,27 @@ const snap = {
     uncertainStaff: [],
   },
   activity: {
-    contacts: [],
-    answers: [],
+    contacts: ["882:1"],
+    answers: ["882:1","882:2","882:3","882:4"],
     offers: [],
     clarifications: [],
     decisions: [],
     unconfirmed: [],
   },
-  feedback: { resolved: [], unresolved: [], ratings: {}, csat: null },
+  feedback: { resolved: ["882:1"], unresolved: [], ratings: {}, csat: null },
+  verifiedCases:{["97000000-0000-4000-8000-000000000001"]:"882:1"},
+  standaloneCases:{
+    [opening]:{source:"882:1",outcome:"verified"},
+    [other]:{source:"882:2",outcome:"open"},
+  },
+  intakeUsage:{
+    [opening]:{source:"882:1",request:charge(1),day:null,state:"no_hold",micros:"0"},
+    [other]:{source:"882:2",request:charge(2),day:null,state:"no_hold",micros:"0"},
+  },
+  directTurns:{
+    "882:4":{case:opening,parent:"882:3",request:charge(4),day,state:"used",micros:"4"},
+    "882:3":{case:opening,parent:"882:1",request:charge(3),day,state:"used",micros:"5"},
+  },
   registrations: {
     created: registrations, players: registrations.slice(0, 4), reentries: registrations.slice(4),
     paid: registrations.slice(0, 6), bot: [...registrations.slice(0, 5), registrations[6]],
@@ -769,6 +785,16 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     await page.screenshot({ path: join(out, "queue-" + width + ".png") });
     const botGroup = page.getByRole("region", { name: "Đăng ký do bot tạo" });
     if (!local) {
+      const linked=page.getByRole("region",{name:"Chi phí gồm lượt hỏi tiếp"});
+      await linked.getByText("Bình quân trên 2 yêu cầu · 0,000005 USD",{exact:true}).waitFor();
+      await linked.getByText("Bình quân trên 1 yêu cầu khách xác nhận AI đã giải quyết · 0,000009 USD",{exact:true}).waitFor();
+      await linked.getByText("Không gọi model trong cả yêu cầu · 1/2 (50%)",{exact:true}).waitFor();
+      await linked.getByText("Xem các lượt hỏi tiếp").click();
+      await linked.getByText("Mã yêu cầu · "+opening,{exact:true}).waitFor();
+      for(const n of [3,4]) await linked.getByText("Mã đối soát · "+charge(n),{exact:true}).waitFor();
+      assert.equal(await linked.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+      await linked.screenshot({path:join(out,"linked-costs-"+width+".png")});
+      console.log("PASS linked verified request costs and no-model share",width);
       await botGroup.getByText("Thu đủ trước 06:00 · 5/6 lượt (83,3%)").waitFor();
       await botGroup.getByText("Chờ ghế 1 · Cần kiểm tra 1").waitFor();
       await botGroup.getByText("Thu đủ qua bot · 5").click();

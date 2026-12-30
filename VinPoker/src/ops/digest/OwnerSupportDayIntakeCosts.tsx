@@ -33,7 +33,9 @@ const turns = z.record(eventKey, z.object({
   case: z.string().uuid(), parent: eventKey, ...charge,
 }).refine(validCharge));
 
-function DirectCosts({ value, openings }: { value: unknown; openings: z.infer<typeof evidence> }) {
+function DirectCosts({ value, openings, verified }: {
+  value: unknown; openings: z.infer<typeof evidence>; verified: Set<string>;
+}) {
   if (value === undefined) return null;
   const parsed = turns.safeParse(value);
   const missing = <p>Lượt hỏi tiếp · Cần đối soát</p>;
@@ -68,16 +70,31 @@ function DirectCosts({ value, openings }: { value: unknown; openings: z.infer<ty
   }
   if (seen !== entries.length) return missing;
   const combined = [...rows, ...Object.values(parsed.data)];
+  const confirmed: Item[] = [];
+  let without = 0, unknown = false;
+  for (const [id, opening] of Object.entries(openings)) {
+    const thread = [opening, ...(groups.get(id) ?? []).map(key => parsed.data[key])];
+    if (verified.has(id)) for (const turn of thread) confirmed.push(turn);
+    // A used turn establishes usage even if a later charge is still pending.
+    if (thread.some(turn => turn.state === "used")) continue;
+    if (thread.some(turn => turn.state === "pending")) unknown = true;
+    else without++;
+  }
+  const share = (without / rows.length).toLocaleString("vi-VN", { style: "percent", maximumFractionDigits: 1 });
   return <section aria-label="Chi phí gồm lượt hỏi tiếp" className="mt-2 space-y-1 border-t border-white/10 pt-3">
     <h4 className="font-semibold">Tính cả lượt hỏi tiếp</h4>
     <p>{seen} lượt hỏi tiếp · {groups.size} yêu cầu</p>
     <p>Bình quân trên {rows.length} yêu cầu · {mean(combined, rows.length)}</p>
+    <p>Bình quân trên {verified.size} yêu cầu khách xác nhận AI đã giải quyết · {mean(confirmed, verified.size)}</p>
+    <p>{unknown ? "Tỷ lệ yêu cầu không gọi model · Chờ đối soát" :
+      "Không gọi model trong cả yêu cầu · " + without + "/" + rows.length + " (" + share + ")"}</p>
     <p className="text-xs text-white/75">Chỉ cộng lượt trả lời trực tiếp cùng nguồn đã liên kết trước 06:00. Mỗi yêu cầu được tính một lần.</p>
     <details>
       <summary className="cursor-pointer py-2">Xem các lượt hỏi tiếp</summary>
       <ul className="max-h-80 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
         {Array.from(groups, ([id, keys]) => <li key={id} className="space-y-1 py-2">
           <p className="font-medium">Cả yêu cầu · {mean([openings[id], ...keys.map(k => parsed.data[k])], 1)}</p>
+          {verified.has(id) && <p>Khách xác nhận AI đã giải quyết</p>}
           <p className="text-xs">Mã yêu cầu · {id}</p>
           <p>Mở đầu · {openings[id].source}</p>
           {keys.map(key => {
@@ -114,11 +131,11 @@ export default function IntakeCosts({ value, cases, resolved, direct }: {
       (cases[id].outcome === "verified" && !votes.has(cases[id].source))) ||
       new Set(ids.map(id => byCase[id].request)).size !== ids.length) return missing;
   const rows = ids.map(id => byCase[id]);
-  const verified = ids.filter(id => cases[id].outcome === "verified").map(id => byCase[id]);
+  const verified = new Set(ids.filter(id => cases[id].outcome === "verified"));
   const without = rows.filter(r => r.state === "no_hold" || r.state === "stopped").length;
   const pending = rows.filter(r => r.state === "pending").length;
   const share = (without / rows.length).toLocaleString("vi-VN", { style: "percent", maximumFractionDigits: 1 });
-  const confirmed = mean(verified);
+  const confirmed = mean(Array.from(verified, id => byCase[id]));
   return <section aria-label="Chi phí câu hỏi mở đầu" className="my-3 space-y-1 rounded-lg bg-white/5 p-3 text-sm tabular-nums">
     <h4 className="font-semibold">Chi phí câu hỏi mở đầu</h4>
     <p>Không ghi nhận gọi model · {without}/{rows.length} ({share})</p>
@@ -126,7 +143,7 @@ export default function IntakeCosts({ value, cases, resolved, direct }: {
     <p>Mỗi yêu cầu · {mean(rows)}</p>
     <p>Khách xác nhận AI đã giải quyết · {confirmed}{confirmed.endsWith(" USD") ? "/yêu cầu" : ""}</p>
     <details>
-      <summary className="cursor-pointer py-2">Đối chiếu {rows.length} yêu cầu · {verified.length} có xác nhận</summary>
+      <summary className="cursor-pointer py-2">Đối chiếu {rows.length} yêu cầu · {verified.size} có xác nhận</summary>
       <p className="text-xs text-white/75">Chỉ tính câu hỏi đầu tiên. Ngày giữ ngân sách có thể khác ngày mở yêu cầu.</p>
       <ul className="max-h-80 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
         {ids.map(id => {
@@ -143,6 +160,6 @@ export default function IntakeCosts({ value, cases, resolved, direct }: {
         })}
       </ul>
     </details>
-    <DirectCosts value={direct} openings={byCase} />
+    <DirectCosts value={direct} openings={byCase} verified={verified} />
   </section>;
 }

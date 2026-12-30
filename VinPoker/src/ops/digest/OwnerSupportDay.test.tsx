@@ -1518,6 +1518,39 @@ it.each(["settled","pending","missing","wrong-source","duplicate","bad-zero","le
   },
 );
 
+it.each(["settled","pending-verified","pending-open","free","none","two-verified"])(
+  "prices linked turns by verified request, never by message · %s",async mode=>{
+    const second=crypto.randomUUID();
+    const confirmed=mode==="none"?[]:mode==="two-verified"?["882:1","882:2"]:["882:1"];
+    const base={day:null,state:"no_hold",micros:"0"};
+    const first={...base,source:"882:1",request:crypto.randomUUID()};
+    const other={...base,source:"882:2",request:crypto.randomUUID()};
+    const turn={case:id,parent:first.source,request:crypto.randomUUID(),day,state:"used",micros:"5"};
+    const child={...turn,parent:"882:3",request:crypto.randomUUID(),micros:"4"};
+    const sibling={...base,case:second,parent:other.source,request:crypto.randomUUID(),state:"stopped",day};
+    if(mode==="pending-open") Object.assign(sibling,{state:"pending",micros:null});
+    if(mode==="pending-verified") Object.assign(child,{state:"pending",micros:null});
+    if(mode==="free") turn.micros=child.micros="0";
+    rpc.mockResolvedValueOnce({data:{...data,
+      activity:{...data.activity,answers:["882:1","882:2","882:3","882:4","882:5"]},
+      feedback:{...data.feedback,resolved:confirmed},
+      verifiedCases:Object.fromEntries(confirmed.map(source=>[crypto.randomUUID(),source])),
+      standaloneCases:{[id]:{source:first.source,outcome:confirmed.length?"verified":"open"},
+        [second]:{source:other.source,outcome:confirmed.length===2?"verified":"open"}},
+      intakeUsage:{[id]:first,[second]:other},
+      directTurns:{"882:4":child,"882:3":turn,"882:5":sibling},
+    }});
+    render(panel());
+    load();
+    const region=within(await screen.findByRole("region",{name:"Chi phí gồm lượt hỏi tiếp"}));
+    const amount=mode==="none"?"Không áp dụng":mode==="pending-verified"?"Chờ đối soát":
+      mode==="free"?"0,000000 USD":mode==="two-verified"?"0,000005 USD":"0,000009 USD";
+    expect(region.getByText("Bình quân trên "+confirmed.length+" yêu cầu khách xác nhận AI đã giải quyết · "+amount)).toBeTruthy();
+    expect(region.getByText(mode==="pending-open"?"Tỷ lệ yêu cầu không gọi model · Chờ đối soát":
+      "Không gọi model trong cả yêu cầu · 1/2 (50%)")).toBeTruthy();
+  },
+);
+
 it.each(["linked","pending","duplicate","duplicate-opening","wrong-bot","cross-case","cycle","orphan","legacy"])(
   "direct turn costs keep the opening denominator · %s",async mode=>{
     const second=crypto.randomUUID(),key=crypto.randomUUID(),request=crypto.randomUUID();
