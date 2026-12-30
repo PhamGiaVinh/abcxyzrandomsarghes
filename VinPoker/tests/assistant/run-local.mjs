@@ -175,6 +175,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const expenseGroups = next.pop();
+      if (expenseGroups !== "20270130000066_assistant_tour_expense_groups.sql") throw Error("Unexpected expense groups migration");
       const intakeCosts = next.pop();
       if (intakeCosts !== "20270130000065_assistant_period_intake_costs.sql") throw Error("Unexpected intake cost migration");
       const periodCosts = next.pop();
@@ -395,7 +397,13 @@ try {
       sql("\\i supabase/pending-migrations/" + periodCosts,db);
       const beforeIntakeCosts = periodDefinition();
       sql("\\i supabase/pending-migrations/" + intakeCosts,db);
+      const beforeExpenseGroups = journal();
+      sql("\\i supabase/pending-migrations/" + expenseGroups,db);
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + expenseGroups,db);
+        if (journal() !== beforeExpenseGroups ||
+          sql("SELECT to_regprocedure('public.assistant_tour_expense_groups(uuid,date,integer,uuid)') IS NULL",db).trim()!=="t")
+          throw Error("Expense groups rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + intakeCosts,db);
         if (periodDefinition() !== beforeIntakeCosts) throw Error("Intake cost rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + periodCosts,db);

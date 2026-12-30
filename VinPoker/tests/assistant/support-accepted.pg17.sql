@@ -178,6 +178,13 @@ BEGIN
  BEGIN
    SELECT value::uuid INTO STRICT tour FROM (SELECT DISTINCT value FROM jsonb_each_text(snap#>'{registrations,botTours}')) t;
    journal:=public.assistant_tour_expenses(a,d,1,tour);
+   IF journal ? 'categories' OR has_function_privilege('anon','public.assistant_tour_expense_groups(uuid,date,integer,uuid)','EXECUTE')
+      OR has_function_privilege('service_role','public.assistant_tour_expense_groups(uuid,date,integer,uuid)','EXECUTE')
+      OR public.assistant_tour_expense_groups(a,d,1,tour) IS DISTINCT FROM journal||'{"categories":{
+        "marketing":{"count":3,"paid":142000,"unpaid":0},
+        "salary_topup":{"count":2,"paid":71000,"unpaid":0},
+        "supplies":{"count":2,"paid":-3000,"unpaid":12000}}}'::jsonb
+   THEN RAISE EXCEPTION 'expense groups or original journal drift'; END IF;
    IF journal->>'ptPaid' IS DISTINCT FROM '71000' OR jsonb_array_length(journal->'ptReceipts') IS DISTINCT FROM 1
      OR journal#>>'{ptReceipts,0,amount}' IS DISTINCT FROM '71000'
      OR jsonb_array_length(journal#>'{ptReceipts,0,sessions}') IS DISTINCT FROM 2
@@ -224,6 +231,8 @@ BEGIN
      OR EXISTS(SELECT FROM jsonb_array_elements(journal->'rows') r WHERE r->>'id'=journal#>>'{rows,5,adjusts}')
      OR journal#>>'{rows,1,adjusts}' IS DISTINCT FROM journal#>>'{rows,0,id}'
    THEN RAISE EXCEPTION 'expense attribution'; END IF;
+   BEGIN PERFORM public.assistant_tour_expense_groups(a,d,2,tour); RAISE EXCEPTION 'grouped unknown revision';
+   EXCEPTION WHEN no_data_found THEN NULL; END;
    BEGIN PERFORM public.assistant_tour_expenses(a,d,2,tour); RAISE EXCEPTION 'unknown revision';
    EXCEPTION WHEN no_data_found THEN NULL; END;
    BEGIN PERFORM public.assistant_tour_expenses(a,d,1,gen_random_uuid()); RAISE EXCEPTION 'unknown tour';

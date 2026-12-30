@@ -553,11 +553,26 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await group.getByText("Xem 1 phiếu lương",{exact:true}).click();
       await group.getByText(/^Phiếu lương · /).waitFor();
       await group.getByText("Chưa trả · 12.000 ₫",{exact:true}).waitFor();
-      assert.deepEqual(calls.slice(3),[["assistant_tour_expenses",args]]);
+      assert.deepEqual(calls.slice(3),[["assistant_tour_expense_groups",args]]);
       const journal=responses[3];
       assert.equal(journal.status,200);
       assert.equal(journal.data.rows.length,7);
       assert.equal(journal.data.ptReceipts.length,1);
+      assert.deepEqual(journal.data.categories,{
+        marketing:{count:3,paid:142000,unpaid:0},salary_topup:{count:2,paid:71000,unpaid:0},
+        supplies:{count:2,paid:-3000,unpaid:12000},
+      });
+      const breakdown=group.getByRole("region",{name:"Chi theo loại"});
+      await breakdown.getByText("Marketing · 3 chứng từ",{exact:true}).click();
+      await breakdown.getByText("Đã trả 142.000 ₫ · Chưa trả 0 ₫",{exact:true}).waitFor();
+      await breakdown.getByText("Đã trả 71.000 ₫ · Chưa trả 0 ₫",{exact:true}).waitFor();
+      await breakdown.getByText("Đã trả -3.000 ₫ · Chưa trả 12.000 ₫",{exact:true}).waitFor();
+      await breakdown.getByText("Điều chỉnh · -5.000 ₫ · "+journal.data.rows[1].id,{exact:true}).waitFor();
+      await breakdown.getByText("Tham chiếu · "+journal.data.rows[0].id,{exact:true}).waitFor();
+      assert.equal(await breakdown.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+      await breakdown.screenshot({path:join(out,"expense-categories-"+width+".png")});
+      await breakdown.getByText("Marketing · 3 chứng từ",{exact:true}).click();
+      console.log("PASS signed expense categories, separate wages and references",width);
       const pending=group.getByRole("region",{name:"Điều chỉnh cần kiểm tra"});
       const correction=journal.data.rows[5];
       await pending.getByText("Cần kiểm tra 1 điều chỉnh đã trả",{exact:true}).waitFor();
@@ -595,7 +610,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await group.getByText("Xem 7 chứng từ chi",{exact:true}).click();
       for (const row of journal.data.rows) await group.getByText("Chứng từ chi · "+row.id,{exact:true}).waitFor();
       await group.getByText("Điều chỉnh cho · "+journal.data.rows[0].id,{exact:true}).waitFor();
-      const foreignJournal=await local.read("assistant_tour_expenses",args,true);
+      const foreignJournal=await local.read("assistant_tour_expense_groups",args,true);
       assert.equal(foreignJournal.status,403);
       assert.equal(foreignJournal.data.code,"42501");
       console.log("PASS scoped expenses, adjustments, paid and unpaid, excluded rent and cutoff, foreign denied",width);

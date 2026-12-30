@@ -158,7 +158,9 @@ function BotFees({ onDenied, club, day, revision, tour, ids, reentries, start, e
   </section>;
 }
 const signed = z.number().int().safe();
+const category = z.enum(EXPENSE_CATEGORIES as [ExpenseCategory,...ExpenseCategory[]]);
 const expenses = z.object({
+  categories:z.record(category,z.object({paid:signed,unpaid:signed,count:signed.positive()}).strict()).optional(),
   club:z.string(), day:z.string().date(), revision:z.number().int(), tour:z.string().uuid(),
   asOf:z.string().datetime({offset:true}), paid:signed.nullable(), unpaid:signed.nullable(),
   ptPaid:signed.positive().nullable(),
@@ -166,7 +168,7 @@ const expenses = z.object({
     id:z.string().uuid(), sessions:z.array(z.string().uuid()).min(1).refine(ids=>new Set(ids).size===ids.length), at:z.string().datetime({offset:true}), amount:signed.positive(),
   }).strict()),
   rows:z.array(z.object({
-    id:z.string().uuid(), category:z.enum(EXPENSE_CATEGORIES as [ExpenseCategory,...ExpenseCategory[]]),
+    id:z.string().uuid(), category,
     at:z.string().datetime({offset:true}), paid:z.boolean(), amount:signed.refine(n=>n!==0),
     adjusts:z.string().uuid().optional(),
   }).strict()),
@@ -308,7 +310,7 @@ function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}:
     setResult("loading");
     try {
       const {supabase}=await import("@/integrations/supabase/client");
-      const {data,error,status}=await supabase.rpc("assistant_tour_expenses" as never,{
+      const {data,error,status}=await supabase.rpc("assistant_tour_expense_groups" as never,{
         p_club:club,p_day:day,p_revision:revision,p_tour:tour,
       } as never);
       if (status===401 || status===403 || error?.code==="42501") return onDenied();
@@ -319,6 +321,17 @@ function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}:
         new Set(r.rows.map(x=>x.id)).size!==r.rows.length ||
         r.rows.some(x=>Date.parse(x.at)<Date.parse(start) || Date.parse(x.at)>=Date.parse(endExclusive) || x.adjusts===x.id))
         throw Error("Invalid expense scope");
+      if (r.categories) {
+        for (const key of EXPENSE_CATEGORIES) {
+          const rows=r.rows.filter(x=>x.category===key);
+          const group=r.categories[key];
+          if (!rows.length && !group) continue;
+          if (!group || rows.length!==group.count ||
+            rows.reduce((n,x)=>x.paid?n+BigInt(x.amount):n,0n)!==BigInt(group.paid) ||
+            rows.reduce((n,x)=>x.paid?n:n+BigInt(x.amount),0n)!==BigInt(group.unpaid))
+            throw Error("Expense category mismatch");
+        }
+      }
       const ptSum=r.ptReceipts.reduce((sum,x)=>sum+BigInt(x.amount),BigInt(0));
       if (new Set(r.ptReceipts.map(x=>x.id)).size!==r.ptReceipts.length ||
         r.ptReceipts.some(x=>Date.parse(x.at)<Date.parse(start) || Date.parse(x.at)>=Date.parse(endExclusive)) ||
@@ -344,6 +357,26 @@ function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}:
       {result.rows.length===0 ? <p>Chưa có chứng từ chi riêng cho giải trong ngày.</p> : <>
         <p>Đã trả · {result.paid?.toLocaleString("vi-VN")} ₫</p>
         <p>Chưa trả · {result.unpaid?.toLocaleString("vi-VN")} ₫</p>
+        {result.categories && <section aria-label="Chi theo loại" className="space-y-2 rounded-lg border border-white/10 p-3">
+          <h4 className="font-semibold">Chi theo loại</h4>
+          <p>Đã gồm điều chỉnh ghi trong ngày, kể cả khi chứng từ gốc thuộc ngày trước. Chưa cộng phiếu lương dealer.</p>
+          {EXPENSE_CATEGORIES.map(key=>{
+            const group=result.categories?.[key];
+            return group && <details key={key} className="border-t border-white/10 tabular-nums">
+              <summary className="cursor-pointer py-3">
+                <span>{EXPENSE_CATEGORY_LABELS[key]} · {group.count} chứng từ</span>
+                <span className="block">Đã trả {group.paid.toLocaleString("vi-VN")} ₫ · Chưa trả {group.unpaid.toLocaleString("vi-VN")} ₫</span>
+              </summary>
+              <ul className="max-h-52 overflow-auto break-all">
+                {result.rows.filter(x=>x.category===key).map(x=><li key={x.id} className="pb-2">
+                  <p>{x.adjusts?"Điều chỉnh":"Khoản chi"} · {x.amount.toLocaleString("vi-VN")} ₫ · {x.id}</p>
+                  <p>{x.paid?"Đã trả":"Chưa trả"} · <ClubTime at={x.at} zone={zone}/></p>
+                  {x.adjusts && <p>Tham chiếu · {x.adjusts}</p>}
+                </li>)}
+              </ul>
+            </details>;
+          })}
+        </section>}
         <details>
           <summary className="cursor-pointer py-2">Xem {result.rows.length} chứng từ chi</summary>
           <ul className="max-h-64 overflow-auto break-all">

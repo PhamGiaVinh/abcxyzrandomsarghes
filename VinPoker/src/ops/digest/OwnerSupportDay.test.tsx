@@ -876,6 +876,33 @@ it("groups equal paid amounts without pairing receipts, hiding adjustments or co
   expect(screen.queryByRole("region",{name:"Đối chiếu sổ chi và lương dealer"})).toBeNull();
 });
 
+it.each(["ok","wrongPaid","wrongUnpaid","missing","extra","count","legacy"])("validates expense categories · %s",async mode=>{
+  render(panel());
+  const tour=crypto.randomUUID(), receipt=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
+  load();
+  fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+  const first={id:receipt,category:"marketing",amount:30000,paid:true,at:data.start};
+  const lines=[first,{...first,id:crypto.randomUUID(),amount:-1000,adjusts:receipt},
+    {...first,id:crypto.randomUUID(),category:"salary_topup",amount:4500,paid:false}];
+  const categories={
+    marketing:{paid:mode==="wrongPaid"?30000:29000,unpaid:0,count:mode==="count"?1:2},
+    ...(mode==="missing"?{}:{salary_topup:{paid:0,unpaid:mode==="wrongUnpaid"?0:4500,count:1}}),
+    ...(mode==="extra"?{misc:{paid:0,unpaid:0,count:1}}:{}),
+  };
+  rpc.mockResolvedValueOnce({data:{club:"a",day,revision:1,tour,asOf:data.generatedAt,
+    paid:29000,unpaid:4500,ptPaid:null,ptReceipts:[],rows:lines,
+    ...(mode==="legacy"?{}:{categories})}});
+  fireEvent.click(screen.getByText("Xem sổ chi theo giải trong ngày"));
+  if(mode==="ok" || mode==="legacy"){
+    await screen.findByText("Đã trả · 29.000 ₫");
+    if(mode==="legacy") return expect(screen.queryByText(/Marketing · 2 chứng từ/)).toBeNull();
+    fireEvent.click(screen.getByText("Marketing · 2 chứng từ"));
+    expect(screen.getByText("Đã trả 29.000 ₫ · Chưa trả 0 ₫")).toBeTruthy();
+    expect(screen.getByText("Đã trả 0 ₫ · Chưa trả 4.500 ₫")).toBeTruthy();
+    expect(screen.getByText("Điều chỉnh · -1.000 ₫ · "+lines[1].id)).toBeTruthy();
+  }else await screen.findByText("Chưa xác minh được sổ chi theo giải.");
+});
 it.each(["ok","empty","duplicate","wrongTotal","wrongDay","late","denied","ptDuplicate","ptTotal","ptLate","ptNoSession","ptRepeatSession"])("reads scoped tour expenses · %s", async mode => {
   render(panel());
   const tour=crypto.randomUUID(), receipt=crypto.randomUUID();
@@ -893,7 +920,7 @@ it.each(["ok","empty","duplicate","wrongTotal","wrongDay","late","denied","ptDup
     unpaid:mode==="empty"?null:0,rows:mode==="empty"?[]:mode==="duplicate"?[row,row]:[row]
   }});
   fireEvent.click(screen.getByText("Xem sổ chi theo giải trong ngày"));
-  await waitFor(()=>expect(rpc).toHaveBeenLastCalledWith("assistant_tour_expenses",{p_club:"a",p_day:day,p_revision:1,p_tour:tour}));
+  await waitFor(()=>expect(rpc).toHaveBeenLastCalledWith("assistant_tour_expense_groups",{p_club:"a",p_day:day,p_revision:1,p_tour:tour}));
   if (mode==="ok") {
     await screen.findByText("Đã trả · 30.000 ₫");
     expect(screen.getByText("Chứng từ chi · "+receipt)).toBeTruthy();
