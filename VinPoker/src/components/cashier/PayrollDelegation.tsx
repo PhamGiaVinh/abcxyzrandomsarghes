@@ -46,6 +46,17 @@ export function usePayrollActions(club:string,actor:string|undefined,period:stri
   return {rights:snap?.scope===scope?snap.value:undefined,reload:()=>refresh(n=>n+1)};
 }
 
+function recipientLabel(row:z.infer<typeof account>, accounts:Snapshot['accounts']) {
+  const prefix=row.actor.slice(0,8);
+  const suffix=row.actor.slice(-6);
+  const similar=accounts.filter(other=>other.actor!==row.actor && other.actor.startsWith(prefix));
+  let code=prefix;
+  if(similar.length){
+    code=similar.some(other=>other.actor.endsWith(suffix)) ? row.actor : prefix+'…'+suffix;
+  }
+  return [row.name?.trim(),code].filter(Boolean).join(' · ');
+}
+
 export function PayrollDelegation({club,actor,clubName}:{club:string;actor:string;clubName?:string}){
   const {t}=useTranslation();
   const {rights,reload}=usePayrollActions(club,actor,null,null);
@@ -77,14 +88,15 @@ export function PayrollDelegation({club,actor,clubName}:{club:string;actor:strin
     {error&&<p role="alert">{t('payAccess.error')}</p>}
     {!rights.accounts.length&&<p>{t('payAccess.empty')}</p>}
     {rights.accounts.map(row=><fieldset key={row.id} disabled={pending} className="my-2 min-w-0 border-t py-2">
-      <legend className="break-words font-medium">{row.name} · {row.actor.slice(0,8)}</legend>
+      <legend className="max-w-full font-medium [overflow-wrap:anywhere]">{recipientLabel(row,rights.accounts)}</legend>
       {capabilities.map(action=><label className="flex min-h-11 cursor-pointer items-center gap-3" key={action}>
         <input type="checkbox" className="size-5 shrink-0 accent-primary" checked={row[action]}
           onChange={()=>setReview({scope,row,action})}/>{t('payAccess.'+action)}
       </label>)}
       {review&&current===row&&<div role="group" aria-label={t('payAccess.'+review.action)}
         className="space-y-3 rounded-xl border border-primary/40 bg-primary/5 p-3 [overflow-wrap:anywhere]">
-        <div className="text-xs font-medium text-muted-foreground">{clubName||club} · {row.name} · {row.actor.slice(0,8)}</div>
+        <div className="text-xs font-medium text-muted-foreground">{clubName||club}</div>
+        <div className="font-medium">{recipientLabel(row,rights.accounts)}</div>
         <p className="font-semibold">{t('payAccess.'+review.action)}</p>
         {review.action==='pay'&&<p>{t('payAccess.paymentScope')}</p>}
         <div className="flex flex-wrap gap-2 [&_button]:min-h-11 [&_button]:h-auto [&_button]:whitespace-normal">

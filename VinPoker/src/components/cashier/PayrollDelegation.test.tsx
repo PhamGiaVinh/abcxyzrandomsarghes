@@ -71,3 +71,19 @@ it('retires a stalled permissions snapshot instead of showing old payment author
   h.unmount();
  }finally{vi.useRealTimers()}
 });
+
+it('disambiguates similar account IDs in the list and in the final confirmation',async()=>{
+ const one={...member,name:null};
+ const two={...member,id:'00000000-0000-4000-8000-000000000005',actor:'00000000-0000-4000-8000-000000000006',name:' '};
+ const three={...member,id:'00000000-0000-4000-8000-000000000007',actor:'00000000-1234-4000-8000-000000000004',name:null};
+ rpc.mockResolvedValue({data:{...rights,accounts:[one,two,three]}});
+ render(<PayrollDelegation club={club} actor={actor}/>);
+ fireEvent.click(await screen.findByText('payAccess.title'));
+ const labels=Array.from(document.querySelectorAll('fieldset legend'),node=>node.textContent);
+ expect(labels).toEqual([one.actor,'00000000…000006',three.actor]);
+ fireEvent.click(screen.getAllByLabelText('payAccess.pay')[1]);
+ const review=screen.getByRole('group',{name:'payAccess.pay'});
+ expect(review).toHaveTextContent(club);
+ expect(review).toHaveTextContent('00000000…000006');
+ expect(rpc.mock.calls.every(([name])=>name==='payroll_actions_v1')).toBe(true);
+});
