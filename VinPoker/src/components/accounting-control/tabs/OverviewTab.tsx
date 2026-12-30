@@ -40,18 +40,14 @@ export function OverviewTab({
 
   return (
     <TabShell
-      title="Tổng quan tháng"
-      question="Tháng này club thực giữ lại bao nhiêu — và đang giữ hộ/nợ ai bao nhiêu?"
-      doctrine={[
-        "Tiền pool giải và ký quỹ là tiền pass-through/khoản phải trả — không bao giờ được tính là doanh thu của club.",
-        "Kỳ chưa chốt sổ thì mọi con số đều là Tạm tính; chỉ thành Đã chốt sau sự kiện đóng sổ, sửa bằng bút toán điều chỉnh.",
-      ]}
+      title={t("accountingControl.title")}
+      question={t("accountingControl.question")}
+      doctrine={[t("accountingControl.liabilityRule"), t("accountingControl.closeRule")]}
     >
       <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/20 bg-amber-500/[0.05] px-3 py-2.5">
         <Info className="w-4 h-4 mt-0.5 shrink-0 text-amber-400/80" />
         <p className="text-[12px] leading-relaxed text-foreground/85">
-          Doanh thu giữ lại ≠ tổng buy-in. Prize pool và escrow là tiền pass-through/liability,
-          không phải doanh thu.
+          {t("accountingControl.passThrough")}
         </p>
       </div>
 
@@ -74,30 +70,30 @@ export function OverviewTab({
       )}
 
       <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
-        {isLive ? showLiveNumbers ? liveData!.periodLabel : "Chưa xác minh kỳ báo cáo" : data.periodLabel}
+        {isLive ? showLiveNumbers ? liveData!.periodLabel : t("accountingControl.periodMissing") : data.periodLabel}
       </p>
 
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-2">
           <h3 className="text-[12px] font-semibold uppercase tracking-wider text-foreground/80">
-            Tiền của CLB
+            {t("accountingControl.funds")}
           </h3>
           {isLive && !showLiveNumbers ? <div role="status" className="rounded-lg border border-border p-4 text-sm text-muted-foreground">
-            {live?.loading ? "Đang tải số liệu tài chính…" : "Chưa xác minh số liệu tài chính. Không hiển thị số tiền thay thế."}
+            {live?.loading ? t("accountingControl.loading") : t("accountingControl.missing")}
           </div> : <div className="grid gap-2">
             <MoneyCard
-              label="Doanh thu giữ lại"
+              label={t("accountingControl.retained")}
               amount={showLiveNumbers ? liveData!.retainedRevenue : data.retainedRevenue}
               state="provisional"
               kind="revenue"
-              sub="Phí giải + phí staking club thực giữ — không gồm tiền pool"
+              sub={t("accountingControl.retainedNote")}
             />
             <MoneyCard
-              label={showLiveNumbers ? "Chi phí lương (đã lưu, gồm PT)" : "Chi phí trực tiếp"}
+              label={showLiveNumbers ? t("accountingControl.wages") : "Chi phí trực tiếp"}
               amount={showLiveNumbers ? liveData!.directCosts : data.directCosts}
               state="provisional"
               kind="cost"
-              sub={showLiveNumbers ? "Net đã lưu, gồm khoản PT theo nguồn tài chính — không cộng PT lần nữa" : "Chưa gồm lương PT (chờ #656 R2) — xem Cảnh báo"}
+              sub={showLiveNumbers ? t("accountingControl.wageNote") : "Chưa gồm lương PT (chờ #656 R2) — xem Cảnh báo"}
             />
             {!isLive && (
               <MoneyCard label="Bù đắp GTD" amount={data.gtdSubsidy} state="provisional" kind="cost" />
@@ -105,19 +101,19 @@ export function OverviewTab({
             <MoneyCard
               label={
                 showLiveNumbers
-                  ? "Biên đóng góp theo báo cáo tài chính"
+                  ? t("accountingControl.contribution")
                   : "Biên đóng góp (chưa trừ chi phí vận hành chung)"
               }
               amount={showLiveNumbers ? liveData!.contribution : data.contribution}
               state="provisional"
-              sub={showLiveNumbers ? "Đã trừ lương (gồm PT), COGS F&B và chi phí CLB đã ghi nhận; chưa gồm bù đắp GTD." : undefined}
+              sub={showLiveNumbers ? t("accountingControl.contributionNote") : undefined}
             />
           </div>}
         </div>
 
         <div className="space-y-2">
           <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[#d4b46a]/90">
-            Tiền giữ hộ (không phải của club)
+            {t("accountingControl.held")}
           </h3>
           {isLive ? (
             <p className="rounded-lg border border-border bg-card/50 p-4 text-sm text-muted-foreground">

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useClubPayoutLiability } from "@/hooks/useClubPayoutLiability";
 import { PayoutLiabilityTab, type LivePayoutData } from "../tabs/PayoutLiabilityTab";
 import { Button } from "@/components/ui/button";
@@ -10,13 +11,14 @@ const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
  * hook reports notApplied → the tab degrades to "chưa áp dụng" without sample balances.
  */
 export function LivePayoutTab() {
+  const { t } = useTranslation();
   const to = financeBusinessToday();
   const from = `${to.slice(0, 7)}-01`;
   const { loading, error, notApplied, data, reload } = useClubPayoutLiability({ from, to, clubFilter: "all" });
 
   const mapped: LivePayoutData | null = data
     ? {
-        periodLabel: `Tháng này · ${dm(from)} → ${dm(to)}`,
+        periodLabel: t("accountingControl.period", { from: dm(from), to: dm(to) }),
         owedTotal: data.owedTotal,
         paidTotal: data.paidTotal,
         outstandingTotal: data.outstandingTotal,
@@ -27,7 +29,7 @@ export function LivePayoutTab() {
 
   return <div className="space-y-2">
     <div className="flex justify-end"><Button size="sm" variant="outline" disabled={loading}
-      onClick={() => { void reload(); }}>Tải lại phải-trả giải</Button></div>
+      onClick={() => { void reload(); }}>{t("prizeReport.reload")}</Button></div>
     <PayoutLiabilityTab live={{ active: true, loading, error, notApplied, data: mapped }} />
   </div>;
 }

@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -149,6 +150,31 @@ describe("Per-tab doctrine (rendered directly — Radix unmounts inactive TabsCo
     expect(screen.queryByRole("tab",{name:/Cảnh báo \(\d+\)/})).toBeNull();
   });
 
+  it.each(["vi", "en", "zh-CN", "ko", "ja", "th"])("localizes the live overview and status badges in %s", async lang => {
+    Object.assign(FEATURES, { accountingControl: true, accountingControlLiveOverview: true });
+    AUTH.isClubOwner = true;
+    FIN.summary = { revenue: { total: 12_345_000 }, cost: { payrollNet: 4_000_000 }, net: 8_345_000 };
+    const previous = i18n.language;
+    try {
+      await i18n.changeLanguage(lang);
+      const page = renderPage();
+      expect(screen.getByRole("heading", {level: 1})).toHaveTextContent(i18n.t("financeWorkspace.title"));
+      expect(screen.getAllByRole("tab")).toHaveLength(11);
+      expect(screen.getByText(/12\.345\.000/)).toBeInTheDocument();
+      expect(screen.getByText(/8\.345\.000/)).toBeInTheDocument();
+      const label = i18n.getResource(lang, "translation", "accountingControl.provisional");
+      const hint = i18n.getResource(lang, "translation", "accountingControl.provisionalHint");
+      expect(label).toBeTruthy();
+      expect(screen.getAllByTitle(hint)).toHaveLength(3);
+      expect(screen.getAllByText(label)).toHaveLength(3);
+      if (lang !== "vi") expect(page.container.textContent).not.toMatch(/[ăâđêôơư\u1ea0-\u1ef9]/i);
+      page.unmount();
+    } finally {
+      cleanup();
+      await i18n.changeLanguage(previous);
+    }
+  });
+
   it("W1 live overview: shows real retained/cost/còn-lại + scope note, no illustrative numbers", () => {
     (FEATURES as { accountingControl: boolean }).accountingControl = true;
     (FEATURES as { accountingControlLiveOverview: boolean }).accountingControlLiveOverview = true;
@@ -186,6 +212,29 @@ describe("Per-tab doctrine (rendered directly — Radix unmounts inactive TabsCo
     expect(screen.getByText(/07\/2026/)).toBeInTheDocument(); // per-period row
 
     expect(screen.queryByText(/Chi phí giờ-bàn/)).toBeNull();
+  });
+
+  it.each(["vi", "en", "zh-CN", "ko", "ja", "th"])("localizes partial prize liabilities in %s", async lang => {
+    const { LivePayoutTab } = await import("../live/LivePayoutTab");
+    const previous = i18n.language;
+    PAYOUT.data = {
+      owedTotal: 600000, paidTotal: 100000, outstandingTotal: 500000,
+      perTournament: [{ tournamentId: "t1", name: "Flight B", closeDate: null, isClosed: false,
+        hasFinishedPlace: true, owed: 600000, paid: 100000, outstanding: 500000, finishersCount: 1, isPartial: true }],
+      aging: { d0_1: 500000, d2_7: 0, d8p: 0 },
+    };
+    try {
+      await i18n.changeLanguage(lang);
+      const { container } = render(<MemoryRouter><LivePayoutTab /></MemoryRouter>);
+      expect(container.textContent).toContain("Flight B");
+      expect(container.textContent).toContain("500.000");
+      expect(container.textContent).toContain(i18n.t("prizeReport.partial"));
+      expect(container.textContent).not.toContain("prizeReport.");
+      if (lang !== "vi") expect(container.textContent).not.toMatch(/[ăâđêôơư\u1ea0-\u1ef9]/i);
+    } finally {
+      cleanup();
+      await i18n.changeLanguage(previous);
+    }
   });
 
   it("W3-B live payout: real owed/paid/outstanding + honest states; over-pay = variance not negative debt", async () => {
