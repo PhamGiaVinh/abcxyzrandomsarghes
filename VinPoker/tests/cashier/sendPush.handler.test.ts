@@ -22,14 +22,19 @@ async function run({body:providerBody={id,recipients:1},status=200,secret='LOCAL
 }
 describe('actual push handler acknowledgement boundary (provider mocked)',()=>{
  it.each([
-  {heading:'PAYROLL_TEST',message:'SALARY_TEST 987654321',url:'/notifications'},
-  {heading:'GUEST_TEST',message:'BOOKING_TEST 0912345678',url:'/inbox?club=123'},
-  {heading:'NEW_KIND_TEST',message:'UNCLASSIFIED_TEST',url:undefined},
- ])('keeps private text off lock screens for $heading while retaining navigation',async notification=>{
+  {heading:'PAYROLL_TEST',message:'SALARY_TEST 987654321',url:'/notifications',destination:'/notifications'},
+  {heading:'GUEST_TEST',message:'BOOKING_TEST 0912345678',url:'/inbox?club=123&phone=0912345678',destination:'/notifications'},
+  {heading:'GROUP_TEST',message:'GROUP_TEST',url:'/chat/groups/GROUP_TEST',destination:'/notifications'},
+  {heading:'PAY_TEST',message:'SALARY_TEST',url:'/notifications#987654321',destination:'/notifications'},
+  {heading:'OTHER_TEST',message:'GUEST_TEST',url:'/unknown/GUEST_TEST',destination:'/notifications'},
+  {heading:'CHAT_TEST',message:'CHAT_TEST',url:'/inbox',destination:'/inbox'},
+  {heading:'EVENT_TEST',message:'EVENT_TEST',url:'/tournaments',destination:'/tournaments'},
+  {heading:'NEW_KIND_TEST',message:'UNCLASSIFIED_TEST',url:undefined,destination:undefined},
+ ])('keeps private text off lock screens for $heading and sends only a generic landing path',async ({destination,...notification})=>{
   const result=await run({notification});
   expect(result.status).toBe(200);
   const sent=JSON.parse(result.fetch.mock.calls[0][1].body as string);
-  expect(sent.url).toBe(notification.url);
+  expect(sent.url).toBe(destination);
   expect(sent.headings).toEqual({en:'VBacker'});
   expect(Object.keys(sent.contents).sort()).toEqual(['en','ja','ko','th','vi','zh-Hans']);
   expect(sent.contents.vi).toBe('Bạn có thông báo mới. Mở ứng dụng để xem.');
