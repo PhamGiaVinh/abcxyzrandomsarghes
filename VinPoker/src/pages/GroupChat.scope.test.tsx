@@ -470,6 +470,18 @@ describe('GroupChat scoped reads',()=>{
  });
 });
 
+  it('keeps the draft while choosing IME candidates or holding Enter', async () => {
+    render(view());
+    const field=await screen.findByRole('textbox');
+    fireEvent.change(field,{target:{value:'予約'}});
+    for (const key of [{isComposing:true}, {keyCode:229}, {repeat:true}]) {
+      fireEvent.keyDown(field,{key:'Enter',...key});
+      expect(field).toBeEnabled();
+      expect(field).toHaveValue('予約');
+    }
+    expect(h.write.mock.calls.filter(([,op])=>op==='insert')).toHaveLength(0);
+  });
+
 it('keeps unsent text only within the same group and login, and ignores composition Enter', async () => {
   const mounted = render(view());
   const input = await screen.findByRole('textbox');

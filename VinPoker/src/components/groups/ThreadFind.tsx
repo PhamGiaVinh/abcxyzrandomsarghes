@@ -1,3 +1,4 @@
+import { isThreadShortcut } from "@/lib/threadKeyboard";
 import {foldChatSearch as fold} from '@/lib/chatSearch';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
@@ -124,7 +125,7 @@ export function ThreadFind({ history, messages, paging }: Props) {
         aria-label={t("threadFind.loaded")} placeholder={t("threadFind.loaded")}
         onChange={event => { cancelScan(); setTerm(event.target.value); setTarget(null); }}
         onKeyDown={event => {
-          if (event.nativeEvent.isComposing) return;
+          if (!isThreadShortcut(event.nativeEvent)) return;
           if (event.key === "Escape") { event.preventDefault(); close(); }
           if (event.key === "Enter") { event.preventDefault(); jump(event.shiftKey ? -1 : 1); }
         }}/>

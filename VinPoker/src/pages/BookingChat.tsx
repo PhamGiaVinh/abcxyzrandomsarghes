@@ -1,3 +1,4 @@
+import { isThreadShortcut } from "@/lib/threadKeyboard";
 import { bookingImageMatches } from "@/lib/bookingMedia";
 import {threadFrame,useThreadViewport} from '@/hooks/useThreadScreen';
 import {bookingWindow,checkBookingPage,compareBookingRows} from '@/lib/bookingHistory';
@@ -747,7 +748,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
         </Button>
         </>}
-        <Input className="h-11 min-w-0 rounded-full text-base" maxLength={recovery ? 2000 : undefined} ref={replyInput} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) void send(); }}
+        <Input className="h-11 min-w-0 rounded-full text-base" maxLength={recovery ? 2000 : undefined} ref={replyInput} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && isThreadShortcut(e.nativeEvent)) void send(); }}
           placeholder={chat?.status === "closed" ? t("bookingChat.conversationClosed") : t("bookingChat.typeMsg")}
           disabled={locked || chat?.status === "closed" || sending ||uploading} />
         <Button className="size-11 shrink-0 rounded-full p-0" aria-label={t('bookingDesk.send')} onClick={send} disabled={locked || sending ||uploading|| !text.trim() || chat?.status === "closed"}>

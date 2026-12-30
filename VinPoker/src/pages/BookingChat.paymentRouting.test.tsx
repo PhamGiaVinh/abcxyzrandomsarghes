@@ -80,6 +80,18 @@ describe('booking retry identity',()=>{
   });
   afterEach(()=>{sessionStorage.clear();Object.assign(FEATURES,{bookingSendRecovery:false});});
   const inserts=()=>h.write.mock.calls.filter(([table,op])=>table==='chat_messages'&&op==='insert').map(row=>row[2]);
+  it('keeps the draft while choosing IME candidates or holding Enter', async () => {
+    render(<BookingChat/>);
+    const field=await screen.findByPlaceholderText('bookingChat.typeMsg');
+    fireEvent.change(field,{target:{value:'予約'}});
+    for (const key of [{isComposing:true}, {keyCode:229}, {repeat:true}]) {
+      fireEvent.keyDown(field,{key:'Enter',...key});
+      expect(field).toBeEnabled();
+      expect(field).toHaveValue('予約');
+    }
+    expect(inserts()).toHaveLength(0);
+  });
+
   it('restores only unsent text in the verified room during the same session',async()=>{
     const input=()=>screen.findByPlaceholderText('bookingChat.typeMsg');
     const first=render(<BookingChat/>);

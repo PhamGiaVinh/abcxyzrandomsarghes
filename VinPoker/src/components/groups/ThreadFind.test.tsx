@@ -17,6 +17,7 @@ it("navigates only loaded text inside this thread without marking anything on ty
   fireEvent.click(screen.getByRole("button"));
   const input = screen.getByRole("searchbox");
   fireEvent.change(input, { target: { value: "doi ban" } });
+  fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
   expect(jump).not.toHaveBeenCalled();
   fireEvent.keyDown(input, { key: "Enter" });
   expect(jump).toHaveBeenCalledTimes(1);

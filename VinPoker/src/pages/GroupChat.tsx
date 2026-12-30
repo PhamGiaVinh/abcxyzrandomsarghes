@@ -1,3 +1,4 @@
+import { isThreadShortcut } from "@/lib/threadKeyboard";
 import { watchChatReceipt } from "@/lib/watchChatReceipt";
 import { MessageActions } from "@/components/groups/MessageActions";
 import { readGroupMembership, resumeGroup } from "@/lib/groupResume";
@@ -930,7 +931,7 @@ const GroupChatScope = () => {
             disabled={sending || busy || !group}
             onChange={(e) => { setText(e.target.value.slice(0, MAX_LEN)); if (e.target.value.trim()) sendTyping(); }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (e.key === "Enter" && !e.shiftKey && isThreadShortcut(e.nativeEvent)) {
                 e.preventDefault();
                 send();
               }
