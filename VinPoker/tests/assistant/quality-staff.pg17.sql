@@ -48,6 +48,13 @@ END $$;
 -- A scheduled tick starts in a new statement after the opt-in was committed.
 SELECT current_database()='vinpoker_ops_ai_archive' AS vp_archive_ticks \gset
 \if :vp_archive_ticks
+-- Synthetic receipts for this archived club only. No model provider is called.
+INSERT INTO public.assistant_model_calls(request_id,club_id,business_day,dept,model,reserved,actual,settled_at)
+SELECT gen_random_uuid(),s.club_id,(statement_timestamp() AT TIME ZONE s.timezone)::date-1,
+  x.dept,'test-model',x.reserved,x.actual,CASE WHEN x.actual IS NOT NULL THEN now() END
+FROM public.club_settings s CROSS JOIN (VALUES ('concierge',10,12),('concierge',25,20),
+  ('staff',18,NULL),('marketing',15,0)) x(dept,reserved,actual)
+WHERE s.club_id='92000000-0000-4000-8000-000000000001';
 UPDATE public.assistant_daily_optins SET digest_v2_enabled=true WHERE club_id='92000000-0000-4000-8000-000000000001';
 \i tests/assistant/archive-schedule-ticks.pg17.sql
 \endif

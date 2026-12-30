@@ -22,6 +22,9 @@ ALTER TABLE public.assistant_support_cases ADD COLUMN closed_for_relink boolean 
 \i supabase/pending-migrations/20270130000015_assistant_lookup_receipts.sql
 \i supabase/pending-migrations/20270130000016_assistant_telegram_served.sql
 \i supabase/pending-migrations/20270130000020_assistant_period_served.sql
+\i supabase/pending-migrations/20270129000071_assistant_cost_controls.sql
+\i supabase/pending-migrations/20270129000116_assistant_model_cost_snapshot.sql
+\i supabase/pending-migrations/20270129000124_assistant_digest_model_costs.sql
 \i supabase/pending-migrations/20270129000095_assistant_owner_effort.sql
 \i supabase/pending-migrations/20270130000011_assistant_effort_samples.sql
 \i supabase/pending-migrations/20270130000055_assistant_owner_food_revenue.sql
@@ -29,11 +32,18 @@ ALTER TABLE public.assistant_support_cases ADD COLUMN closed_for_relink boolean 
 \i supabase/pending-migrations/20270130000061_assistant_food_reversals.sql
 \i supabase/pending-migrations/20270130000062_assistant_period_food.sql
 \i supabase/pending-migrations/20270130000063_assistant_period_effort.sql
+\i supabase/pending-migrations/20270130000064_assistant_period_costs.sql
 -- Inject frozen daily evidence after collection in this disposable database only.
 -- The production collection trigger has its own coverage in followup.pg17.sql.
 CREATE FUNCTION pg_temp.period_sample() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE root_id uuid:='82000000-0000-4000-8000-000000000001';
 BEGIN
+ IF NEW.business_day='2024-05-02' THEN
+   NEW.report:=jsonb_set(NEW.report,'{modelCosts,calls}',(SELECT report#>'{modelCosts,calls}'
+     FROM public.assistant_owner_support_days WHERE club_id=NEW.club_id AND business_day='2024-05-01' AND revision=1));
+ ELSIF NEW.business_day='2024-05-03' THEN
+   NEW.report:=NEW.report-'modelCosts';
+ END IF;
  -- Frozen receipt on Tuesday, reversed on Wednesday. Revision one has
  -- an inconsistent payment. Thursday repeats the reversal.
  DECLARE empty_group jsonb:='{"review":[],"sources":[],"sales":0,"reversals":0,"priorPeriodReversals":0,"afterCancellations":0}';
@@ -72,6 +82,11 @@ DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:='2024-05-01';
  z text:='Asia/Ho_Chi_Minh'; r jsonb; lo timestamptz:=(d+time '06:00') AT TIME ZONE z;
 BEGIN
  UPDATE public.club_settings SET timezone=z WHERE club_id=a;
+ INSERT INTO public.assistant_model_calls(request_id,club_id,dept,model,business_day,reserved,actual,settled_at)
+ VALUES(gen_random_uuid(),a,'concierge','test-a',d-2,10,12,now()),
+       (gen_random_uuid(),a,'concierge','test-a',d-1,25,NULL,NULL),
+       (gen_random_uuid(),a,'staff','test-a',d,30,0,now()),
+       (gen_random_uuid(),a,'concierge','test-b',d,18,NULL,NULL);
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id)
  SELECT '998:'||n,a,CASE WHEN n=1 THEN 52 ELSE 51 END,'vi','[{"id":"hours","version":1}]',false,
  'accepted',lo-n*interval '1 day',lo-n*interval '1 day'+interval '2 seconds',n+100
@@ -110,7 +125,10 @@ BEGIN
  IF r ? 'foodRevenue' THEN RAISE EXCEPTION 'mismatched payment in original revision'; END IF;
  IF r#>>'{intake,open}' IS DISTINCT FROM '3' THEN RAISE EXCEPTION 'missing weekly intake'; END IF;
  RESET ROLE;
+ IF (r->'modelCosts' @> '{"currency":"USD","unit":"micros","calls":4,"settled":2,"actual":"12","held":"43","overruns":1}'::jsonb) IS NOT TRUE
+ THEN RAISE EXCEPTION 'weekly model costs before correction %',r->'modelCosts'; END IF;
  -- Late evidence enters only the corrected revision of Tuesday.
+ UPDATE public.assistant_model_calls SET actual=20,settled_at=now() WHERE club_id=a AND business_day=d-1;
  INSERT INTO public.assistant_feedback_events VALUES('998:1','resolution',1,lo-interval '23 hours');
  INSERT INTO public.assistant_lookup_receipts(club_id,binding,bot,update_id,message_id,kind,recorded_at)
  SELECT a,id,bot,904,904,'journey',lo-interval '23 hours' FROM public.assistant_links WHERE club_id=a AND chat=51;
@@ -119,11 +137,20 @@ BEGIN
  '{"total":3,"supportOnly":1,"lookupOnly":1,"both":1,"days":2,"ticket":2,"food":1,"journey":0}'::jsonb
  THEN RAISE EXCEPTION 'weekly accounts or late evidence'; END IF;
  IF public.assistant_owner_period(a,d-1,'from:2024-04-30') ? 'served' THEN RAISE EXCEPTION 'missing receipts'; END IF;
+ IF public.assistant_owner_period(a,d,'week')->'modelCosts' IS DISTINCT FROM r->'modelCosts'
+ THEN RAISE EXCEPTION 'late settlement changed frozen costs'; END IF;
  PERFORM public.assistant_correct_support_day(a,d-1,1,gen_random_uuid(),'source_fix');
  r:=public.assistant_owner_period(a,d,'week');
  IF (r->'effort' @> '{"cases":1,"ai":1,"samples":0,"missingTime":1,"savedSeconds":null,"days":[{"day":"2024-04-30","revision":2}]}'::jsonb) IS NOT TRUE
  OR (public.assistant_owner_period(a,d,'month')->'effort' @> '{"cases":0,"days":[],"savedSeconds":null}'::jsonb) IS NOT TRUE
  THEN RAISE EXCEPTION 'period AI work after late feedback or empty month %',r->'effort'; END IF;
+ IF (r->'modelCosts' @> '{"calls":4,"settled":3,"actual":"32","held":"18","overruns":1,"groups":[
+   {"dept":"concierge","model":"test-a","calls":2,"settled":2,"actual":"32","held":"0","overruns":1,"days":["2024-04-29","2024-04-30"]},
+   {"dept":"concierge","model":"test-b","calls":1,"settled":0,"actual":null,"held":"18","overruns":0},
+   {"dept":"staff","model":"test-a","calls":1,"settled":1,"actual":"0","held":"0","overruns":0}]}'::jsonb) IS NOT TRUE
+ OR jsonb_array_length(r#>'{modelCosts,groups}')<>3 OR (r->'modelCosts')::text LIKE '%request%'
+ OR (public.assistant_owner_period(a,d,'month')->'modelCosts' @> '{"calls":2,"settled":1,"actual":"0","held":"18","overruns":0}'::jsonb) IS NOT TRUE
+ THEN RAISE EXCEPTION 'period cost grouping or month cutoff'; END IF;
  IF r#>'{foodRevenue,bot}' IS DISTINCT FROM '{"sales":15000,"reversals":15000,"priorPeriodReversals":0,"afterCancellations":0}'::jsonb
  OR public.assistant_owner_period(a,d,'month')#>'{foodRevenue,bot}' IS DISTINCT FROM
  '{"sales":0,"reversals":15000,"priorPeriodReversals":15000,"afterCancellations":-15000}'::jsonb
@@ -150,7 +177,8 @@ BEGIN
  OR r->'served' IS DISTINCT FROM '{"total":2,"supportOnly":1,"lookupOnly":1,"both":0,"days":1,"ticket":1,"food":0,"journey":0}'::jsonb
  OR jsonb_array_length(r->'sources') IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'month'; END IF;
  RESET ROLE;
- IF has_function_privilege('authenticated','public.assistant_period_before_effort(uuid,date,text)','EXECUTE')
+ IF has_function_privilege('authenticated','public.assistant_period_before_costs(uuid,date,text)','EXECUTE')
+ OR has_function_privilege('authenticated','public.assistant_period_before_effort(uuid,date,text)','EXECUTE')
  OR has_function_privilege('service_role','public.assistant_owner_period(uuid,date,text)','EXECUTE')
  OR has_function_privilege('anon','public.assistant_owner_period(uuid,date,text)','EXECUTE')
  OR has_function_privilege('authenticated','public.assistant_period_before_served(uuid,date,text)','EXECUTE')
@@ -195,6 +223,7 @@ BEGIN
  SET LOCAL ROLE authenticated;
  IF public.assistant_owner_period(a,d+1,'week') ? 'foodRevenue'
  THEN RAISE EXCEPTION 'duplicate cancellation'; END IF;
+ IF public.assistant_owner_period(a,d+1,'month') ? 'modelCosts' THEN RAISE EXCEPTION 'duplicate model request'; END IF;
  RESET ROLE;
  -- An untracked answer is not evidence for a zero.
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id)
@@ -210,6 +239,7 @@ BEGIN
  SET LOCAL ROLE authenticated;
  IF public.assistant_owner_period(a,d+2,'from:2024-05-03') ? 'foodRevenue'
  THEN RAISE EXCEPTION 'missing legacy group'; END IF;
+ IF public.assistant_owner_period(a,d+2,'from:2024-05-03') ? 'modelCosts' THEN RAISE EXCEPTION 'missing model evidence'; END IF;
  RESET ROLE;
  UPDATE public.club_settings SET timezone='Asia/Kathmandu' WHERE club_id=a;
  SET LOCAL ROLE authenticated;
@@ -220,6 +250,7 @@ BEGIN
  THEN RAISE EXCEPTION 'custom period mixed timezones'; END IF;
 END $$;
 SELECT 'PASS period scope, missing days, repeated account, month boundary, latest revision and timezone drift';
+\i supabase/pending-migrations/ROLLBACK_20270130000064_assistant_period_costs.sql
 \i supabase/pending-migrations/ROLLBACK_20270130000063_assistant_period_effort.sql
 \i supabase/pending-migrations/ROLLBACK_20270130000062_assistant_period_food.sql
 \i supabase/pending-migrations/ROLLBACK_20270130000061_assistant_food_reversals.sql

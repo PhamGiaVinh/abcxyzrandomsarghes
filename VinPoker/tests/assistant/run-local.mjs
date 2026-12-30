@@ -175,6 +175,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const periodCosts = next.pop();
+      if (periodCosts !== "20270130000064_assistant_period_costs.sql") throw Error("Unexpected period cost migration");
       const periodEffort = next.pop();
       if (periodEffort !== "20270130000063_assistant_period_effort.sql") throw Error("Unexpected period effort migration");
       const periodFood = next.pop();
@@ -387,7 +389,11 @@ try {
       sql("\\i supabase/pending-migrations/" + periodFood,db);
       const beforePeriodEffort = periodDefinition();
       sql("\\i supabase/pending-migrations/" + periodEffort,db);
+      const beforePeriodCosts = periodDefinition();
+      sql("\\i supabase/pending-migrations/" + periodCosts,db);
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + periodCosts,db);
+        if (periodDefinition() !== beforePeriodCosts) throw Error("Period cost rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + periodEffort,db);
         if (periodDefinition() !== beforePeriodEffort) throw Error("Period effort rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + periodFood,db);

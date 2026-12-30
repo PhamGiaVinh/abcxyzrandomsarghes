@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { z } from "zod";
 import { effortLabel, shift } from "./ownerWorkEvidence";
+import { names, usd } from "./OwnerSupportDaySnapshotCosts";
 
 const labels = {
   contacts: "Tài khoản có tin CSKH xếp hàng",
@@ -25,6 +26,7 @@ const schema = z.object({
   served: z.unknown().optional(),
   foodRevenue: z.unknown().optional(),
   effort: z.unknown().optional(),
+  modelCosts: z.unknown().optional(),
   staffReopen7: z.unknown(),
   club: z.string(), period: z.enum(["week","month","range"]), from: z.string().date(), until: z.string().date(),
   sources: z.array(z.object({day:z.string().date(), revision:z.number().int().positive().nullable()})).min(1).max(366),
@@ -97,6 +99,65 @@ function PeriodEffort({report}:{report:z.infer<typeof schema>}) {
         </li>)}</ul>
       </details>
     </>}
+  </section>;
+}
+
+const micros=z.string().regex(/^(0|[1-9]\d{0,31})$/);
+const costTotals=z.object({
+  calls:measured, settled:measured, overruns:measured, actual:micros.nullable(), held:micros,
+});
+const costSchema=costTotals.extend({
+  currency:z.literal("USD"),unit:z.literal("micros"),
+  groups:z.array(costTotals.extend({
+    dept:z.enum(["concierge","owner","staff","marketing"]),
+    model:z.string().regex(/^[A-Za-z0-9_./:-]{1,128}$/),
+    days:z.array(z.string().date()).min(1).max(366),
+  })),
+});
+type Totals=z.infer<typeof costTotals>;
+function validCosts(r:Totals) {
+  const pending=r.calls-r.settled;
+  const actual=BigInt(r.actual??0),held=BigInt(r.held),limit=9007199254740991n;
+  return r.overruns<=r.settled && pending>=0 && (r.actual===null)===(r.settled===0) &&
+    actual>=2n*BigInt(r.overruns) && actual<=limit*BigInt(r.settled) &&
+    held>=BigInt(pending) && held<=limit*BigInt(pending);
+}
+function CostFigures({row}:{row:Totals}) {
+  return <>
+    <p>{row.settled}/{row.calls} lượt đã đối soát</p>
+    <p>Đã đối soát · {row.actual===null?"Chưa có lượt đối soát":usd(BigInt(row.actual))}</p>
+    <p>Đang giữ · {usd(BigInt(row.held))}</p>
+    {row.overruns>0 && <p className="text-amber-200">{row.overruns} lượt vượt dự toán</p>}
+  </>;
+}
+function PeriodCosts({report}:{report:z.infer<typeof schema>}) {
+  const parsed=costSchema.safeParse(report.modelCosts);
+  const missing=<p className="my-2 text-sm">Chưa đủ dữ liệu để đối soát chi phí model cho cả kỳ.</p>;
+  if(!parsed.success) return missing;
+  const r=parsed.data;
+  const sources=new Map(report.sources.map(s=>[s.day,s]));
+  const key=(g:typeof r.groups[number])=>g.dept+":"+g.model;
+  if(!validCosts(r) || new Set(r.groups.map(key)).size!==r.groups.length ||
+    r.groups.some(g=>!validCosts(g) || g.days.length>g.calls ||
+      g.days.some((day,i)=>!sources.has(day) || (i>0 && day<=g.days[i-1])))) return missing;
+  for(const field of ["calls","settled","overruns","held","actual"] as const) {
+    if(r.groups.reduce((n,g)=>n+BigInt(g[field]??0),0n)!==BigInt(r[field]??0)) return missing;
+  }
+  if(!r.calls) return <p className="my-2 text-sm">Không ghi nhận lượt gọi model trong kỳ.</p>;
+  return <section aria-label="Chi phí model theo kỳ" className="my-3 space-y-1 rounded-xl border border-white/10 p-3 text-sm tabular-nums">
+    <h4 className="font-semibold">Chi phí model theo kỳ</h4>
+    <CostFigures row={r}/>
+    <p className="text-white/75">Theo ngày giữ ngân sách và số liệu lúc lập từng bản ngày. Tiền đang giữ chưa tính vào chi phí đã đối soát. Chưa gồm hạ tầng.</p>
+    {r.groups.map(g=><details key={key(g)} className="border-t border-white/10">
+      <summary className="cursor-pointer break-all py-3">{names[g.dept]} · {g.model}</summary>
+      <CostFigures row={g}/>
+      <ul className="max-h-52 overflow-auto">{g.days.map(d=>{
+        const source=sources.get(d)!;
+        return <li key={d}><a className="inline-flex min-h-11 items-center text-emerald-200 underline" href={daySource(report.club,source)}>
+          Tra lượt gọi · {date(d)} · Bản {source.revision}
+        </a></li>;
+      })}</ul>
+    </details>)}
   </section>;
 }
 
@@ -271,6 +332,7 @@ export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;d
         <p className="my-2 text-sm">Chưa đủ dữ liệu để tính yêu cầu độc lập qua Telegram cho cả kỳ.</p>)}
       {report.metrics && <StaffReopen data={report.staffReopen7}/>}
       {report.metrics && <PeriodEffort report={report}/>}
+      {report.metrics && <PeriodCosts report={report}/>}
       {report.metrics && <PeriodFood data={report.foodRevenue}/>}
       {report.metrics ? <dl>{keys.map(k=><div key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-white/10 py-2">
         <dt>{labels[k]}</dt><dd>{report.metrics?.[k]?.toLocaleString("vi-VN") ?? "Chưa có dữ liệu"}</dd>

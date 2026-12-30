@@ -1074,6 +1074,29 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await effortPanel.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
       await effortPanel.screenshot({path:join(out,"period-work-"+width+".png")});
       console.log("PASS incomplete period effort and pinned daily revision",width);
+      const costsPanel=page.getByRole("region",{name:"Chi phí model theo kỳ"});
+      await costsPanel.getByText("3/4 lượt đã đối soát",{exact:true}).waitFor();
+      assert.equal(responses[2].data.modelCosts.groups.length,3);
+      assert.equal(responses[2].data.modelCosts.overruns,1);
+      assert.equal(responses[2].data.modelCosts.actual,"32");
+      assert.equal(responses[2].data.modelCosts.held,"18");
+      for (const [label,actual,held] of [
+        ["CSKH","0,000032 USD","0,000000 USD"],["Marketing","0,000000 USD","0,000000 USD"],
+        ["Nhân viên","Chưa có lượt đối soát","0,000018 USD"],
+      ]) {
+        const summary=costsPanel.getByText(label+" · test-model",{exact:true});
+        await summary.click();
+        const detail=summary.locator("..");
+        await detail.getByText("Đã đối soát · "+actual,{exact:true}).waitFor();
+        await detail.getByText("Đang giữ · "+held,{exact:true}).waitFor();
+        assert.equal(await detail.getByRole("link").getAttribute("href"),
+          "/club/admin/daily-digest?club="+club+"&date="+reportDay+"&supportRevision="+revision+"#support-day");
+        if(label!=="Nhân viên") await summary.click();
+      }
+      assert.equal(await costsPanel.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+      await costsPanel.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+      await costsPanel.screenshot({path:join(out,"period-costs-"+width+".png")});
+      console.log("PASS frozen period model costs by department, paid zero, hold, overrun and sources",width);
     }
     denied = true;
     await page.getByRole("button",{name:"Xem hạn phản hồi hiện tại",exact:true}).click();

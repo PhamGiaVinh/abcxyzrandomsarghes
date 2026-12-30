@@ -80,6 +80,37 @@ it.each([{savedSeconds:0},{samples:0},{from:"2026-11-01"},{followups:3},{ai:2},
   expect(screen.getByText("Đơn xe đã xác nhận")).toBeTruthy();
 });
 
+const paid={dept:"concierge",model:"test-a",calls:2,settled:2,actual:"32",held:"0",overruns:1,days:[report.from,day]};
+const held={dept:"staff",model:"test-a",calls:1,settled:0,actual:null,held:"18",overruns:0,days:[day]};
+const costs={currency:"USD",unit:"micros",calls:3,settled:2,actual:"32",held:"18",overruns:1,groups:[paid,held]};
+it("traces period model costs by department to frozen days and keeps holds separate",async()=>{
+  open({...report,modelCosts:costs});
+  const panel=await screen.findByRole("region",{name:"Chi phí model theo kỳ"});
+  for(const text of ["Đã đối soát · 0,000032 USD","Đang giữ · 0,000018 USD","2/3 lượt đã đối soát",
+    "1 lượt vượt dự toán","CSKH · test-a","Nhân viên · test-a","Chưa có lượt đối soát"])
+    expect(panel.textContent).toContain(text);
+  expect(panel.querySelectorAll("a")).toHaveLength(3);
+  expect(panel.querySelector("a")?.getAttribute("href")).toContain("date=2026-11-30&supportRevision=1");
+});
+it("keeps microdollars exact above the JavaScript integer limit",async()=>{
+  const actual="18014398509481982";
+  open({...report,modelCosts:{...costs,actual,groups:[{...paid,actual},held]}});
+  expect((await screen.findByRole("region",{name:"Chi phí model theo kỳ"})).textContent).toContain("18014398509,481982 USD");
+});
+it("distinguishes zero recorded calls from missing days",async()=>{
+  open({...report,modelCosts:{...costs,calls:0,settled:0,actual:null,held:"0",overruns:0,groups:[]}});
+  await screen.findByText("Không ghi nhận lượt gọi model trong kỳ.");
+});
+it.each([{actual:"31"},{currency:"VND"},{unit:"cents"},{held:"0"},{overruns:2},{settled:1},
+  {groups:[paid,{...held,dept:paid.dept}]},{groups:[paid,{...held,days:["2026-11-29"]}]},
+  {groups:[paid,{...held,actual:"0"}]},{groups:[{...paid,days:[day,day]},held]},
+])("withholds contradictory model costs but keeps unrelated counts %#",async patch=>{
+  open({...report,modelCosts:{...costs,...patch}});
+  await screen.findByText("Chưa đủ dữ liệu để đối soát chi phí model cho cả kỳ.");
+  expect(screen.queryByText(/0,000032 USD/)).toBeNull();
+  expect(screen.getByText("Đơn xe đã xác nhận")).toBeTruthy();
+});
+
 it("distinguishes absent metrics and a measured zero",async()=>{
   open(report);
   await screen.findByText("Chưa có dữ liệu");
