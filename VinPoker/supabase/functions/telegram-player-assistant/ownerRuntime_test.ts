@@ -477,6 +477,28 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
   ) throw Error("digest length " + text.length + " unpaired surrogate " + /[\ud800-\udfff]/u.test(text));
 });
 
+Deno.test("Owner keeps tournament start cohorts separate from daily orders and withholds invalid groups", async () => {
+  for (const [tourCohort, expected] of [
+    [{ guests: 2, registrations: 3, attended: 1 }, "2 khách · 3 đăng ký · 1 khách đã đến"],
+    [{ guests: 0, registrations: 0, attended: 0 }, "0 khách · 0 đăng ký · 0 khách đã đến"],
+    [{ guests: 2, registrations: 1, attended: 1 }, "Cần đối chiếu"],
+    [{ guests: 0, registrations: 1, attended: 0 }, "Cần đối chiếu"],
+    [{ guests: 1, registrations: 2, attended: 2 }, "Cần đối chiếu"],
+    [{ guests: 1, registrations: 2, attended: -1 }, "Cần đối chiếu"],
+    [{ review: true }, "Cần đối chiếu"],
+    [undefined, null],
+  ] as const) {
+    const f = fixture("ok", { tourCohort, orders: 1, botOrders: 1 });
+    f.enable();
+    if (await f.runtime.dispatch() !== "accepted" || f.sends.length !== 1) throw Error("delivery");
+    const label = "Qua bot · Giải bắt đầu trong ngày · ";
+    const text = f.sends[0];
+    if (expected ? text.split(label + expected).length !== 2 : text.includes(label)) throw Error("tour coverage");
+    if (!text.includes("Lượt đăng ký tạo trong ngày (kể cả hủy): 1") ||
+      !text.endsWith("&supportRevision=1#support-day")) throw Error("daily cohort drift");
+  }
+});
+
 Deno.test("Owner reports separate signed F&B receipts after cancellations only for a complete pair", async () => {
   for (const [foodRevenue, expected] of [
     [{ bot: -40000, assisted: 130000 }, "Bot tạo −40.000 ₫ · Nhân viên tạo có AI hỗ trợ 130.000 ₫"],

@@ -557,6 +557,9 @@ BEGIN
  IF (r#>'{sources,finance}' @> jsonb_build_array(jsonb_build_object('tour',tour,'buys',2,'waiting',0,
    'bot',jsonb_build_object('ids',jsonb_build_array(ids->2,ids->3),'rake',24000,'service',10000)))) IS NOT TRUE
  THEN RAISE EXCEPTION 'native Finance mismatch'; END IF;
+ IF public.assistant_owner_tour_cohort(r->'sources',r->'metrics')
+    IS DISTINCT FROM '{"guests":1,"registrations":2,"attended":1}'::jsonb
+ THEN RAISE EXCEPTION 'initial and reentry not deduplicated in Owner summary'; END IF;
  BEGIN
    UPDATE public.assistant_registration_quotes SET terms=jsonb_set(terms,'{price,rake}','0')
      WHERE registration_id=(ids->>3)::uuid;

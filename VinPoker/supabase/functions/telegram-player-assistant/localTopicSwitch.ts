@@ -440,6 +440,9 @@ if (Deno.args[0] === "reminder") {
     if (!text.includes("Doanh thu F&B sau giảm trừ do hủy · Bot tạo 0 ₫ · Nhân viên tạo có AI hỗ trợ 0 ₫") ||
       text.includes("Chưa có số đối soát trong bản tin")) throw Error("missing verified F&B totals");
     console.log("PASS owner message includes both verified zero F&B groups");
+    if (!text.includes("Qua bot · Giải bắt đầu trong ngày · 0 khách · 0 đăng ký · 0 khách đã đến"))
+      throw Error("missing verified empty tournament cohort");
+    console.log("PASS same-revision tournament cohort in private Owner digest");
     if (!text.includes("Tiết kiệm ước tính · Chưa đủ dữ liệu · Đã đo 1/10 phiếu") ||
       !text.includes("Thiếu thời gian xử lý và sửa lại: 8 · Thiếu mẫu thủ công: 1") ||
       !text.includes("Trong 10 phiếu đủ điều kiện: AI 0 · Nhân viên 10") ||

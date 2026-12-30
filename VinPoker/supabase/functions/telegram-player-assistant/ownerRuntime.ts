@@ -198,6 +198,17 @@ export function createOwnerRuntime(
         ? "Doanh thu F&B sau giảm trừ do hủy · Bot tạo " + money(revenue.bot) +
           " · Nhân viên tạo có AI hỗ trợ " + money(revenue.assisted)
         : "Đóng góp tài chính · Chưa có số đối soát trong bản tin";
+      // A prior-day booking can belong to today's tournament. Never divide by today's orders.
+      const cohort = job.tourCohort;
+      const tourLine = () => {
+        const { guests, registrations, attended } = cohort;
+        const label = "Qua bot · Giải bắt đầu trong ngày · ";
+        if (cohort.review || ![guests, registrations, attended].every(n => Number.isSafeInteger(n) && n >= 0) ||
+          attended > guests || guests > registrations || (guests === 0 && registrations !== 0)) {
+          return label + "Cần đối chiếu trên VinPoker";
+        }
+        return label + guests + " khách · " + registrations + " đăng ký · " + attended + " khách đã đến";
+      };
       const brief = [
         "CSKH · " + clubLabel(job.name),
         job.day + " · Bản " + count(job.revision),
@@ -215,6 +226,7 @@ export function createOwnerRuntime(
         count(orderSubset(job.reentries)) + " · Lần đầu: " +
         (withinOrders(job.reentries) ? count(job.orders - job.reentries) : "—"),
         "Tỷ trọng đăng ký qua bot · " + registrationShare,
+        ...(cohort == null ? [] : [tourLine()]),
         contribution,
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
         " đêm · Chuyến xe: " + count(job.rides),

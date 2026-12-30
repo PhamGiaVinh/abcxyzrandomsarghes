@@ -58,6 +58,54 @@ BEGIN
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at)
  VALUES('422:20',a,920,'vi','[]',true,'accepted',20,hi-interval '1 minute',hi);
 END $$;
+-- Additional TEST day at the same cutoff, discarded before the V1 rehearsal.
+SAVEPOINT tour_delivery;
+UPDATE public.assistant_daily_optins SET digest_v2_enabled=true;
+DO $$
+DECLARE a uuid; u uuid; hi timestamptz; tour uuid:=gen_random_uuid(); guest uuid:=gen_random_uuid();
+ binding uuid:=gen_random_uuid(); reg uuid:=gen_random_uuid(); till uuid:=gen_random_uuid(); price jsonb;
+BEGIN
+ SELECT c.id,c.owner_id,((now() AT TIME ZONE s.timezone)::date+time '06:00') AT TIME ZONE s.timezone
+ INTO STRICT a,u,hi FROM public.clubs c JOIN public.club_settings s ON s.club_id=c.id;
+ INSERT INTO auth.users(id) VALUES(guest);
+ INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,live_status)
+ VALUES(tour,a,'TEST start cohort',hi-interval '4 hours',100000,'playing');
+ INSERT INTO public.assistant_links(id,club_id,actor,bot,chat,created_at,confirmed_at,revoked_at)
+ VALUES(binding,a,guest,111,976,hi-interval '27 hours',hi-interval '26 hours',hi-interval '1 hour');
+ price:='{"buy_in":100000,"rake":12000,"service_fee":5000,"platform_fee":0,"total_pay":117000}';
+ INSERT INTO public.tournament_registrations(id,tournament_id,club_id,player_id,buy_in,total_pay,
+   reference_code,status,created_at,committed_at,confirmed_at,cashier_paid_at,price_snapshot)
+ VALUES(reg,tour,a,guest,100000,117000,'TESTPREV','confirmed',hi-interval '25 hours',hi-interval '25 hours',
+   hi-interval '24 hours 58 minutes',hi-interval '24 hours 58 minutes',price);
+ INSERT INTO public.assistant_registration_quotes(binding,tournament_id,request_id,terms,expires_at,registration_id,confirmed_at)
+ VALUES(binding,tour,678,jsonb_build_object('price',price),hi-interval '24 hours 57 minutes',reg,hi-interval '24 hours 59 minutes');
+ INSERT INTO public.cashier_till_shifts(id,club_id,opening_cash,opened_by,opened_at,closed_by,
+   closed_at,counted_cash,expected_cash,variance_cash)
+ VALUES(till,a,0,u,hi-interval '26 hours',u,hi-interval '1 hour',117000,117000,0);
+ INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,shift_id,
+   direction,method,purpose,amount,applied_amount,actor_id,idempotency_key,created_at)
+ VALUES(a,tour,reg,till,'in','cash','buyin',117000,117000,u,'TESTPREV',hi-interval '24 hours 58 minutes');
+END $$;
+SELECT public.assistant_run_daily();
+DO $$
+DECLARE a uuid; job jsonb;
+BEGIN
+ SELECT club_id INTO STRICT a FROM public.assistant_owner_support_days WHERE digest_v2 IS NOT NULL;
+ BEGIN
+   UPDATE public.assistant_daily_optins SET digest_v2_enabled=false WHERE club_id=a;
+   SET LOCAL ROLE service_role;
+   job:=public.assistant_owner_claim(a,222);
+   IF job IS NULL OR job ? 'tourCohort' THEN RAISE EXCEPTION 'disabled V2 coverage'; END IF;
+   RAISE SQLSTATE 'Z0061';
+ EXCEPTION WHEN SQLSTATE 'Z0061' THEN NULL; END;
+ SET LOCAL ROLE service_role;
+ job:=public.assistant_owner_claim(a,222);
+ IF job->'tourCohort' IS DISTINCT FROM '{"guests":1,"registrations":1,"attended":0}'::jsonb
+ OR job->>'botOrders' IS DISTINCT FROM '0' OR public.assistant_owner_claim(a,222) IS NOT NULL
+ THEN RAISE EXCEPTION 'previous-day booking or duplicate delivery, cohort %, daily %',job->'tourCohort',job->'botOrders'; END IF;
+END $$;
+ROLLBACK TO tour_delivery;
+SELECT 'PASS previous-day booking, distinct daily orders, disabled V2 after snapshot, single claim';
 SELECT public.assistant_run_daily();
 DO $$
 DECLARE a uuid; job jsonb; snap jsonb; d date;
@@ -73,7 +121,7 @@ BEGIN
  IF public.assistant_owner_claim(a,333) IS NOT NULL THEN RAISE EXCEPTION 'wrong bot'; END IF;
  job:=public.assistant_owner_claim(a,222);
  IF job->'foodRevenue' IS DISTINCT FROM '{"bot":0,"assisted":0}'::jsonb
- OR job ?| ARRAY['foodSales','assistedFoodSales']
+ OR job ?| ARRAY['foodSales','assistedFoodSales','tourCohort']
  THEN RAISE EXCEPTION 'missing frozen food totals or exposed sources'; END IF;
  IF job->>'supportAccepted' IS DISTINCT FROM '4' OR job->>'contacts' IS DISTINCT FROM '5'
  OR job ? 'telegramServed' OR job ? 'privateLookups' OR strpos(job::text,'422:')>0

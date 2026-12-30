@@ -64,6 +64,8 @@ BEGIN
          'buys',5,'waiting',1,'rake',60000,'service',25000,'bot',NULL))) IS NOT TRUE
          OR snap#>>'{metrics,rake_paid_vnd,value}' IS DISTINCT FROM '48000'
        THEN RAISE EXCEPTION 'waiting seat included in matched cohort'; END IF;
+       IF public.assistant_owner_tour_cohort(snap->'sources',snap->'metrics') IS DISTINCT FROM '{"review":true}'::jsonb
+       THEN RAISE EXCEPTION 'pending seat in owner summary'; END IF;
        RAISE SQLSTATE 'Z0003';
      END;
    EXCEPTION WHEN SQLSTATE 'Z0003' THEN NULL;
@@ -218,6 +220,10 @@ BEGIN
    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  END;
  RESET ROLE;
+ IF (SELECT public.assistant_owner_tour_cohort(operating_sources,digest_v2#>'{content_payload,metrics}')
+     FROM public.assistant_owner_support_days WHERE club_id=a AND business_day=d AND revision=1)
+    IS DISTINCT FROM '{"guests":2,"registrations":3,"attended":1}'::jsonb
+ THEN RAISE EXCEPTION 'prior registration or manual in wrong owner cohort'; END IF;
 END $$;
 SELECT business_day FROM public.assistant_owner_support_days
  WHERE club_id='92000000-0000-4000-8000-000000000001' AND report->'supportAccepted'='["422:1"]'::jsonb;

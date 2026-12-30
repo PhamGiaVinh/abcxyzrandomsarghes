@@ -170,6 +170,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const tourCohort = next.pop();
+      if (tourCohort !== "20270130000056_assistant_owner_tour_cohort.sql") throw Error("Unexpected tour cohort migration");
       const foodRevenue = next.pop();
       if (foodRevenue !== "20270130000055_assistant_owner_food_revenue.sql") throw Error("Unexpected revenue migration");
       const individual = next.pop();
@@ -341,9 +343,14 @@ try {
       const beforeRevenue = claimDefinition();
       sql("\\i supabase/pending-migrations/" + foodRevenue,db);
       console.log(sql("\\i tests/assistant/owner-food-revenue.pg17.sql",db).trim());
+      const beforeCohort = claimDefinition();
+      sql("\\i supabase/pending-migrations/" + tourCohort,db);
+      console.log(sql("\\i tests/assistant/owner-tour-cohort.pg17.sql",db).trim());
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
       checkToolCatalog(query => sql(query, db));
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + tourCohort,db);
+        if (claimDefinition() !== beforeCohort) throw Error("Tour cohort rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + foodRevenue,db);
         if (claimDefinition() !== beforeRevenue) throw Error("Revenue claim rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + individual,db);
