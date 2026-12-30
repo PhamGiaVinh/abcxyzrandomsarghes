@@ -450,3 +450,42 @@ it.each(['full_time','part_time'] as const)('aligns each payroll subtotal with i
   }
   expect(person.textContent).toContain(formatVND(employment_type==='full_time'?1234567:45450));
 });
+
+it('shows every warning in a long group, preserves Vietnamese shift time and resets disclosure on close',async()=>{
+  editablePayroll();
+  const row=state.rows[0];
+  state.rows=Array.from({length:12},(_,i)=>({...row,dealer_id:'d'+i,full_name:'Dealer '+i,
+    shifts:[{attendance_id:'shift'+i,check_in_time:'2026-10-20T18:15:00Z',check_out_time:null,
+      shift_hours:8,regular_hours:8,ot_hours:0,total_worked_minutes:480,regular_minutes:480,overtime_minutes:0,is_overnight:false}]}));
+  const labels=(await import('@/i18n')).default;
+  render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+  await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
+  const toggle=screen.getByRole('button',{name:labels.t('payAlerts.title',{n:12,g:1})});
+  fireEvent.click(toggle);
+  const list=screen.getByRole('list',{name:labels.t('payAlerts.open')});
+  expect(within(list).getAllByRole('listitem')).toHaveLength(10);
+  expect(list).toHaveTextContent('01:15');
+  fireEvent.click(screen.getByRole('button',{name:labels.t('payAlerts.more',{n:2})}));
+  expect(within(list).getAllByRole('listitem')).toHaveLength(12);
+  expect(within(list).getByText('Dealer 11')).toBeVisible();
+  fireEvent.click(toggle);
+  expect(list).not.toBeInTheDocument();
+  fireEvent.click(toggle);
+  expect(within(screen.getByRole('list',{name:labels.t('payAlerts.open')})).getAllByRole('listitem')).toHaveLength(10);
+  expect(state.rpc).not.toHaveBeenCalled();
+});
+
+it('displays one deduction consistently across the row and both alert groups', async()=>{
+  editablePayroll();
+  state.saved.mockResolvedValue({periodId:'period',status:'draft',records:[{...state.rows[0],id:'saved',club_id:'club',period_id:'period',status:'pending'}]});
+  state.adjustments.mockResolvedValue({dealer:[{id:'adjustment',adjustment_type:'DEDUCTION',amount_vnd:550000,reason:'TEST ONLY'}]});
+  const labels=(await import('@/i18n')).default;
+  render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+  await screen.findByTitle('Xóa');
+  fireEvent.click(screen.getByRole('button',{name:labels.t('payAlerts.title',{n:2,g:2})}));
+  for(const key of ['largeAdj','negativeAdj']){
+    expect(screen.getByRole('list',{name:labels.t('payAlerts.'+key)}).textContent).toContain(formatVND(-550000));
+  }
+  expect(screen.getByRole('table').textContent).toContain(formatVND(-550000));
+  expect(state.rpc).not.toHaveBeenCalled();
+});
