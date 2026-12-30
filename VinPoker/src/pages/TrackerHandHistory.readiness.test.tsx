@@ -114,6 +114,8 @@ describe("archive permission readiness", () => {
   it("hides the old actor archive immediately and ignores their late scope response", async () => {
     const mounted = render(view());
     expect(await screen.findByTestId("history-panel")).toBeInTheDocument();
+    expect(screen.getByRole("link",{name:"Live Tracker"})).toHaveAttribute("href","/tracker?t=tour-a");
+    expect(screen.getByText(/Ghi sửa hand đang tạm khóa/)).toBeVisible();
     let resolveScope!: (value: { data: string[]; error: null }) => void;
     state.rpc.mockImplementation(() => new Promise(resolve => { resolveScope = resolve; }));
     state.auth.user = { id: "owner-b" };

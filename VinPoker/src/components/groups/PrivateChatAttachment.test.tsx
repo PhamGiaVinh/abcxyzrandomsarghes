@@ -24,7 +24,7 @@ describe('private attachment signed read lifetime',()=>{
  it('shows an explicit retry when signed image bytes fail instead of leaving a broken image',async()=>{
   render(<PrivateChatAttachment {...props}/>);
   fireEvent.error(await screen.findByAltText('TEST resolved attachment'));
-  expect(screen.queryByAltText('TEST resolved attachment')).toBeNull();expect(screen.getByRole('alert')).toHaveTextContent('Không xác minh');
+  expect(screen.queryByAltText('TEST resolved attachment')).toBeNull();expect(screen.getByRole('alert')).toHaveTextContent('Không tải được ảnh.');
   fireEvent.click(screen.getByRole('button',{name:'Thử mở tệp riêng'}));
   await screen.findByAltText('TEST resolved attachment');expect(h.sign).toHaveBeenCalledTimes(2);
  });
@@ -52,6 +52,7 @@ describe('private attachment signed read lifetime',()=>{
  it('ends a hung read and ignores its late signed URL after deliberate retry',async()=>{
   vi.useFakeTimers();const old=deferred();h.sign.mockReturnValueOnce(old.promise);
   render(<PrivateChatAttachment {...props}/>);
+  expect(screen.queryByRole('button',{name:'Thử mở tệp riêng'})).toBeNull();
   await act(async()=>vi.advanceTimersByTimeAsync(20000));
   expect(screen.getByRole('alert')).toHaveTextContent('Không xác minh');
   fireEvent.click(screen.getByRole('button',{name:'Thử mở tệp riêng'}));await act(async()=>vi.advanceTimersByTimeAsync(1));
