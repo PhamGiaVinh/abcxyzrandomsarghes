@@ -28,7 +28,8 @@ import { toast } from "sonner";
 import { Loader2, RefreshCw, Clock } from "lucide-react";
 import type { DealerAttendance } from "@/hooks/useDealerSwing";
 import type { RotationScheduleRow } from "@/hooks/useRotationSchedule";
-import { classifyCandidate, type CandidateGroup } from "@/lib/rotationEligibility";
+import { useLiveClock } from "@/hooks/useLiveClock";
+import { classifyCandidate, scheduledRestMinutes, type CandidateGroup } from "@/lib/rotationEligibility";
 import { clearDealerNextIntent, dealerNextIntentArgs, dealerNextIntentKey, persistDealerNextIntent,
   readDealerNextIntent, type DealerNextIntent, type DealerNextScope } from "@/lib/dealerNextIntent";
 import { waitForManualPlayerResponse } from "@/lib/floorManualPlayerIntent";
@@ -89,9 +90,11 @@ export default function ChangePredictedDealerModal({
     dealers.find((d) => d.id === currentTableAttendanceId)?.dealers?.full_name ?? "—";
   const predictedName = slot0?.in_dealer_name ?? (slot0?.is_shortage ? "Thiếu dealer" : "—");
 
+  // Read the current time on first render too, before the shared clock's first tick.
+  useLiveClock();
+  const nowMs = Date.now();
   const candidates: CandidateRow[] = useMemo(() => {
     if (plannedReliefMs == null || !Number.isFinite(plannedReliefMs)) return [];
-    const nowMs = Date.now();
     const rows: CandidateRow[] = [];
     for (const d of dealers) {
       if (d.id === currentTableAttendanceId) continue; // dealer currently ON this table
@@ -101,7 +104,7 @@ export default function ChangePredictedDealerModal({
         currentState: d.current_state,
         attendanceStatus: d.status,
         plannedReliefAtMs: plannedReliefMs,
-        restMinutes,
+        restMinutes: scheduledRestMinutes(restMinutes),
         nowMs,
       });
       let reason = "";
@@ -151,7 +154,7 @@ export default function ChangePredictedDealerModal({
       return (a.eligibleAtMs ?? Infinity) - (b.eligibleAtMs ?? Infinity);
     });
     return rows;
-  }, [slot0, plannedReliefMs, dealers, currentTableAttendanceId, restMinutes, assignedTableNameByAttendanceId]);
+  }, [nowMs, slot0, plannedReliefMs, dealers, currentTableAttendanceId, restMinutes, assignedTableNameByAttendanceId]);
 
   const pending = candidates.find((c) => c.attendance.id === pendingId) ?? null;
 

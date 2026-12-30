@@ -9,7 +9,7 @@
  * server value — never override it with this classifier's output.
  *
  * Business rule (owner spec):
- *   - Minimum rest after leaving a table: `restMinutes` (default 10).
+ *   - Minimum rest after leaving a table: `restMinutes` (caller supplies the applicable floor).
  *   - Telegram/arrival buffer before entry: `bufferMinutes` (default 3,
  *     mirrors ANNOUNCE_LEAD_MS in the rotation planner).
  *   - A resting dealer is still a valid FUTURE replacement when
@@ -17,6 +17,14 @@
  *   - A fully-rested dealer is always time-eligible, even when the planned
  *     swing time is already in the past (overdue table).
  */
+
+import { SWING_POLICY } from "../../supabase/functions/_shared/swingPolicy";
+
+// Only scheduled replacements share the planner and executor floor.
+// Manual reconciliation still uses the club's configured cooldown.
+export function scheduledRestMinutes(configured: number): number {
+  return Math.max(SWING_POLICY.rest.executeMinRestFloorMinutes, configured);
+}
 
 export type CandidateGroup =
   | "ready_now" // available and rest complete — selectable
