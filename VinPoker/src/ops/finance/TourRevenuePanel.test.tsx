@@ -275,3 +275,122 @@ it("requires a connection to request an official snapshot",async()=>{
   fireEvent(window,new Event("online"));
   await waitFor(()=>expect(button).toBeEnabled());
 });
+
+it("revokes the prepared file offline and checks live scope and the official capture before re-enabling export",async()=>{
+  const {button}=await exportFixture();
+  fireEvent.click(button);
+  await screen.findByRole("link");
+  fireEvent(window,new Event("offline"));
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:one");
+  expect(button).toBeDisabled();
+  let resume!:(v:unknown)=>void;
+  mock.live.mockReturnValueOnce(new Promise(resolve=>{resume=resolve}));
+  let verify!:(v:unknown)=>void;
+  mock.final.mockReturnValueOnce(new Promise(resolve=>{verify=resolve}));
+  fireEvent(window,new Event("online"));
+  expect(button).toBeDisabled();
+  await act(async()=>resume({...payload(),tours:[closedTour]}));
+  expect(button).toBeDisabled();
+  expect(mock.final).toHaveBeenCalledTimes(3);
+  await act(async()=>verify(finalRecord));
+  expect(button).toBeEnabled();
+});
+it.each(["offline","hidden"])("never downloads a late CSV after going %s",async event=>{
+  const {button,click,create}=await exportFixture();
+  let finish!:(v:unknown)=>void;
+  mock.final.mockReturnValueOnce(new Promise(resolve=>{finish=resolve}));
+  fireEvent.click(button);
+  if(event==="offline")fireEvent(window,new Event("offline"));
+  else{
+    vi.spyOn(document,"visibilityState","get").mockReturnValue("hidden");
+    fireEvent(document,new Event("visibilitychange"));
+  }
+  await act(async()=>finish(finalRecord));
+  expect(create).not.toHaveBeenCalled();
+  expect(click).not.toHaveBeenCalled();
+  expect(screen.queryByRole("link")).toBeNull();
+});
+it("pauses polling offline, ignores late readings and suppresses a false delta on reconnect",async()=>{
+  vi.useFakeTimers();
+  render(<TourRevenuePanel clubId="club-a"/>);
+  await act(async()=>{});
+  let finish!:(v:unknown)=>void;
+  mock.live.mockReturnValueOnce(new Promise(resolve=>{finish=resolve}));
+  await act(async()=>mock.notify[0]());
+  fireEvent(window,new Event("offline"));
+  await act(async()=>finish(payload("club-a",990000)));
+  expect(screen.getByText("90.000 đ")).toBeVisible();
+  fireEvent.focus(window);
+  await act(async()=>{mock.notify[0]();await vi.advanceTimersByTimeAsync(30000)});
+  expect(mock.live).toHaveBeenCalledTimes(2);
+  mock.live.mockResolvedValue({...payload("club-a",120000),asOf:"2026-10-29T09:29:00Z"});
+  await act(async()=>fireEvent(window,new Event("online")));
+  await act(()=>vi.advanceTimersByTimeAsync(400));
+  expect(screen.getByText("120.000 đ")).toBeVisible();
+  expect(screen.queryByText(/\+30.000/)).toBeNull();
+});
+it("does not regress revenue or reopen an earlier close for out-of-order PostgreSQL microseconds",async()=>{
+  mock.live.mockResolvedValueOnce({...payload(),asOf:"2026-10-29T09:28:00.123457Z"});
+  render(<TourRevenuePanel clubId="club-a"/>);
+  await screen.findByText("90.000 đ");
+  mock.live.mockResolvedValueOnce({...payload("club-a",10000),asOf:"2026-10-29T16:28:00.123456+07:00"});
+  await act(async()=>mock.notify[1]());
+  expect(screen.queryByText("10.000 đ")).toBeNull();
+  expect(screen.getByText("90.000 đ")).toBeVisible();
+});
+it("keeps the official file locked when reconnecting returns a different close",async()=>{
+  const {button}=await exportFixture();
+  fireEvent(window,new Event("offline"));
+  mock.final.mockResolvedValueOnce({...finalRecord,snapshot:{...finalRecord.snapshot,registrationClosedAt:"2026-10-29T09:28:00.123457Z"}});
+  await act(async()=>fireEvent(window,new Event("online")));
+  expect(button).toBeDisabled();
+});
+
+it("uses the same Vietnam time as the flight breakdown even when the device date differs",async()=>{
+  mock.live.mockResolvedValueOnce({...payload(),asOf:"2026-10-29T18:00:01Z"});
+  render(<TourRevenuePanel clubId="club-a"/>);
+  const time=await screen.findByText(/GMT\+7/);
+  expect(time).toHaveTextContent("01:00:01");
+  expect(time).toHaveTextContent("30/10/2026");
+});
+it("does not leave the export link usable after returning with access removed",async()=>{
+  const {button}=await exportFixture();
+  fireEvent.click(button);
+  await screen.findByRole("link");
+  const tick=vi.spyOn(document,"visibilityState","get");
+  tick.mockReturnValue("hidden");
+  fireEvent(document,new Event("visibilitychange"));
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.queryByText("90.000 đ")).toBeNull();
+  tick.mockReturnValue("visible");
+  mock.live.mockRejectedValueOnce(new Error("permission removed"));
+  fireEvent(document,new Event("visibilitychange"));
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.queryByText("90.000 đ")).toBeNull();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:one");
+});
+
+it("labels only differing KPIs with official values and clears the explanation when live catches up", async()=>{
+  mock.live.mockResolvedValue({...payload(),tours:[{...closedTour,rake:120000,paidBuys:10}]});
+  mock.final.mockResolvedValue(finalRecord);
+  render(<TourRevenuePanel clubId="club-a"/>);
+  expect(await screen.findByRole("note")).toHaveTextContent("CSV");
+  expect(screen.getByText("120.000 đ").closest("dd")).toHaveTextContent("Đã chốt · 90.000 đ");
+  expect(screen.getByText("10").closest("dd")).toHaveTextContent("Đã chốt · 9");
+  expect(screen.getByText("45.000 đ").closest("dd")).not.toHaveTextContent("Đã chốt");
+  expect(screen.getByText("8").closest("dd")).not.toHaveTextContent("Đã chốt");
+  mock.live.mockResolvedValue({...payload(),tours:[closedTour],asOf:"2026-10-29T09:29:00Z"});
+  await act(async()=>mock.notify[0]());
+  expect(screen.queryByRole("note")).toBeNull();
+  expect(screen.queryByText("Đã chốt · 9")).toBeNull();
+});
+it("does not turn an absent live amount into zero or conceal the confirmed fee", async()=>{
+  mock.live.mockResolvedValue({...payload(),tours:[{...closedTour,serviceFee:null,unavailableBuys:1}]});
+  mock.final.mockResolvedValue(finalRecord);
+  render(<TourRevenuePanel clubId="club-a"/>);
+  expect(await screen.findByRole("note")).toHaveTextContent("CSV");
+  expect(screen.getByText("Đã chốt · 45.000 đ").closest("dd")).toHaveTextContent("Chưa đủ dữ liệu");
+  expect(screen.queryByText("0 đ")).toBeNull();
+});

@@ -472,6 +472,8 @@
     "retry": "Tải lại quyền lương"
   },
   "rakePanel": {
+    "difference": "Số tạm thu khác số đã chốt. File CSV dùng số đã chốt.",
+    "confirmed": "Đã chốt · {{value}}",
     "title": "Rake theo giải",
     "info": "Tạm thu theo buy đã thanh toán, gồm buy đang chờ xếp chỗ. Chốt báo cáo khi đóng buy. Tổng hợp theo ngày diễn ra giải.",
     "refresh": "Làm mới rake",

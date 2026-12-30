@@ -472,6 +472,8 @@
     "retry": "Reload payroll permissions"
   },
   "rakePanel": {
+    "difference": "Live and final figures differ. The CSV uses final figures.",
+    "confirmed": "Final · {{value}}",
     "title": "Tournament rake",
     "info": "Provisional totals include all paid entries, even those awaiting seats. Reports are finalized when registration closes and grouped by tournament date.",
     "refresh": "Refresh rake",
