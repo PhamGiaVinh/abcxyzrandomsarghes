@@ -22,10 +22,11 @@ const ALL_CHANNELS: { key: "telegram" | "facebook" | "zalo"; label: string }[] =
 interface Props {
   clubId: string;
   enabledChannels: string[];
+  channelsReady: boolean;
   onPosted: () => void;
 }
 
-export const PostComposer = ({ clubId, enabledChannels, onPosted }: Props) => {
+export const PostComposer = ({ clubId, enabledChannels, channelsReady, onPosted }: Props) => {
   const { t } = useTranslation();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -194,7 +195,7 @@ export const PostComposer = ({ clubId, enabledChannels, onPosted }: Props) => {
                     onCheckedChange={(v) => setChannels((prev) => ({ ...prev, [c.key]: !!v }))}
                   />
                   {c.label}
-                  {!available && <span className="text-[11px] text-muted-foreground">({t("marketing.composer.comingSoon")})</span>}
+                  {!available && channelsReady && <span className="text-[11px] text-muted-foreground">({t("marketing.channelOff")})</span>}
                 </label>
               );
             })}
@@ -214,7 +215,7 @@ export const PostComposer = ({ clubId, enabledChannels, onPosted }: Props) => {
               {t("marketing.composer.scheduleLater")}
             </label>
             {scheduleMode === "later" && (
-              <Input type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} className="w-auto" />
+              <Input type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} className="w-full min-w-0 max-w-full sm:w-auto" />
             )}
           </div>
         </div>
@@ -223,16 +224,16 @@ export const PostComposer = ({ clubId, enabledChannels, onPosted }: Props) => {
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label className="mb-1 block text-xs text-muted-foreground">{t("marketing.composer.hashtags")}</Label>
-            <Input value={hashtags} onChange={(e) => setHashtags(e.target.value)} placeholder="#vinpoker #giải" />
+            <Input value={hashtags} onChange={(e) => setHashtags(e.target.value)} placeholder="#VBacker #MainEvent" />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <Label className="mb-1 block text-xs text-muted-foreground">UTM source</Label>
+              <Label className="mb-1 block text-xs text-muted-foreground">{t("marketing.utmSource")}</Label>
               <Input value={utmSource} onChange={(e) => setUtmSource(e.target.value)} placeholder="telegram" />
             </div>
             <div>
-              <Label className="mb-1 block text-xs text-muted-foreground">UTM campaign</Label>
-              <Input value={utmCampaign} onChange={(e) => setUtmCampaign(e.target.value)} placeholder="khaimac" />
+              <Label className="mb-1 block text-xs text-muted-foreground">{t("marketing.utmCampaign")}</Label>
+              <Input value={utmCampaign} onChange={(e) => setUtmCampaign(e.target.value)} placeholder="main-event" />
             </div>
           </div>
         </div>
@@ -242,7 +243,7 @@ export const PostComposer = ({ clubId, enabledChannels, onPosted }: Props) => {
             {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Save className="mr-1.5 h-4 w-4" />}
             {t("marketing.composer.saveDraft")}
           </Button>
-          <Button onClick={onSchedule} disabled={busy || uploading}>
+          <Button onClick={onSchedule} disabled={busy || uploading || !channelsReady}>
             {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
             {scheduleMode === "later" ? t("marketing.composer.scheduleBtn") : t("marketing.composer.publishBtn")}
           </Button>

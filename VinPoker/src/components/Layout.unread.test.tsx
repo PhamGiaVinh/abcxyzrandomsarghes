@@ -3,6 +3,10 @@ import {MemoryRouter} from 'react-router-dom';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 import type {ReactNode} from 'react';
 const h=vi.hoisted(()=>({user:{id:'test-actor'} as {id:string}|null,unread:{count:42,error:null as string|null}}));
+const modules=vi.hoisted(()=>new Set<string>());
+vi.mock('@/hooks/useOperationalCapabilities',()=>({useOperationalCapabilities:()=>({
+  allows:(id:string)=>modules.has(id),hasFacet:()=>false
+})}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:h.user,signOut:vi.fn()})}));
 vi.mock('@/hooks/useUnreadChats',()=>({useUnreadChats:()=>h.unread}));
 vi.mock('@/hooks/useAdminPendingCounts',()=>({useAdminPendingCounts:()=>({total:0})}));
@@ -43,12 +47,13 @@ describe('Layout unread availability',()=>{
   render(<MemoryRouter initialEntries={['/']}><Layout/></MemoryRouter>);
   expect(screen.getByTestId('registration-placement')).toHaveTextContent('floating');
  });
- it('keeps the DM registration notice in content, not floating over the composer',()=>{
-  render(<MemoryRouter initialEntries={['/dm/test-peer']}><Layout/></MemoryRouter>);
+ it.each(['/dm/test-peer','/group/test-group','/chat/test-tour','/chat/test-tour/?asReceptionist=test'])('keeps registration notices in content and installation controls off %s',route=>{
+  render(<MemoryRouter initialEntries={[route]}><Layout/></MemoryRouter>);
   const notice=screen.getByTestId('registration-placement');
   expect(notice).toHaveTextContent('inline');
   expect(notice.closest('main')).not.toBeNull();
   expect(notice.closest('nav')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Install test'})).toBeNull();
  });
  beforeEach(()=>{h.user={id:'test-actor'};h.unread={count:42,error:null};});
  it('marks desktop and mobile unread as unverified instead of presenting a retained count as current',async()=>{
@@ -72,4 +77,52 @@ describe('Layout unread availability',()=>{
   expect(screen.getByRole('link',{name:'layout.inbox: 3'})).toHaveTextContent('3');
   expect(screen.queryByText('!')).toBeNull();
  });
+});
+
+describe('Operations menu',()=>{
+ it.each([
+   ['dealer-control','Dealer Swing'],['cashier','opsMenu.cashier'],['tracker','Tracker'],['accountant','opsMenu.accounting'],
+ ])('only shows the granted %s destination',async(id,title)=>{
+   h.user={id:'test-actor'};
+   modules.clear();
+   modules.add(id);
+   render(<MemoryRouter><Layout/></MemoryRouter>);
+   const trigger=screen.getByText('layout.operationsShort').closest('button')!;
+   fireEvent.keyDown(trigger,{key:'Enter'});
+   const item=await screen.findByRole('menuitem',{name:title});
+   expect(item).toBeVisible();
+   expect(item).toHaveAttribute("href",id==="dealer-control"?"/dealer-swing":"/"+id);
+   expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+   modules.clear();
+ });
+});
+
+describe("Operations destinations", () => {
+  beforeEach(() => { h.user={id:"actor"}; modules.clear(); });
+  it("opens Series when that is the only granted destination", async () => {
+    modules.add("series");
+    render(<MemoryRouter><Layout/></MemoryRouter>);
+    fireEvent.keyDown(screen.getByRole("button",{name:"layout.operations"}),{key:"Enter"});
+    expect(await screen.findByRole("menuitem")).toHaveAttribute("href","/club/admin/series-intelligence");
+  });
+  it("highlights the single Tracker entry for hand history and hides empty sections", async () => {
+    modules.add("tracker");
+    modules.add("floor");
+    render(<MemoryRouter initialEntries={["/tracker/history?t=test"]}><Layout/></MemoryRouter>);
+    fireEvent.keyDown(screen.getByRole("button",{name:"layout.operations"}),{key:"Enter"});
+    expect(await screen.findByRole("menuitem",{name:"Tracker"})).toHaveAttribute("aria-current","page");
+    expect(screen.getAllByRole("menuitem")).toHaveLength(2);
+    expect(screen.getAllByRole("group")).toHaveLength(1);
+    expect(screen.getByRole("menuitem",{name:"Floor"})).toHaveAttribute("href","/floor");
+  });
+  it("removes the menu immediately if the last capability is lost", async () => {
+    modules.add("cashier");
+    const r=render(<MemoryRouter><Layout/></MemoryRouter>);
+    fireEvent.keyDown(screen.getByRole("button",{name:"layout.operations"}),{key:"Enter"});
+    await screen.findByRole("menuitem");
+    modules.clear();
+    r.rerender(<MemoryRouter><Layout/></MemoryRouter>);
+    expect(screen.queryByRole("menuitem")).toBeNull();
+    expect(screen.queryByRole("button",{name:"layout.operations"})).toBeNull();
+  });
 });
