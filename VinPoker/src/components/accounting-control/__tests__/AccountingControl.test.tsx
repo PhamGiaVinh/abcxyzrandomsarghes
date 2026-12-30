@@ -1,6 +1,6 @@
 import i18n from "@/i18n";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 afterEach(cleanup);
@@ -173,6 +173,52 @@ describe("Per-tab doctrine (rendered directly — Radix unmounts inactive TabsCo
       cleanup();
       await i18n.changeLanguage(previous);
     }
+  });
+
+  it.each(["vi","en","zh-CN","ja","ko","th"])("shows only verified F&B postings in %s", async lang => {
+    const old = { accountingControlLiveFnb: FEATURES.accountingControlLiveFnb, fnbFinance: FEATURES.fnbFinance };
+    try {
+      await i18n.changeLanguage(lang);
+      Object.assign(FEATURES,{ accountingControl:true, accountingControlLiveFnb:true, fnbFinance:true });
+      AUTH.isClubOwner = true;
+      FIN.summary = { revenue:{ fnb:1200000 }, cost:{ fnbCogs:400000, compCogs:85000 }, fnbAvailable:true };
+      const page = renderPage();
+      fireEvent.mouseDown(screen.getByRole("tab",{name:i18n.t("accountingControl.fnb")}),{button:0,ctrlKey:false});
+      expect(screen.getByText(/1\.200\.000/)).toBeInTheDocument();
+      expect(screen.getByText(/400\.000/)).toBeInTheDocument();
+      expect(screen.getByText(/85\.000/)).toBeInTheDocument();
+      expect(screen.getByText(/800\.000/)).toBeInTheDocument();
+      expect(screen.queryByText(/715\.000/)).toBeNull();
+      expect(screen.getByText(i18n.t("accountingControl.clubData"))).toBeInTheDocument();
+      if(lang!=="vi") expect(page.container.textContent).not.toMatch(/[ăâđêôơư\u1ea0-\u1ef9]/i);
+    } finally {
+      cleanup();
+      Object.assign(FEATURES,old);
+      await i18n.changeLanguage("vi");
+    }
+  });
+
+  it.each(["loading","error","missing","overflow"])("withholds F&B amounts on %s", state => {
+    FIN.loading = state === "loading";
+    FIN.error = state === "error" ? "PRIVATE RPC DETAIL" : null;
+    FIN.summary = { fnbAvailable: state !== "missing",
+      revenue: { fnb: state === "overflow" ? Number.MAX_SAFE_INTEGER : 123456 },
+      cost: { fnbCogs: -1, compCogs: 0 } };
+    const { container } = render(<FnbFinanceTab live />);
+    expect(container.textContent).not.toContain("₫");
+    expect(container.textContent).not.toContain("PRIVATE RPC DETAIL");
+    expect(container.textContent).not.toContain(i18n.t("liveFinance.received"));
+  });
+
+  it("distinguishes zero postings from a missing source and keeps reversals signed", () => {
+    FIN.summary = { fnbAvailable:true, revenue:{fnb:0}, cost:{fnbCogs:0,compCogs:0} };
+    const view = render(<FnbFinanceTab live />);
+    expect(screen.getAllByText("0 ₫")).toHaveLength(4);
+    expect(screen.getByText(i18n.t("foodReport.empty"))).toBeInTheDocument();
+    FIN.summary = { fnbAvailable:true, revenue:{fnb:-200000}, cost:{fnbCogs:-50000,compCogs:0} };
+    view.rerender(<FnbFinanceTab live />);
+    expect(screen.getByText("-150.000 ₫")).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t("foodReport.empty"))).toBeNull();
   });
 
   it("W1 live overview: shows real retained/cost/còn-lại + scope note, no illustrative numbers", () => {

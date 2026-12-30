@@ -4921,6 +4921,14 @@
     "blindUnavailable": "Blind —", "ante": "Ante", "received": "Nhận", "main": "pot chính", "side": "pot phụ",
     "publicCards": "Bài đã công khai của {{name}}", "net": "Lãi ròng", "pending": "Kết quả đang được kiểm tra", "replay": "Xem lại hand"
   },
+  "foodReport": {
+    "scope": "Chỉ gồm khoản F&B đã ghi vào báo cáo tài chính của các CLB trong phạm vi xem.",
+    "disconnected": "Chưa nối dữ liệu tài chính F&B vào Accounting Control",
+    "noEstimate": "Chưa thể xác minh số liệu trong tab này. Xem báo cáo F&B để kiểm tra đơn hàng.",
+    "expected": "Các khoản cần xác minh",
+    "separate": "Giá vốn món tặng được ghi riêng, chưa trừ trong chênh lệch bán hàng.",
+    "empty": "Kỳ này không có giá trị F&B ghi nhận trong báo cáo CLB. Đơn hàng có thể nằm ngoài phạm vi hạch toán."
+  },
   "payrollCosts": {
     "title": "Lương & chi phí nhân sự",
     "question": "Tháng này đã ghi nhận bao nhiêu chi phí nhân sự?",

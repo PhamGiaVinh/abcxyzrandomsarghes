@@ -55,6 +55,7 @@ export function NotWiredState({
   willShow: readonly string[];
   children?: ReactNode;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="rounded-lg border border-border bg-card/60 px-4 py-6 md:py-8 text-center">
       <PlugZap className="w-8 h-8 mx-auto text-muted-foreground/60" />
@@ -62,7 +63,7 @@ export function NotWiredState({
       <p className="mt-1 mx-auto max-w-xl text-[12px] leading-relaxed text-muted-foreground">{detail}</p>
       <div className="mt-4 mx-auto max-w-md text-left">
         <p className="text-[11px] uppercase tracking-wider text-muted-foreground mb-1.5">
-          Khi nối xong, ở đây sẽ hiển thị
+          {t("foodReport.expected")}
         </p>
         <ul className="space-y-1">
           {willShow.map((w) => (

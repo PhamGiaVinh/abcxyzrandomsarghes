@@ -9,8 +9,8 @@ import { margin, formatPct } from "@/lib/clubFinance";
 type Props = {
   scope: string;
   summary: {
-    revenue: { total: number; rake: number; serviceFee: number; stakingFees: number; payoutFees: number; fnb: number };
-    cost: { payrollNet: number; fnbCogs: number; compCogs: number; clubExpenses?: number };
+    revenue: { total: number; rake: number; serviceFee: number | null; stakingFees: number; payoutFees: number; fnb: number | null };
+    cost: { payrollNet: number; fnbCogs: number | null; compCogs: number | null; clubExpenses?: number | null };
     net: number;
     fnbAvailable?: boolean;
   };

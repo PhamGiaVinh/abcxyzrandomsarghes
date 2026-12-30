@@ -35,6 +35,10 @@ export function AccountantFinanceTab({ clubId, cashActor }: { clubId: string | n
   }, [ym]);
   const q = useFinanceSummaryRpcOnly(clubId, from, to);
   const s = q.data;
+  // A legacy response may omit cost lines. Never present the partial sum as a total.
+  const recordedCost = s && s.cost.fnbCogs != null && s.cost.compCogs != null && s.cost.clubExpenses != null
+    ? s.cost.payrollNet + s.cost.fnbCogs + s.cost.compCogs + s.cost.clubExpenses
+    : null;
 
   return (
     <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
@@ -70,7 +74,7 @@ export function AccountantFinanceTab({ clubId, cashActor }: { clubId: string | n
         <>
           <ReportFreshness loading={q.isFetching} updatedAt={q.dataUpdatedAt} />
           <FinanceCards scope={JSON.stringify([clubId, from, to])} summary={s}
-            recordedCost={s.cost.payrollNet + s.cost.fnbCogs + s.cost.compCogs + s.cost.clubExpenses} />
+            recordedCost={recordedCost} />
 
           <div className="grid gap-3 lg:grid-cols-2">
             <Card className="p-4 border-border bg-card space-y-2">
@@ -99,11 +103,12 @@ export function AccountantFinanceTab({ clubId, cashActor }: { clubId: string | n
   );
 }
 
-function Line({ label, value, muted }: { label: string; value: number; muted?: boolean }) {
+function Line({ label, value, muted }: { label: string; value: number | null; muted?: boolean }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
       <span className={muted ? "text-muted-foreground/70" : "text-muted-foreground"}>{label}</span>
-      <span className={`ms-auto text-end font-bold tabular-nums ${muted ? "text-muted-foreground" : "text-foreground"}`}>{formatVND(value)}</span>
+      <span className={`ms-auto text-end font-bold tabular-nums ${muted ? "text-muted-foreground" : "text-foreground"}`}>{value == null ? t("liveFinance.unknown") : formatVND(value)}</span>
     </div>
   );
 }

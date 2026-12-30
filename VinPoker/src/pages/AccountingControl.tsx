@@ -56,7 +56,9 @@ const AccountingControl = () => {
   if (!FEATURES.accountingControl && !isAdmin) return <Navigate to="/club/admin" replace />;
 
   const goTo = (id: string) => setTab(id as AccountingTabId);
+  const liveFnb = FEATURES.accountingControlLiveFnb && FEATURES.fnbFinance;
   const liveTab = (tab === "overview" && FEATURES.accountingControlLiveOverview)
+    || (tab === "fnb" && liveFnb)
     || (tab === "payroll" && FEATURES.accountingControlLivePayroll)
     || (tab === "payout" && FEATURES.accountingControlLivePayout);
 
@@ -113,7 +115,7 @@ const AccountingControl = () => {
           {FEATURES.accountingControlLivePayout ? <LivePayoutTab /> : <PayoutLiabilityTab />}
         </TabsContent>
         <TabsContent value="fnb" className="mt-4">
-          <FnbFinanceTab />
+          <FnbFinanceTab live={liveFnb} />
         </TabsContent>
         <TabsContent value="payroll" className="mt-4">
           {FEATURES.accountingControlLivePayroll ? <LivePayrollTab /> : <PayrollCostTab />}
