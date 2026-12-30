@@ -10505,6 +10505,12 @@
       "filename": "20270129004862_push_notice_id_v1.sql",
       "sha256": "77bd638cb3ce85c55ad6d6bdcfdaa04850a1a24c895346ec3097b95500cb75c7",
       "domain": "push-resume"
+    },
+    {
+      "version": "20270129004863",
+      "filename": "20270129004863_payroll_action_enforcement_v1.sql",
+      "sha256": "67e7ca78b5b8dd01a21ad9b714be438141f345fbc824235cd2ecfe85f4350133",
+      "domain": "payroll-action-enforcement"
     }
   ],
   "floorActiveAllowlist": [
