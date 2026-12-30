@@ -91,11 +91,18 @@ DO $$
 DECLARE a uuid; job jsonb;
 BEGIN
  SELECT club_id INTO STRICT a FROM public.assistant_owner_support_days WHERE digest_v2 IS NOT NULL;
+ IF EXISTS(SELECT FROM unnest(ARRAY['anon','authenticated','service_role']) actor WHERE
+    has_function_privilege(actor,'public.assistant_claim_before_delivery_scope(uuid,bigint)','EXECUTE')
+ OR has_function_privilege(actor,'public.assistant_authorize_before_delivery_scope(uuid,bigint,uuid,bigint,bigint,date,integer)','EXECUTE')
+ OR has_function_privilege(actor,'public.assistant_owner_authorize(uuid,bigint,uuid,bigint,bigint,date,integer)','EXECUTE')
+    IS DISTINCT FROM (actor='service_role')) THEN RAISE EXCEPTION 'delivery scope grants'; END IF;
  BEGIN
    UPDATE public.assistant_daily_optins SET digest_v2_enabled=false WHERE club_id=a;
    SET LOCAL ROLE service_role;
    job:=public.assistant_owner_claim(a,222);
    IF job IS NULL OR job ? 'tourCohort' THEN RAISE EXCEPTION 'disabled V2 coverage'; END IF;
+   IF NOT public.assistant_owner_authorize(a,222,(job->>'attempt')::uuid,111,87,
+     (job->>'day')::date,(job->>'revision')::int) THEN RAISE EXCEPTION 'V1 delivery incorrectly suppressed'; END IF;
    RAISE SQLSTATE 'Z0061';
  EXCEPTION WHEN SQLSTATE 'Z0061' THEN NULL; END;
  SET LOCAL ROLE service_role;
@@ -103,9 +110,23 @@ BEGIN
  IF job->'tourCohort' IS DISTINCT FROM '{"guests":1,"registrations":1,"attended":0}'::jsonb
  OR job->>'botOrders' IS DISTINCT FROM '0' OR public.assistant_owner_claim(a,222) IS NOT NULL
  THEN RAISE EXCEPTION 'previous-day booking or duplicate delivery, cohort %, daily %',job->'tourCohort',job->'botOrders'; END IF;
+ IF NOT public.assistant_owner_authorize(a,222,(job->>'attempt')::uuid,111,87,
+   (job->>'day')::date,(job->>'revision')::int) THEN RAISE EXCEPTION 'enabled V2 delivery suppressed'; END IF;
+ RESET ROLE;
+ UPDATE public.assistant_daily_optins SET digest_v2_enabled=false WHERE club_id=a;
+ SET LOCAL ROLE service_role;
+ IF public.assistant_owner_authorize(a,222,(job->>'attempt')::uuid,111,87,
+   (job->>'day')::date,(job->>'revision')::int) IS DISTINCT FROM false
+ THEN RAISE EXCEPTION 'expected V2 stop between claim and authorization'; END IF;
+ IF NOT public.assistant_owner_finish(a,222,(job->>'attempt')::uuid,NULL)
+    OR public.assistant_owner_claim(a,222) IS NOT NULL THEN RAISE EXCEPTION 'stopped send replay'; END IF;
+ RESET ROLE;
+ IF NOT EXISTS(SELECT FROM public.assistant_owner_deliveries WHERE attempt=(job->>'attempt')::uuid
+   AND state='unknown' AND includes_digest_v2 IS TRUE AND message_id IS NULL AND finished_at IS NOT NULL)
+ THEN RAISE EXCEPTION 'missing stopped receipt'; END IF;
 END $$;
 ROLLBACK TO tour_delivery;
-SELECT 'PASS previous-day booking, distinct daily orders, disabled V2 after snapshot, single claim';
+SELECT 'PASS previous-day booking, distinct daily orders, disabled V2 after snapshot and before send, V1 fallback, single claim';
 SELECT public.assistant_run_daily();
 DO $$
 DECLARE a uuid; job jsonb; snap jsonb; d date;
