@@ -1,3 +1,4 @@
+import { useSalaryVisibility } from "@/hooks/useSalaryVisibility";
 import { useTranslation } from "react-i18next";
 import { Duration, useAttendanceOnline } from "../attendance/AttendanceDetails";
 import { Banknote, Info, Landmark, Wallet } from "lucide-react";
@@ -15,12 +16,27 @@ function fmtVnd(n: number) {
 export function StaffSalaryScreen() {
   const { t } = useTranslation();
   const online = useAttendanceOnline();
-  const { staff, isStaff, loading } = useStaffLink();
+  const link = useStaffLink();
+  const live = link.source === "live";
+  const access = useSalaryVisibility(live);
+  if (live && !access.visible) return null;
+  if (!online || (live && !access.online)) return (
+    <Card role="alert" className="p-4 space-y-2">
+      <h1 className="font-bold">{t("staffPay.title")}</h1>
+      <p className="text-sm text-muted-foreground">{t("dealer.salary.offline")}</p>
+    </Card>
+  );
+  return <StaffPayDetails key={access.epoch} link={link}/>;
+}
+
+function StaffPayDetails({link}: {link: ReturnType<typeof useStaffLink>}) {
+  const { t } = useTranslation();
+  const { staff, isStaff, loading } = link;
   const { salary, isLoading, isError, isPaused, scopeError, refetch, isFetching } = useStaffSalary(staff);
 
   if (loading) return <SalarySkeleton />;
   if (!isStaff || !staff) return <StaffNotLinkedScreen />;
-  if (isError || scopeError || isPaused || !online || (!isLoading && !salary)) return <Card role="alert" className="p-4 space-y-2">
+  if (isError || scopeError || isPaused || (!isLoading && !salary)) return <Card role="alert" className="p-4 space-y-2">
     <h1 className="font-bold">{t("staffPay.error")}</h1>
     <p className="text-sm text-muted-foreground">{t(scopeError ? "staffPay.scope" : "staffPay.retry")}</p>
     {!scopeError && <button type="button" className="min-h-11 underline" disabled={isFetching} onClick={()=>{void refetch();}}>{t("common.retry")}</button>}
@@ -80,9 +96,6 @@ export function StaffSalaryScreen() {
       <div>
         <div className="mb-2 flex flex-wrap gap-2 items-center justify-between">
           <h2 className="text-sm font-bold text-foreground">{t("staffPay.received")}</h2>
-          <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/15 px-2.5 py-0.5 text-[11px] font-bold text-primary">
-            {t("staffPay.closed")}
-          </span>
         </div>
 
         {isLoading ? (
@@ -109,7 +122,7 @@ export function StaffSalaryScreen() {
 
 function PaymentRow({ payment }: { payment: StaffSalaryPaymentView }) {
   const { t, i18n } = useTranslation();
-  const method = payment.paymentMethod;
+  const method = payment.paymentMethod === "bank_transfer" ? "bank" : payment.paymentMethod;
   const Icon = method === "cash" ? Banknote : method === "bank" ? Landmark : Wallet;
   const label = t(method === "cash" ? "staffReceipt.cash" : method === "bank" ? "staffReceipt.bank" : "staffReceipt.other");
   const hours = Math.floor(payment.minutesPaid / 60);

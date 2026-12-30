@@ -1,5 +1,6 @@
+import { useSalaryVisibility } from "@/hooks/useSalaryVisibility";
 import { startLiveReportRefresh } from '@/lib/liveReportRefresh';
-import { useLayoutEffect, useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Clock, Lock, Info, History, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -73,29 +74,8 @@ interface FtPayslip {
 export function DealerSalaryScreen() {
   const { t } = useTranslation();
   const link = useDealerLink();
-  const [access, setAccess] = useState(() => ({
-    online: navigator.onLine, visible: document.visibilityState !== "hidden", epoch: 0,
-  }));
-  useLayoutEffect(() => {
-    if (link.source !== "live") return;
-    const refresh = () => {
-      const online = navigator.onLine;
-      const visible = document.visibilityState !== "hidden";
-      // A rapid hide/resume can be batched into one render. Still isolate the old RPC.
-      setAccess(previous => previous.online === online && previous.visible === visible
-        ? previous : { online, visible, epoch: previous.epoch + 1 });
-    };
-    window.addEventListener("online", refresh);
-    window.addEventListener("offline", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    refresh();
-    return () => {
-      window.removeEventListener("online", refresh);
-      window.removeEventListener("offline", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [link.source]);
   const { user,session, loading } = useAuth();
+  const access = useSalaryVisibility(link.source === "live");
   if (link.source === "live" && loading) return <Skeleton className="h-40 w-full rounded-2xl" />;
   if (link.source === "live" && !user) return <p role="alert">{t("dealer.salary.login", "Đăng nhập để xem lương của bạn.")}</p>;
   if (link.source === "live" && !access.visible) return null;

@@ -73,15 +73,23 @@ export function useStaffSalary(profile: StaffProfileView | null) {
     staleTime: 0,
     gcTime: 0,
     refetchOnReconnect: "always",
-    queryFn: async (): Promise<StaffSalaryView | null> => {
+    refetchOnMount: "always",
+    queryFn: async ({signal}): Promise<StaffSalaryView | null> => {
       if (!profile) return null;
       if (!canRead) throw new Error('staff_salary_scope_unverified');
       if (source === "mock") return readMockSalary(profile);
       const { data, error } = await observeTrackerContextRead(rpcClient.rpc("get_my_staff_salary", { p_staff_id: profile.staffId }));
+      // Consume the query signal so an abandoned read cannot populate a reopened payslip.
+      if (signal.aborted) return null;
       if (error) throw error;
       return mapSalary(data, profile);
     },
   });
 
-  return { ...q, scopeError, isLoading: authLoading || q.isLoading, salary: canRead && !authLoading && !q.isError && !q.isPaused ? q.data ?? null : null };
+  const awaitingFreshRead = source === "live" && !q.isFetchedAfterMount;
+  return {
+    ...q, scopeError,
+    isLoading: authLoading || q.isLoading || (awaitingFreshRead && q.isFetching),
+    salary: canRead && !authLoading && !awaitingFreshRead && !q.isError && !q.isPaused ? q.data ?? null : null,
+  };
 }
