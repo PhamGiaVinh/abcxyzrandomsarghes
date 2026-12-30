@@ -398,6 +398,7 @@ it("shows prior-day collection separately from the reversal, with receipt IDs", 
   load();
   await screen.findByText("Đã thu · 0 ₫");
   expect(screen.getByText("Giảm trừ do hủy · 120.000 ₫")).toBeTruthy();
+  expect(screen.queryByText(/Sau giảm trừ/)).toBeNull();
   expect(screen.getByText("Thu kỳ trước · " + saleSource.payment)).toBeTruthy();
   expect(screen.getByText("Hủy trong kỳ · " + saleSource.cancel)).toBeTruthy();
 });
@@ -1291,4 +1292,37 @@ it.each([false,true])("distinguishes absent daily bot orders from a verified zer
   const group = within(await screen.findByRole("region", {name: "Đơn bot tạo trong ngày"}));
   expect(group.getByText(complete ? "0 đơn" : "Chưa đủ dữ liệu")).toBeTruthy();
   expect(group.queryByText("Xem mã đơn theo dịch vụ")).toBeNull();
+});
+
+it("shows F&B ledger balances separately for bot and staff with prior-period reversals", async () => {
+  const paid = { order: crypto.randomUUID(), payment: crypto.randomUUID(), cancel: crypto.randomUUID(),
+    sale: true, amount: 30000 };
+  const staff = { ...paid, order: crypto.randomUUID(), payment: crypto.randomUUID(),
+    cancel: null, ticket: crypto.randomUUID(), reply: crypto.randomUUID() };
+  render(panel());
+  rpc.mockResolvedValueOnce({ data: { ...data,
+    foodSales: { sales: 30000, reversals: 150000, review: [], sources: [saleSource, paid],
+      afterCancellations: -120000, priorPeriodReversals: 120000 },
+    assistedFoodSales: { sales: 30000, reversals: 0, review: [], sources: [staff],
+      afterCancellations: 30000, priorPeriodReversals: 0 },
+  } });
+  load();
+  await screen.findByText("Sau giảm trừ · -120.000 ₫");
+  expect(screen.getByText("Trong đó, đơn thu kỳ trước · 120.000 ₫")).toBeTruthy();
+  expect(screen.getByText("Sau giảm trừ · 30.000 ₫")).toBeTruthy();
+  expect(screen.getByText("Hủy đơn thu từ kỳ trước có thể làm số sau giảm trừ âm.")).toBeTruthy();
+});
+
+it.each([
+  { afterCancellations: -120000 },
+  { priorPeriodReversals: 120000 },
+  { afterCancellations: 0, priorPeriodReversals: 120000 },
+  { afterCancellations: -120000, priorPeriodReversals: 0 },
+  { afterCancellations: -120000, priorPeriodReversals: 120000, review: [id], sales: null, reversals: null },
+])("rejects inconsistent F&B ledger balances", async extra => {
+  render(panel());
+  rpc.mockResolvedValueOnce({ data: { ...data, foodSales: { ...saleReport, ...extra } } });
+  load();
+  await screen.findByText("Chưa đối soát được doanh thu F&B do bot tạo.");
+  expect(screen.queryByText(/Sau giảm trừ/)).toBeNull();
 });

@@ -133,6 +133,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const foodTotals = next.pop();
+      if (foodTotals !== "20270130000033_assistant_food_totals.sql") throw Error("Unexpected F&B totals migration");
       const accepted = next.pop();
       if (accepted !== "20270130000032_assistant_support_accepted.sql") throw Error("Unexpected support acceptance migration");
       const outbound = next.pop();
@@ -213,7 +215,11 @@ try {
       sql("\\i supabase/pending-migrations/" + outbound,db);
       const beforeAccepted = claimDefinition();
       sql("\\i supabase/pending-migrations/" + accepted,db);
+      sql("\\i supabase/pending-migrations/" + foodTotals,db);
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + foodTotals,db);
+        if (sql("SELECT to_regprocedure('public.assistant_snapshot_food_totals()') IS NULL",db).trim() !== "t")
+          throw Error("F&B rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + accepted,db);
         if (claimDefinition() !== beforeAccepted) throw Error("Support acceptance rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + outbound,db);
@@ -436,6 +442,11 @@ SET fixture.bot='isolated';
     }
     // Separate scheduler activation gates come after the final worker definition.
     apply(remaining);
+    const foodTotals = next[32];
+    if (foodTotals !== "20270130000033_assistant_food_totals.sql") throw Error("Missing food totals migration");
+    apply([foodTotals]);
+    if (sql("SELECT bool_or(has_function_privilege(actor,'public.assistant_snapshot_food_totals()','EXECUTE')) FROM unnest(ARRAY['authenticated','anon','service_role']) actor").trim() !== "f")
+      throw Error("F&B totals helper exposed");
     apply(activations);
     const handoffs = "supabase/pending-migrations/20270130000006_assistant_intake_handoffs.sql";
     const queueDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_queue_counts(jsonb)'::regprocedure)");
@@ -489,6 +500,12 @@ SET fixture.bot='isolated';
       const evidence = () => ["model_calls","direct_turns","request_intake","owner_support_days"]
         .map(table => sql(`SELECT jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)) FROM public.assistant_${table} t`));
       const saved = evidence();
+      if (sql("SELECT count(*) FROM public.assistant_owner_support_days WHERE report#>>'{foodSales,afterCancellations}'='0'").trim() === "0")
+        throw Error("Missing zero food balance");
+      apply(["ROLLBACK_" + foodTotals]);
+      if (sql("SELECT to_regprocedure('public.assistant_snapshot_food_totals()') IS NULL").trim() !== "t"
+        || evidence().some((value,i)=>value!==saved[i])) throw Error("Food totals rollback drift");
+      console.log("PASS food totals grants, verified zero and rollback preserving snapshots");
       // These rollbacks retain evidence and disable writes. Never replay them in place.
       apply([...usage].reverse().map(file => "ROLLBACK_" + file));
       if (definitions() !== baseline || evidence().some((value,i)=>value!==saved[i]))

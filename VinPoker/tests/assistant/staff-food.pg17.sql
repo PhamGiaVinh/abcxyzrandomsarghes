@@ -59,12 +59,14 @@ BEGIN
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub',u::text,true);
  v:=public.assistant_owner_support(a,d);
- IF v#>>'{assistedFoodSales,sales}' IS DISTINCT FROM '130000' OR v#>>'{assistedFoodSales,reversals}' IS DISTINCT FROM '0'
+ IF v#>>'{assistedFoodSales,afterCancellations}' IS DISTINCT FROM '130000' OR (v->'foodSales') ? 'afterCancellations'
+ OR v#>>'{assistedFoodSales,sales}' IS DISTINCT FROM '130000' OR v#>>'{assistedFoodSales,reversals}' IS DISTINCT FROM '0'
  OR v#>>'{assistedFoodSales,sources,0,ticket}' IS DISTINCT FROM c::text OR v#>>'{assistedFoodSales,sources,0,reply}' IS DISTINCT FROM m::text
  OR v#>'{foodSales,sales}' IS DISTINCT FROM 'null'::jsonb OR v#>'{foodSales,sources}' IS DISTINCT FROM '[]'::jsonb
  OR v#>>'{foodSales,review,0}' IS DISTINCT FROM reserved::text THEN RAISE EXCEPTION 'staff receipt % %',v->'assistedFoodSales',v->'foodSales'; END IF;
  v:=public.assistant_owner_support(a,d+1)->'assistedFoodSales';
- IF v->>'sales' IS DISTINCT FROM '0' OR v->>'reversals' IS DISTINCT FROM '130000' THEN RAISE EXCEPTION 'reversal'; END IF;
+ IF v->>'afterCancellations' IS DISTINCT FROM '-130000' OR v->>'priorPeriodReversals' IS DISTINCT FROM '130000'
+ OR v->>'sales' IS DISTINCT FROM '0' OR v->>'reversals' IS DISTINCT FROM '130000' THEN RAISE EXCEPTION 'reversal'; END IF;
  v:=public.assistant_owner_support(a,d+2)->'assistedFoodSales';
  IF v->'sales' IS DISTINCT FROM 'null'::jsonb OR v#>>'{review,0}' IS DISTINCT FROM bad::text THEN RAISE EXCEPTION 'unverified'; END IF;
 END $$;

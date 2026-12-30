@@ -96,7 +96,7 @@ return {data:{day:"2026-12-01",privateFollowup:[
     [{entry:ids[0],tour:ids[8],at:"2026-12-01T06:00:00+07:00"},{entry:ids[1],tour:ids[8],at:"2026-12-01T07:00:00+07:00"}],
     [{entry:ids[2],tour:ids[9],at:"2026-12-02T05:59:59+07:00"}]]},
   modelCosts:{currency:"USD",unit:"micros",links:{[ids[9]]:{caseId:ids[8],event:"882:5"}},calls:[{request:ids[9],dept:"concierge",model:"local-test",reserved:"350",actual:version===1?null:"225"}]},
-  assistedFoodSales:{sales:130000,reversals:0,review:[],sources:[
+  assistedFoodSales:{sales:130000,reversals:0,afterCancellations:130000,priorPeriodReversals:0,review:[],sources:[
     {order:ids[6],ticket:ids[3],reply:ids[4],payment:ids[7],sale:true,cancel:null,amount:130000}]},
   roomAllotment:{capacity:3,reserved:1,matched:true,percent:33.3,slots:[
     {id:ids[12],capacity:3,reserved:1,orders:[ids[10]],start:"2026-12-01T18:00:00Z"}]},
@@ -111,7 +111,7 @@ return {data:{day:"2026-12-01",privateFollowup:[
   serviceUsage:{accounts:1,rooms:1,rides:2,roomAccounts:1,rideAccounts:1,bothServices:1,orders:[
     {id:ids[0],journey:ids[1],kind:"room",first:true,firstOfKind:true,used:"2026-12-01T12:00:00Z"},
     {id:ids[2],journey:ids[1],kind:"ride",first:false,firstOfKind:true,used:"2026-12-01T13:00:00Z"},
-    {id:ids[3],journey:ids[4],kind:"ride",first:false,firstOfKind:false,used:"2026-12-01T14:00:00Z"}]},foodSales:{sales:0,reversals:120000,review:[],sources:[{order:ids[0],payment:ids[1],cancel:ids[2],sale:false,amount:120000}]},privateCampaigns:{accepted:ids.slice(5,8),accounts:ids.slice(5,7),responded:[ids[7]]},telegramReach:{privatePeers:["882:1"],privateReplies:["882:1"],channelPosts:[ids[4]]},activity:{contacts:["882:1"],answers:["882:1"],offers:${intakeMode?'["882:2"]':'[]'},decisions:[],unconfirmed:[],clarifications:[]},feedback:{resolved:['882:1'],unresolved:[],ratings:{'882:1':4},csat:4},food:{created:ids.slice(0,3),paid:ids.slice(0,2),shipped:[ids[0]],cancelled:[ids[1]]},registrations:{seatCheck:{history:{[ids[2]]:{assignment:ids[13],receipt:ids[14],at:"2026-12-01T09:00:00Z"}},asOf:"2026-12-02T07:00:00+07:00",botPaid:ids.slice(0,7),states:Object.fromEntries(ids.slice(0,12).map((id,i)=>[id,i<2?"waiting":"seated"]))},players:ids.slice(0,8),created:ids,bot:ids.slice(0,7),botTours:Object.fromEntries(ids.slice(0,7).map(id=>[id,ids[8]])),reentries:ids.slice(8),paid:ids.slice(0,12),movements:ids.slice(0,12)},revision:version,correctionReason:version>1?"late_event":undefined,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",verifiedCases:{[slotId]:"882:1"},standaloneCases:{[ids[1]]:{source:"882:1",outcome:"verified"}${intakeMode?', [ids[4]]:{source:"882:2",outcome:"staff"}},intakeHandoffs:{[ids[4]]:ids[8]}':'}'},openCategories:Object.fromEntries(ids.slice(0,8).map((id,i)=>[id,i===1?null:{kind:i===0||i===3?"complaint":"support",event:String(201+i)}])),staffReopen7:{eligible:[prior[0],prior[1]],reopened:{[prior[0]]:ids[0]},unobserved:[prior[2]]},staffRequestRoots:Object.fromEntries(ids.map((id,i)=>[id,i<2?prior[0]:${intakeMode?'i===2?ids[8]:':''}id])),opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
+    {id:ids[3],journey:ids[4],kind:"ride",first:false,firstOfKind:false,used:"2026-12-01T14:00:00Z"}]},foodSales:{sales:0,reversals:120000,afterCancellations:-120000,priorPeriodReversals:120000,review:[],sources:[{order:ids[0],payment:ids[1],cancel:ids[2],sale:false,amount:120000}]},privateCampaigns:{accepted:ids.slice(5,8),accounts:ids.slice(5,7),responded:[ids[7]]},telegramReach:{privatePeers:["882:1"],privateReplies:["882:1"],channelPosts:[ids[4]]},activity:{contacts:["882:1"],answers:["882:1"],offers:${intakeMode?'["882:2"]':'[]'},decisions:[],unconfirmed:[],clarifications:[]},feedback:{resolved:['882:1'],unresolved:[],ratings:{'882:1':4},csat:4},food:{created:ids.slice(0,3),paid:ids.slice(0,2),shipped:[ids[0]],cancelled:[ids[1]]},registrations:{seatCheck:{history:{[ids[2]]:{assignment:ids[13],receipt:ids[14],at:"2026-12-01T09:00:00Z"}},asOf:"2026-12-02T07:00:00+07:00",botPaid:ids.slice(0,7),states:Object.fromEntries(ids.slice(0,12).map((id,i)=>[id,i<2?"waiting":"seated"]))},players:ids.slice(0,8),created:ids,bot:ids.slice(0,7),botTours:Object.fromEntries(ids.slice(0,7).map(id=>[id,ids[8]])),reentries:ids.slice(8),paid:ids.slice(0,12),movements:ids.slice(0,12)},revision:version,correctionReason:version>1?"late_event":undefined,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",verifiedCases:{[slotId]:"882:1"},standaloneCases:{[ids[1]]:{source:"882:1",outcome:"verified"}${intakeMode?', [ids[4]]:{source:"882:2",outcome:"staff"}},intakeHandoffs:{[ids[4]]:ids[8]}':'}'},openCategories:Object.fromEntries(ids.slice(0,8).map((id,i)=>[id,i===1?null:{kind:i===0||i===3?"complaint":"support",event:String(201+i)}])),staffReopen7:{eligible:[prior[0],prior[1]],reopened:{[prior[0]]:ids[0]},unobserved:[prior[2]]},staffRequestRoots:Object.fromEntries(ids.map((id,i)=>[id,i<2?prior[0]:${intakeMode?'i===2?ids[8]:':''}id])),opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
 `;
 (async () => {
   console.log(out);
@@ -200,6 +200,28 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await page.addStyleTag({ content: css.css });
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
+      if (process.argv.includes("--food-balances")) {
+        for (const [label,balance,source] of [
+          ["đơn bot tạo","-120.000","bot"],
+          ["đơn nhân viên tạo có AI hỗ trợ","130.000","staff"],
+        ]) {
+          const block = page.getByText("Doanh thu F&B từ "+label,{exact:true}).locator("..");
+          await block.getByText("Sau giảm trừ · "+balance+" ₫",{exact:true}).waitFor();
+          await block.locator("summary").click();
+          if (source === "bot") {
+            await block.getByText("Trong đó, đơn thu kỳ trước · 120.000 ₫").waitFor();
+            await block.getByText(/^Hủy trong kỳ · /).waitFor();
+          } else {
+            await block.getByText(/^Phiếu hỗ trợ · /).waitFor();
+            await block.getByText(/^Phản hồi nhân viên · /).waitFor();
+          }
+          if (await block.evaluate(el=>el.scrollWidth>el.clientWidth)) throw Error("balance layout");
+          await block.screenshot({path:path.join(out,source+"-balance-"+width+".png")});
+        }
+        console.log("PASS separate bot and staff F&B balances",width,out);
+        await page.close();
+        continue;
+      }
       if (botOrders) {
         const block = page.getByRole("region", {name:"Đơn bot tạo trong ngày"});
         await block.getByText("12 đơn", {exact:true}).waitFor();

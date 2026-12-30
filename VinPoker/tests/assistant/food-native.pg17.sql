@@ -36,6 +36,7 @@ COMMIT;
 BEGIN;
 -- Time window scoped to this transaction, avoiding edits to native timestamps.
 CREATE TEMP TABLE digest_window(club_id uuid,report jsonb);
+CREATE TRIGGER verified_totals BEFORE INSERT ON digest_window FOR EACH ROW EXECUTE FUNCTION public.assistant_snapshot_food_totals();
 CREATE TRIGGER capture BEFORE INSERT ON digest_window FOR EACH ROW EXECUTE FUNCTION public.assistant_snapshot_food_sales();
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; u uuid:='91000000-0000-4000-8000-000000000001';
@@ -105,7 +106,8 @@ BEGIN
    r:=public.fnb_get_report(lo,hi-interval '1 microsecond',a);
    RESET ROLE;
    INSERT INTO digest_window VALUES(a,jsonb_build_object('start',lo,'endExclusive',hi)) RETURNING report->'foodSales' INTO s;
-   IF r->>'revenue' IS DISTINCT FROM '0' OR s->>'reversals' IS DISTINCT FROM '40000'
+   IF s->>'afterCancellations' IS DISTINCT FROM '0' OR s->>'priorPeriodReversals' IS DISTINCT FROM '0'
+   OR r->>'revenue' IS DISTINCT FROM '0' OR s->>'reversals' IS DISTINCT FROM '40000'
    OR s->>'sales' IS DISTINCT FROM '40000' OR (SELECT on_hand FROM public.fnb_ingredients WHERE id=ing)<>10
    THEN RAISE EXCEPTION 'reversal mismatch % %',r,s; END IF;
  END LOOP;

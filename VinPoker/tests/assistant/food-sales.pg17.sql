@@ -4,6 +4,7 @@ ALTER TABLE public.fnb_orders ADD COLUMN subtotal_vnd bigint, ADD COLUMN is_comp
 CREATE TABLE public.fnb_order_events(id uuid DEFAULT gen_random_uuid(),order_id uuid,club_id uuid,
  action text,old_status text,new_status text,actor uuid);
 \i supabase/pending-migrations/20270129000097_assistant_food_sales.sql
+\i supabase/pending-migrations/20270130000033_assistant_food_totals.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; b uuid:='92000000-0000-4000-8000-000000000002';
@@ -30,15 +31,17 @@ BEGIN
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub',u::text,true);
  r:=public.assistant_owner_support(a,d)->'foodSales';
- IF r->>'sales' IS DISTINCT FROM '10000' OR r->>'reversals' IS DISTINCT FROM '0'
+ IF r->>'afterCancellations' IS DISTINCT FROM '10000' OR r->>'priorPeriodReversals' IS DISTINCT FROM '0'
+ OR r->>'sales' IS DISTINCT FROM '10000' OR r->>'reversals' IS DISTINCT FROM '0'
  OR jsonb_array_length(r->'sources') IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'sale %',r; END IF;
  r:=public.assistant_owner_support(a,d+1)->'foodSales';
- IF r->>'sales' IS DISTINCT FROM '0' OR r->>'reversals' IS DISTINCT FROM '10000'
+ IF r->>'afterCancellations' IS DISTINCT FROM '-10000' OR r->>'priorPeriodReversals' IS DISTINCT FROM '10000'
+ OR r->>'sales' IS DISTINCT FROM '0' OR r->>'reversals' IS DISTINCT FROM '10000'
  OR r#>>'{sources,0,cancel}' IS NULL THEN RAISE EXCEPTION 'next-day reversal %',r; END IF;
  IF public.assistant_owner_support(a,d+2)#>>'{foodSales,sales}' IS DISTINCT FROM '0' THEN RAISE EXCEPTION 'empty day'; END IF;
  FOR n IN 3..5 LOOP
    r:=public.assistant_owner_support(a,d+n)->'foodSales';
-   IF r->'sales' IS DISTINCT FROM 'null'::jsonb OR jsonb_array_length(r->'review') IS DISTINCT FROM 1
+   IF r ? 'afterCancellations' OR r ? 'priorPeriodReversals' OR r->'sales' IS DISTINCT FROM 'null'::jsonb OR jsonb_array_length(r->'review') IS DISTINCT FROM 1
    THEN RAISE EXCEPTION 'uncertain ledger %',r; END IF;
  END LOOP;
 END $$;
