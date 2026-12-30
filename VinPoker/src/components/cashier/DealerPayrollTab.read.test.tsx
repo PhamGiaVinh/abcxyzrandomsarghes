@@ -489,3 +489,35 @@ it('displays one deduction consistently across the row and both alert groups', a
   expect(screen.getByRole('table').textContent).toContain(formatVND(-550000));
   expect(state.rpc).not.toHaveBeenCalled();
 });
+
+const exportRows=vi.hoisted(()=>vi.fn());
+vi.mock('@/lib/exportExcel',async original=>({...await original<typeof import('@/lib/exportExcel')>(),exportToExcel:exportRows}));
+it('exports only visible payroll rows in the selected group and rank order',async()=>{
+  editablePayroll();
+  const base=state.rows[0];
+  state.rows=[{...base,dealer_id:'ft',full_name:'An FT',employment_type:'full_time'},
+    {...base,dealer_id:'pt1',full_name:'An One',net_pay_vnd:12},
+    {...base,dealer_id:'pt2',full_name:'An Two',net_pay_vnd:80},
+    {...base,dealer_id:'pt3',full_name:'Other',net_pay_vnd:100}];
+  const labels=(await import('@/i18n')).default;
+  render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+  await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
+  const download=screen.getByRole('button',{name:name=>name.includes(labels.t('paySummary.export'))});
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'An'}});
+  fireEvent.click(screen.getByRole('button',{name:labels.t('payFilters.sort')}));
+  fireEvent.click(download);
+  expect(exportRows.mock.calls[0][0].map((row:DealerPayrollRow)=>row.dealer_id)).toEqual(['ft','pt2','pt1']);
+  fireEvent.click(screen.getByRole('button',{name:/^PT 3/}));
+  expect(screen.queryByText('An FT')).toBeNull();
+  fireEvent.click(download);
+  expect(exportRows.mock.calls[1][0].map((row:DealerPayrollRow)=>row.dealer_id)).toEqual(['pt2','pt1']);
+  fireEvent.click(screen.getByRole('button',{name:/^FT 1/}));
+  expect(screen.queryByText('An One')).toBeNull();
+  fireEvent.click(download);
+  expect(exportRows.mock.calls[2][0].map((row:DealerPayrollRow)=>row.dealer_id)).toEqual(['ft']);
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'absent'}});
+  expect(download).toBeDisabled();
+  fireEvent.click(download);
+  expect(exportRows).toHaveBeenCalledTimes(3);
+  expect(state.rpc).not.toHaveBeenCalled();
+});

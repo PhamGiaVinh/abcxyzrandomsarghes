@@ -346,6 +346,8 @@
     "remove": "削除"
   },
   "payFilters": {
+    "exported": "ディーラー {{n}}/{{total}} 名の Excel ファイルを作成しました · {{month}}",
+    "exportFailed": "Excel ファイルを作成できませんでした。もう一度お試しください。",
     "all": "すべて",
     "has_adjustments": "調整あり",
     "high_ot": "残業20時間以上",

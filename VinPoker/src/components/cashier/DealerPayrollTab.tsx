@@ -261,7 +261,7 @@ function passesFilter(
 ): boolean {
   if (filter === "has_adjustments") return (adjustmentsMap[row.dealer_id]?.length ?? 0) > 0;
   if (filter === "high_ot") return row.ot_hours >= 20;
-  // 'all', 'full_time', 'part_time' handled by section split
+  if (filter === "full_time" || filter === "part_time") return row.employment_type === filter;
   return true;
 }
 
@@ -978,11 +978,15 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
 
   // ── Export ─────────────────────────────────────────────────────────────────
 
-  const doExport = useCallback(() => {
-    if (!displayRows.length) return;
+  const exportCount = filteredFt.length + filteredPt.length;
+  const exportDisabled = !exportCount || loading || !!error || !!savedReadError ||
+    !activeClubId || !currentRange || verifiedSavedScope !== savedReadScope;
+
+  function doExport() {
+    if (exportDisabled) return;
     const clubName = clubs.find((c) => c.id === activeClubId)?.name ?? "club";
     const monthLabel = currentRange?.label ?? selectedMonth;
-    const allRows = [...ftDealers, ...ptDealers];
+    const visible = [...filteredFt, ...filteredPt];
     const exportColumns: ExcelColumn<DealerPayrollRow>[] = COLUMNS
       .filter((c) => c.export)
       .map((c) => {
@@ -995,9 +999,14 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                              ? " (VND)" : "";
         return { header: c.label + headerSuffix, get: getExportValue(c.key) };
       });
-    exportToExcel(allRows, exportColumns, `luong-${clubName}-${monthLabel}`, "Bảng lương");
-    toast.success(`Đã tải bảng lương ${monthLabel}`);
-  }, [displayRows, ftDealers, ptDealers, clubs, activeClubId, currentRange, selectedMonth]);
+    const suffix = visible.length === displayRows.length ? "" : "-filtered";
+    try {
+      exportToExcel(visible, exportColumns, `luong-${clubName}-${monthLabel}${suffix}`, "Bảng lương");
+      toast.success(t("payFilters.exported", {n: visible.length, total: displayRows.length, month: monthLabel}));
+    } catch {
+      toast.error(t("payFilters.exportFailed"));
+    }
+  }
 
   // ── Render helpers ─────────────────────────────────────────────────────────
 
@@ -1290,9 +1299,9 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
         </Button>
 
         {displayRows.length > 0 && (
-          <Button size="sm" className="min-h-11 text-xs bg-primary text-primary-foreground" onClick={doExport}>
+          <Button size="sm" className="min-h-11 h-auto max-w-full whitespace-normal text-xs bg-primary text-primary-foreground" disabled={exportDisabled} onClick={doExport}>
             <Download className="w-3.5 h-3.5 mr-1" />
-            {t("paySummary.export")}
+            {t("paySummary.export")} · {exportCount}/{displayRows.length}
           </Button>
         )}
 
