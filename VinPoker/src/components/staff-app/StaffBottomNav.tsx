@@ -27,19 +27,26 @@ export function StaffBottomNav() {
             key={tab.to}
             to={tab.to}
             end={tab.end}
+            onClick={tab.to === "/staff/messages" ? event => {
+              // Navigating to the bare route would discard the open view and workVisit.
+              if (event.currentTarget.getAttribute("aria-current") === "page" &&
+                !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) event.preventDefault();
+            } : undefined}
             className={({ isActive }) =>
               cn(
-                "flex flex-col items-center justify-center gap-0.5 text-[10px] transition-colors",
+                "flex min-w-0 flex-col items-center justify-center gap-0.5 py-1 text-[0.6875rem] transition-colors",
                 isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
               )
             }
           >
             {({ isActive }) => (
               <>
-                <span className={cn("flex items-center justify-center w-11 h-7 rounded-full transition-colors", isActive && "bg-primary/15")}>
+                <span className={cn("flex items-center justify-center w-11 max-w-full h-7 shrink-0 rounded-full transition-colors", isActive && "bg-primary/15")}>
                   <tab.icon className="w-5 h-5" />
                 </span>
-                <span className="text-center [overflow-wrap:anywhere] font-medium leading-tight">{tab.to==="/staff/messages"?t("workChat.title"):t(tab.to === "/staff" ? "staffNav.home" : "staffNav." + tab.to.split("/").pop(), tab.label)}</span>
+                <span className="max-w-full text-center [overflow-wrap:anywhere] font-medium leading-tight">
+                  {t(tab.to === "/staff/messages" ? "workChat.title" : tab.to === "/staff" ? "staffNav.home" : "staffNav." + tab.to.split("/").pop(), { context: "nav", defaultValue: tab.label })}
+                </span>
               </>
             )}
           </NavLink>

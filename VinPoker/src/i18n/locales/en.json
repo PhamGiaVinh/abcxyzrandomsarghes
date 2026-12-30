@@ -113,7 +113,7 @@
     "service": "Service",
     "security": "Security"
   },
-  "staffNav": {"home":"Home","attendance":"Attendance","salary":"Pay","account":"Account"},
+  "staffNav": {"home":"Home","attendance":"Attendance","attendance_nav":"Hours","salary":"Pay","account":"Account","account_nav":"Profile"},
   "dealer": {
     "duty": {
       "table": "Time at table",
@@ -154,7 +154,7 @@
     "appTagline": "Dealer · Staff portal",
     "appEntry": "Dealer App",
     "back": "Back to home",
-    "nav": {"home":"Home","day":"Day","week":"Week","careers":"Careers","account":"Account","schedule":"Schedule","salary":"Pay"},
+    "nav": {"home":"Home","day":"Day","week":"Week","careers":"Careers","account":"Account","account_nav":"Profile","schedule":"Schedule","schedule_nav":"Shifts","salary":"Pay"},
     "club": { "label": "Club", "switch": "Switch club", "linkedTitle": "Linked clubs", "active": "Viewing", "switchTo": "Select" },
     "home": {
       "todayShift": "TODAY'S SHIFT",
@@ -2063,6 +2063,7 @@
   "inboxSummary": {"groups":"Groups","totals":"Unread messages · {{count}} in {{conversations}} chats","attachment":"Attachment"},
   "workChat": {
     "title": "Messages",
+    "title_nav": "Chat",
     "notice": "Club announcements",
     "empty": "No messages yet",
     "write": "Write a message",
