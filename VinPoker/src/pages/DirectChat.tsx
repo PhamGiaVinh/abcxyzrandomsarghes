@@ -75,10 +75,11 @@ const DirectChatScope = () => {
   const fileRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const replyInput = useRef<HTMLTextAreaElement>(null);
-  const reply = useThreadReply(msgs, replyInput, scrollRef, uploading || sending || !!pendingSend, pendingSend?.replyTo);
   const [more,setMore]=useState(false);
   const [paging,setPaging]=useState(false);
   const [pageFailed,setPageFailed]=useState(false);
+  const historyPaging = { more, busy: paging, failed: pageFailed, load: () => loadOlder() };
+  const reply = useThreadReply(msgs, replyInput, scrollRef, uploading || sending || !!pendingSend, pendingSend?.replyTo, { paging: historyPaging });
   const [unseen,setUnseen]=useState(false);
   const pageFlight=useRef<AbortController|null>(null);
   const anchor=useRef<{row:HTMLElement;offset:number}|null>(null);
@@ -523,7 +524,7 @@ const DirectChatScope = () => {
           <div className="text-xs text-muted-foreground">{t(sync==="loading" ? "dmResume.loading" : "directChat.directLabel")}</div>
         </div>
         {chatId && user && <div className="ml-auto"><ThreadSound actor={user.id} space="dm" id={chatId} /></div>}
-        <ThreadFind history={scrollRef} paging={{ more, busy: paging, failed: pageFailed, load: loadOlder }} messages={msgs}/>
+        <ThreadFind history={scrollRef} paging={historyPaging} messages={msgs}/>
       </div>
 
       {block.control}

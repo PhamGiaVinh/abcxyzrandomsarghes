@@ -537,7 +537,8 @@ const GroupChatScope = () => {
   };
   const verifying = disconnected || sync !== "ready";
   const locked = verifying || blocked || !!pending && !missing;
-  const reply = useThreadReply(msgs, inputRef, scrollRef, blocked || !!pending || sending, pending?.replyTo);
+  const historyPaging = { more: hasMore && !verifying && !busy && !loadError, busy: olderLoading, failed: olderError, load: () => loadOlder() };
+  const reply = useThreadReply(msgs, inputRef, scrollRef, blocked || !!pending || sending, pending?.replyTo, { paging: historyPaging });
   useEffect(() => {
     if (busy || !user || !groupId || !group || forbidden || loadError) return;
     try {
@@ -799,7 +800,7 @@ const GroupChatScope = () => {
             <Trash2 className="w-4 h-4" />
           </Button>
         )}
-        <ThreadFind history={scrollRef} paging={{ more: hasMore && !verifying && !busy && !loadError, busy: olderLoading, failed: olderError, load: loadOlder }} messages={msgs}/>
+        <ThreadFind history={scrollRef} paging={historyPaging} messages={msgs}/>
       </div>
 
       {disconnected && <div role="status" className="flex items-center justify-between gap-2 border-b px-3 py-1 text-sm">

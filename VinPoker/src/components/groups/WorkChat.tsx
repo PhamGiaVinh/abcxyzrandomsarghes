@@ -206,8 +206,9 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
   const findRows=useMemo(()=>messages.map(m=>({
     id:String(m.seq),content:m.body,reply_to_id:m.reply?String(m.reply.seq):null,reply_excerpt:m.reply?.body,
   })),[messages]);
+  const historyPaging = {more:older,busy:paging,failed:false,load:() => loadOlder()};
   const reply=useThreadReply(findRows,input,area,!!draft?.state,draft?.replyTo?String(draft.replyTo):undefined,{
-    enabled:replies,
+    enabled:replies,paging:historyPaging,
     onSelect:id=>{
       if(!channel.writable||drafts.get(key)?.state)return;
       const next={body,request:crypto.randomUUID(),replyTo:id?Number(id):undefined};
@@ -378,7 +379,7 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
         </span>
       </Button>
       {!failed&&<ThreadFind history={area} messages={findRows}
-        paging={{more:older,busy:paging,failed:false,load:loadOlder}}/>}
+        paging={historyPaging}/>}
     </div>
     {failed?<Button variant="outline" onClick={()=>bump(n=>n+1)}>{t('clubTasks.retry')}</Button>:<>
       <div data-thread-history className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [overflow-anchor:none]" ref={area} onScroll={e=>remember(e.currentTarget)}>

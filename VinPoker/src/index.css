@@ -797,7 +797,8 @@
   }
 }
 
-[data-find-id][data-found] {
+[data-find-id][data-found],
+[data-find-id][tabindex="-1"]:focus {
   outline: 2px solid #bd7626;
   outline-offset: -2px;
   border-radius: 0.75rem;

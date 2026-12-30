@@ -1,4 +1,4 @@
-import { useMemo, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Reply, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { FEATURES } from "@/lib/featureFlags";
@@ -14,21 +14,88 @@ type Row = {
   reply_excerpt?: string;
 };
 
-// Only resolve IDs from this mounted conversation. No extra fetch, no
+// Only resolve IDs from this mounted conversation and its own history. No
 // cross-thread snippet cache, no attachment URI in the quote or journal.
 export function useThreadReply(
   rows: readonly Row[], input: RefObject<HTMLElement>, history: RefObject<HTMLElement>,
   locked: boolean, pendingId?: string,
-  work?: { enabled:boolean; onSelect:(id:string|null)=>void },
+  options?: { enabled?:boolean; onSelect?:(id:string|null)=>void;
+    paging?: {more:boolean;busy:boolean;failed:boolean;load:()=>Promise<void>} },
 ) {
   const { t } = useTranslation();
   const [selected, select] = useState<string | null>(null);
-  const enabled = work ? work.enabled : FEATURES.chatReplies;
-  const choose = work ? work.onSelect : select;
+  const enabled = options?.enabled ?? FEATURES.chatReplies;
+  const choose = options?.onSelect ?? select;
   const available = useMemo(() => new Map((enabled ? rows : [])
     .filter(m => !m._optimistic && !m.deleted_at)
     .map(m => [m.id, m])), [enabled, rows]);
   const id = pendingId ?? (enabled ? selected : null);
+
+  const [jump,setJump]=useState<{
+    origin:string; target:string; before:string; remaining:number;
+    state:"loading"|"settled"|"retry"|"continue";
+  }>();
+  const version=useRef(0);
+  const paging=options?.paging;
+  const scanning=jump?.state==="loading"||jump?.state==="settled";
+  function stop(){
+    version.current++;
+    setJump(undefined);
+  }
+  useLayoutEffect(()=>{
+    if(!enabled)return;
+    const invalidate=()=>{version.current++};
+    const hide=()=>{if(document.hidden)stop()};
+    document.addEventListener('visibilitychange',hide);
+    window.addEventListener('offline',stop);
+    return ()=>{
+      invalidate();
+      document.removeEventListener('visibilitychange',hide);
+      window.removeEventListener('offline',stop);
+    };
+  },[enabled]);
+  useLayoutEffect(()=>{
+    if(jump&&(!enabled||available.get(jump.origin)?.reply_to_id!==jump.target))stop();
+  },[available,enabled,jump]);
+
+  const reveal=useCallback((target:string)=>{
+    const row=Array.from(history.current?.querySelectorAll<HTMLElement>("[data-find-id]")??[])
+      .find(el=>el.dataset.findId===target);
+    if(!row||document.hidden)return;
+    row.scrollIntoView({block:"center",behavior:"instant"});
+    row.tabIndex=-1;
+    row.focus({preventScroll:true});
+  },[history]);
+
+  // Use the same scoped cursor as the history button, never a global message lookup.
+  const fetchOlder=useCallback((origin:string,target:string,remaining:number)=>{
+    if(!paging?.more||paging.busy||!rows.length||document.hidden||!navigator.onLine)return;
+    const token=++version.current;
+    const page={origin,target,remaining,before:rows[0].id};
+    setJump({...page,state:"loading"});
+    void paging.load().then(()=>{
+      // A cached response may settle before the prepended rows are mounted.
+      requestAnimationFrame(()=>{
+        if(version.current===token)setJump({...page,state:"settled"});
+      });
+    },()=>{
+      if(version.current===token)setJump({...page,state:"retry"});
+    });
+  },[paging,rows]);
+  useEffect(()=>{
+    if(jump?.state!=="settled"||paging?.busy)return;
+    if(document.hidden||!navigator.onLine||available.get(jump.origin)?.reply_to_id!==jump.target)return stop();
+    if(available.has(jump.target)){
+      stop();
+      reveal(jump.target);
+    }else if(paging?.failed||!rows.some(m=>m.id===jump.before)||paging?.more&&rows[0]?.id===jump.before){
+      setJump({...jump,state:"retry"});
+    }else if(!paging?.more){
+      stop();
+    }else if(jump.remaining===1){
+      setJump({...jump,state:"continue"});
+    }else fetchOlder(jump.origin,jump.target,jump.remaining-1);
+  },[jump,paging,available,rows,fetchOlder,reveal]);
 
   function preview(messageId: string) {
     const m = available.get(messageId);
@@ -50,19 +117,26 @@ export function useThreadReply(
   function quote(m: Row) {
     const parent = m.reply_to_id;
     if (!enabled || !parent) return null;
-    const excerpt = work && !available.has(parent) && m.reply_excerpt ? m.reply_excerpt : preview(parent);
-    return <button type="button" disabled={!available.has(parent)} aria-label={t("chatReply.original") + " · " + excerpt}
+    const loaded=available.has(parent);
+    const active=jump?.origin===m.id&&jump.target===parent;
+    const running=active&&scanning;
+    const notice=active&&!scanning?jump.state:undefined;
+    const excerpt=loaded?preview(parent):m.reply_excerpt||t("chatReply.unavailable");
+    const hint=running?t("threadFind.stop"):notice?t("threadFind."+notice):"";
+    return <button type="button" disabled={!running&&!loaded&&(!paging?.more||paging.busy)}
+      aria-label={[t("chatReply.original"),excerpt,hint].filter(Boolean).join(" · ")}
       className="mb-1 block w-full min-w-0 rounded-md border-s-2 border-current bg-black/15 px-2 py-1.5 text-start text-xs"
-      onClick={() => {
-        const row = Array.from(history.current?.querySelectorAll<HTMLElement>("[data-find-id]") ?? [])
-          .find(el => el.dataset.findId === parent);
-        if (!row) return;
-        row.scrollIntoView({ block: "center", behavior: "instant" });
-        row.tabIndex = -1;
-        row.focus({ preventScroll: true });
+      onClick={()=>{
+        stop();
+        if(running)return;
+        if(loaded)reveal(parent);
+        else fetchOlder(m.id,parent,10);
       }}>
       <span className="block truncate font-semibold">{t("chatReply.original")}</span>
       <span className="line-clamp-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{excerpt}</span>
+      {!loaded&&paging?.more&&<span className="mt-1 block font-medium underline [overflow-wrap:anywhere]" aria-live="polite">
+        {running?t("threadFind.scanning")+" · "+hint:hint||t("threadFind.extend")}
+      </span>}
     </button>;
   }
 

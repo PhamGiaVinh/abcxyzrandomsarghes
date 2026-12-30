@@ -128,8 +128,6 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   const [missing, setMissing] = useState(false);
   const [journalError, setJournalError] = useState(false);
   const locked = journalError || (!!pending && (!missing || pending.kind === "image"));
-  const reply = useThreadReply(messages, replyInput, scrollRef,
-    sending || uploading || !!pending || chat?.status === "closed", pending?.replyTo);
 
   useLayoutEffect(() => {
     if (!recovery || !user || !chat) return;
@@ -166,6 +164,9 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   const [more, setMore] = useState(false);
   const [newBelow, setNewBelow] = useState(false);
   const [page, setPage] = useState<"idle" | "busy" | "failed">("idle");
+  const historyPaging = { more, busy: page === "busy", failed: page === "failed", load: () => loadOlder() };
+  const reply = useThreadReply(messages, replyInput, scrollRef,
+    sending || uploading || !!pending || chat?.status === "closed", pending?.replyTo, { paging: historyPaging });
   const imageReady=useBookingSeen(scrollRef, user?.id, chat?.club_id,
     !loading && !setupError && chat?.status === 'open' ? chat.id : undefined, messages, ()=>{
       if(session && draftKey)bookingDrafts.get(session)?.delete(draftKey);
@@ -600,7 +601,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
         <ChevronDown className={compact ? "ml-1 inline size-4" : "ml-1 inline size-4 rotate-180"} aria-hidden="true"/>
       </button>
       <div><ThreadSound actor={user.id} space="booking" id={chat.id} /></div>
-      <ThreadFind key={chat.id} history={scrollRef} paging={{ more, busy: page === "busy", failed: page === "failed", load: loadOlder }} messages={messages}/>
+      <ThreadFind key={chat.id} history={scrollRef} paging={historyPaging} messages={messages}/>
       </div>
 
       <Card ref={infoRef} tabIndex={0} role="region" aria-label={t("bookingDesk.entries")} className={`min-h-0 max-h-[42%] shrink-0 overflow-y-auto overscroll-contain gradient-card border-primary/30 mb-2 [overflow-wrap:anywhere] ${compact ? "px-3 py-2" : "p-3"}`}>
