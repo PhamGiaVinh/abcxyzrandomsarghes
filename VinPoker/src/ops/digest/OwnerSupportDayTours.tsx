@@ -171,6 +171,44 @@ const expenses = z.object({
   }).strict()),
 }).strict();
 
+function ExpenseReview({journal,zone}:{journal:z.infer<typeof expenses>;zone:string}) {
+  // Amounts are search keys only. Neither source carries a shared payment ID.
+  const groups=new Map<number,{wages:typeof journal.ptReceipts;items:typeof journal.rows}>();
+  const adjustments=new Map<string,typeof journal.rows>();
+  for (const wage of journal.ptReceipts) {
+    const group=groups.get(wage.amount);
+    if (group) group.wages.push(wage);
+    else groups.set(wage.amount,{wages:[wage],items:[]});
+  }
+  for (const row of journal.rows) {
+    if (row.adjusts) {
+      const list=adjustments.get(row.adjusts);
+      if (list) list.push(row);
+      else adjustments.set(row.adjusts,[row]);
+    } else if (row.paid) groups.get(row.amount)?.items.push(row);
+  }
+  const matches=[...groups].filter(([,g])=>g.items.length);
+  if (!matches.length) return null;
+  return <section aria-label="Đối chiếu sổ chi và lương dealer" className="rounded-lg border border-amber-200/30 p-3">
+    <h4 className="font-semibold text-amber-200">Cần đối chiếu khoản đã trả cùng số tiền</h4>
+    <p>So từng chứng từ gốc với phiếu lương cùng giải trong ngày, trước điều chỉnh. Chưa có mã chung để xác nhận trùng. Không cộng hai nguồn hoặc tự loại khoản chi.</p>
+    {matches.map(([amount,{items,wages}])=><details key={amount}>
+      <summary className="cursor-pointer py-3">{amount.toLocaleString("vi-VN")} ₫ · {items.length} chứng từ chi · {wages.length} phiếu lương</summary>
+      <ul className="max-h-72 overflow-auto [overflow-wrap:anywhere]">
+        {items.map(x=><li key={"expense:"+x.id} className="py-2">
+          <p>Sổ chi · {EXPENSE_CATEGORY_LABELS[x.category]} · {x.id}</p>
+          <ClubTime at={x.at} zone={zone} />
+          {adjustments.get(x.id)?.map(a=><p key={a.id}>Điều chỉnh trong ngày · {a.paid?"Đã trả":"Chưa trả"} · {a.amount.toLocaleString("vi-VN")} ₫ · {a.id}</p>)}
+        </li>)}
+        {wages.map(w=><li key={"wage:"+w.id} className="py-2">
+          <p>Lương dealer · {w.id}</p>
+          <ClubTime at={w.at} zone={zone} />
+        </li>)}
+      </ul>
+    </details>)}
+  </section>;
+}
+
 function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}: Scope & {tour:string}) {
   const [result,setResult]=useState<z.infer<typeof expenses> | "loading" | "failed" | null>(null);
   async function read() {
@@ -209,6 +247,7 @@ function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}:
     {result && typeof result==="object" && <div className="space-y-2">
       <p>Ngày nghiệp vụ {day} · Tra cứu lúc <ClubTime at={result.asOf} zone={zone} /> ({zone})</p>
       <p>Chỉ gồm chứng từ ghi riêng cho giải, loại chi chung và chi theo series. Chưa phân bổ chi phí cho AI.</p>
+      <ExpenseReview journal={result} zone={zone} />
       {result.rows.length===0 ? <p>Chưa có chứng từ chi riêng cho giải trong ngày.</p> : <>
         <p>Đã trả · {result.paid?.toLocaleString("vi-VN")} ₫</p>
         <p>Chưa trả · {result.unpaid?.toLocaleString("vi-VN")} ₫</p>

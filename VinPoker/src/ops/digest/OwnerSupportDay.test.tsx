@@ -695,6 +695,32 @@ it.each(["initial","reentry","wrongKind","late","missing","review"])("checks con
   else await screen.findByText(/Chưa xác minh được phí qua bot/);
 });
 
+it("groups equal paid amounts without pairing receipts, hiding adjustments or counting unpaid rows", async () => {
+  render(panel());
+  const tour=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
+  load();
+  fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+  const row={id:crypto.randomUUID(),category:"salary_topup",amount:71000,paid:true,at:data.start};
+  const rows=[row,{...row,id:crypto.randomUUID(),category:"misc"},
+    {...row,id:crypto.randomUUID(),amount:-5000,adjusts:row.id},{...row,id:crypto.randomUUID(),paid:false}];
+  const ptReceipts=[0,1].map(()=>({id:crypto.randomUUID(),sessions:[crypto.randomUUID()],amount:71000,at:data.start}));
+  const report={club:"a",day,revision:1,tour,asOf:data.generatedAt,paid:137000,unpaid:71000,ptPaid:142000,ptReceipts,rows};
+  rpc.mockResolvedValueOnce({data:report});
+  const read=screen.getByText("Xem sổ chi theo giải trong ngày");
+  fireEvent.click(read);
+  const review=await screen.findByRole("region",{name:"Đối chiếu sổ chi và lương dealer"});
+  expect(within(review).getByText("71.000 ₫ · 2 chứng từ chi · 2 phiếu lương")).toBeTruthy();
+  for (const x of [...rows.slice(0,3),...ptReceipts]) expect(review.textContent?.split(x.id)).toHaveLength(2);
+  expect(review.textContent).not.toContain(rows[3].id);
+  expect(screen.getByText("Đã trả · 137.000 ₫")).toBeTruthy();
+  expect(screen.getByText("Lương dealer bán thời gian đã trả · 142.000 ₫")).toBeTruthy();
+  rpc.mockResolvedValueOnce({data:{...report,paid:0,rows:[rows[3]]}});
+  fireEvent.click(read);
+  await screen.findByText("Đã trả · 0 ₫");
+  expect(screen.queryByRole("region",{name:"Đối chiếu sổ chi và lương dealer"})).toBeNull();
+});
+
 it.each(["ok","empty","duplicate","wrongTotal","wrongDay","late","denied","ptDuplicate","ptTotal","ptLate","ptNoSession","ptRepeatSession"])("reads scoped tour expenses · %s", async mode => {
   render(panel());
   const tour=crypto.randomUUID(), receipt=crypto.randomUUID();
