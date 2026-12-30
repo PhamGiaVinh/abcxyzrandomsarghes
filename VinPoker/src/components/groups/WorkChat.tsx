@@ -91,10 +91,20 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   const current=visible.find(r=>r.key===selected);
   const label=(r:Room)=>r.key==='notice'?t('workChat.notice'):r.key.startsWith('dept:')?t('clubTasks.'+r.label):r.label;
   useEffect(()=>{
-    let alive=true;
+    let alive=true,queued=false;
+    let reading:number|undefined;
     const refresh=async()=>{
+      if(document.hidden||!navigator.onLine){
+        inboxVersion.current++;
+        queued=false;
+        setRooms([]);setError(!navigator.onLine);return;
+      }
+      // Signals carry no content. Share one read and catch up once after a burst.
+      // Offline and thread denials invalidate the generation immediately.
+      if(reading===inboxVersion.current){queued=true;return}
       const generation=++inboxVersion.current;
-      if(document.hidden||!navigator.onLine){setRooms([]);setError(!navigator.onLine);return}
+      reading=generation;
+      queued=false;
       try{
         const rows=z.array(room).parse(await call('work_inbox_v1',{p_club:club}));
         if(!alive||inboxVersion.current!==generation)return;
@@ -109,8 +119,14 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
         // Hide all content. Keep unsent text in this actor/club instance only
         // until a successful inbox read revalidates writable rooms.
         if(!(cause instanceof TemporaryWorkError)){
+          queued=false;
           setVisit(undefined);
           drafts.current.clear();positions.current.clear();
+        }
+      }finally{
+        if(alive&&generation===inboxVersion.current){
+          reading=undefined;
+          if(queued)void refresh();
         }
       }
     };
@@ -259,7 +275,9 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied,positions}:
       if(!active||!entries.some(e=>e.isIntersecting)||document.hidden||!navigator.onLine||seen.current>=latest)return;
       seen.current=latest;
       void call('work_seen_v1',{...args,p_seq:latest}).catch(cause=>{
-        if(active&&cause instanceof DeniedWorkError){denied();return}
+        // A new tick can replace the observer while its receipt is in flight.
+        // The keyed thread, not the observer, owns the authorization decision.
+        if(mounted.current&&cause instanceof DeniedWorkError){denied();return}
         if(seen.current===latest)seen.current=0;
       });
     });
