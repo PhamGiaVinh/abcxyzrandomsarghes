@@ -2437,6 +2437,8 @@
     "reception": "Lễ tân"
   },
   "bookingSupport": {
+    "chooseClub": "Chọn CLB để mở hộp thư hỗ trợ",
+    "accessError": "Chưa xác minh được quyền hỗ trợ CLB.",
     "find": "Khách, giải, người phụ trách",
     "noMatch": "Không tìm thấy trong mục này.",
     "claimTaken": "Một đồng nghiệp đã nhận yêu cầu này.",

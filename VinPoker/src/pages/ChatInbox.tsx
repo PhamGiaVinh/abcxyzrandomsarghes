@@ -324,7 +324,7 @@ const ScopedChatInbox = () => {
               </button>;
             })}
           </div>}
-          {FEATURES.bookingSupport && <BookingSupport actor={user.id} onAccess={setSupportAccess} visible={!!showQueue && tab==="bookings"}/>}
+          {FEATURES.bookingSupport && <BookingSupport tabActive={tab==="bookings"} actor={user.id} onAccess={setSupportAccess} visible={!!showQueue && tab==="bookings"}/>}
           {FEATURES.bookingSupport && supportAccess===undefined
             ? <p role="status">{t("bookingSupport.loading")}</p>
             : !showQueue && <div key={showReception?'reception':'mine'} className="space-y-4">
