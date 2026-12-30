@@ -4238,3 +4238,11 @@ node tests/assistant/run-local.mjs --conversation-http với PostgreSQL 17 cô l
 - 72 kết quả và 54 tin tạo ngữ cảnh. Kiểm trạng thái, nguồn và phiên bản từng lượt trong DB. 60 mã trước chỉ có ca hàm trả lời, 12 mã từng có --topic-http. Giữ các bằng chứng cũ. Deno conversation_test.ts đạt 78/78 sau khi tách câu hỏi dùng chung. Không đổi bot production. Chưa UAT, chưa dùng kênh thật.
 - node tests/assistant/acceptance-evidence.mjs với thư mục bằng chứng và CSV đầu ra mới đối chiếu đủ 500 mã, 72 dòng bổ sung theo mã và ngôn ngữ. UAT vẫn chưa xác minh 500/500. Đã xem sổ chi tiết trước test. Tra lookup-live VP-AI-07 trước khi chuyển sang hội thoại, tra bổ sung VP-AI-01 sau lần chạy, cả hai không có tham chiếu.
 - D:/wt/vp-ai-deno-cache/continue-1230/ gồm dialog-20261230182920.log, dialog-unit.log, dialog-matrix-20261230183249.csv và log đầu bị trùng mã bài thử. evidence-3299dbbe0.sha256 gồm 4 tệp, SHA-256 chỉ mục CE6EA9F9061007E28B51FEF9B575995556196D147B07F4954093B16CFBE0E740.
+
+### VP-AI-01 · Lịch giải qua webhook · 49214cd54
+
+Sau khi tra VP-AI-01 và đối chiếu sổ, bổ sung kiểm thử tích hợp cho mã thứ 13–18 của mỗi nhóm ngôn ngữ T001–T180. Không đổi logic production.
+
+- node tests/assistant/run-local.mjs --calendar-http đạt 36/36 với PostgreSQL 17 cô lập, schema thử rút gọn, RPC lịch 115, PostgREST 14.1 loopback, grammY và Telegram mô phỏng. Hai CLB giả, giờ CLB lấy từ thiết lập TEST. Kiểm giải 23:59 và 00:00, thứ tự, loại bài giá, giải đã qua, múi giờ không hợp lệ và lịch khác CLB. Đối chiếu gửi lại, chat, ngôn ngữ, biên nhận, nguồn, phiên bản, ngày tương đối và đề nghị hỗ trợ chưa tạo phiếu. Không chờ đồng hồ thật qua nửa đêm.
+- calendar_test.ts đạt 42/42 sau khi tách câu hỏi dùng chung, gồm kiểm đổi ngày bằng thời điểm giả lập. acceptance-evidence.mjs xác minh tham chiếu 500 mã, 108 mã có dòng webhook riêng. Không cộng thêm mã nghiệm thu. Chưa UAT hoặc phát hành.
+- D:/wt/vp-ai-deno-cache/continue-1230/ gồm calmatrix-20261230183650.log, calmatrix-unit.log, calmatrix-index-20261230183800.csv. SHA-256 của evidence-49214cd54.sha256 là 2EE6969DD70A85D9682613B8D7AFAF7F7BA14B9F042511601B53433948CAD8FD.
