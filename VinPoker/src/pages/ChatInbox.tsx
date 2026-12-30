@@ -1,3 +1,4 @@
+import { InboxDraft } from "@/components/groups/InboxDraft";
 import { useInboxTime } from "@/hooks/useInboxTime";
 import { ReminderFilter, ReminderRow, useInboxReminders } from "@/components/InboxReminders";
 import { ModerationReader } from "@/components/groups/ModerationReader";
@@ -564,6 +565,7 @@ const DirectMessagesTab = ({ userId, threads, marks }: { userId: string; marks: 
                       <div className={`truncate ${isUnread ? "font-bold" : "font-medium"}`}>
                         {p?.display_name ?? t("chatInbox.noDMUser")}
                       </div>
+                      <InboxDraft space="dm" id={c.id} peer={otherId} />
                       {stamp(lm?.created_at)}
                     </div>
                     <div className={`text-sm truncate mt-0.5 ${isUnread ? "text-foreground font-medium" : "text-muted-foreground"}`}>
@@ -613,6 +615,7 @@ const Section = ({ stamp, marks, t, title, items, tournaments, clubs, profiles, 
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <div className={`truncate ${unreadHi ? "font-bold" : "font-medium"}`}>{otherName}</div>
+                  <InboxDraft space="booking" chat={c} />
                   {stamp(lm?.created_at)}
                 </div>
                 <div className="text-xs text-muted-foreground truncate">{sub}</div>

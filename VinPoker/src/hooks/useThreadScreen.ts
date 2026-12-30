@@ -33,10 +33,24 @@ export function useThreadDraft(session: object | null | undefined, key: string |
   };
 }
 
+type DraftSession = {access_token?: string};
+export function playerDraftKey(session: DraftSession, actor: string, space: "dm" | "group", id: string) {
+  return JSON.stringify([sessionReadEpoch(session), actor, space, id]);
+}
+
+export function bookingDraftKey(session: DraftSession, actor: string, admin: boolean, receptionist: boolean,
+  club: string, tournament: string, chat: string, player: string) {
+  return JSON.stringify([sessionReadEpoch(session), actor, admin, receptionist, club, tournament, chat, player]);
+}
+
+export function hasThreadDraft(session: DraftSession, key: string) {
+  return !!drafts.get(session)?.get(key)?.text.trim();
+}
+
 // Both routes remount the thread on identity, session or conversation changes.
 export function useThreadScreen(session: {access_token?: string} | null | undefined,
   actor: string | undefined, space: "dm" | "group", id: string | undefined, ready: boolean) {
-  const key = actor && id ? JSON.stringify([sessionReadEpoch(session), actor, space, id]) : null;
+  const key = session && actor && id ? playerDraftKey(session, actor, space, id) : null;
   const draft = useThreadDraft(session, key);
   const root = useThreadViewport(ready);
   return {root, ...draft};
