@@ -10309,10 +10309,22 @@
       "domain": "tracker-voice-explicit-muck"
     },
     {
+      "version": "20270129004832",
+      "filename": "20270129004832_booking_media_v1.sql",
+      "sha256": "f3de29e2f44fd2860a3ea3f9fb6a419a2223cf64e60c2a968223660126a20ac5",
+      "domain": "booking-media"
+    },
+    {
       "version": "20270129004833",
       "filename": "20270129004833_booking_support_v1.sql",
       "sha256": "33df164d857d71c2264cc71e8b7709d303ecf1c67fd10ed0a4cc2fa7a37c47b5",
       "domain": "booking-support"
+    },
+    {
+      "version": "20270129004840",
+      "filename": "20270129004840_booking_support_image_v1.sql",
+      "sha256": "104de95c93e270a4bb3c2a0d271949bf91d781c4bc63765746f6043a0971523e",
+      "domain": "booking-support-image"
     },
     {
       "version": "20270129004841",
