@@ -9,9 +9,9 @@ vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
 
 const id=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const club=id(1),chat=id(2),user=id(3),member=id(4);
-let allowed:boolean;
+let allowed:boolean,second:boolean;
 beforeEach(()=>{
-  allowed=true;
+  allowed=true;second=false;
   rpc.mockReset().mockImplementation(async (name,args)=>{
     if(name==='booking_support_clubs_v1')return {data:[{id:club,name:'Lotus',owner:false}]};
     if(args.p_club!==club)throw Error('unexpected club');
@@ -20,6 +20,7 @@ beforeEach(()=>{
     ]}};
     if(name==='booking_support_thread_v1')return {data:[
       {id:id(5),guest:true,kind:'text',created_at:'2026-12-21T10:00:00Z',body:'PRIVATE GUEST'},
+      ...(second?[{id:id(9),guest:true,kind:'text',created_at:'2026-12-21T10:00:15Z',body:'PRIVATE SECOND'}]:[]),
       {id:id(6),guest:false,kind:'text',created_at:'2026-12-21T10:01:00Z',body:'Staff reply'},
       {id:id(7),guest:true,kind:'image',created_at:'2026-12-21T10:02:00Z',body:null},
     ]};
@@ -69,4 +70,36 @@ it('keeps the shortcut hidden from agents with no eligible recipients',async()=>
   await open();
   expect(screen.queryByRole('button',{name:/clubTasks.create/})).toBeNull();
   expect(screen.queryByLabelText('clubTasks.description')).toBeNull();
+});
+
+it('keeps the draft but requires fresh approval for another guest message in the same minute',async()=>{
+  second=true;
+  await open();
+  const shortcuts=await screen.findAllByRole('button',{name:/clubTasks.create/});
+  expect(shortcuts).toHaveLength(2);
+  fireEvent.click(shortcuts[0]);
+  const description=screen.getByLabelText('clubTasks.description');
+  fireEvent.change(screen.getByLabelText('clubTasks.recipient'),{target:{value:member}});
+  fireEvent.change(description,{target:{value:'Confirm capacity'}});
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(shortcuts[1]);
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(description).toHaveValue('Confirm capacity');
+  expect(shortcuts[0]).toHaveAttribute('aria-pressed','false');
+  expect(shortcuts[1]).toHaveAttribute('aria-pressed','true');
+  expect(description.closest('form')?.querySelector('time')).toHaveAttribute('datetime','2026-12-21T10:00:15Z');
+  expect(description.closest('form')).not.toHaveTextContent('PRIVATE');
+  const submit=screen.getByRole('button',{name:'clubTasks.assign'});
+  expect(submit).toBeDisabled();
+  fireEvent.click(submit);
+  expect(rpc.mock.calls.some(([n])=>n==='club_task_create_v2')).toBe(false);
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(submit);
+  await screen.findByText('clubTasks.saved');
+  await waitFor(()=>expect(shortcuts[1]).toHaveAttribute('aria-pressed','false'));
+  expect(description.closest('form')?.querySelector('time')).toBeNull();
+  const commands=rpc.mock.calls.filter(([n])=>n==='club_task_create_v2');
+  expect(commands).toHaveLength(1);
+  expect(JSON.stringify(commands)).not.toMatch(/PRIVATE|10:00:15|000000000009/);
+  expect(rpc.mock.calls.some(([n])=>n==='booking_support_act_v1')).toBe(false);
 });

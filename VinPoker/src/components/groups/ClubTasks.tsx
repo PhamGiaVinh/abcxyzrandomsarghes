@@ -1,4 +1,4 @@
-import {Clock3,Search} from 'lucide-react';
+import {Clock3,MessageSquare,Search} from 'lucide-react';
 import {foldChatSearch} from '@/lib/chatSearch';
 import {useInboxReadLane} from "@/hooks/useInboxReadLane";
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
@@ -75,13 +75,13 @@ export function ClubTasks({list,chat}:{list:z.infer<typeof clubs>;chat?:(club:st
   </section>;
 }
 
-type WorkspaceProps={club:string;booking?:string;origin?:Origin;composerRef?:React.RefCallback<HTMLDetailsElement>};
+type WorkspaceProps={club:string;booking?:string;bookingSource?:{id:string;at:string};clearSource?:()=>void;origin?:Origin;composerRef?:React.RefCallback<HTMLDetailsElement>};
 export function TaskWorkspace(props:WorkspaceProps){
   const scope=JSON.stringify([props.club,props.booking,props.origin?.room,props.origin?.seq]);
   return <ScopedTasks key={scope} {...props}/>;
 }
 
-function ScopedTasks({club,booking,origin,composerRef}:WorkspaceProps){
+function ScopedTasks({club,booking,origin,composerRef,bookingSource,clearSource}:WorkspaceProps){
   const label=useLabels();
   const [data,setData]=useState<Board>();
   const [error,setError]=useState<false|true|"offline">(false);
@@ -159,7 +159,7 @@ function ScopedTasks({club,booking,origin,composerRef}:WorkspaceProps){
   if(!data||(booking||origin)&&!data.people.length)return null;
   return <fieldset disabled={busy} className="min-w-0 space-y-3">
     {status&&<p role="status" className="text-sm">{label(status)}</p>}
-    {data.people.length>0&&<CreateTask composerRef={composerRef} people={data.people} run={run} booking={booking} origin={origin}/>}
+    {data.people.length>0&&<CreateTask bookingSource={bookingSource} clearSource={clearSource} composerRef={composerRef} people={data.people} run={run} booking={booking} origin={origin}/>}
     {!booking&&!origin&&<>
       {data.owner&&<LeadSettings people={data.people} run={run}/>}
       {!data.tasks.length&&<p className="text-sm text-muted-foreground">{label('empty')}</p>}
@@ -169,10 +169,13 @@ function ScopedTasks({club,booking,origin,composerRef}:WorkspaceProps){
 }
 
 type Controls={people:Board['people'];run:Run};
-function CreateTask({people,run,booking,origin,composerRef}:Controls&Omit<WorkspaceProps,"club">){
+function CreateTask({people,run,booking,origin,composerRef,bookingSource,clearSource}:Controls&Omit<WorkspaceProps,"club">){
   const label=useLabels();
   const [selected,select]=useState<Board['people'][number]>();
   const [reviewed,setReviewed]=useState(false);
+  const {i18n,t}=useTranslation();
+  // Only the local review depends on the chosen bubble. The command remains booking-scoped.
+  useLayoutEffect(()=>{setReviewed(false)},[bookingSource?.id]);
   const recipient=selected&&people.find(p=>p.id===selected.id&&p.user===selected.user&&p.dept===selected.dept);
   useLayoutEffect(()=>{
     if(selected&&!recipient){
@@ -196,10 +199,16 @@ function CreateTask({people,run,booking,origin,composerRef}:Controls&Omit<Worksp
         p_booking:booking??null,p_reviewed:!!booking&&reviewed,p_due:due?new Date(due).toISOString():null
       },()=>{select(undefined);setReviewed(false)})){
         form.reset();
+        clearSource?.();
         select(undefined);
         setReviewed(false);
       }
     }}>
+      {bookingSource&&Number.isFinite(Date.parse(bookingSource.at))&&
+        <time className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-muted-foreground" dateTime={bookingSource.at}>
+          <MessageSquare aria-hidden className="size-4"/>{t("workChat.title")} ·{" "}
+          {new Date(bookingSource.at).toLocaleString(i18n?.language,{dateStyle:'short',timeStyle:'medium'})}
+        </time>}
       <select name="member" required className={field} aria-label={label('recipient')} value={recipient?.id??''}
         onChange={e=>select(people.find(p=>p.id===e.target.value))}>
         <option value="">{label('recipient')}</option>

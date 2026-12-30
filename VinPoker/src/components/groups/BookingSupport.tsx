@@ -84,7 +84,7 @@ function SupportInbox({actor,onAccess,visible=true}:SupportProps){
 
 function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boolean}){
   const {t,i18n}=useTranslation();
-  const dateFormat=useMemo(()=>new Intl.DateTimeFormat(i18n?.language,{dateStyle:'short',timeStyle:'short'}),[i18n?.language]);
+  const dateFormat=useMemo(()=>new Intl.DateTimeFormat(i18n?.language,{dateStyle:'short',timeStyle:'medium'}),[i18n?.language]);
   const [filter,setFilter]=useState<'mine'|'new'|'working'|'waiting'|'history'|'unread'>();
   const [query,setQuery]=useState('');
   const [data,setData]=useState<Queue>();
@@ -93,8 +93,15 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
   // This ref only exists when the server grants recipients in the active club.
   // The action targets the existing booking form and never receives the guest payload.
   const [taskForm,setTaskForm]=useState<HTMLDetailsElement|null>(null);
-  function openTaskForm(){
+  const [sourceId,setSourceId]=useState<string>();
+  const attachForm=useCallback((form:HTMLDetailsElement|null)=>{
+    setTaskForm(form);
+    if(!form)setSourceId(undefined);
+  },[]);
+  const source=sourceId?messages.find(m=>m.id===sourceId&&m.guest&&m.kind==='text'):undefined;
+  function openTaskForm(id:string){
     if(!taskForm?.isConnected||taskForm.closest('fieldset:disabled'))return;
+    setSourceId(id);
     taskForm.open=true;
     taskForm.querySelector<HTMLSelectElement>('select[name="member"]')?.focus({preventScroll:true});
     taskForm.scrollIntoView?.({block:'nearest'});
@@ -358,16 +365,17 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
               {dateFormat.format(new Date(m.created_at))}
             </time>}
             {taskForm&&m.guest===true&&m.kind==='text'&&<button
-              type="button" onClick={openTaskForm} disabled={busy}
+              type="button" aria-pressed={source?.id===m.id} onClick={()=>openTaskForm(m.id)} disabled={busy}
               aria-label={t('clubTasks.create')+(Number.isFinite(Date.parse(m.created_at))?' · '+dateFormat.format(new Date(m.created_at)):'')}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#841226] hover:bg-muted dark:text-[#f0ca8d]">
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#841226] hover:bg-muted dark:text-[#f0ca8d] aria-pressed:bg-primary/15 aria-pressed:ring-1 aria-pressed:ring-current">
               <ClipboardPlus aria-hidden className="size-4 shrink-0"/>{t('clubTasks.create')}
             </button>}
             </div>
           </div>;
         })}
       </div>
-      {FEATURES.clubTasks&&<TaskWorkspace key={item.id} club={club} booking={item.id} composerRef={setTaskForm}/>}
+      {FEATURES.clubTasks&&<TaskWorkspace key={item.id} club={club} booking={item.id} composerRef={attachForm}
+        bookingSource={source?{id:source.id,at:source.created_at}:undefined} clearSource={()=>setSourceId(undefined)}/>}
       {unseen&&<Button variant="secondary" onClick={()=>{if(list.current)list.current.scrollTop=list.current.scrollHeight;pinned.current=true;setUnseen(false)}}>↓ {t('bookingSupport.more')}</Button>}
       {item.mine&&['working','waiting'].includes(item.state)&&<form className="flex items-end gap-2" onSubmit={e=>{e.preventDefault();if(body.trim())void mutate('reply')}}>
         <textarea rows={2} className="min-h-11 min-w-0 flex-1 rounded-2xl border bg-background px-3 py-2 text-base" maxLength={2000} disabled={busy} value={body} onChange={e=>setBody(e.target.value)} aria-label={t('bookingSupport.reply')} placeholder={t('bookingSupport.reply')}/>
