@@ -67,6 +67,7 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  chatInboxSummary: false, // Requires 4841 and owner-approved rollout. Shared booking marker until 4842.
   spectatorLotusTable: import.meta.env.VITE_SPECTATOR_LOTUS_TABLE !== "false",
   /**
    * Owner Daily Digest web report — owner-only, read-only surface in VinPoker Ops.

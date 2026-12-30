@@ -1,3 +1,4 @@
+import { FEATURES } from '@/lib/featureFlags';
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
@@ -28,6 +29,28 @@ const view=()=> <MemoryRouter><ChatInbox/></MemoryRouter>;
 describe('ChatInbox private account incarnation',()=>{
  afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
  beforeEach(()=>{h.user={id:'actor-a'};h.session={access_token:'test-a'};h.admin=false;h.write.mockReset();h.read.mockReset().mockImplementation(packet);h.search.mockReset().mockResolvedValue({data:[],error:null});h.signals=[];h.unread.error=null;h.unread.refresh.mockReset().mockResolvedValue(undefined);});
+ it('discards cached profiles and bookings when summary access disappears',async()=>{
+  const original=FEATURES.chatInboxSummary;
+  const latest={kind:'text',content:'Preview',sender_id:'friend-a',created_at:booking.updated_at};
+  const row={unread:1,latest};
+  try {
+   Object.assign(FEATURES,{chatInboxSummary:true});
+   Object.assign(h.unread,{spaces:{dm:{'dm-a':row},booking:{'booking-a':row},group:{}}});
+   const mounted=render(view());
+   await screen.findByText('PRIVATE FRIEND');
+   await waitFor(()=>expect(screen.getAllByText(/Preview/)).toHaveLength(2));
+   expect(h.read).not.toHaveBeenCalledWith('direct_messages');
+   expect(h.read).not.toHaveBeenCalledWith('chat_messages');
+   Object.assign(h.unread,{spaces:{dm:{},booking:{},group:{}}});
+   mounted.rerender(view());
+   expect(screen.queryByText('PRIVATE FRIEND')).toBeNull();
+   expect(screen.queryByText(/Preview/)).toBeNull();
+   expect(document.querySelector('a[href^="/chat/"]')).toBeNull();
+  } finally {
+   Object.assign(FEATURES,{chatInboxSummary:original});
+   Reflect.deleteProperty(h.unread,'spaces');
+  }
+ });
  const archivedAt='2026-10-18T00:00:00Z';
  const archivedRead=(table:string)=>table==='booking_chats'?{data:[{...booking,archived_at:archivedAt}],error:null}:packet(table);
  it('shows an unarchive failure without exposing backend text or pretending the row moved',async()=>{
