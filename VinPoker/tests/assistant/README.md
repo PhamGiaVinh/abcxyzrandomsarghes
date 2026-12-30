@@ -4489,3 +4489,11 @@ Tra VP-AI-07, Storage và sổ tới 10e7f68b7. Migration 073 thêm RPC chỉ đ
 - Ca mới thất bại trước sửa, sau sửa 397/397 OwnerSupportDay đạt, typecheck assistant-owner và build TEST 1798652454380 đạt. Thứ tự SQL 2/2. Kiểm luồng gốc trước và sau 230 migration với 69 bảng AI khóa.
 - PostgreSQL 17 và PostgREST 14.1 cô lập, Auth và Telegram mô phỏng. Chromium 390/820/1440 tra điều chỉnh vật tư −3.000 ₫, chứng từ 85.000 ₫ trước kỳ, tổng đã trả trong ngày vẫn 210.000 ₫. Kiểm từ chối CLB khác, mã không liên quan và cùng ngày, rollback gỡ RPC. Chưa áp dụng SQL, chưa UAT, chưa production. Không đổi Edge hoặc cờ.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-95bf8c8b8.sha256, SHA-256 9063DB7A72F17FB8DEB56DF37E9FA0AFD1B515B433071857B50A1E88E97616C6. Ảnh trong vp-owner-route-gsXzen cùng thư mục.
+
+### VP-AI-07 · Theo điều chỉnh qua nhiều ngày · 45a41a573
+
+Tra VP-AI-07, Storage và sổ tới 95bf8c8b8. Migration 074 và rollback cho RPC chỉ đọc assistant_tour_expense_chain. Giữ hợp đồng 073, kiểm chủ CLB, ngày, phiên bản và phạm vi giải. Theo từng liên kết trực tiếp về chứng từ gốc trước kỳ. Thiếu liên kết, vòng lặp hoặc quay vào ngày đang xem thì không trả chuỗi một phần. Không lấy nhánh khác, gộp chi phí, tính lại lương hay tự kết luận trùng. Khi hoàn tác giao diện, dùng lại 073 trước khi gỡ 074.
+
+- Ca mới thất bại trước sửa. Sau sửa 404/404 OwnerSupportDay, kiểm kiểu và thứ tự SQL 2/2 đạt. Kiểm nghiệp vụ gốc trước và sau 231 migration với 69 bảng AI khóa. Ảnh lần đầu cho thấy phải cuộn trong một phiếu. Sau chỉnh chiều cao kiểm lại 21/21 ca liên quan, typecheck và dựng bản TEST 1798653198039.
+- PostgreSQL 17 và PostgREST 14.1 cô lập, Auth và Telegram mô phỏng. Chromium 390/820/1440 xác minh điều chỉnh −3.000 ₫ dẫn qua 85.000 ₫ đã trả tới 92.000 ₫ chưa trả, tổng chi đã trả vẫn 210.000 ₫. Kiểm quyền, mã không liên quan, thời điểm ngoài phạm vi, gọi lại, tương thích 073 và rollback. Chưa UAT, chưa áp dụng SQL hoặc phát hành. Không đổi cờ hoặc Edge.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-45a41a573.sha256, SHA-256 AEAED74BE872C3C860D8112751AB56F20E31900363BD3C979DAFC435EA502C69. Ảnh trong vp-owner-route-ESeITD cùng thư mục.
