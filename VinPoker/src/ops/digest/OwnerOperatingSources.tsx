@@ -101,6 +101,60 @@ function BotFeeDay({source}:{source:z.infer<typeof evidence>}) {
   </section>;
 }
 
+function DailyBotReceipts({source,daily}:{source:z.infer<typeof evidence>;daily:SupportDaySource["registrations"]}) {
+  if(!daily?.bot.length)return null;
+  const groups=dailyTourGroups(daily.bot,daily.botTours);
+  const tours=new Map(source.finance?.map(t=>[t.tour,t]));
+  const botFees=new Set(source.finance?.flatMap(t=>t.bot?.ids??[]));
+  const paid=new Set(daily.paid), receipts=new Set(daily.movements), reentries=new Set(daily.reentries);
+  const orders=new Map(source.guests.flatMap((rows,i)=>rows.map(row=>[row.id,{row,guest:i+1}] as const)));
+  const matched:{id:string;tour:string;guest:number;fees:NonNullable<z.infer<typeof registration>["fees"]>}[]=[];
+  const pending:{id:string;reason:string}[]=[];
+  let conflict=false;
+  for(const [tour,ids] of groups??[]){
+    const f=tours.get(tour);
+    for(const id of ids){
+      const order=orders.get(id);
+      if(order && order.row.tour!==tour){
+        conflict=true;
+        pending.push({id,reason:"Khác mã giải"});
+      }else if(!f)pending.push({id,reason:"Chưa có giải trong nhóm phí của ngày"});
+      else if(!f.bot)pending.push({id,reason:"Giải chưa tách được phí qua bot"});
+      else if(!order)pending.push({id,reason:"Chưa có đăng ký trong nhóm phí"});
+      else if(!botFees.has(id)){
+        conflict=true;
+        pending.push({id,reason:"Khác nguồn tạo đăng ký"});
+      }else if(!paid.has(id) || !order.row.fees || !order.row.fees.receipts.every(key=>receipts.has(key))){
+        conflict=true;
+        pending.push({id,reason:"Chưa khớp thu đủ và chứng từ trước giờ chốt"});
+      }else matched.push({id,tour,guest:order.guest,fees:order.row.fees});
+    }
+  }
+  const total=(key:"rake"|"service")=>matched.reduce((sum,x)=>sum+BigInt(x.fees[key]),BigInt(0)).toLocaleString("vi-VN")+" ₫";
+  return <section aria-label="Đối chiếu đăng ký bot tạo trong ngày" className="my-3 space-y-1 border-l-2 border-emerald-300/40 pl-3">
+    <h4 className="font-semibold">Đối chiếu đăng ký bot tạo trong ngày</h4>
+    {!groups || !source.finance ? <p>Chưa tổng hợp phí vì thiếu liên kết giải hoặc nguồn tài chính.</p> : <>
+      {conflict || !matched.length ? <p>Chưa tổng hợp phí. Cần kiểm tra các đăng ký bên dưới.</p> : <>
+        <p>Đã khớp {matched.length}/{daily.bot.length} đăng ký · {new Set(matched.map(x=>x.guest)).size} khách · {matched.filter(x=>reentries.has(x.id)).length} đăng ký lại</p>
+        <p>Phí của nhóm đã khớp · Rake {total("rake")} · Dịch vụ {total("service")}</p>
+        <p>Phí tạm tính đã nằm trong nhóm phí theo ngày bắt đầu giải. Không cộng hai lần.</p>
+      </>}
+      <details>
+        <summary className="cursor-pointer py-2">Xem chứng từ đã khớp và {pending.length} đăng ký cần kiểm tra</summary>
+        <div className="max-h-80 overflow-auto [overflow-wrap:anywhere]">
+          {pending.map(x=><p key={x.id} className="py-1 text-amber-200">{x.reason} · {x.id}</p>)}
+          {matched.map(x=><div key={x.id} className="border-t border-white/10 py-2">
+            <p>Khách {x.guest} · {reentries.has(x.id)?"Đăng ký lại":"Đăng ký mới"} · {x.id}</p>
+            <p>Giải · {x.tour}</p>
+            <p>Rake {vnd(x.fees.rake)} · Dịch vụ {vnd(x.fees.service)}</p>
+            {x.fees.receipts.map(key=><p key={key}>Chứng từ thu · {key}</p>)}
+          </div>)}
+        </div>
+      </details>
+    </>}
+  </section>;
+}
+
 function CompareBookings({fees,daily}:{fees:string[];daily:string[]}) {
   const orders=new Set(daily), billed=new Set(fees);
   const onlyFees=fees.filter(id=>!orders.has(id));
@@ -142,6 +196,7 @@ export default function OperatingSources({data,onDenied,registrations,foodSales,
     {state==="failed" && <p>Chưa đối chiếu được chứng từ vận hành của bản này.</p>}
     {state && typeof state==="object" && <div className="space-y-2">
       <p>Gồm mọi kênh đăng ký đã xác nhận cho các giải bắt đầu trong ngày nghiệp vụ. Mỗi khách chỉ tính một lần dù đăng ký lại.</p>
+      <DailyBotReceipts source={state} daily={registrations} />
       {state.finance?.length ? <details>
         <summary className="cursor-pointer py-2">Đối chiếu phí với Tài chính &amp; Đối soát</summary>
         <p>Tạm tính theo ngày bắt đầu giải, kể cả đăng ký từ ngày trước. Phí qua bot đã nằm trong tổng phí. Chưa trừ chi phí và chưa tính biên đóng góp.</p>

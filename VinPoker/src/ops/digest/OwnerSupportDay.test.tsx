@@ -81,6 +81,40 @@ it.each(["negative","missing","wrong","denied"])("loads morning effort only from
   } else if(mode==="denied") await screen.findByText(/Quyền xem báo cáo đã thay đổi/);
   else await morning.findByText(mode==="missing"?"Chưa có số đo của bản tin này.":"Chưa xác minh được số đo.");
 });
+it.each(["match","partial","missingReceipt","unpaid","otherTour","missingMap","manual","noFinance","review","otherDay"])(
+  "reconciles daily bot registrations and Cashier receipts · %s",async mode=>{
+    const tour=crypto.randomUUID(),other=crypto.randomUUID(),extra=crypto.randomUUID();
+    const row=()=>({id:crypto.randomUUID(),tour,entries:[],fees:{rake:12000,service:5000,receipts:[crypto.randomUUID()]}});
+    const prior=row(),first=row(),again=row(),manual=row();
+    first.fees.receipts.push(crypto.randomUUID());
+    const bot=[first.id,again.id,...(mode==="partial"?[extra]:[])];
+    render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,registrations:2,
+      attendance:0,entries:0,staffCount:0,rakeAmount:48000,fnbAmount:null,
+      snapshot:{...digest.snapshot!,revision:1,asOf:data.generatedAt,serviceFee:20000}}} />);
+    rpc.mockResolvedValueOnce({data:{...data,crmSource,registrations:{...data.registrations,bot,created:[...bot,manual.id],
+      botTours:mode==="missingMap"?undefined:Object.fromEntries(bot.map(k=>[k,k===extra||mode==="otherDay"||mode==="otherTour"&&k===again.id?other:tour])),
+      paid:mode==="unpaid"?[first.id]:bot,reentries:[again.id],
+      movements:[...first.fees.receipts.slice(0,mode==="missingReceipt"?1:2),...again.fees.receipts,...manual.fees.receipts]}}});
+    load();
+    const open=await screen.findByText("Xem đăng ký, chấm công và F&B");
+    const ids=mode==="manual"?[prior.id]:mode==="otherDay"?[prior.id]:[prior.id,first.id,again.id];
+    rpc.mockResolvedValueOnce({data:{artifact:digest.digestId,guests:[[prior,first,again],[manual]],food:null,staff:[],
+      finance:mode==="noFinance"?undefined:[{tour,buys:4,waiting:0,refunds:0,unavailable:0,rake:48000,service:20000,
+        originReview:mode==="review"?1:0,bot:mode==="review"?null:{ids,rake:ids.length*12000,service:ids.length*5000}}]}});
+    fireEvent.click(open);
+    const check=within(await screen.findByRole("region",{name:"Đối chiếu đăng ký bot tạo trong ngày"}));
+    if(mode==="match"||mode==="partial"){
+      check.getByText("Đã khớp "+(mode==="partial"?"2/3":"2/2")+" đăng ký · 1 khách · 1 đăng ký lại");
+      check.getByText("Phí của nhóm đã khớp · Rake 24.000 ₫ · Dịch vụ 10.000 ₫");
+      for(const key of [...first.fees.receipts,...again.fees.receipts])check.getByText("Chứng từ thu · "+key);
+      if(mode==="partial")check.getByText("Chưa có giải trong nhóm phí của ngày · "+extra);
+      expect(check.queryByText(new RegExp(prior.id+"|"+manual.id))).toBeNull();
+    }else{
+      expect(check.queryByText(/Phí của nhóm đã khớp/)).toBeNull();
+      check.getByText(/Chưa tổng hợp phí/);
+    }
+  });
+
 it.each(["complete","partial","manual","wrongTour"])("daily bot fees across tournaments · %s",async mode=>{
   render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,registrations:2,
     attendance:2,entries:2,staffCount:0,rakeAmount:48000,fnbAmount:null,

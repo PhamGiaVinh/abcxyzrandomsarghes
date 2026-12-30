@@ -616,6 +616,22 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         assert.equal(await origin.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
         await origin.screenshot({path:join(out,"food-origin-"+width+".png")});
         console.log("PASS CRM and Digest V2 paid and cancelled amounts by order, counter excluded",width);
+        const dailyFees=scope.getByRole("region",{name:"Đối chiếu đăng ký bot tạo trong ngày"});
+        await dailyFees.getByText("Đã khớp 2/2 đăng ký · 2 khách · 1 đăng ký lại",{exact:true}).waitFor();
+        await dailyFees.getByText("Phí của nhóm đã khớp · Rake 24.000 ₫ · Dịch vụ 10.000 ₫",{exact:true}).waitFor();
+        const showMatched=dailyFees.getByText("Xem chứng từ đã khớp và 0 đăng ký cần kiểm tra",{exact:true});
+        await showMatched.click();
+        for(const [row,label] of [[initial,"Đăng ký mới"],[reentry,"Đăng ký lại"]]){
+          await dailyFees.getByText(label+" · "+row.order).waitFor();
+          await dailyFees.getByText("Chứng từ thu · "+row.payment,{exact:true}).waitFor();
+        }
+        const dailyText=await dailyFees.innerText();
+        for(const row of [prior,manual])assert.ok(!dailyText.includes(row.order)&&!dailyText.includes(row.payment));
+        await dailyFees.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+        assert.equal(await dailyFees.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+        await dailyFees.screenshot({path:join(out,"daily-receipts-"+width+".png")});
+        await showMatched.click();
+        console.log("PASS same-day bot registrations match both Cashier movements, excluding prior and manual",width);
         await scope.getByText("Đối chiếu phí với Tài chính & Đối soát",{exact:true}).click();
         await scope.getByText("Mọi kênh · Rake 48.000 ₫ · Phí dịch vụ 20.000 ₫",{exact:true}).waitFor();
         await scope.getByText("Bot tạo 3 đăng ký · Rake 36.000 ₫ · Phí dịch vụ 15.000 ₫",{exact:true}).waitFor();
