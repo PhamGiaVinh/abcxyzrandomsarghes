@@ -217,6 +217,30 @@ export async function httpFixture(
             'ticket',c.id) FROM public.assistant_owner_deliveries d
             JOIN public.assistant_support_cases c ON c.club_id=d.club_id AND c.decision_key='422:2'
             WHERE d.bot=723 AND d.state='accepted' AND d.message_id>0`));
+          if (archivedOwner) {
+            const { default: assert } = await import("node:assert/strict");
+            const { createContractValidator } = await import("../../automation-platform/src/contracts/validator.js");
+            const { loadOwnerDailyDigestReport } = await import("../../src/ops/digest/ownerDailyDigestReadAdapter.ts");
+            const clubId = "92000000-0000-4000-8000-000000000001";
+            const read = async revision => {
+              const response = await fetch("http://127.0.0.1:56484/rpc/assistant_owner_digest_v2", {
+                method:"POST",redirect:"error",
+                headers:{"Content-Type":"application/json",Authorization:"Bearer "+player},
+                body:JSON.stringify({p_club_id:clubId,p_business_date:receipt.day,p_revision:revision}),
+              });
+              assert.equal(response.status,200);
+              return response.json();
+            };
+            const artifact = await read(receipt.revision);
+            createContractValidator().validateDigestArtifact(artifact);
+            const report = await loadOwnerDailyDigestReport({getLatest:async()=>artifact},{clubId,reportDate:receipt.day});
+            assert.equal(report.snapshot.revision,receipt.revision);
+            assert.equal(report.rakeAmount,0);
+            assert.equal(report.fnbAmount,null);
+            assert.deepEqual(await read(undefined),artifact);
+            assert.equal(await read(receipt.revision+1),null);
+            console.log("PASS PostgreSQL V2 through PostgREST, automation contract, web reader, latest and missing revision");
+          }
           const { default: checkRoute } = await import("./owner-route.local.cjs");
           const retry = archivedOwner && process.env.VINPOKER_INBOX_RETRY==="1";
           const retryText = "Offline receipt TEST 500", uncertainText = "Unknown receipt TEST 500";
