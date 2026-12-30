@@ -4425,3 +4425,11 @@ Tra VP-AI-07, Storage và sổ tới 17a87be27. Bổ sung 068 và rollback, ch�
 - Vitest Owner 12 ca mới phát hiện thiếu chức năng, sau đó 348/348 đạt. Typecheck assistant-owner, kiểm tra thứ tự SQL 2/2, Vite TEST 1798648486497.
 - PostgreSQL 17 từ schema lưu trữ, PostgREST 14.1, Auth và Telegram mô phỏng. Sửa kiểm thử so sánh số JSON thay vì chuỗi. Hai phiên, ba phân công khớp 55 phút, loại khoảng nghỉ, thử ranh giới ngày, thiếu 5 phút, phiên mở, chấm công kết thúc sớm và CLB khác. Chromium 390/820/1440, ảnh vp-owner-route-4b2jRE/table-hours-*.png. Tắt AI, kiểm tra luồng gốc trước và sau 225 migration với 69 bảng AI khóa. Chưa UAT, chưa kiểm thiết bị thật, chưa chạy trên môi trường đích.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-e63b2ff28.sha256, SHA-256 636CDFB25635E5EFB806B83815CCEFFD7585107218279D1FCBF82090A6A525F6.
+
+### VP-AI-07 · Đăng ký qua bot và phí trong cùng ngày · 14b4614af
+
+Tra VP-AI-07, Storage và sổ tới e63b2ff28. Kiểm tra mới vì thay cách đối chiếu trên web. Dùng lại bản CRM và Digest V2 cùng CLB, ngày, múi giờ, khoảng thời gian, revision và thời điểm đọc. Đối chiếu từng đăng ký với giải, nguồn bot, thu đủ trước mốc chốt và tất cả mã bút toán của đăng ký trong bản vận hành. CRM lưu tập mã thu của ngày, liên kết từng mã với đơn do nguồn vận hành cung cấp. Khi hai nguồn mâu thuẫn thì ẩn tổng nhóm. Nếu giải chưa có trong nhóm phí thì liệt kê riêng, chỉ hiện phần khớp kèm mẫu số. Không cộng với tổng theo ngày bắt đầu giải.
+
+- Vitest phát hiện thiếu đối chiếu ở 10 ca mới. Sau sửa 358/358 đạt, typecheck assistant-owner và Vite TEST 1798648952742 đạt.
+- PostgreSQL 17 và PostgREST 14.1 cô lập, Auth và Telegram mô phỏng. Chromium 390/820/1440 kiểm 4 đơn, 3 qua bot và 2 qua bot trong ngày. Đối chiếu đúng 2 khách, 1 đăng ký mới, 1 đăng ký lại, rake 24.000 ₫ và phí dịch vụ 10.000 ₫. Loại đơn cũ và đơn thủ công cùng bút toán. Ảnh vp-owner-route-FHstZy/daily-receipts-*.png.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-14b4614af.sha256, SHA-256 7A48F1C2097D131016DE9CD56F6F07E048098EC955DD2D4F55EEA22CD7D3DFB2. Kế thừa kiểm tra tắt AI ở e63b2ff28 vì không đổi SQL, Edge hay luồng ghi. Chưa tính biên đóng góp, chưa UAT hoặc phát hành.
