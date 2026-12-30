@@ -38,3 +38,19 @@ it("describes the server window beside Finance without inventing one for legacy 
   rerender(<OwnerDailyDigestView {...props} state={{ kind: "ready", report }} />);
   expect(screen.queryByText(/06:00/)).not.toBeInTheDocument();
 });
+
+it("links the second Vietnam calendar day only when the report includes time after midnight", async () => {
+  const fixture = await loadOwnerDailyDigestReport(ownerDailyDigestFixtureSource, { clubId: OWNER_DIGEST_TEST_CLUB_A });
+  if (!fixture) throw new Error("missing fixture");
+  const report = { ...fixture, reportDate: "2026-12-31", effectiveTimezone: "Asia/Ho_Chi_Minh",
+    windowStartUtc: "2026-12-30T23:00:00Z" };
+  const view = (windowEndUtc: string) => <OwnerDailyDigestView clubName="TEST" refreshing={false} onRefresh={() => {}}
+    state={{ kind: "ready", report: { ...report, windowEndUtc } }} />;
+  const { rerender } = render(view("2026-12-31T23:00:00Z"));
+  const next = { name: /01\/01\/2027/ };
+  expect(screen.getByRole("link", next)).toHaveAttribute("href",
+    `/club/admin/finance?club=${report.clubId}&from=2027-01-01&to=2027-01-01`);
+  expect(screen.getByRole("link", next)).toHaveAccessibleDescription(/Không cộng/);
+  rerender(view("2026-12-31T17:00:00Z"));
+  expect(screen.queryByRole("link", next)).toBeNull();
+});

@@ -55,6 +55,12 @@ export function OwnerDailyDigestView({
         hour: "2-digit", minute: "2-digit", hourCycle: "h23",
       })
     : null;
+  const financeDates = periodFormat && report?.windowStartUtc && report.windowEndUtc
+    ? [...new Set([
+        vietnamCalendarDate(Date.parse(report.windowStartUtc)),
+        vietnamCalendarDate(Date.parse(report.windowEndUtc) - 1),
+      ])].filter(date => date !== report.reportDate)
+    : [];
   useEffect(() => {
     const revalidate = () => { if (document.visibilityState !== "hidden") onRefresh(); };
     window.addEventListener("focus", revalidate);
@@ -137,15 +143,22 @@ export function OwnerDailyDigestView({
               <time dateTime={report.windowEndUtc}>{periodFormat.format(Date.parse(report.windowEndUtc))}</time>
               {" "}({report.effectiveTimezone}).{" "}
               {t("ownerDigest.financeScope", "Tài chính tính theo ngày lịch tại Việt Nam. Doanh thu F&B chỉ được cộng khi CLB bật tùy chọn này.")}
+              {financeDates.length > 0 && <>{" "}{t("ownerDigest.financeDays", "Chọn ngày giải bắt đầu. Mỗi trang hiển thị trọn ngày lịch. Không cộng tổng hai ngày để tính một ngày vận hành.")}</>}
             </p>
           )}
-          <a
-            aria-describedby={periodFormat ? "owner-digest-period" : undefined}
-            href={`/club/admin/finance?${new URLSearchParams({ club: report.clubId, from: report.reportDate, to: report.reportDate })}`}
-            className="inline-flex min-h-11 items-center rounded-xl border border-[#e6c084]/40 px-4 text-sm text-emerald-200"
-          >
-            Đối chiếu tài chính ngày này
-          </a>
+          <div className="flex flex-wrap gap-2">
+            {[report.reportDate, ...financeDates].map(date => (
+              <a
+                key={date}
+                aria-describedby={periodFormat ? "owner-digest-period" : undefined}
+                href={`/club/admin/finance?${new URLSearchParams({ club: report.clubId, from: date, to: date })}`}
+                className="inline-flex min-h-11 items-center rounded-xl border border-[#e6c084]/40 px-4 text-sm text-emerald-200"
+              >
+                {date === report.reportDate ? "Đối chiếu tài chính ngày này" : t("ownerDigest.financeDate",
+                  "Đối chiếu tài chính {{date}}", { date: date.split("-").reverse().join("/") })}
+              </a>
+            ))}
+          </div>
           {(report.warningCodes.length > 0 || report.actionCodes.length > 0) && (
             <section className="rounded-2xl border border-amber-300/20 bg-amber-300/7 p-4" aria-label="Lưu ý trong báo cáo">
               {report.warningCodes.length > 0 && <>
@@ -218,6 +231,10 @@ function freshnessLabel(state: OwnerDailyDigestReport["freshnessState"]): string
   if (state === "FRESH") return "Dữ liệu mới";
   if (state === "PARTIAL") return "Dữ liệu chưa đủ";
   return "Dữ liệu đã cũ";
+}
+
+function vietnamCalendarDate(timestamp: number): string {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).format(timestamp);
 }
 
 function formatReportDate(value: string): string {

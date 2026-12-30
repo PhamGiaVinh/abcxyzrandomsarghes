@@ -2,6 +2,8 @@
   "rankingFinalization": {"confirm":"Chốt thứ hạng","note":"Chốt thứ hạng để thu ngân nhận danh sách trả thưởng.","pending":"Yêu cầu chốt thứ hạng chưa có kết quả xác minh. Hãy kiểm tra yêu cầu đã lưu.","recorded":"Đã chốt thứ hạng chính thức. Thu ngân có thể đối chiếu và ghi nhận trả thưởng."},
   "ownerDigest": {
     "reportPeriod": "Kỳ báo cáo",
+    "financeDate": "Đối chiếu tài chính {{date}}",
+    "financeDays": "Chọn ngày giải bắt đầu. Mỗi trang hiển thị trọn ngày lịch. Không cộng tổng hai ngày để tính một ngày vận hành.",
     "financeScope": "Tài chính tính theo ngày lịch tại Việt Nam. Doanh thu F&B chỉ được cộng khi CLB bật tùy chọn này.",
     "ai": {
       "title": "Nhận xét AI",
