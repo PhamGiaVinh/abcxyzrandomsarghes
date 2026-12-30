@@ -3,7 +3,7 @@ import { LogIn, CheckCircle2, Clock, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { computeCheckInState } from "@/lib/dealerApp/checkInWindow";
-import { formatHm, poolEntryInfo } from "@/lib/dealerApp/selectors";
+import { formatHm } from "@/lib/dealerApp/selectors";
 import { useShiftActions, type ShiftAction } from "@/hooks/dealer/useShiftActions";
 import { FEATURES } from "@/lib/featureFlags";
 import type { DealerShiftView } from "@/types/dealerApp";
@@ -55,13 +55,6 @@ export function ShiftActionButton({ shift, className }: { shift: DealerShiftView
     else if (cta.action === "checkIn") void checkIn(shift);
   };
 
-  // Scheduled-pool note (flag-gated): after check-in, show "pending until HH:MM"
-  // (early arrival) or "in pool" (scheduled start reached). Computed from the
-  // assignment alone — no dealer_attendance read in the dealer app.
-  const pool = FEATURES.dealerPoolBridge && shift.status === "checked_in"
-    ? poolEntryInfo(shift, new Date().toISOString())
-    : null;
-
   return (
     <div className={cn("space-y-1.5", className)}>
       <Button
@@ -75,11 +68,9 @@ export function ShiftActionButton({ shift, className }: { shift: DealerShiftView
         {isPending ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <cta.Icon className="w-4 h-4 mr-1.5" />}
         {cta.label}
       </Button>
-      {pool && (
+      {FEATURES.dealerPoolBridge && shift.status === "checked_in" && (
         <p className="text-[12px] text-center text-muted-foreground">
-          {pool.pending
-            ? t("dealer.pool.pendingBadge", "⏳ Đã có mặt · vào pool lúc {{time}}", { time: formatHm(pool.poolEntryAt) })
-            : t("dealer.pool.inPool", "🟢 Đang trong pool xoay dealer")}
+          {t("dealer.checkin.separateTimes", "Giờ check-in theo lịch và giờ chấm công được ghi riêng.")}
         </p>
       )}
     </div>

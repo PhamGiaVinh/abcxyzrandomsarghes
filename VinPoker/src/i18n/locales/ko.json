@@ -108,6 +108,7 @@
       "step3": "Shift ended",
       "shiftStart": "근무 시작",
       "arrival": "근무 체크인",
+      "separateTimes": "근무 일정 체크인 시간과 출근 기록 시간은 별도로 저장됩니다.",
       "pendingArrival": "근무 체크인 기록 없음",
       "delay": "{{minutes}}분 지각",
       "underMinute": "1분 미만 지각",

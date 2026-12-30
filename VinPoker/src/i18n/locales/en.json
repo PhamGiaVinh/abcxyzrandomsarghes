@@ -109,6 +109,7 @@
       "step3": "Shift ended",
       "shiftStart": "Shift start",
       "arrival": "Shift check-in",
+      "separateTimes": "Shift check-in and attendance times are recorded separately.",
       "pendingArrival": "No shift check-in recorded",
       "delay": "Minutes late: {{minutes}}",
       "underMinute": "Less than a minute late",
@@ -200,9 +201,7 @@
       "submit": "Send request"
     },
     "pool": {
-      "pendingToast": "Checked in. You join the pool at {{time}}.",
-      "pendingBadge": "⏳ Present · join pool at {{time}}",
-      "inPool": "🟢 In the dealer rotation pool"
+      "pendingToast": "Checked in. You join the pool at {{time}}."
     },
     "exitToMain": "Main app"
   },
