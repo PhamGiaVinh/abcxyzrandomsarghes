@@ -4465,3 +4465,11 @@ Tra VP-AI-07, Storage và sổ tới bb6526542. Trước đó số khác 0 mới
 - CLB A hủy 70.000 ₫ của kỳ trước, hoàn giá vốn 10.000 ₫, chênh lệch −60.000 ₫. Đơn nhân viên có AI hỗ trợ thu 30.000 ₫, giá vốn 19.000 ₫, còn 11.000 ₫. CLB B không có đơn, hai nhóm đều 0 ₫.
 - Hai lần gọi tick đồng thời và một lần thử lại trên mỗi CLB. Mỗi chủ nhận một tin riêng có bảo vệ nội dung, đúng CLB, revision 1 và không có UUID chứng từ trong nội dung. Hai biên nhận V2 đã nhận vẫn nguyên sau rollback. Deno check --frozen và Node --check đạt. Kế thừa kiểm tra tắt AI và kiểm tra web vì chỉ đổi bộ thử. Chưa gửi ra ngoài, chưa UAT hoặc phát hành.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-9f317cf32.sha256, SHA-256 C5A2F0941DECD3562FE4AB7128C614898612D30A5C991B2F034B69E44EA26CFD. Cụm đã dừng tại vp-ai-00-D0uQWd cùng thư mục.
+
+### VP-AI-07 · Đăng ký sau phản hồi chiến dịch riêng · 83ac434a3
+
+Tra VP-AI-07, Storage và sổ tới 9f317cf32. Migration 072 chỉ bổ sung khi tạo bản chụp mới. Đếm tài khoản duy nhất có đăng ký mọi kênh sau phản hồi đầu tiên, trước khi hết liên kết, rút đồng ý hoặc kết thúc ngày gửi. Tính cả lượt đã hủy. Tách lần đầu và đăng ký lại. Không suy ra doanh thu hoặc tác động nhân quả. Web truy được mã nguồn, Telegram chỉ có tổng số theo phạm vi 057. Dừng nhận việc và chờ xử lý xong trước khi thay hoặc hoàn tác RPC. Chưa áp dụng SQL, Edge hay cờ.
+
+- OwnerSupportDay 387/387, sau chỉnh kiểu kiểm lại 9/9 ca mới và typecheck. Deno 73/73 và check localTopicSwitch. Thứ tự SQL 2/2. Kiểm nghiệp vụ gốc trước và sau 229 migration với 69 bảng AI khóa.
+- PostgreSQL 17 và PostgREST 14.1 cô lập, Auth và Telegram mô phỏng. Web TEST 1798651510045 trên Chromium 390/820/1440 hiển thị 1/2 tài khoản, một đăng ký lại. Loại trùng thời điểm phản hồi hoặc rút đồng ý. Ca Telegram ban đầu sai cú pháp fixture, đã sửa. Sau một lần thử lại khởi động PostgREST, xác nhận 1/2 tài khoản có hai lượt lần đầu ở hai giải, CLB còn lại không có phản hồi. Hai tiến trình và chạy lại chỉ gửi một lần mỗi CLB, giữ biên nhận qua rollback. Chưa UAT hay production.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-83ac434a3.sha256, SHA-256 22CA410E86EF5130C47769DAAEB43D4F547A19DBDAFC008036491A85280C6A7A. Ảnh trong vp-owner-route-qFJp4B cùng thư mục.
