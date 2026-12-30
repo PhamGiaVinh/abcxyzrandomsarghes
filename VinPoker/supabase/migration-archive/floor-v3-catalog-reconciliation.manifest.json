@@ -10307,6 +10307,12 @@
       "filename": "20270128000361_tracker_voice_explicit_muck.sql",
       "sha256": "a44089919919e9d71d6275d0ee6b5681f2ba655e2ac188fedc16ce07e1c92a4c",
       "domain": "tracker-voice-explicit-muck"
+    },
+    {
+      "version": "20270129004841",
+      "filename": "20270129004841_chat_inbox_summary_v1.sql",
+      "sha256": "e88885d0233929a4b7f0b2927ae312335871b789373b7028cbe9986f612f60f8",
+      "domain": "chat-inbox-summary"
     }
   ],
   "floorActiveAllowlist": [
