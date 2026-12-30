@@ -1,3 +1,4 @@
+import { useFinanceExport } from "./useFinanceExport";
 import {useState} from "react";
 import {useTranslation} from "react-i18next";
 import {ArrowLeftRight, Download} from "lucide-react";
@@ -70,6 +71,7 @@ function Comparison({summary,from,to,clubFilter,loading,updatedAt,reference}:Pro
   const {t,i18n}=useTranslation();
   const prior=useClubFinanceSummary({...reference,clubFilter});
   const [filter,setFilter]=useState("");
+  const canExport=useFinanceExport(loading || prior.loading,updatedAt,prior.updatedAt);
   const before=prior.summary;
   if(prior.error || (!before && !prior.loading))return <p role="alert">{t("compare.invalid")}</p>;
   if(!before)return <p role="status">{t("liveFinance.sync")}</p>;
@@ -84,7 +86,6 @@ function Comparison({summary,from,to,clubFilter,loading,updatedAt,reference}:Pro
   const date=new Intl.DateTimeFormat(i18n.language,{dateStyle:"medium",timeZone:"UTC"});
   const period=(a:string,b:string)=>date.format(new Date(a))+" – "+date.format(new Date(b));
   const primary=period(from,to),secondary=period(reference.from,reference.to);
-  const canExport=()=>!loading && !prior.loading && navigator.onLine && [updatedAt,prior.updatedAt].every(v=>v!==undefined && Date.now()-v<15000);
   const download=()=>{
     if(!canExport())return;
     exportToExcel(rows,[

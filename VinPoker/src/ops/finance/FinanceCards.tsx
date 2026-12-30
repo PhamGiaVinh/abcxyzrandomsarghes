@@ -1,3 +1,4 @@
+import { financeFreshMs } from "./useFinanceExport";
 import { Fragment, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown } from "lucide-react";
@@ -150,7 +151,7 @@ export function ReportFreshness({ loading, updatedAt }: { loading: boolean; upda
       document.removeEventListener("visibilitychange", refresh);
     };
   }, []);
-  const stale = updatedAt !== undefined && now - updatedAt >= 15000;
+  const stale = updatedAt !== undefined && now - updatedAt >= financeFreshMs;
   return <p className="text-xs tabular-nums">
     {!online ? t("liveFinance.offline") : stale ? t("liveFinance.stale") : loading ? t("liveFinance.sync") : t("liveFinance.received")}
     {updatedAt !== undefined && " · " + new Date(updatedAt).toLocaleTimeString(i18n.language)}
