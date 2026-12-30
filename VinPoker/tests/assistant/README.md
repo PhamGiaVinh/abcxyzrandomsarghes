@@ -4168,3 +4168,11 @@ Giao diện so mã đăng ký bot trong ngày với nhóm phí theo ngày bắt 
 - Hai ca mới đỏ trước sửa, sau sửa Vitest OwnerSupportDay 273/273, tsc tsconfig.assistant-owner.json và Vite 1798625244214 đạt. Có kiểm hai nhóm cùng số lượng nhưng khác mã.
 - --archived-owner-http với PostgreSQL 17 và PostgREST 14.1 cục bộ, Auth và Telegram mô phỏng, lịch sử TEST giả. 390/820/1440 px khớp 2/3 mã. Đơn bot ngày gồm đăng ký mới và re-entry (rake 24.000 ₫). Nhóm phí bot thêm lượt đầu hôm trước (36.000 ₫). Chốt đăng ký mọi kênh gồm cả lượt thủ công, 4 lượt của 3 khách (48.000 ₫). Chốt lặp không đổi bản ghi và CLB khác bị từ chối. Chưa kiểm chốt kết quả cuối giải nhiều ngày. Kế thừa AI-off 2419732b8 do không đổi DB, chưa UAT hoặc production.
 - D:/wt/vp-ai-deno-cache/continue-1230/ gồm multiday-route-20261230170814.log, vp-owner-route-YBAfym/multiday-390.png và evidence-6905aa183.sha256 (1066 tệp, SHA-256 chỉ mục 1973F21A98ED3DCF6B79DF51E626F65EAEC9156A9C7DBF7A7C104A9A76F809DA).
+
+### VP-AI-07 · Payout cá nhân trước bản chốt toàn giải · a103b24c5
+
+Migration chờ duyệt 20270130000054_assistant_individual_payout.sql và ROLLBACK tương ứng. Hàm đọc kiểm tra sự kiện, giải cuối, lượt thi đấu, ghế lịch sử, kết quả và biên nhận trước khi dùng nghĩa vụ INDIVIDUAL từ sổ kế toán. Sau chốt chỉ đọc GLOBAL. Không thay đổi đường chi, Edge hay cờ.
+
+- Kiểm kê và SHA-256 SQL 2/2. Hai ca giao diện mới đỏ trước sửa, sau đó Vitest OwnerSupportDay 279/279, tsc tsconfig.assistant-owner.json và Vite 1798625744605 đạt. Nhánh có biên nhận đã chi mới kiểm ở mức giao diện.
+- PostgreSQL 17 và PostgREST 14.1 cục bộ, Auth và Telegram mô phỏng. Dữ liệu lịch sử TEST giả cho 400.000 ₫ thường và 250.000 ₫ cá nhân, hiển thị tổng 650.000 ₫ trên 390/820/1440 px. Cùng mã tham gia có trong GLOBAL giả 750.000 ₫, tổng thành 1.150.000 ₫. Kiểm đọc lặp, không trả mã khách và hoàn tác về định nghĩa cũ. Chưa chạy chốt giải cuối hay chi trả thật. AI-off đạt sau 211 migration với 69 bảng bị khóa. Chưa UAT hoặc production.
+- D:/wt/vp-ai-deno-cache/continue-1230/ gồm individual-route-20261230171650.log, individual-off-20261230171339.log, vp-owner-route-JolsoS/individual-390.png và evidence-a103b24c5.sha256 (1070 tệp, SHA-256 chỉ mục 3A5832019FCBE0DF96A0A026D0D3CFEFA2C56AD9A9B825BA8FB9FD5836C0A695).
