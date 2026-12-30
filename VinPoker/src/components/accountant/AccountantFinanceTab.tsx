@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, ReceiptText } from "lucide-react";
 import { formatVND } from "@/lib/format";
 import { useFinanceSummaryRpcOnly } from "@/hooks/accountant/useFinanceSummaryRpcOnly";
+import { PtCashSources } from './PtCashSources';
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,7 +25,7 @@ function shiftYM(year: number, month: number, delta: number): { year: number; mo
  * calendar-date finance RPC the owner cockpit reads; includes the clubExpenses cost line).
  * No write controls; numbers of an un-closed period are provisional by doctrine.
  */
-export function AccountantFinanceTab({ clubId }: { clubId: string | null }) {
+export function AccountantFinanceTab({ clubId, cashActor }: { clubId: string | null; cashActor?:string }) {
   const { t } = useTranslation();
   const [ym, setYM] = useState(currentYM);
   const { from, to } = useMemo(() => {
@@ -54,6 +55,7 @@ export function AccountantFinanceTab({ clubId }: { clubId: string | null }) {
         </div>
       </div>
 
+      {cashActor && clubId && <PtCashSources actor={cashActor} club={clubId} month={from.slice(0,7)}/>}
       {q.isLoading ? (
         <div className="grid gap-3 sm:grid-cols-3">
           {[0, 1, 2].map((i) => (

@@ -1,3 +1,5 @@
+import { FEATURES } from "@/lib/featureFlags";
+import { usePayrollActions } from "./PayrollDelegation";
 import { startLiveReportRefresh } from "@/lib/liveReportRefresh";
 import { observeTrackerContextRead } from "@/lib/tournament/observeTrackerContextRead";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -102,9 +104,13 @@ function fmtHMS(ms: number): string {
 }
 
 export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, finalizeStatements = false, ownerClubIds }: Props) {
-  const { isAdmin, isClubAdmin, isClubOwner } = useAuth();
+  const { user, isAdmin, isClubAdmin, isClubOwner } = useAuth();
   const [clubFilter, setClubFilter] = useState<string>(clubIds[0] ?? "");
   const activeClubId = clubFilter || clubIds[0] || "";
+
+  const scoped = finalizeStatements && ownerClubIds !== undefined && FEATURES.ptStatementDelegation
+    && FEATURES.payrollDelegation && FEATURES.ptCashSources;
+  const {rights} = usePayrollActions(scoped ? activeClubId : "", user?.id, null, null);
 
   const [dealers, setDealers] = useState<PtDealer[]>([]);
   const [loading, setLoading] = useState(false);
@@ -136,7 +142,7 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
   const [policyAcknowledged, setPolicyAcknowledged] = useState(false);
   const [savingPolicy, setSavingPolicy] = useState(false);
   const policySubmitRef = useRef(false);
-  const canFinalizeForClub = isAdmin || isClubAdmin || (ownerClubIds ? ownerClubIds.includes(activeClubId) : isClubOwner);
+  const canFinalizeForClub = scoped ? rights?.owner === true && !readOnly : isAdmin || isClubAdmin || (ownerClubIds ? ownerClubIds.includes(activeClubId) : isClubOwner);
   const canManagePolicy = !readOnly && canFinalizeForClub;
   const activeClub = clubs.find((club) => club.id === activeClubId) ?? null;
 
@@ -456,9 +462,9 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
                     </Button>
                   )}
                 </div>
-                {finalizeStatements && !readOnly && <PtStatementControl
+                {finalizeStatements && (scoped ? !!rights : !readOnly) && <PtStatementControl
                   clubId={activeClubId} dealerId={d.dealer_id} dealerName={d.full_name} onFinalized={() => { void fetchData(); }}
-                  canFinalize={canFinalizeForClub}
+                  canFinalize={canFinalizeForClub} canPay={scoped ? rights?.pay === true : canFinalizeForClub && !readOnly} showSource={scoped}
                 />}
               </div>
             );
