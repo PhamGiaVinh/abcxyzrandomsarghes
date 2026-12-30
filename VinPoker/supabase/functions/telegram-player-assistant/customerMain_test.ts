@@ -528,3 +528,65 @@ Deno.test("already stopped customer instance neither polls nor restarts", async 
     globalThis.fetch = original;
   }
 });
+
+for (const lane of ["auto", "staff"]) {
+  for (const stage of ["paused", "bad-setting", "claim", "authorize", "send"]) {
+    if (stage === "authorize" && lane !== "staff") continue;
+    Deno.test("pause only " + lane + " replies at " + stage, async () => {
+      const key = "VP_CUSTOMER_" + lane.toUpperCase() + "_REPLIES_ENABLED";
+      const paused = stage === "paused" || stage === "bad-setting";
+      const env = { ...settings, [key]: stage === "bad-setting" ? "yes" : paused ? "false" : "true" };
+      const bot = fixture(), stop = new AbortController();
+      const service = await customerService(k => env[k], () => bot);
+      if (!service) throw Error("service disabled");
+      const original = globalThis.fetch;
+      const claims: string[] = [], sent: string[] = [], finished: string[] = [];
+      const timeout = setTimeout(() => stop.abort(), 3000);
+      bot.api.config.use((_prev, method, payload) => {
+        if (method !== "sendMessage" || !("chat_id" in payload)) throw Error("unexpected send");
+        const source = payload.chat_id === 81 ? "auto" : "staff";
+        sent.push(source);
+        if (lane === source && stage === "send") env[key] = "false";
+        return Promise.resolve({ok:true,result:{chat:{type:"private",id:payload.chat_id},message_id:71}}) as never;
+      });
+      try {
+        globalThis.fetch = (url, init) => {
+          const op = String(url).split("/").pop()!;
+          const source = op.includes("staff") ? "staff" : "auto";
+          if (op.startsWith("assistant_claim_")) {
+            if (paused && source === "auto" && claims.includes(source)) {
+              stop.abort();
+              return Promise.resolve(Response.json(null));
+            }
+            claims.push(source);
+            if (lane === source && stage === "claim") env[key] = "false";
+            return Promise.resolve(Response.json({
+              state: "sending", attempt: source, botId: 12,
+              ...(source === "staff" ? {chatId:82,key:crypto.randomUUID(),text:"staff"} :
+                {chatId:81,key:"12:12",locale:"vi",answers:["auto"],needsStaff:false}),
+            }));
+          }
+          if (op === "assistant_authorize_staff_reply") {
+            if (stage === "authorize") env[key] = "false";
+            return Promise.resolve(Response.json(true));
+          }
+          const body = JSON.parse(String((init as RequestInit).body));
+          if (!op.startsWith("assistant_finish_") || body.p_attempt !== source) throw Error("wrong receipt");
+          finished.push(source + "/" + body.p_message);
+          if (source === "staff") stop.abort();
+          return Promise.resolve(new Response(null, {status:204}));
+        };
+        await service.run(stop.signal);
+        const active = ["auto","staff"].filter(s => !paused || s !== lane);
+        const delivered = active.filter(s => s !== lane || stage === "send");
+        if (claims.join() !== active.join() || sent.join() !== delivered.join() ||
+          finished.join() !== active.map(s => s + "/" + (delivered.includes(s) ? 71 : null)).join()) {
+          throw Error(JSON.stringify({claims,sent,finished}));
+        }
+      } finally {
+        clearTimeout(timeout);
+        globalThis.fetch = original;
+      }
+    });
+  }
+}

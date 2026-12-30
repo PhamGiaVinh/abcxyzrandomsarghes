@@ -53,6 +53,10 @@ export async function customerService(
   const bot = makeBot(required("VP_CUSTOMER_BOT_TOKEN"));
   await bot.init();
   if (bot.botInfo.id !== customer) throw Error("wrong customer bot");
+  // Existing reply queues inherit the bot switch unless explicitly configured.
+  // A malformed override must never start sending.
+  const repliesEnabled = (lane: "AUTO" | "STAFF") => () =>
+    (env("VP_CUSTOMER_" + lane + "_REPLIES_ENABLED") ?? "true") === "true";
   const campaigns = flag("PRIVATE_CAMPAIGNS");
   const reminders = flag("REMINDERS");
   const app = createCustomerRuntime({
@@ -75,6 +79,8 @@ export async function customerService(
     journeyEnabled: flag("JOURNEY"),
     bundleEnabled: flag("BUNDLE"),
     privateCampaignsEnabled: campaigns,
+    autoRepliesEnabled: repliesEnabled("AUTO"),
+    staffRepliesEnabled: repliesEnabled("STAFF"),
   });
   return {
     handle(req: Request) {

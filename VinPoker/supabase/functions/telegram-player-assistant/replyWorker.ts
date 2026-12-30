@@ -11,7 +11,7 @@ export function createReplyWorker(
   bot: Bot,
   clubId: string,
   request: (path: string, init: RequestInit) => Promise<Response>,
-  enabled: () => boolean = () => true,
+  enabled: (lane: "staff" | "auto") => boolean = () => true,
 ) {
   if (!bot.isInited() || !clubId.trim()) throw Error("missing bot binding");
   const botId = bot.botInfo.id;
@@ -37,12 +37,12 @@ export function createReplyWorker(
     let message: number | null = null;
     try {
       // Close claimed work without a success receipt if disabled during the RPC.
-      if (enabled() !== true) throw Error("dispatch disabled");
+      if (enabled(finish === "finish_staff" ? "staff" : "auto") !== true) throw Error("dispatch disabled");
       if (finish === "finish_staff") {
         const approved = await rpc("authorize_staff", {
           p_bot: botId, p_chat: item.chatId, p_key: item.key, p_attempt: item.attempt,
         });
-        if (await approved.json() !== true || enabled() !== true) throw Error("staff delivery stopped");
+        if (await approved.json() !== true || enabled("staff") !== true) throw Error("staff delivery stopped");
       }
       const receipt = await bot.api.sendMessage(item.chatId, text, {
         ...(buttons ? { reply_markup: buttons } : {}),
@@ -65,6 +65,7 @@ export function createReplyWorker(
   }
   return {
     async dispatchStaffOne() {
+      if (enabled("staff") !== true) return "disabled";
       const item = await (await rpc("claim_staff", { p_bot: botId })).json();
       if (item === null) return "empty";
       if (item?.state === "suppressed") return "suppressed";
@@ -108,6 +109,7 @@ export function createReplyWorker(
       });
     },
     async dispatchOne() {
+      if (enabled("auto") !== true) return "disabled";
       const item = await (await rpc("claim", { p_bot: botId })).json();
       if (item === null) return "empty";
       if (item?.state === "suppressed") return "suppressed";

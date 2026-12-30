@@ -248,11 +248,14 @@ if (Deno.args[0] === "reminder") {
   };
   for (const n of [1, 2]) {
     const { bot, sent } = offline(720 + n, decide ? 301 : 101);
+    let auto = true;
     const runtime = createCustomerRuntime({
       ...config,
       bot,
       clubId: club(n),
       ticketEnabled: () => true,
+      autoRepliesEnabled: () => auto,
+      staffRepliesEnabled: () => false,
     });
     for (const [i, [locale, action]] of probes.entries()) {
       const id = 489 + i;
@@ -285,6 +288,13 @@ if (Deno.args[0] === "reminder") {
             body: JSON.stringify(update),
           }),
         );
+        if (!attempt) {
+          auto = false;
+          if (await runtime.dispatchOne() !== "disabled" || sent.length !== i) {
+            throw Error("paused auto queue consumed work");
+          }
+          auto = true;
+        }
         if (
           !response.ok ||
           await runtime.dispatchOne() !== (attempt ? "empty" : "accepted") ||
@@ -309,7 +319,10 @@ if (Deno.args[0] === "reminder") {
   }
 } else if (Deno.args[0] === "staff") {
   const { bot, sent } = offline(721, 501);
-  const runtime = createCustomerRuntime({ ...config, bot, clubId: club(1) });
+  let staff = false;
+  const runtime = createCustomerRuntime({
+    ...config, bot, clubId: club(1), staffRepliesEnabled: () => staff,
+  });
   const other = offline(722);
   const foreign = createCustomerRuntime({
     ...config,
@@ -320,6 +333,10 @@ if (Deno.args[0] === "reminder") {
     throw Error("other inbox");
   }
   for (let i = 0; i < 12; i++) {
+    staff = false;
+    if (await runtime.dispatchStaffOne() !== "disabled" || sent.length !== i ||
+      await runtime.dispatchOne() !== "empty") throw Error("staff pause crossed queues");
+    staff = true;
     if (await runtime.dispatchStaffOne() !== "accepted") {
       throw Error("staff receipt");
     }
@@ -365,7 +382,7 @@ if (Deno.args[0] === "reminder") {
     throw Error("bot replied during takeover");
   }
   console.log(
-    "PASS 12 protected staff deliveries and duplicate customer replies during takeover",
+    "PASS 12 protected staff deliveries and duplicate customer replies during takeover after queue pause and resume",
   );
 } else if (Deno.args[0] === "browser-reply") {
   const uncertain = Deno.args[1] === "unknown";

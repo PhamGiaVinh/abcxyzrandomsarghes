@@ -10,12 +10,14 @@ type Config = Parameters<typeof createServerWebhook>[0] & {
   token: string;
   enabled: () => boolean;
   privateCampaignsEnabled?: () => boolean;
+  autoRepliesEnabled?: () => boolean;
+  staffRepliesEnabled?: () => boolean;
 };
 
 // One dedicated customer bot per binding. Expose only webhook to Telegram.
 // The private worker is invoked independently by the server.
 export function createCustomerRuntime(
-  { origin, token, enabled, privateCampaignsEnabled, ...config }: Config,
+  { origin, token, enabled, privateCampaignsEnabled, autoRepliesEnabled, staffRepliesEnabled, ...config }: Config,
 ) {
   const request = createClubTransport(origin, token);
   const active = (tool?: () => boolean) => () =>
@@ -44,7 +46,10 @@ export function createCustomerRuntime(
     }
     return request(path, init);
   });
-  const worker = createReplyWorker(config.bot, config.clubId, request, enabled);
+  const worker = createReplyWorker(config.bot, config.clubId, request, (lane) => {
+    const check = lane === "staff" ? staffRepliesEnabled : autoRepliesEnabled;
+    return enabled() === true && (check === undefined || check() === true);
+  });
   const campaignsOn = () =>
     enabled() === true && privateCampaignsEnabled?.() === true;
   const dispatch = createPrivateSender(
@@ -78,13 +83,7 @@ export function createCustomerRuntime(
       }
     },
     dispatchReminder: () => sendReminder(config.bot, config.clubId, active(config.remindersEnabled), request),
-    async dispatchStaffOne() {
-      if (enabled() !== true) return "disabled";
-      return await worker.dispatchStaffOne();
-    },
-    async dispatchOne() {
-      if (enabled() !== true) return "disabled";
-      return await worker.dispatchOne();
-    },
+    dispatchStaffOne: worker.dispatchStaffOne,
+    dispatchOne: worker.dispatchOne,
   };
 }
