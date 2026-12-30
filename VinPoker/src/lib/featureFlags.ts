@@ -79,6 +79,10 @@ export const FEATURES = {
   chatReminders: false, // Pending 4849 and owner approval
   ownerFlightEntrySummary: false,
   ownerFlightEntryDetail: false, // Owner-only, requires reviewed 4831 and 4846.
+  staffPtFund: false, // requires 4839 and controlled activation
+  ptStatementDelegation: false, // 4838, payrollDelegation and ptCashSources required
+  ptCashSources: false, // 4837 and controlled release required
+  payrollDelegation: false, // 4836 and owner release required
   chatReplies: false, // Requires reviewed 4843 and verified message policies.
   bookingSupportImages: false, // Private support reads require 4832, 4833 and 4840.
   bookingPersonalReads: false, // Requires 4842 and chatInboxSummary
