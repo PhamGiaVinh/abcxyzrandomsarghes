@@ -1993,6 +1993,8 @@
     "close": "关闭任务",
     "transfer": "转交",
     "history": "历史记录",
+    "offline": "网络已断开。重新连接后将自动刷新任务列表。",
+    "draftRestored": "已恢复草稿。请在报告完成前核对凭证编号。",
     "evidence": "凭证编号",
     "unavailable": "人员已停用"
   },

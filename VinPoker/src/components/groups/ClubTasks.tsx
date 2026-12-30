@@ -84,23 +84,40 @@ export function TaskWorkspace(props:WorkspaceProps){
 function ScopedTasks({club,booking,origin,composerRef}:WorkspaceProps){
   const label=useLabels();
   const [data,setData]=useState<Board>();
-  const [error,setError]=useState(false);
+  const [error,setError]=useState<false|true|"offline">(false);
   const [status,setStatus]=useState('');
   const [busy,setBusy]=useState(false);
   const locked=useRef(false),epoch=useRef(0),live=useRef(false);
+  // Keep local evidence while the board is hidden. The enclosing workspace
+  // remounts on account, session, club or source changes.
+  const notes=useRef(new Map<string,string>());
   const pending=useRef(new Map<string,string>());
   async function read(){
+    if(document.hidden||!navigator.onLine)return;
+    setError(false);
     const e=++epoch.current;
     try{
       const next=board.parse(await rpc('club_task_board_v1',{p_club:club}));
       if(next.club!==club)throw new Error('task_scope');
-      if(live.current&&epoch.current===e){setData(next);setError(false)}
-    }catch{if(live.current&&epoch.current===e){setData(undefined);setError(true)}}
+      if(!live.current||epoch.current!==e||document.hidden||!navigator.onLine)return;
+      if(notes.current.size){
+        const allowed=new Set(next.tasks.filter(t=>t.mine&&t.state==='working').map(taskKey));
+        for(const key of notes.current.keys())if(!allowed.has(key))notes.current.delete(key);
+      }
+      setData(next);
+      setError(false);
+    }catch{
+      if(live.current&&epoch.current===e){
+        notes.current.clear();
+        setData(undefined);
+        setError(true);
+      }
+    }
   }
   useEffect(()=>{
     live.current=true;
     const refresh=()=>{
-      if(document.hidden||!navigator.onLine){epoch.current++;setData(undefined);setError(!navigator.onLine)}
+      if(document.hidden||!navigator.onLine){epoch.current++;setData(undefined);setError(navigator.onLine?false:"offline")}
       else if(!locked.current)void read();
     };
     refresh();
@@ -137,6 +154,7 @@ function ScopedTasks({club,booking,origin,composerRef}:WorkspaceProps){
       locked.current=false;setBusy(false);
     }
   };
+  if(error==="offline")return <p role="status" className="py-2 text-sm text-muted-foreground">{label("offline")}</p>;
   if(error)return <Button variant="outline" onClick={()=>void read()}>{label('retry')}</Button>;
   if(!data||(booking||origin)&&!data.people.length)return null;
   return <fieldset disabled={busy} className="min-w-0 space-y-3">
@@ -145,7 +163,7 @@ function ScopedTasks({club,booking,origin,composerRef}:WorkspaceProps){
     {!booking&&!origin&&<>
       {data.owner&&<LeadSettings people={data.people} run={run}/>}
       {!data.tasks.length&&<p className="text-sm text-muted-foreground">{label('empty')}</p>}
-      {data.tasks.length>0&&<TaskList tasks={data.tasks} people={data.people} run={run}/>}
+      {data.tasks.length>0&&<TaskList notes={notes.current} tasks={data.tasks} people={data.people} run={run}/>}
     </>}
   </fieldset>;
 }
@@ -264,21 +282,18 @@ function LeadSettings({people,run}:Controls){
   </details>;
 }
 function taskCode(task:Task){return 'TASK-'+String(task.code).padStart(6,'0')}
-function taskKey(task:Task){return task.id+':'+task.revision}
+function taskKey(task:Task){
+  return JSON.stringify([task.id,task.revision,task.member,task.dept,task.mine,task.state]);
+}
 // The board joins on member, account, club and department. A relinked
 // staff ID alone must never imply the replacement has accepted this task.
 function needsHandoff(task:Task){
   return task.manager&&!task.mine&&task.name===null&&['assigned','accepted','working','help'].includes(task.state);
 }
-function TaskList({tasks,people,run}:Controls&{tasks:Task[]}){
+function TaskList({tasks,people,run,notes}:Controls&{tasks:Task[];notes:Map<string,string>}){
   const label=useLabels();
   const [query,setQuery]=useState('');
   const [filter,choose]=useState('openTasks');
-  const notes=useRef(new Map<string,string>());
-  useLayoutEffect(()=>{
-    const allowed=new Set(tasks.filter(t=>t.mine&&t.state==='working').map(taskKey));
-    for(const key of notes.current.keys())if(!allowed.has(key))notes.current.delete(key);
-  },[tasks]);
   const now=Date.now(); // Display only. The board refreshes every 15 seconds.
   const overdue=(task:Task)=>!!task.due&&Date.parse(task.due)<now&&['assigned','accepted','working','help'].includes(task.state);
   const match=foldChatSearch(query.trim());
@@ -309,7 +324,7 @@ function TaskList({tasks,people,run}:Controls&{tasks:Task[]}){
     </div>
     {!groups[active].length&&<p role="status" className="py-3 text-sm text-muted-foreground">{label('noMatch')}</p>}
     {groups[active].map(task=><TaskRow key={taskKey(task)} task={task} people={people} run={run}
-      late={overdue(task)} notes={notes.current}/>)}
+      late={overdue(task)} notes={notes}/>)}
   </section>;
 }
 function TaskRow({people,run,task,late,notes}:Controls&{task:Task;late:boolean;notes:Map<string,string>}){
@@ -320,6 +335,7 @@ function TaskRow({people,run,task,late,notes}:Controls&{task:Task;late:boolean;n
   const label=useLabels();
   const [chosen,choose]=useState<Board['people'][number]>();
   const [evidence,setEvidence]=useState(()=>notes.get(taskKey(task))??'');
+  const [restored,setRestored]=useState(!!evidence);
   const actions:Record<string,string[]>={assigned:['accept'],accepted:['start'],working:['help','finish'],help:['resume']};
   const next=[...(task.mine?actions[task.state]??[]:[]),...(task.manager&&task.state==='finished'?['verify']:task.manager&&task.state==='verified'?['close']:[])];
   const handoff=needsHandoff(task);
@@ -348,7 +364,18 @@ function TaskRow({people,run,task,late,notes}:Controls&{task:Task;late:boolean;n
       <Clock3 aria-hidden className="size-4 shrink-0"/>{label(late?'overdue':'due')} · {format(task.due)}
     </time>}
     {task.state==='finished'&&proof&&<p className="rounded-lg bg-muted p-2 text-sm">{label('evidence')} · {proof}</p>}
-    {next.includes('finish')&&<input className={field} maxLength={500} value={evidence} placeholder={label('evidence')} aria-label={label('evidence')} onChange={e=>{const text=e.target.value;setEvidence(text);if(text)notes.set(taskKey(task),text);else notes.delete(taskKey(task))}}/>}
+    {next.includes('finish')&&<label className="grid min-w-0 gap-1 text-sm">
+      {label('evidence')}
+      <input className={field+' min-h-11 w-full'} maxLength={500} value={evidence}
+        aria-label={label('evidence')} onChange={e=>{
+          const text=e.target.value;
+          setEvidence(text);
+          setRestored(false);
+          if(text)notes.set(taskKey(task),text);
+          else notes.delete(taskKey(task));
+        }}/>
+      {restored&&<span role="status" className="text-xs text-muted-foreground">{label('draftRestored')}</span>}
+    </label>}
     <div className="flex flex-wrap gap-2">{next.map(action=><Button key={action} className="h-auto min-h-11 max-w-full whitespace-normal" variant={action==='help'?'outline':'default'} onClick={()=>void act(action)}>{label(action)}</Button>)}
       {task.manager&&actions[task.state]&&targets.length>0&&<>
         <select className={field} aria-label={label('transfer')} value={recipient?.id??''} onChange={e=>choose(targets.find(p=>p.id===e.target.value))}>

@@ -2152,6 +2152,8 @@
     "close": "Đóng việc",
     "transfer": "Chuyển người",
     "history": "Lịch sử",
+    "offline": "Mất kết nối. Danh sách công việc sẽ tự tải lại khi có mạng.",
+    "draftRestored": "Đã khôi phục bản nháp. Kiểm tra tham chiếu trước khi báo hoàn thành.",
     "evidence": "Tham chiếu chứng từ",
     "unavailable": "Nhân viên không còn hoạt động"
   },
