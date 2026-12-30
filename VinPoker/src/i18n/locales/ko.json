@@ -76,6 +76,11 @@
       "step1": "Checked in",
       "step2": "Working",
       "step3": "Shift ended",
+      "shiftStart": "근무 시작",
+      "arrival": "근무 체크인",
+      "pendingArrival": "근무 체크인 기록 없음",
+      "delay": "{{minutes}}분 지각",
+      "underMinute": "1분 미만 지각",
       "earliest": "Check-in opens",
       "latest": "Latest",
       "table": "Table"
