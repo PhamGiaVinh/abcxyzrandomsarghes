@@ -165,6 +165,18 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
         ],
         'DEALER FT DỰ TÍNH',
       );
+      if (summary.fnbAvailable) book.addSheet(
+        [{ clubScope, from, to, revenue: summary.revenue.fnb, cogs: summary.cost.fnbCogs, comp: summary.cost.compCogs }],
+        [
+          { header: "PHẠM VI CLB", get: r => r.clubScope },
+          { header: "TỪ NGÀY (UTC+7)", get: r => r.from },
+          { header: "ĐẾN NGÀY (UTC+7)", get: r => r.to },
+          { header: "DOANH THU F&B (₫)", get: r => r.revenue },
+          { header: "GIÁ VỐN F&B (₫)", get: r => r.cogs },
+          { header: "GIÁ VỐN HÀNG TẶNG (₫)", get: r => r.comp },
+        ],
+        "F&B THEO KỲ",
+      );
       book.save();
     } finally {
       exporting.current = false;
