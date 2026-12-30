@@ -78,6 +78,7 @@
       "step3": "Shift ended",
       "shiftStart": "เริ่มกะ",
       "arrival": "เช็กอินตามกะ",
+      "separateTimes": "เวลาเช็กอินตามกะและเวลาลงงานจะบันทึกแยกกัน",
       "pendingArrival": "ยังไม่ได้เช็กอินตามกะ",
       "delay": "สาย {{minutes}} นาที",
       "underMinute": "สายน้อยกว่า 1 นาที",

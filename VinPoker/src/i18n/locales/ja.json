@@ -78,6 +78,7 @@
       "step3": "Shift ended",
       "shiftStart": "開始時刻",
       "arrival": "シフト出勤",
+      "separateTimes": "シフトのチェックイン時刻と勤怠の打刻時刻は別々に記録されます。",
       "pendingArrival": "シフト出勤記録なし",
       "delay": "{{minutes}}分遅れ",
       "underMinute": "1分未満の遅れ",
