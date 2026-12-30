@@ -346,6 +346,8 @@
     "remove": "Delete"
   },
   "payFilters": {
+    "exported": "Excel file created for {{n}}/{{total}} dealers · {{month}}",
+    "exportFailed": "Could not create the Excel file. Try again.",
     "all": "All",
     "has_adjustments": "With adjustments",
     "high_ot": "OT ≥ 20 h",

@@ -346,6 +346,8 @@
     "remove": "Xóa"
   },
   "payFilters": {
+    "exported": "Đã tạo tệp Excel cho {{n}}/{{total}} dealer · {{month}}",
+    "exportFailed": "Không tạo được tệp Excel. Hãy thử lại.",
     "all": "Tất cả",
     "has_adjustments": "Có điều chỉnh",
     "high_ot": "OT ≥ 20 giờ",

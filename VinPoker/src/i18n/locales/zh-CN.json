@@ -346,6 +346,8 @@
     "remove": "删除"
   },
   "payFilters": {
+    "exported": "已生成 {{n}}/{{total}} 位荷官的 Excel 文件 · {{month}}",
+    "exportFailed": "无法创建 Excel 文件，请重试。",
     "all": "全部",
     "has_adjustments": "有调整",
     "high_ot": "加班 ≥ 20 小时",

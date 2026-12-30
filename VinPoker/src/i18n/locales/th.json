@@ -346,6 +346,8 @@
     "remove": "ลบ"
   },
   "payFilters": {
+    "exported": "สร้างไฟล์ Excel สำหรับดีลเลอร์ {{n}}/{{total}} คนแล้ว · {{month}}",
+    "exportFailed": "สร้างไฟล์ Excel ไม่สำเร็จ โปรดลองอีกครั้ง",
     "all": "ทั้งหมด",
     "has_adjustments": "มีรายการปรับ",
     "high_ot": "โอที ≥ 20 ชม.",
