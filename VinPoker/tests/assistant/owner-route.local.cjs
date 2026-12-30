@@ -429,6 +429,9 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       console.log("PASS native buy close, replay, separate all-channel and bot fees, foreign denied",width);
       await group.getByText("Xem sổ chi theo giải trong ngày",{exact:true}).click();
       await group.getByText("Đã trả · 25.000 ₫",{exact:true}).waitFor();
+      await group.getByText("Lương dealer bán thời gian đã trả · 71.000 ₫",{exact:true}).waitFor();
+      await group.getByText("Xem 1 phiếu lương",{exact:true}).click();
+      await group.getByText(/^Phiếu lương · /).waitFor();
       await group.getByText("Chưa trả · 12.000 ₫",{exact:true}).waitFor();
       assert.deepEqual(calls.slice(3),[["assistant_tour_expenses",args]]);
       const journal=responses[3];

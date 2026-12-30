@@ -160,6 +160,10 @@ const signed = z.number().int().safe();
 const expenses = z.object({
   club:z.string(), day:z.string().date(), revision:z.number().int(), tour:z.string().uuid(),
   asOf:z.string().datetime({offset:true}), paid:signed.nullable(), unpaid:signed.nullable(),
+  ptPaid:signed.positive().nullable(),
+  ptReceipts:z.array(z.object({
+    id:z.string().uuid(), session:z.string().uuid(), at:z.string().datetime({offset:true}), amount:signed.positive(),
+  }).strict()),
   rows:z.array(z.object({
     id:z.string().uuid(), category:z.enum(EXPENSE_CATEGORIES as [ExpenseCategory,...ExpenseCategory[]]),
     at:z.string().datetime({offset:true}), paid:z.boolean(), amount:signed.refine(n=>n!==0),
@@ -184,6 +188,11 @@ function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}:
         new Set(r.rows.map(x=>x.id)).size!==r.rows.length ||
         r.rows.some(x=>Date.parse(x.at)<Date.parse(start) || Date.parse(x.at)>=Date.parse(endExclusive) || x.adjusts===x.id))
         throw Error("Invalid expense scope");
+      const ptSum=r.ptReceipts.reduce((sum,x)=>sum+BigInt(x.amount),BigInt(0));
+      if (new Set(r.ptReceipts.map(x=>x.id)).size!==r.ptReceipts.length ||
+        r.ptReceipts.some(x=>Date.parse(x.at)<Date.parse(start) || Date.parse(x.at)>=Date.parse(endExclusive)) ||
+        (r.ptReceipts.length ? r.ptPaid===null || BigInt(r.ptPaid)!==ptSum : r.ptPaid!==null))
+        throw Error("Invalid PT receipts");
       for (const key of ["paid","unpaid"] as const) {
         const total=r[key];
         const sum=r.rows.reduce((n,x)=>x.paid===(key==="paid")?n+BigInt(x.amount):n,BigInt(0));
@@ -211,6 +220,20 @@ function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}:
               <ClubTime at={x.at} zone={zone} />
               <p>Chứng từ chi · {x.id}</p>
               {x.adjusts && <p>Điều chỉnh cho · {x.adjusts}</p>}
+            </li>)}
+          </ul>
+        </details>
+      </>}
+      {result.ptPaid===null ? <p>Chưa có phiếu lương dealer bán thời gian đủ căn cứ để gắn với giải.</p> : <>
+        <p>Lương dealer bán thời gian đã trả · {result.ptPaid.toLocaleString("vi-VN")} ₫</p>
+        <p>Chỉ gồm phiếu trả trong ngày cho một khoảng làm việc tại một phiên bàn đã đóng của giải trong ngày. Khoản này có thể trùng sổ chi nên được trình bày riêng.</p>
+        <details>
+          <summary className="cursor-pointer py-2">Xem {result.ptReceipts.length} phiếu lương</summary>
+          <ul className="max-h-64 overflow-auto break-all">
+            {result.ptReceipts.map(x=><li key={x.id} className="py-2">
+              <p>{x.amount.toLocaleString("vi-VN")} ₫ · <ClubTime at={x.at} zone={zone} /></p>
+              <p>Phiếu lương · {x.id}</p>
+              <p>Phiên bàn · {x.session}</p>
             </li>)}
           </ul>
         </details>

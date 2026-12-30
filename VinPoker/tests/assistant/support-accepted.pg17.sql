@@ -77,6 +77,33 @@ BEGIN
    IF (SELECT count(*) FROM public.get_club_expenses(a,hi-interval '24 hours',hi+interval '1 second') s,
        LATERAL jsonb_array_elements(s->'rows'))<>5 THEN RAISE EXCEPTION 'expense setup'; END IF;
    RESET ROLE;
+   -- Synthetic historical payments only. The saved sum differs from the display rate.
+   DECLARE tbl uuid; sess uuid:=gen_random_uuid(); dealer uuid:=gen_random_uuid();
+     att uuid:=gen_random_uuid(); t0 timestamptz:=hi-interval '4 hours'; t1 timestamptz:=hi-interval '3 hours';
+     part jsonb;
+   BEGIN
+     SELECT g.id INTO STRICT tbl FROM public.game_tables g WHERE g.club_id=a AND NOT EXISTS(
+       SELECT FROM public.table_sessions s WHERE s.game_table_id=g.id AND s.opened_at<t1 AND (s.closed_at IS NULL OR s.closed_at>t0))
+       ORDER BY g.table_number,g.id LIMIT 1;
+     INSERT INTO public.table_sessions(id,club_id,game_table_id,session_type,tournament_id,opened_at,closed_at)
+       VALUES(sess,a,tbl,'tournament',tour,t0,t1);
+     INSERT INTO public.dealers(id,club_id,full_name,status) VALUES(dealer,a,'TEST private dealer','active');
+     INSERT INTO public.dealer_attendance(id,dealer_id,shift_date,status,current_state,check_in_time,check_out_time)
+       VALUES(att,dealer,d,'checked_out','checked_out',t0,t1);
+     INSERT INTO public.dealer_assignments(attendance_id,table_id,assigned_at,released_at,status,swing_due_at,dealer_id,club_id,table_session_id)
+       VALUES(att,tbl,t0,t1,'completed',t1,dealer,a,sess);
+     part:=jsonb_build_object('attendance_id',att,'segment_start',t0,'segment_end',t1);
+     INSERT INTO public.dealer_pt_wage_payments(dealer_id,club_id,amount_vnd,minutes_paid,hourly_rate_vnd_snapshot,
+       covered_from,covered_to,paid_at,paid_by,created_by,idempotency_key,voided_at,accrual_policy_snapshot)
+     SELECT dealer,a,71000+n,60,80000,t0,t1,CASE WHEN n=4 THEN hi ELSE t1+n*interval '1 minute' END,
+       owner_a,owner_a,'test-pt-'||n,CASE WHEN n=1 THEN t1+interval '5 minutes' END,
+       jsonb_build_object('rate_segments',CASE n
+         WHEN 2 THEN jsonb_build_array(part,part||jsonb_build_object('attendance_id',gen_random_uuid()))
+         WHEN 3 THEN jsonb_build_array(part||jsonb_build_object('segment_start','invalid'))
+         WHEN 5 THEN jsonb_build_array(part||jsonb_build_object('segment_end',hi))
+         ELSE jsonb_build_array(part) END)
+       FROM generate_series(0,5) n;
+   END;
  END;
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at)
  VALUES('422:71',a,951,'vi','[]',true,'accepted',71,hi-interval '1 minute',hi),
@@ -92,6 +119,23 @@ BEGIN
  BEGIN
    SELECT value::uuid INTO STRICT tour FROM (SELECT DISTINCT value FROM jsonb_each_text(snap#>'{registrations,botTours}')) t;
    journal:=public.assistant_tour_expenses(a,d,1,tour);
+   IF journal->>'ptPaid' IS DISTINCT FROM '71000' OR jsonb_array_length(journal->'ptReceipts') IS DISTINCT FROM 1
+     OR journal#>>'{ptReceipts,0,amount}' IS DISTINCT FROM '71000'
+   THEN RAISE EXCEPTION 'PT receipt attribution'; END IF;
+   -- Reject attribution after a correction. Roll back only this synthetic change.
+   BEGIN
+     RESET ROLE;
+     INSERT INTO public.dealer_assignment_corrections(club_id,affected_table_ids,affected_attendance_ids,
+       affected_dealer_ids,effective_at,reason,before_snapshot,after_snapshot,diff)
+     SELECT a,ARRAY[x.table_id],ARRAY[x.attendance_id],ARRAY[x.dealer_id],x.assigned_at,
+       'TEST corrected shift','{}','{}','{}' FROM public.dealer_assignments x
+       WHERE x.table_session_id=(journal#>>'{ptReceipts,0,session}')::uuid;
+     SET LOCAL ROLE authenticated;
+     IF NOT (public.assistant_tour_expenses(a,d,1,tour) @> '{"ptPaid":null,"ptReceipts":[]}'::jsonb)
+     THEN RAISE EXCEPTION 'corrected shift attributed'; END IF;
+     RAISE SQLSTATE 'Z0001';
+   EXCEPTION WHEN SQLSTATE 'Z0001' THEN NULL;
+   END;
    IF journal->>'paid' IS DISTINCT FROM '25000' OR journal->>'unpaid' IS DISTINCT FROM '12000'
      OR jsonb_array_length(journal->'rows')<>3 OR journal::text LIKE '%TEST private%'
      OR journal#>>'{rows,1,adjusts}' IS DISTINCT FROM journal#>>'{rows,0,id}'

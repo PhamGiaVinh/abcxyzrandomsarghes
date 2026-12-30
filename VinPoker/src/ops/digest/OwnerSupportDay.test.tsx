@@ -590,16 +590,19 @@ it.each(["initial","reentry","wrongKind","late","missing","review"])("checks con
   else await screen.findByText(/Chưa xác minh được phí qua bot/);
 });
 
-it.each(["ok","empty","duplicate","wrongTotal","wrongDay","late","denied"])("reads scoped tour expenses · %s", async mode => {
+it.each(["ok","empty","duplicate","wrongTotal","wrongDay","late","denied","ptDuplicate","ptTotal","ptLate"])("reads scoped tour expenses · %s", async mode => {
   render(panel());
   const tour=crypto.randomUUID(), receipt=crypto.randomUUID();
   rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
   load();
   fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+  const pt={id:crypto.randomUUID(),session:crypto.randomUUID(),amount:71000,at:mode==="ptLate"?data.endExclusive:data.start};
   const row={id:receipt,category:"marketing",amount:30000,paid:true,at:mode==="late"?data.endExclusive:data.start};
   rpc.mockResolvedValueOnce(mode==="denied"?{status:403,error:{code:"42501"}}:{data:{
     club:"a",day:mode==="wrongDay"?"2026-11-30":day,revision:1,tour,asOf:data.generatedAt,
     paid:mode==="empty"?null:mode==="wrongTotal"?20000:mode==="duplicate"?60000:30000,
+    ptPaid:mode==="empty"?null:mode==="ptTotal"?70000:mode==="ptDuplicate"?142000:71000,
+    ptReceipts:mode==="empty"?[]:mode==="ptDuplicate"?[pt,pt]:[pt],
     unpaid:mode==="empty"?null:0,rows:mode==="empty"?[]:mode==="duplicate"?[row,row]:[row]
   }});
   fireEvent.click(screen.getByText("Xem sổ chi theo giải trong ngày"));
@@ -607,6 +610,8 @@ it.each(["ok","empty","duplicate","wrongTotal","wrongDay","late","denied"])("rea
   if (mode==="ok") {
     await screen.findByText("Đã trả · 30.000 ₫");
     expect(screen.getByText("Chứng từ chi · "+receipt)).toBeTruthy();
+    expect(screen.getByText("Lương dealer bán thời gian đã trả · 71.000 ₫")).toBeTruthy();
+    expect(screen.getByText("Phiếu lương · "+pt.id)).toBeTruthy();
   } else if (mode==="empty") await screen.findByText(/Chưa có chứng từ chi riêng/);
   else if (mode==="denied") await waitFor(()=>expect(screen.queryByText(/1 lượt qua bot/)).toBeNull());
   else await screen.findByText("Chưa xác minh được sổ chi theo giải.");
