@@ -305,7 +305,7 @@
     "updated": "Updated",
     "history": "View change history",
     "receipt": "Payment record",
-    "amount": "Amount paid",
+    "amount": "Payment amount",
     "method": "Payment method",
     "ref": "Payment reference",
     "matchRef": "Reconciliation reference",
