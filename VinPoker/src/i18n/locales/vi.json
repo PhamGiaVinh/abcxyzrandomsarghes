@@ -2150,6 +2150,14 @@
     "next": "Trang sau"
   },
   "flightKpi": {"title":"Lượt mua theo flight","scope":"Đã xác nhận, có thu tiền, loại khoản đã hoàn","flight":"Flight đang chọn","event":"Toàn sự kiện","buys":"Tổng buy","firstEntries":"Lần đầu","reentries":"Mua lại","uniquePlayers":"Người chơi","unknown":"Chưa xác minh được lượt mua"},
+  "accountMonth": {
+    "note": "Báo cáo tháng chỉ xem. Số liệu tạm tính cho đến khi chốt sổ.",
+    "previous": "Tháng trước",
+    "next": "Tháng sau",
+    "partTime": "Trong đó, PT đã trả theo giờ",
+    "payout": "Phí chi trả staking",
+    "ledger": "Chi phí vận hành (Sổ chi phí)"
+  },
   "opsReport": {
     "report": "Báo cáo CLB",
     "provisional": "Tạm tính",

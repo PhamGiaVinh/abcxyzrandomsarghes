@@ -36,19 +36,19 @@ export function AccountantFinanceTab({ clubId }: { clubId: string | null }) {
   const s = q.data;
 
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[12px] text-muted-foreground">
-          Doanh thu — chi phí — còn lại của tháng (chỉ xem; kỳ chưa chốt sổ là số tạm tính).
+          {t("accountMonth.note")}
         </p>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setYM((s0) => shiftYM(s0.year, s0.month, -1))} aria-label="Tháng trước">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          <Button variant="outline" size="icon" className="size-11 shrink-0" onClick={() => setYM((s0) => shiftYM(s0.year, s0.month, -1))} aria-label={t("accountMonth.previous")}>
             <ArrowLeft className="w-4 h-4" />
           </Button>
           <div className="h-9 min-w-24 rounded-md border border-border bg-card px-3 inline-flex items-center justify-center text-sm font-bold tabular-nums">
             {String(ym.month).padStart(2, "0")}/{ym.year}
           </div>
-          <Button variant="outline" size="sm" onClick={() => setYM((s0) => shiftYM(s0.year, s0.month, 1))} aria-label="Tháng sau">
+          <Button variant="outline" size="icon" className="size-11 shrink-0" onClick={() => setYM((s0) => shiftYM(s0.year, s0.month, 1))} aria-label={t("accountMonth.next")}>
             <ArrowRight className="w-4 h-4" />
           </Button>
         </div>
@@ -72,23 +72,23 @@ export function AccountantFinanceTab({ clubId }: { clubId: string | null }) {
 
           <div className="grid gap-3 lg:grid-cols-2">
             <Card className="p-4 border-border bg-card space-y-2">
-              <h3 className="text-sm font-bold text-foreground">Nguồn thu</h3>
-              <Line label="Rake giải đấu" value={s.revenue.rake} />
-              <Line label="Phí dịch vụ giải" value={s.revenue.serviceFee} />
-              <Line label="Phí staking" value={s.revenue.stakingFees} />
-              <Line label="Phí chi trả staking" value={s.revenue.payoutFees} />
-              <Line label="F&B (đồ ăn, đồ uống)" value={s.revenue.fnb} />
+              <h3 className="text-sm font-bold text-foreground">{t("opsReport.sources")}</h3>
+              <Line label={t("financeDetails.rake")} value={s.revenue.rake} />
+              <Line label={t("financeDetails.service")} value={s.revenue.serviceFee} />
+              <Line label={t("opsReport.staking")} value={s.revenue.stakingFees} />
+              <Line label={t("accountMonth.payout")} value={s.revenue.payoutFees} />
+              <Line label={t("financeDetails.foodIncome")} value={s.revenue.fnb} />
             </Card>
             <Card className="p-4 border-border bg-card space-y-2">
               <h3 className="text-sm font-bold text-foreground inline-flex items-center gap-1.5">
                 <ReceiptText className="w-4 h-4 text-primary" />
-                Chi phí ghi nhận
+                {t("liveFinance.expense")}
               </h3>
-              <Line label="Lương (đã lưu, gồm PT)" value={s.cost.payrollNet} />
-              <Line label="— trong đó trả PT theo giờ" value={s.cost.ptWagePaid} muted />
-              <Line label="Giá vốn F&B" value={s.cost.fnbCogs} />
-              <Line label="Giá vốn suất mời (comp)" value={s.cost.compCogs} />
-              <Line label="Chi phí vận hành (Sổ chi phí)" value={s.cost.clubExpenses} />
+              <Line label={t("opsReport.wages")} value={s.cost.payrollNet} />
+              <Line label={t("accountMonth.partTime")} value={s.cost.ptWagePaid} muted />
+              <Line label={t("opsReport.food")} value={s.cost.fnbCogs} />
+              <Line label={t("opsReport.comp")} value={s.cost.compCogs} />
+              <Line label={t("accountMonth.ledger")} value={s.cost.clubExpenses} />
             </Card>
           </div>
         </>
@@ -99,9 +99,9 @@ export function AccountantFinanceTab({ clubId }: { clubId: string | null }) {
 
 function Line({ label, value, muted }: { label: string; value: number; muted?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-2 text-[13px]">
+    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
       <span className={muted ? "text-muted-foreground/70" : "text-muted-foreground"}>{label}</span>
-      <span className={`font-bold tabular-nums ${muted ? "text-muted-foreground" : "text-foreground"}`}>{formatVND(value)}</span>
+      <span className={`ms-auto text-end font-bold tabular-nums ${muted ? "text-muted-foreground" : "text-foreground"}`}>{formatVND(value)}</span>
     </div>
   );
 }

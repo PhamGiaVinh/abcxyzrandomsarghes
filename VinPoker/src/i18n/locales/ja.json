@@ -1922,6 +1922,14 @@
     "next": "次へ"
   },
   "flightKpi": {"title":"フライト別参加数","scope":"支払確認済み、返金を除く","flight":"選択中のフライト","event":"イベント全体","buys":"合計","firstEntries":"初回","reentries":"リエントリー","uniquePlayers":"参加者数","unknown":"未確認"},
+  "accountMonth": {
+    "note": "月次レポートは閲覧専用です。締め処理までは暫定額です。",
+    "previous": "前月",
+    "next": "翌月",
+    "partTime": "うち支払済みのパート時給分",
+    "payout": "ステーキング支払手数料",
+    "ledger": "運営費（経費台帳）"
+  },
   "opsReport": {
     "report": "クラブレポート",
     "provisional": "暫定",

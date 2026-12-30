@@ -2150,6 +2150,14 @@
     "next": "Next"
   },
   "flightKpi": {"title":"Entries by flight","scope":"Paid, confirmed, excluding refunds","flight":"Selected flight","event":"All flights","buys":"Total buys","firstEntries":"First entries","reentries":"Re-entries","uniquePlayers":"Unique players","unknown":"Entry counts unverified"},
+  "accountMonth": {
+    "note": "Read-only monthly report. Figures are provisional until close.",
+    "previous": "Previous month",
+    "next": "Next month",
+    "partTime": "Included in wages, hourly PT pay disbursed",
+    "payout": "Staking payout fees",
+    "ledger": "Operating costs (expense ledger)"
+  },
   "opsReport": {
     "report": "Club report",
     "provisional": "Provisional",
