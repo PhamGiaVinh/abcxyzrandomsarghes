@@ -542,6 +542,7 @@
     "received": "接收时间"
   },
   "flightDetail": {
+    "restart": "各页数据不一致。请刷新并保留当前筛选条件，从第一页重新核对。",
     "open": "按场次核对报名",
     "refresh": "刷新",
     "loading": "正在加载报名…",
