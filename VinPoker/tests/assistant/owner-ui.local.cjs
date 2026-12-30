@@ -4,6 +4,7 @@ const esbuild = require("esbuild");
 const root = process.cwd();
 const out = fs.mkdtempSync(path.join(require("os").tmpdir(), "vp-owner-"));
 const intakeMode = process.argv.includes("--intake");
+const botOrders = process.argv.includes("--bot-orders");
 const mock = `
 let latest=1; export const supabase={rpc:async(name,p)=>{
 if(name==="assistant_sla_queue"){
@@ -80,7 +81,10 @@ return {data:{day:"2026-12-01",privateFollowup:[
  counts:{partial:1,review:0,confirmed:1,expired:0,cancelled:0,undated:1},
  sources:{[ids[0]]:{status:"PARTIALLY_CONFIRMED",at:"2026-12-01T06:00:00+07:00"},
  [ids[1]]:{status:"CONFIRMED",at:"2026-12-02T05:59:59+07:00"}},undatedSources:[ids[2]]
-},bookings:{rooms:{},rides:[],review:ids.slice(0,3),
+},bookings:${botOrders} ? {
+  rooms:{[ids[10]]:2}, rides:[ids[11]], review:[ids[12]],
+  journeys:{[ids[10]]:ids[13],[ids[11]]:ids[13],[ids[12]]:ids[13]}
+} : {rooms:{},rides:[],review:ids.slice(0,3),
   journeys:{[ids[0]]:ids[3],[ids[1]]:ids[3],[ids[2]]:ids[4]},
   reviewEvidence:{[ids[0]]:{kind:"ride",tickets:{[ids[5]]:"open"}},[ids[1]]:{kind:"room",tickets:{[ids[5]]:"open"}},[ids[2]]:{kind:"ride",tickets:{[ids[6]]:"closed"}}}},
   shiftActivity:[{proposal:ids[5],actor:ids[6],workDate:"2026-12-05",revision:4,at:"2026-12-01T12:00:00Z",action:"published",run:ids[7]}],
@@ -196,6 +200,26 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await page.addStyleTag({ content: css.css });
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
+      if (botOrders) {
+        const block = page.getByRole("region", {name:"Đơn bot tạo trong ngày"});
+        await block.getByText("12 đơn", {exact:true}).waitFor();
+        const counts = await block.locator("dd").allTextContents();
+        if (counts.join() !== "7,1,1,3" || await block.locator("li").count()) throw Error("order groups");
+        await block.getByText("Xem mã đơn theo dịch vụ").click();
+        await block.locator("li").first().waitFor();
+        const orders = await block.locator("li").allTextContents();
+        const expected = [0,1,2,3,4,5,6,10,11,0,1,2].map(i => "11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
+        if (orders.join() !== expected.join()) throw Error("order IDs");
+        if (await block.evaluate(el => [el,...el.querySelectorAll("ul")].some(n => n.scrollWidth > n.clientWidth))) {
+          throw Error("order layout");
+        }
+        await block.screenshot({path:path.join(out,"orders-"+width+".png")});
+        await block.getByText("Xem mã đơn theo dịch vụ").click();
+        await block.locator("li").first().waitFor({state:"detached"});
+        console.log("PASS bot orders",width,out);
+        await page.close();
+        continue;
+      }
       if (process.argv.includes("--support-accepted")) {
         const block = page.getByRole("region", { name: "Phản hồi CSKH qua Telegram" });
         await block.getByText("Telegram đã nhận phản hồi CSKH cho 1 tài khoản", {exact:true}).waitFor();

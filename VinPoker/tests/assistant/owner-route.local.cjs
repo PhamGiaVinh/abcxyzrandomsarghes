@@ -270,7 +270,31 @@ async function run(browser, width, root, local, mode = "owner") {
       const panel = page.getByRole("region",{name:"Kiểm tra lại ghế",exact:true});
       const refresh = panel.getByRole("button",{name:"Kiểm tra lại ghế",exact:true});
       await refresh.waitFor();
-      const original = responses[0].data.registrations.seatCheck.states;
+      const snapshot = responses[0].data;
+      const orders = page.getByRole("region", {name:"Đơn bot tạo trong ngày"});
+      await orders.getByText("8 đơn", {exact:true}).waitFor();
+      assert.deepEqual(await orders.locator("dd").allTextContents(), ["3","1","1","3"]);
+      await orders.getByText("Xem mã đơn theo dịch vụ").click();
+      await orders.locator("li").first().waitFor();
+      const sources = [snapshot.registrations.bot, Object.keys(snapshot.bookings.rooms),
+        snapshot.bookings.rides, snapshot.food.created];
+      assert.equal(await orders.locator("ul").count(), sources.length);
+      for (const [i, ids] of sources.entries()) {
+        assert.deepEqual(await orders.locator("ul").nth(i).locator("li").allTextContents(), ids);
+      }
+      assert.equal(await orders.evaluate(el => el.scrollWidth > el.clientWidth), false);
+      await orders.evaluate(el => el.scrollIntoView({block:"center",behavior:"instant"}));
+      for (const item of await orders.locator("li").all()) {
+        assert.ok(await item.evaluate(el => {
+          const r = el.getBoundingClientRect();
+          return [r.top+1, r.bottom-1].every(y => el.contains(document.elementFromPoint(r.left+r.width/2, y)));
+        }), "order ID obscured");
+      }
+      await orders.screenshot({path:join(out,"orders-"+width+".png")});
+      await orders.getByText("Xem mã đơn theo dịch vụ").click();
+      await orders.locator("li").first().waitFor({state:"detached"});
+      console.log("PASS booking revision bot orders and exact sources",width);
+      const original = snapshot.registrations.seatCheck.states;
       const registration = state=>Object.keys(original).find(key=>original[key]===state);
       assert.deepEqual(Object.values(original).sort(),["closed","refunded","review","seated","waiting"]);
       assert.equal(page.url().split("#")[0],origin+scoped);

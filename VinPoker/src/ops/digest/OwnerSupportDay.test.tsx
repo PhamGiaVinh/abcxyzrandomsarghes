@@ -1262,3 +1262,33 @@ it.each(["ok","foreign","unknown","missing","older","revision","denied","retry"]
   }
   expect(screen.getByText("Đã thu đủ, đang chờ ghế · 1")).toBeTruthy();
 });
+
+it("reconciles daily bot orders by service ID and clears proofs on club change", async () => {
+  const [manual, room, ride, review, meal] = [2,3,4,5,6].map(n => id.slice(0,-1) + n);
+  rpc.mockResolvedValueOnce({ data: {
+    ...data, registrations: { ...data.registrations, created: [id, manual], bot: [id], reentries: [id] },
+    bookings: { rooms: { [room]: 2 }, rides: [ride], review: [review],
+      journeys: { [room]: manual, [ride]: manual, [review]: manual } },
+    food: { created: [meal], paid: [meal], shipped: [], cancelled: [meal] },
+  } });
+  const view = render(panel());
+  load();
+  const group = within(await screen.findByRole("region", {name: "Đơn bot tạo trong ngày"}));
+  expect(group.getByText("4 đơn")).toBeTruthy();
+  fireEvent.click(group.getByText("Xem mã đơn theo dịch vụ"));
+  expect((await group.findAllByRole("listitem")).map(el => el.textContent)).toEqual([id, room, ride, meal]);
+  view.rerender(panel("b"));
+  expect(screen.queryByRole("region", {name: "Đơn bot tạo trong ngày"})).toBeNull();
+});
+
+it.each([false,true])("distinguishes absent daily bot orders from a verified zero (complete=%s)", async complete => {
+  rpc.mockResolvedValueOnce({ data: { ...data,
+    bookings: { rooms: {}, rides: [], review: [], journeys: {} },
+    food: complete ? {created: [], paid: [], shipped: [], cancelled: []} : undefined,
+  } });
+  render(panel());
+  load();
+  const group = within(await screen.findByRole("region", {name: "Đơn bot tạo trong ngày"}));
+  expect(group.getByText(complete ? "0 đơn" : "Chưa đủ dữ liệu")).toBeTruthy();
+  expect(group.queryByText("Xem mã đơn theo dịch vụ")).toBeNull();
+});

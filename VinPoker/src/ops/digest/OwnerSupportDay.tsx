@@ -294,6 +294,45 @@ const servedSchema = z.object({
   both: z.array(z.object({ support: events.element, lookup: ids.element })),
 });
 
+function DailyBotOrders({ report }: { report: z.infer<typeof schema> }) {
+  const [showSources, setShowSources] = useState(false);
+  const { registrations, bookings: travel, food } = report;
+  const groups = [
+    { label: "Đăng ký", ids: registrations?.bot },
+    { label: "Phòng", ids: travel && Object.keys(travel.rooms) },
+    { label: "Xe", ids: travel?.rides },
+    { label: "F&B", ids: food?.created },
+  ];
+  const missing = groups.filter(group => !group.ids);
+  const total = missing.length ? null : groups.reduce((sum, group) => sum + (group.ids?.length ?? 0), 0);
+  return <section aria-label="Đơn bot tạo trong ngày" className="space-y-3 rounded-xl border border-white/10 p-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="font-semibold">Đơn bot tạo trong ngày</h3>
+      <strong className="text-lg tabular-nums">{total === null ? "Chưa đủ dữ liệu" : total + " đơn"}</strong>
+    </div>
+    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {groups.map(({ label, ids }) => <div key={label} className="rounded-lg bg-emerald-300/10 px-3 py-2">
+        <dt className="text-sm">{label}</dt>
+        <dd className="text-xl font-semibold tabular-nums">{ids?.length ?? "—"}</dd>
+      </div>)}
+    </dl>
+    {missing.length > 0 && <p className="text-sm text-amber-200">Thiếu dữ liệu {missing.map(g => g.label).join(", ")}.</p>}
+    <p className="text-sm text-emerald-100/80">
+      Mỗi mã đơn tính một lần, kể cả đơn đã hủy. Phòng và xe chỉ tính khi đã xác nhận đặt.
+      Một hành trình có thể gồm nhiều đơn.
+    </p>
+    {groups.some(g => g.ids?.length) && <details onToggle={e => setShowSources(e.currentTarget.open)}>
+      <summary className="cursor-pointer py-3">Xem mã đơn theo dịch vụ</summary>
+      {showSources && groups.map(({ label, ids }) => ids?.length ? <div key={label} className="border-t border-white/10 py-2">
+        <h4 className="text-sm font-semibold">{label} · {ids.length}</h4>
+        <ul className="max-h-44 overflow-auto break-all text-xs">
+          {ids.map(id => <li key={id} className="py-1 font-mono">{id}</li>)}
+        </ul>
+      </div> : null)}
+    </details>}
+  </section>;
+}
+
 function ServedAccounts({ report }: { report: z.infer<typeof schema> }) {
   if (report.telegramServed === undefined) {
     if (report.supportAccepted === undefined) return null;
@@ -834,6 +873,7 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
       {report && (
         <>
           <p className="text-sm">{report.timezone} · Bản {report.revision}{historical && " · Lịch sử"}</p>
+          <DailyBotOrders key={report.revision} report={report} />
           <SnapshotCosts key={"costs-" + report.revision} value={report.modelCosts}
             closed={report.sources.closed.filter(id => !report.closedForRelink?.includes(id))}
             verified={report.verifiedCases} />
