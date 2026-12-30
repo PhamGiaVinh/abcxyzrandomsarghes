@@ -569,14 +569,17 @@ it.each(["initial","reentry","wrongKind","late","missing","review"])("checks con
   load();
   fireEvent.click(await screen.findByText(/1 lượt qua bot/));
   const confirmation = ["missing","review"].includes(mode) ? null : {
-    at:mode==="late"?data.endExclusive:data.start,kind:["reentry","wrongKind"].includes(mode)?"reentry":"initial"
+    at:mode==="late"?data.endExclusive:"2026-11-30T23:00:00Z",kind:["reentry","wrongKind"].includes(mode)?"reentry":"initial"
   };
   const totals={rake:review?null:12000,serviceFee:review?null:5000};
   rpc.mockResolvedValueOnce({data:{tour,revision:1,asOf:data.generatedAt,...totals,
     orders:[{id,state:review?"review":"verified",movements:[crypto.randomUUID()],confirmation,...totals}]}});
   fireEvent.click(screen.getByText("Đối soát phí đăng ký qua bot"));
   if (mode==="initial" || mode==="reentry") {
-    await screen.findByText((mode==="initial"?"Đăng ký mới":"Đăng ký lại")+" · Xác nhận báo giá lúc "+data.start);
+    const stamp=await screen.findByText("06:00:00 01/12/2026",{selector:"time"});
+    expect(stamp.getAttribute("datetime")).toBe(confirmation?.at);
+    expect(stamp.parentElement?.textContent).toContain((mode==="initial"?"Đăng ký mới":"Đăng ký lại")+" · Xác nhận báo giá lúc");
+    expect(screen.getByText(/Đối soát lúc/).textContent).toContain("07:00:00 02/12/2026 (Asia/Ho_Chi_Minh)");
     expect(screen.getByText(/Chưa tính biên đóng góp/)).toBeTruthy();
   } else if (review) await screen.findByText("Chưa khớp xác nhận báo giá.");
   else await screen.findByText(/Chưa xác minh được phí qua bot/);

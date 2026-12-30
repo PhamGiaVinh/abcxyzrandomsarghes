@@ -272,10 +272,20 @@ export async function httpFixture(
           const supportDay = archivedOwner ? sql(String.raw`\i tests/assistant/support-accepted.pg17.sql`).trim() : null;
           if (archivedOwner && !/^\d{4}-\d\d-\d\d$/.test(supportDay)) throw Error("missing support day");
           const approvals=archivedOwner && process.env.VINPOKER_APPROVAL_TEST==="1";
+          const feeReceipts = archivedOwner ? JSON.parse(sql(`SELECT json_agg(json_build_object(
+            'order',r.id,'tour',r.tournament_id,'payment',m.id,'at',q.confirmed_at,
+            'kind',CASE WHEN r.source_entry_id IS NULL THEN 'initial' ELSE 'reentry' END)
+            ORDER BY r.reference_code)
+            FROM public.tournament_registrations r
+            JOIN public.cashier_buyin_movements m ON m.registration_id=r.id AND m.club_id=r.club_id
+              AND m.tournament_id=r.tournament_id AND m.applied_amount=117000 AND m.purpose='buyin'
+            LEFT JOIN public.assistant_registration_quotes q ON q.registration_id=r.id
+            WHERE r.club_id='92000000-0000-4000-8000-000000000001'
+              AND r.reference_code IN ('TESTFEE1','TESTFEE2','TESTFEE3')`)) : null;
           if(approvals) sql(String.raw`\i tests/assistant/approval-browser.pg17.sql`);
           await checkRoute(process.env.VINPOKER_OWNER_BUILD, {
             changeAudience:approvals ? ()=>sql("UPDATE public.club_channel_integrations SET target_ref='TEST_B' WHERE club_id='92000000-0000-4000-8000-000000000001' AND channel='telegram' AND target_ref='TEST_A'") : null,
-            destination, ...receipt, archivedOwner, supportDay,
+            destination, ...receipt, archivedOwner, supportDay, feeReceipts,
             retry: retry ? {queued,text:retryText,uncertainText,dispatch} : null,
             read: async (method, payload, denied) => {
               const replyCall = retry && ["assistant_case_messages","assistant_staff_send","assistant_case_action"].includes(method);
@@ -283,7 +293,7 @@ export async function httpFixture(
                 if (denied || payload.p_club!=="92000000-0000-4000-8000-000000000001" ||
                   (method==="assistant_case_action" && payload.p_action!=="take") ||
                   (method==="assistant_staff_send" && ![retryText,uncertainText].includes(payload.p_text))) throw Error("unexpected reply scope");
-              } else if (!["assistant_support_version","assistant_sla_queue",...(approvals?["assistant_approval_inbox"]:[]),...(archivedOwner?["assistant_inbox","cashier_club_ids","assistant_owner_period","list_owner_daily_digest_clubs","get_latest_owner_daily_digest_artifact","assistant_owner_digest_v2"]:[])].includes(method)) throw Error("unexpected RPC");
+              } else if (!["assistant_support_version","assistant_sla_queue",...(approvals?["assistant_approval_inbox"]:[]),...(archivedOwner?["assistant_bot_fees","assistant_inbox","cashier_club_ids","assistant_owner_period","list_owner_daily_digest_clubs","get_latest_owner_daily_digest_artifact","assistant_owner_digest_v2"]:[])].includes(method)) throw Error("unexpected RPC");
               const actor = denied ? "91000000-0000-4000-8000-000000000003" : "91000000-0000-4000-8000-000000000001";
               const result = await fetch("http://127.0.0.1:56484/rpc/"+method,{
                 method:"POST",redirect:"error",body:JSON.stringify(payload),

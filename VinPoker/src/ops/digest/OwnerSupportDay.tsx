@@ -1024,7 +1024,7 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision }: { club: strin
                 }}} registrations={report.registrations} zone={report.timezone} />
                 <BotTours key={report.revision} club={club} day={day} revision={report.revision}
                   bot={report.registrations.bot} sources={report.registrations.botTours}
-                  reentries={report.registrations.reentries} start={report.start} endExclusive={report.endExclusive}
+                  reentries={report.registrations.reentries} start={report.start} endExclusive={report.endExclusive} zone={report.timezone}
                   onDenied={onDenied}
                 />
                 <RegistrationSources value={report.registrations} />

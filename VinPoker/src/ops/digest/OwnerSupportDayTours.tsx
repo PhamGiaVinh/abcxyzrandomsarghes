@@ -2,7 +2,16 @@ import { useState } from "react";
 import { z } from "zod";
 import { loadFinalTourRevenue, TourRevenueAccessDenied, type FinalTourRevenue } from "../finance/tourRevenueRead";
 
-function TourFees({ tour, onDenied }: { tour: string; onDenied: () => void }) {
+function ClubTime({ at, zone }: { at: string; zone: string }) {
+  return <time dateTime={at} title={at} className="tabular-nums whitespace-nowrap">
+    {new Date(at).toLocaleString("vi-VN", {
+      timeZone: zone, day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+    })}
+  </time>;
+}
+
+function TourFees({ tour, onDenied, zone }: { tour: string; onDenied: () => void; zone: string }) {
   const [result, setResult] = useState<FinalTourRevenue | "loading" | "failed" | null>(null);
   async function read() {
     setResult("loading");
@@ -27,7 +36,7 @@ function TourFees({ tour, onDenied }: { tour: string; onDenied: () => void }) {
       <p>{row.name} · Ngày giải {row.eventDay}</p>
       <p>Rake toàn giải · {row.rake?.toLocaleString("vi-VN")} ₫</p>
       <p>Phí dịch vụ toàn giải · {row.serviceFee?.toLocaleString("vi-VN")} ₫</p>
-      <p>Ghi nhận lúc {report?.capturedAt}</p>
+      {report?.capturedAt && <p>Ghi nhận lúc <ClubTime at={report.capturedAt} zone={zone} /> ({zone})</p>}
     </div>}
   </>;
 }
@@ -47,9 +56,9 @@ const fees = z.object({
 });
 const states = { verified: "Đã đối soát", review: "Cần kiểm tra", refunded: "Đã hoàn tiền" };
 type Scope = { onDenied: () => void; club: string; day: string; revision: number;
-  reentries: string[]; start: string; endExclusive: string };
+  reentries: string[]; start: string; endExclusive: string; zone: string };
 
-function BotFees({ onDenied, club, day, revision, tour, ids, reentries, start, endExclusive }: Scope & { tour: string; ids: string[] }) {
+function BotFees({ onDenied, club, day, revision, tour, ids, reentries, start, endExclusive, zone }: Scope & { tour: string; ids: string[] }) {
   const [filter, setFilter] = useState("all");
   const [result, setResult] = useState<z.infer<typeof fees> | "loading" | "failed" | null>(null);
   async function read() {
@@ -103,7 +112,7 @@ function BotFees({ onDenied, club, day, revision, tour, ids, reentries, start, e
     </button>
     {result === "failed" && <p>Chưa xác minh được phí qua bot. Vui lòng thử lại.</p>}
     {result && typeof result === "object" && <>
-      <p>Đối soát lúc {result.asOf} · Chỉ tính lượt đã đối soát trong nhóm đăng ký ngày {day}.</p>
+      <p>Đối soát lúc <ClubTime at={result.asOf} zone={zone} /> ({zone}) · Chỉ tính lượt đã đối soát trong nhóm đăng ký ngày {day}.</p>
       {result.orders.every(o => o.confirmation === undefined) &&
         <p>Bản đối soát cũ thiếu thời điểm xác nhận báo giá.</p>}
       {result.rake === null ? <p>Chưa có lượt đủ điều kiện tính phí.</p> :
@@ -126,7 +135,7 @@ function BotFees({ onDenied, club, day, revision, tour, ids, reentries, start, e
       </div>
       {result.orders.filter(o => filter === "all" || o.state === filter).map(o => <div key={o.id} className="break-all py-1">
         <p>{states[o.state]} · {o.id}</p>
-        {o.confirmation ? <p>{o.confirmation.kind === "initial" ? "Đăng ký mới" : "Đăng ký lại"} · Xác nhận báo giá lúc {o.confirmation.at}</p>
+        {o.confirmation ? <p>{o.confirmation.kind === "initial" ? "Đăng ký mới" : "Đăng ký lại"} · Xác nhận báo giá lúc <ClubTime at={o.confirmation.at} zone={zone} /></p>
           : o.confirmation === null && <p>Chưa khớp xác nhận báo giá.</p>}
         {o.rake != null && o.serviceFee != null &&
           <p>Rake từng lượt · {o.rake.toLocaleString("vi-VN")} ₫ · Phí dịch vụ · {o.serviceFee.toLocaleString("vi-VN")} ₫</p>}
@@ -158,7 +167,7 @@ export default function BotTours({ bot, sources, ...scope }: Scope & { bot: stri
       <summary className="cursor-pointer break-all">Giải {tour} · {ids.length} lượt qua bot</summary>
       {ids.map(id => <p className="break-all" key={id}>Đăng ký {id}</p>)}
       <BotFees {...scope} tour={tour} ids={ids} />
-      <TourFees tour={tour} onDenied={scope.onDenied} />
+      <TourFees tour={tour} onDenied={scope.onDenied} zone={scope.zone} />
     </details>)}
   </section>;
 }

@@ -455,13 +455,15 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await page.getByText(/Rake qua bot · 20.000 ₫/).waitFor();
       await feesFilter.selectOption("verified");
       await page.getByText(/^Đã đối soát · [0-9a-f-]{36}$/).waitFor();
-      await page.getByText("Đăng ký mới · Xác nhận báo giá lúc 2026-12-01T09:05:00+07:00").waitFor();
+      await page.getByText("Đăng ký mới · Xác nhận báo giá lúc 09:05:00 01/12/2026").waitFor();
       const confirmed=page.getByText(/7 lượt qua bot/).locator("..");
       if(await confirmed.evaluate(el=>el.scrollWidth>el.clientWidth+1)) throw Error("fee evidence overflow");
       await confirmed.screenshot({path:path.join(out,"confirmation-"+width+".png")});
       await feesFilter.selectOption("all");
       await page.getByText("Xem phí khi đóng đăng ký").click();
       await page.getByText("Rake toàn giải · 125.000 ₫").waitFor();
+      await page.getByText("Ghi nhận lúc 22:10:00 01/12/2026 (Asia/Ho_Chi_Minh)",{exact:true}).waitFor();
+      await page.getByText(/Đối soát lúc 17:00:00 02\/12\/2026/).waitFor();
       const people = page.getByRole("region",{name:"Tài khoản theo dịch vụ"});
       const riders = people.getByText("Tài khoản lên xe · 1");
       await riders.click();
