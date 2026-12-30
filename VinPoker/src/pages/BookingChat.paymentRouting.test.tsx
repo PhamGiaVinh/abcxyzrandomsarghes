@@ -383,11 +383,11 @@ it.each([false, true])('keeps the booking reader in place on inserts, personal r
     id:'b1150000-0000-4000-8000-000000000071', chat_id:h.chat, sender_id:h.player,
     kind:'text', content:'New booking question', created_at:'2026-10-18T00:00:00Z',
   };
-  const emit = (row:typeof message) => act(() => h.insert({new:row}));
-  emit({...message, chat_id:'unrelated'});
+  const emit = (row:typeof message) => act(async () => { h.insert({new:row}); });
+  await emit({...message, chat_id:'unrelated'});
   expect(screen.queryByText(message.content)).toBeNull();
-  emit(message);
-  emit(message);
+  await emit(message);
+  await emit(message);
   expect(screen.getAllByText(message.content)).toHaveLength(1);
   expect(scroll).not.toHaveBeenCalled();
   expect(area.scrollTop).toBe(130);
@@ -395,7 +395,7 @@ it.each([false, true])('keeps the booking reader in place on inserts, personal r
   expect(area.scrollTop).toBe(2000);
   expect(screen.queryByText('bookingSupport.more')).toBeNull();
   Object.defineProperty(area, 'scrollHeight', {value:2200});
-  emit({...message, id:'b1150000-0000-4000-8000-000000000072', content:'Another question'});
+  await emit({...message, id:'b1150000-0000-4000-8000-000000000072', content:'Another question'});
   expect(area.scrollTop).toBe(2200);
   expect(screen.queryByText('bookingSupport.more')).toBeNull();
 });
