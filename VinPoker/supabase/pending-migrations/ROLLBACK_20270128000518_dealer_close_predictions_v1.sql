@@ -2,7 +2,7 @@
 BEGIN;
 SET LOCAL lock_timeout='5s';
 
--- Requires the exact session fence from 20270128000087.
+-- Requires the exact locked-anchor fence from 20270128000107.
 DO $migration$
 DECLARE
  original text:=replace(pg_get_functiondef('public.upsert_rotation_plan(uuid,uuid,jsonb,uuid[])'::regprocedure),chr(13),'');
@@ -44,7 +44,7 @@ DECLARE
   v_rejected_scope:=ARRAY[]::uuid[];$new$;
  patched text:=replace(original,replace(seam,chr(13),''),replace(replacement,chr(13),''));
 BEGIN
- IF md5(patched)<>'f1df3b68a09450501dc5f66a2644ec5b' OR original=patched THEN
+ IF md5(patched)<>'9bdfa9af6952724e87249c0bc7f1b876' OR original=patched THEN
   RAISE EXCEPTION 'rotation_close_fence_drift';
  END IF;
  EXECUTE patched;
