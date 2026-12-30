@@ -1,3 +1,6 @@
+import { readDutySnapshot } from "@/lib/dealerApp/dutySnapshot";
+import { FEATURES } from "@/lib/featureFlags";
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -18,16 +21,22 @@ const db = supabase as unknown as {
   rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 };
 
-export function useTableArrival(dealerId?: string) {
-  const { user } = useAuth();
+export function useTableArrival(dealerId?: string, clubId?: string) {
+  const { user, session, loading } = useAuth();
   const qc = useQueryClient();
-  const live = dealerDataSource() === "live";
-  const key = ["dealerTableArrival", user?.id, dealerId] as const;
+  const timed = FEATURES.dealerDutyTime;
+  const live = dealerDataSource() === "live" && !loading && !!user && !!dealerId && (!timed || !!clubId);
+  const key = ["dealerTableArrival", user?.id, dealerId, clubId, sessionReadEpoch(session), timed] as const;
   const query = useQuery({
     queryKey: key,
-    enabled: live && !!user && !!dealerId,
+    enabled: live, gcTime: 0, retry: false,
     refetchInterval: 5_000,
-    queryFn: async (): Promise<DealerTableArrival[]> => {
+    queryFn: async () => {
+      if (timed) {
+        const { data, error } = await db.rpc("dealer_duty_time_v1", { p_club: clubId, p_dealer: dealerId });
+        if (error) throw error;
+        return readDutySnapshot(data, user?.id, clubId, dealerId);
+      }
       const { data, error } = await db.rpc("dealer_get_table_arrivals_v1", { p_dealer_id: dealerId });
       if (error) throw error;
       if (!Array.isArray(data) || data.some((row) => !row || typeof row.assignment_id !== "string"
@@ -37,7 +46,7 @@ export function useTableArrival(dealerId?: string) {
         || !(row.acknowledged_at === null || typeof row.acknowledged_at === "string"))) {
         throw new Error("Invalid dealer arrival response");
       }
-      return data as DealerTableArrival[];
+      return { rows: data as DealerTableArrival[], duty: null, observed: null };
     },
   });
   const acknowledge = useMutation({

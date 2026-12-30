@@ -1,0 +1,423 @@
+import {useLocation,useNavigate} from 'react-router-dom';
+import {threadField,threadHeader,threadSend,threadFrame,useThreadViewport} from '@/hooks/useThreadScreen';
+import {useThreadReply} from './ThreadReply';
+import {ThreadFind} from './ThreadFind';
+import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {ChevronLeft,Send,ClipboardPlus,Loader2,RotateCw} from 'lucide-react';
+import {useTranslation} from 'react-i18next';
+import {z} from 'zod';
+import {Button} from '@/components/ui/button';
+import {supabase} from '@/integrations/supabase/client';
+import {FEATURES} from '@/lib/featureFlags';
+import {TaskWorkspace,type TaskDraftSlot} from './ClubTasks';
+
+const room=z.object({key:z.string(),label:z.string(),last:z.string().nullable(),writable:z.boolean(),canAssign:z.boolean(),unread:z.number().int().nonnegative()});
+const seq=z.number().int().positive().safe();
+const quote=z.object({seq,body:z.string().max(320),name:z.string().nullable(),mine:z.boolean()}).strict();
+const message=z.object({seq,reply:quote.nullish(),body:z.string(),sent_at:z.string(),mine:z.boolean(),name:z.string().nullable(),request:z.string().uuid().nullable()});
+type Room=z.infer<typeof room>;
+type Message=z.infer<typeof message>;
+type Position={seq:number;offset:number;latest:number};
+type Draft={replyTo?:number;body:string;request:string;state?:'sending'|'unknown'};
+type Props={club:string;clubName?:string;actor:string;beforeRooms?:React.ReactNode;section?:'exchange'|'notice'|'hidden'};
+class DeniedWorkError extends Error {}
+class TemporaryWorkError extends Error {}
+type WorkRpc = (name:string,args:Record<string,unknown>) => PromiseLike<{
+  data:unknown; error:unknown; status?:number;
+}>;
+async function call(n:'work_page_v2'|'work_reply_v1'|'work_send_v1'|'work_seen_v1'|'work_inbox_v1'|'work_page_v1',args:Record<string,unknown>){
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    // End the local wait, never resubmit a write on timeout. The same UUID
+    // reconciles a late acknowledgement with the next page or a manual retry.
+    const {data,error,status}=await Promise.race([
+      (supabase as unknown as {rpc:WorkRpc}).rpc(n,args),
+      new Promise<never>((_,reject)=>{
+        timer=setTimeout(()=>reject(new TemporaryWorkError()),12_000);
+      }),
+    ]);
+    if(error){
+      const denied=typeof error==='object' && 'code' in error && error.code==='42501';
+      if(denied || status===401 || status===403)throw new DeniedWorkError();
+      if(status===0||status===408||status===429||status===502||status===503||status===504){
+        throw new TemporaryWorkError();
+      }
+      throw error;
+    }
+    return data;
+  } finally {clearTimeout(timer)}
+}
+export function WorkChat(props:Props){
+  return <Workspace key={props.club+':'+props.actor} {...props}/>;
+}
+
+function Workspace({club,clubName,actor,section,beforeRooms}:Props){
+  const {t}=useTranslation();
+  const [rooms,setRooms]=useState<Room[]>([]);
+  const location=useLocation(),navigate=useNavigate();
+  const [visit,setVisit]=useState<{key:string;token:string;from:string;top:number}>();
+  const list=useRef<HTMLDivElement>(null);
+  const selected=visit&&location.state?.workVisit===visit.token?visit.key:undefined;
+  function open(key:string,button:HTMLButtonElement){
+    // Only an opaque handle goes into browser history. The room stays in this workspace.
+    const token=crypto.randomUUID();
+    setVisit({key,token,from:location.key,top:button.getBoundingClientRect().top});
+    navigate({pathname:location.pathname,search:location.search,hash:location.hash},
+      {state:{...location.state,workVisit:token},preventScrollReset:true});
+  }
+  const [error,setError]=useState(false);
+  const [tick,update]=useState(0);
+  const [retry,reload]=useState(0);
+  const inboxVersion=useRef(0);
+  const positions=useRef(new Map<string,Position>());
+  const taskDraft=useRef<TaskDraftSlot>({});
+  useLayoutEffect(()=>{
+    if(taskDraft.current.draft?.origin?.room!==selected)delete taskDraft.current.draft;
+  },[selected]);
+  const drafts=useRef(new Map<string,Draft>());
+  const visible = section ? rooms.filter(r => (r.key === "notice") === (section === "notice")) : rooms;
+  useLayoutEffect(()=>{setVisit(undefined)},[section]);
+  const restored=useRef<string>();
+  const returning=visit?.from===location.key;
+  const rowIndex=returning?visible.findIndex(room=>room.key===visit?.key):-1;
+  useLayoutEffect(()=>{
+    if(!returning){restored.current=undefined;return}
+    if(!visit||rowIndex<0||restored.current===visit.token)return;
+    const row=list.current?.children[rowIndex] as HTMLButtonElement|undefined;
+    if(!row)return;
+    row.focus({preventScroll:true});
+    const frame=requestAnimationFrame(()=>{
+      if(!row.isConnected)return;
+      restored.current=visit.token;
+      const diff=row.getBoundingClientRect().top-visit.top;
+      if(Math.abs(diff)>1)window.scrollBy(0,diff);
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[returning,visit,rowIndex]);
+  const current=visible.find(r=>r.key===selected);
+  const activeRoom=useRef<string>();
+  useLayoutEffect(()=>{
+    activeRoom.current=current?.key;
+    return ()=>{activeRoom.current=undefined};
+  },[current?.key]);
+  const label=(r:Room)=>r.key==='notice'?t('workChat.notice'):r.key.startsWith('dept:')?t('clubTasks.'+r.label):r.label;
+  useEffect(()=>{
+    let alive=true,queued=false;
+    let reading:number|undefined;
+    const refresh=async()=>{
+      if(document.hidden||!navigator.onLine){
+        inboxVersion.current++;
+        queued=false;
+        setRooms([]);setError(!navigator.onLine);return;
+      }
+      // Signals carry no content. Share one read and catch up once after a burst.
+      // Offline and thread denials invalidate the generation immediately.
+      if(reading===inboxVersion.current){queued=true;return}
+      const generation=++inboxVersion.current;
+      reading=generation;
+      queued=false;
+      try{
+        const rows=z.array(room).parse(await call('work_inbox_v1',{p_club:club}));
+        if(!alive||inboxVersion.current!==generation)return;
+        for(const key of drafts.current.keys())if(!rows.some(r=>r.key===key && r.writable))drafts.current.delete(key);
+        for(const key of positions.current.keys())if(!rows.some(r=>r.key===key))positions.current.delete(key);
+        setVisit(v=>rows.some(r=>r.key===v?.key)?v:undefined);
+        if(!rows.some(r=>r.canAssign&&r.key===taskDraft.current.draft?.origin?.room))delete taskDraft.current.draft;
+        setRooms(rows);setError(false);update(n=>n+1);
+      }catch(cause){
+        if(!alive||generation!==inboxVersion.current)return;
+        setRooms([]);
+        setError(true);
+        // Hide all content. Keep unsent text in this actor/club instance only
+        // until a successful inbox read revalidates writable rooms.
+        if(!(cause instanceof TemporaryWorkError)){
+          queued=false;
+          setVisit(undefined);
+          drafts.current.clear();positions.current.clear();delete taskDraft.current.draft;
+        }
+      }finally{
+        if(alive&&generation===inboxVersion.current){
+          reading=undefined;
+          if(queued)void refresh();
+        }
+      }
+    };
+    const trigger=()=>{if(alive)void refresh()};
+    trigger();
+    const channel=supabase.channel('work:'+club+':'+actor+':'+crypto.randomUUID())
+      .on('postgres_changes',{event:'*',schema:'public',table:'work_chat_signal_v1',filter:'actor=eq.'+actor},
+        event=>{if('club_id' in event.new&&event.new.club_id===club)trigger()})
+      .subscribe(state=>{if(state==='SUBSCRIBED')trigger()});
+    const timer=setInterval(trigger,15000);
+    document.addEventListener('visibilitychange',trigger);
+    window.addEventListener('offline',trigger);window.addEventListener('online',trigger);
+    return ()=>{alive=false;clearInterval(timer);void supabase.removeChannel(channel);
+      document.removeEventListener('visibilitychange',trigger);window.removeEventListener('online',trigger);window.removeEventListener('offline',trigger)};
+  },[club,actor,retry]);
+  if(section==="hidden")return null;
+  if(error)return <>{beforeRooms}<Button variant="outline" onClick={()=>reload(n=>n+1)}>{t('clubTasks.retry')}</Button></>;
+  if(current)return <Thread taskDraft={taskDraft.current} key={selected+":"+current.writable} club={club} channel={current} title={label(current)} tick={tick}
+    clubName={clubName} settled={()=>{if(activeRoom.current===current.key)update(n=>n+1)}} denied={()=>{
+      inboxVersion.current++;
+      if(taskDraft.current.draft?.origin?.room===current.key)delete taskDraft.current.draft;
+      drafts.current.delete(current.key);positions.current.delete(current.key);
+      if(activeRoom.current!==current.key){
+        setRooms(list=>list.filter(room=>room.key!==current.key));
+        setVisit(v=>v?.key===current.key?undefined:v);
+        return;
+      }
+      setRooms([]);setVisit(undefined);setError(true);
+    }} positions={positions.current} drafts={drafts.current} back={()=>navigate(-1)}/>;
+  return <>{beforeRooms}<div data-work-inbox ref={list} className="divide-y">{visible.map(r=><button key={r.key} onClick={e=>open(r.key,e.currentTarget)}
+    className="flex w-full items-center gap-3 py-3 text-left">
+    <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/15 font-semibold text-primary">{Array.from(label(r))[0]}</span>
+    <span className="min-w-0 flex-1"><strong className="block truncate">{label(r)}</strong>
+      <span className="block truncate text-sm text-muted-foreground">{r.last??t('workChat.empty')}</span></span>
+    {r.unread>0&&<span className="rounded-full bg-primary px-2 text-sm text-primary-foreground">{r.unread}</span>}
+  </button>)}</div></>;
+}
+
+function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,settled,positions}:{taskDraft:TaskDraftSlot;settled:()=>void;positions:Map<string,Position>;denied:()=>void;club:string;clubName?:string;channel:Room;title:string;tick:number;drafts:Map<string,Draft>;back:()=>void}){
+  const {t,i18n}=useTranslation();
+  const dateFormat=useMemo(()=>new Intl.DateTimeFormat(i18n?.resolvedLanguage,{dateStyle:'short',timeStyle:'short'}),[i18n?.resolvedLanguage]);
+  const key=channel.key;
+  const [messages,setMessages]=useState<Message[]>([]);
+  // A thread can unmount on backgrounding while its send is still in flight.
+  // The workspace owns the request and its state until the server settles it.
+  const [draft,setDraft]=useState(()=>drafts.get(key));
+  useLayoutEffect(()=>{setDraft(drafts.get(key))},[drafts,key,tick]);
+  const body=draft?.body??'';
+  const sendStatusId=useId();
+  const busy=draft?.state==='sending';
+  const [failed,setFailed]=useState(false);
+  const root=useThreadViewport(!failed);
+  const [older,setOlder]=useState(false);
+  const [more,setMore]=useState(false),[refresh,bump]=useState(0);
+  const [source,setSource]=useState<number|undefined>(()=>taskDraft.draft?.origin?.room===key?taskDraft.draft.origin.seq:undefined);
+  const incomingTime=useRef<HTMLTimeElement>(null),area=useRef<HTMLDivElement>(null);
+  const mounted=useRef(false);
+  const reading=useRef(false),pinned=useRef(true);
+  const restore=useRef<Position|undefined>(positions.get(key));
+  const seen=useRef(0),anchor=useRef<number|null>(null),epoch=useRef(0);
+  const [paging,setPaging]=useState(false);
+  const refreshQueued=useRef(false);
+  const input=useRef<HTMLTextAreaElement>(null);
+  const replies=FEATURES.workChatReplies;
+  const findRows=useMemo(()=>messages.map(m=>({
+    id:String(m.seq),content:m.body,reply_to_id:m.reply?String(m.reply.seq):null,reply_excerpt:m.reply?.body,
+  })),[messages]);
+  const historyPaging = {more:older,busy:paging,failed:false,load:() => loadOlder()};
+  const reply=useThreadReply(findRows,input,area,!!draft?.state,draft?.replyTo?String(draft.replyTo):undefined,{
+    enabled:replies,paging:historyPaging,
+    onSelect:id=>{
+      if(!channel.writable||drafts.get(key)?.state)return;
+      const next={body,request:crypto.randomUUID(),replyTo:id?Number(id):undefined};
+      drafts.set(key,next);setDraft(next);
+    },
+  });
+  const waitingForSource=!!draft?.replyTo&&!messages.some(m=>m.seq===draft.replyTo);
+  const latest=messages.at(-1)?.seq;
+  // The scroll position follows every message. Read receipts follow coworkers only.
+  const incomingSeq=useMemo(()=>{
+    for(let i=messages.length-1;i>=0;i--)if(!messages[i].mine)return messages[i].seq;
+  },[messages]);
+  const args={p_club:club,p_key:key};
+  async function load(before?:number){
+    if(reading.current){
+      if(!before)refreshQueued.current=true;
+      return;
+    }
+    reading.current=true;
+    if(before)setPaging(true);
+    const generation=++epoch.current;
+    try{
+      const readPage=async(cursor?:number)=>{
+        const rows=z.array(message).max(60).parse(
+          await call(replies?'work_page_v2':'work_page_v1',{...args,p_before:cursor??null})
+        );
+        if(rows.some((m,i)=>(m.reply&&m.reply.seq>=m.seq)||(i>0&&rows[i-1].seq>=m.seq)||(cursor!==undefined&&m.seq>=cursor))){
+          throw new Error('work_page_cursor');
+        }
+        return rows;
+      };
+      const head=await readPage(before);
+      if(epoch.current!==generation)return;
+      const pages=[head];
+      // Sequences are shared across rooms. Only a matching row proves overlap.
+      // Preserve older messages under the reader while the new pages arrive.
+      let part=head;
+      const readingSeq=restore.current?.seq??(!pinned.current?latest:undefined);
+      const taskSeq=messages.length?undefined:taskDraft.draft?.origin?.seq;
+      const replySeq=messages.length?undefined:drafts.get(key)?.replyTo;
+      const target=[readingSeq,taskSeq,replySeq].reduce<number|undefined>((min,n)=>n?Math.min(n,min??n):min,undefined);
+      while(!before && target && part.length===60 && part[0].seq>target){
+        part=await readPage(part[0].seq);
+        if(epoch.current!==generation)return;
+        pages.push(part);
+      }
+      const page=pages.reverse().flat();
+      setFailed(false);
+      const draft=drafts.get(key);
+      if(draft&&page.some(m=>m.mine&&m.request===draft.request)){
+        drafts.delete(key);setDraft(undefined);
+      }
+      if(before){
+        if(page.length&&area.current)anchor.current=area.current.scrollHeight-area.current.scrollTop;
+        setMessages(old=>[...page,...old]);setOlder(page.length===60);
+      }else{
+        const overlap=messages.findIndex(m=>m.seq===page[0]?.seq);
+        // An unchanged full page cannot undo a previous empty older-page result.
+        if(overlap<0 || (overlap===0 && part.length<60))setOlder(part.length===60);
+        setMessages(overlap>0?[...messages.slice(0,overlap),...page]:page);
+      }
+    }catch(cause){
+      if(epoch.current===generation){
+        if(cause instanceof DeniedWorkError){denied();return}
+        refreshQueued.current=false;
+        restore.current=positions.get(key);
+        setMessages([]);setOlder(false);setFailed(true);if(!taskDraft.draft)setSource(undefined);
+      }
+    }finally{
+      if(epoch.current===generation){
+        reading.current=false;
+        setPaging(false);
+        if(refreshQueued.current){refreshQueued.current=false;bump(n=>n+1)}
+      }
+    }
+  }
+  // An inbox notification during an older-page fetch must not discard that page.
+  // Thread is keyed by room, and Workspace by club and actor.
+  useLayoutEffect(()=>{
+    mounted.current=true;
+    return ()=>{mounted.current=false;epoch.current++;reading.current=false};
+  },[]);
+  useEffect(()=>{void load()},[club,key,tick,refresh]);
+  async function loadOlder(){
+    if(older&&messages.length)await load(messages[0].seq);
+  }
+  useLayoutEffect(()=>{
+    const el=area.current;
+    if(!el||!latest)return;
+    const saved=restore.current;
+    if(saved){
+      restore.current=undefined;
+      const row=el.querySelector<HTMLElement>(`[data-find-id="${saved.seq}"]`);
+      if(row){
+        el.scrollTop+=row.getBoundingClientRect().top-el.getBoundingClientRect().top-saved.offset;
+        pinned.current=false;
+        setMore(latest>saved.latest);
+        return;
+      }
+      positions.delete(key);pinned.current=true;
+    }
+    if(anchor.current!==null){el.scrollTop=el.scrollHeight-anchor.current;anchor.current=null}
+    else if(pinned.current)el.scrollTop=el.scrollHeight;
+    else setMore(true);
+  },[latest,messages[0]?.seq]);
+  useEffect(()=>{
+    if(!incomingTime.current||!incomingSeq||incomingSeq<=seen.current||typeof IntersectionObserver==='undefined')return;
+    let active=true;
+    const observer=new IntersectionObserver(entries=>{
+      if(!active||entries.at(-1)?.isIntersecting!==true||document.hidden||!navigator.onLine||seen.current>=incomingSeq)return;
+      seen.current=incomingSeq;
+      void call('work_seen_v1',{...args,p_seq:incomingSeq}).catch(cause=>{
+        // A new tick can replace the observer while its receipt is in flight.
+        // The keyed thread, not the observer, owns the authorization decision.
+        if(mounted.current&&cause instanceof DeniedWorkError){denied();return}
+        if(seen.current===incomingSeq)seen.current=0;
+      });
+    });
+    observer.observe(incomingTime.current);return ()=>{active=false;observer.disconnect()};
+  },[incomingSeq,tick]);
+  function remember(el:HTMLDivElement){
+    pinned.current=el.scrollHeight-el.scrollTop-el.clientHeight<30;
+    if(pinned.current){positions.delete(key);setMore(false);return}
+    if(!latest)return;
+    // Track geometry only. The next mount must reload every message under current permissions.
+    const top=el.getBoundingClientRect().top;
+    // Only message rows are between the history control and the end sentinel.
+    const rows=el.children;
+    let lo=1,hi=rows.length-1;
+    while(lo<hi){
+      const mid=Math.floor((lo+hi)/2);
+      if(rows[mid].getBoundingClientRect().bottom<=top)lo=mid+1;
+      else hi=mid;
+    }
+    const row=rows[lo],id=row?.getAttribute('data-find-id');
+    if(id)positions.set(key,{seq:Number(id),offset:row.getBoundingClientRect().top-top,latest:positions.get(key)?.latest??latest});
+  }
+  async function send(){
+    const pending=drafts.get(key);
+    if(!channel.writable||pending?.state==='sending'||!pending?.body.trim())return;
+    if(pending.replyTo&&(!replies||!messages.some(m=>m.seq===pending.replyTo)))return;
+    const inFlight:Draft={...pending,state:'sending'};
+    drafts.set(key,inFlight);setDraft(inFlight);
+    try{
+      const command={...args,p_body:pending.body.trim(),p_request:pending.request};
+      seq.parse(await (pending.replyTo
+        ?call('work_reply_v1',{...command,p_source:pending.replyTo})
+        :call('work_send_v1',command)));
+      if(drafts.get(key)!==inFlight)return;
+      drafts.delete(key);
+      if(mounted.current)pinned.current=true;
+    }catch(cause){
+      // A page receipt, revoked membership or a new draft supersedes this request.
+      if(drafts.get(key)!==inFlight)return;
+      if(cause instanceof DeniedWorkError){
+        denied();return;
+      }
+      drafts.set(key,{...pending,state:'unknown'});
+    }
+    settled();
+  }
+  return <div ref={root} data-work-thread className={threadFrame+" min-w-0 max-lg:!mt-0 lg:!h-[clamp(16rem,calc(100dvh-22rem),36rem)]"}>
+    <div className={threadHeader+" relative min-w-0 lg:rounded-t-2xl"}>
+      <Button variant="ghost" className="h-auto min-h-11 min-w-0 px-2 text-left" onClick={back}>
+        <ChevronLeft className="size-5 shrink-0"/>
+        <span className="min-w-0"><span className="block truncate">{title}</span>
+          {clubName&&<span className="block truncate text-xs font-normal text-muted-foreground">{clubName}</span>}
+        </span>
+      </Button>
+      {!failed&&<ThreadFind history={area} messages={findRows}
+        paging={historyPaging}/>}
+    </div>
+    {failed?<Button variant="outline" onClick={()=>bump(n=>n+1)}>{t('clubTasks.retry')}</Button>:<>
+      <div data-thread-history className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [overflow-anchor:none]" ref={area} onScroll={e=>remember(e.currentTarget)}>
+        {older?<Button variant="ghost" className="min-h-11" disabled={paging} onClick={()=>void loadOlder()}>{t('bookingSupport.older')}</Button>
+          :messages.length>0&&<p role="status" className="flex min-h-11 items-center justify-center text-center text-xs text-muted-foreground">{t('threadFind.end')}</p>}
+        {messages.map((m,i)=><div data-find-id={m.seq} key={m.seq} className={'w-fit max-w-[87%] '+(m.mine?'ml-auto text-right':'')}>
+          {!m.mine&&<span className="block truncate px-1 text-xs text-muted-foreground">{m.name}</span>}
+          {reply.quote(findRows[i])}
+          <p className={'whitespace-pre-wrap rounded-2xl px-3 py-2 text-left [overflow-wrap:anywhere] '+(m.mine?'bg-[#b81029] text-white rounded-br-sm':'bg-muted dark:bg-[#302527] rounded-bl-sm')}>{m.body}</p>
+          <div className={replies&&channel.writable?'flex items-center '+(m.mine?'justify-end':''):'contents'}>
+          <time ref={m.seq===incomingSeq?incomingTime:undefined} className="px-1 text-[10px] text-muted-foreground" dateTime={m.sent_at}>
+            {Number.isFinite(Date.parse(m.sent_at))?dateFormat.format(new Date(m.sent_at)):''}
+          </time>
+          {channel.writable&&reply.action(findRows[i],m.mine)}
+          {FEATURES.clubTasks&&channel.canAssign&&<Button size="sm" variant="ghost" aria-label={t('clubTasks.create')} onClick={()=>{delete taskDraft.draft;setSource(m.seq===source?undefined:m.seq)}}><ClipboardPlus className="size-4"/></Button>}
+          </div>
+        </div>)}
+        <div className="h-px"/>
+      </div>
+      {more&&<Button variant="secondary" onClick={()=>{if(area.current)area.current.scrollTop=area.current.scrollHeight}}>{t('bookingSupport.more')}</Button>}
+      {draft?.state&&<p id={sendStatusId} className="shrink-0 px-4 pt-2 text-sm text-foreground" role={busy?'status':'alert'}>
+        {busy?t('workChat.sending'):t('workChat.retryHint')}
+      </p>}
+      {channel.writable&&reply.composer}
+      {channel.writable&&<form className="flex shrink-0 items-end gap-2 p-2" onSubmit={e=>{e.preventDefault();void send()}}>
+        <textarea ref={input} className={threadField} rows={1} maxLength={4000} disabled={busy}
+          aria-label={t('workChat.write')} placeholder={t('workChat.write')} value={body}
+          onChange={e=>{
+            const next={body:e.target.value,request:crypto.randomUUID(),replyTo:draft?.replyTo};
+            drafts.set(key,next);setDraft(next);
+          }}/>
+        <Button className={threadSend} disabled={!body.trim()||busy||waitingForSource} aria-label={t('workChat.send')}
+          aria-describedby={draft?.state?sendStatusId:undefined} aria-busy={busy}>
+          {busy?<Loader2 className="size-4 motion-safe:animate-spin"/>:
+            draft?.state==='unknown'?<RotateCw className="size-4"/>:<Send className="size-4"/>}
+        </Button>
+      </form>}
+      {source&&FEATURES.clubTasks&&channel.canAssign&&messages.some(m=>m.seq===source)&&<div className="max-h-[45%] shrink-0 overflow-y-auto overscroll-contain px-2 pb-2"><TaskWorkspace draftSlot={taskDraft} key={source} club={club} origin={{room:key,seq:source}}/></div>}
+    </>}
+  </div>;
+}

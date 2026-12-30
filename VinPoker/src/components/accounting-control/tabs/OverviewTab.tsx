@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Info, PlugZap, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatVND } from "@/lib/format";
@@ -18,6 +19,7 @@ export interface LiveOverviewState {
   active: boolean; // flag ON
   loading: boolean;
   error: string | null;
+  errorKey?: string;
   data: LiveOverviewData | null;
 }
 
@@ -42,6 +44,7 @@ export function OverviewTab({
   data?: { [K in keyof typeof MOCK_OVERVIEW]: K extends 'periodLabel' ? string : number };
   live?: LiveOverviewState;
 }) {
+  const { t } = useTranslation();
   const isLive = !!live?.active;
   const liveData = live?.data ?? null;
   const showLiveNumbers = isLive && !live?.loading && !live?.error && !!liveData;
@@ -78,7 +81,7 @@ export function OverviewTab({
         <div role="alert" className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5">
           <TriangleAlert className="w-4 h-4 mt-0.5 shrink-0 text-destructive" />
           <p className="text-[12px] leading-relaxed text-foreground/85">
-            Không tải được số thật ({live.error}). Không thay số chưa xác minh bằng dữ liệu mẫu.
+            {t(live.errorKey ?? "financeRead.unavailable")}
           </p>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LogOut, BadgeCheck, Building2, Award, Link2, UserPlus, Check, Clock } from "lucide-react";
@@ -59,6 +60,7 @@ export function DealerAccountScreen() {
 
       <VerificationStatusCard />
 
+      <Button asChild variant="outline" className="w-full"><Link to="/dealer/careers">{t("dealer.nav.careers", "Tuyển dụng")}</Link></Button>
       <PushNotificationOptIn />
 
       <div className="rounded-2xl border border-border bg-card divide-y divide-border mb-3">

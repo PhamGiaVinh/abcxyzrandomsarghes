@@ -8,30 +8,16 @@
 
 import type { DealerPayrollRow, PayrollAdjustmentRow } from "@/hooks/useDealerPayroll";
 
-export interface AnomalyItem {
-  dealerId: string;
-  dealerName: string;
-  detail: string;
-  amountVnd?: number;
-}
+export type AnomalyItem = {dealerId:string; dealerName:string} & (
+  | {kind:"shift"; start:string}
+  | {kind:"diff" | "gross"; amountVnd:number}
+  | {kind:"adjustment"; type:string; reason:string | null; amountVnd:number}
+  | {kind:"threshold"; cutoff:number; amountVnd:number}
+);
 
 /** Saved-period rows from the RPC may carry null numerics — coerce defensively. */
 const n = (v: number | null | undefined): number =>
   typeof v === "number" && !Number.isNaN(v) ? v : 0;
-
-function fmtTime(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString("vi-VN", {
-      day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
-    });
-  } catch {
-    return iso;
-  }
-}
-
-function fmtVnd(v: number): string {
-  return `${Math.round(v).toLocaleString("vi-VN")}đ`;
-}
 
 /** Open shifts use the server's standard-shift estimate, not a running elapsed clock. */
 export function openShifts(rows: DealerPayrollRow[]): AnomalyItem[] {
@@ -42,7 +28,7 @@ export function openShifts(rows: DealerPayrollRow[]): AnomalyItem[] {
         items.push({
           dealerId: r.dealer_id,
           dealerName: r.full_name,
-          detail: `vào ca ${fmtTime(s.check_in_time)} — chưa checkout, giờ tạm tính theo ca chuẩn; chưa phải giờ thực tế`,
+          kind: "shift", start: s.check_in_time,
         });
       }
     }
@@ -59,7 +45,7 @@ export function cappedShifts(rows: DealerPayrollRow[]): AnomalyItem[] {
         items.push({
           dealerId: r.dealer_id,
           dealerName: r.full_name,
-          detail: `ca ${fmtTime(s.check_in_time)} bị giới hạn 24h — có thể quên checkout`,
+          kind: "shift", start: s.check_in_time,
         });
       }
     }
@@ -81,7 +67,7 @@ export function netAdjustmentMismatches(rows: DealerPayrollRow[]): AnomalyItem[]
       items.push({
         dealerId: r.dealer_id,
         dealerName: r.full_name,
-        detail: `thực lãnh lệch ${fmtVnd(diff)} so với (sau thuế + điều chỉnh) — cần đối chiếu trước khi chi`,
+        kind: "diff",
         amountVnd: diff,
       });
     }
@@ -97,12 +83,19 @@ export function zeroHoursPaid(rows: DealerPayrollRow[]): AnomalyItem[] {
       items.push({
         dealerId: r.dealer_id,
         dealerName: r.full_name,
-        detail: `0 giờ làm nhưng lương gộp ${fmtVnd(n(r.gross_pay_vnd))} — xác nhận chính sách lương tháng`,
+        kind: "gross",
         amountVnd: n(r.gross_pay_vnd),
       });
     }
   }
   return items;
+}
+
+const NEGATIVE_TYPES = new Set(["PENALTY", "DEDUCTION", "ADVANCE"]);
+
+/** Display only. Do not use this to recalculate any saved totals. */
+export function adjustmentDisplayAmount(type: string, amount: number) {
+  return NEGATIVE_TYPES.has(type) ? -Math.abs(amount) : amount;
 }
 
 /** Điều chỉnh lớn (mặc định ≥ 500.000đ) → cần lý do phê duyệt rõ ràng. */
@@ -118,8 +111,8 @@ export function largeAdjustments(
         items.push({
           dealerId: r.dealer_id,
           dealerName: r.full_name,
-          detail: `${a.adjustment_type} ${fmtVnd(n(a.amount_vnd))} — "${a.reason || "không có lý do"}"`,
-          amountVnd: n(a.amount_vnd),
+          kind: "adjustment", type: a.adjustment_type, reason: a.reason,
+          amountVnd: adjustmentDisplayAmount(a.adjustment_type, n(a.amount_vnd)),
         });
       }
     }
@@ -132,7 +125,6 @@ export function negativeAdjustments(
   rows: DealerPayrollRow[],
   adjustmentsMap: Record<string, PayrollAdjustmentRow[]>
 ): AnomalyItem[] {
-  const NEGATIVE_TYPES = new Set(["PENALTY", "DEDUCTION", "ADVANCE"]);
   const items: AnomalyItem[] = [];
   for (const r of rows) {
     for (const a of adjustmentsMap[r.dealer_id] ?? []) {
@@ -140,8 +132,8 @@ export function negativeAdjustments(
         items.push({
           dealerId: r.dealer_id,
           dealerName: r.full_name,
-          detail: `${a.adjustment_type} −${fmtVnd(Math.abs(n(a.amount_vnd)))} — "${a.reason || "không có lý do"}"`,
-          amountVnd: -Math.abs(n(a.amount_vnd)),
+          kind: "adjustment", type: a.adjustment_type, reason: a.reason,
+          amountVnd: adjustmentDisplayAmount(a.adjustment_type, n(a.amount_vnd)),
         });
       }
     }
@@ -163,7 +155,7 @@ export function highCostOutliers(rows: DealerPayrollRow[]): AnomalyItem[] {
     .map((r) => ({
       dealerId: r.dealer_id,
       dealerName: r.full_name,
-      detail: `thực lãnh ${fmtVnd(n(r.net_pay_vnd))} vượt trung bình + 2σ (${fmtVnd(cutoff)}) — review lịch làm / adjustment`,
+      kind: "threshold" as const, cutoff,
       amountVnd: n(r.net_pay_vnd),
     }));
 }
