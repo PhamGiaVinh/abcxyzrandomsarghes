@@ -5,11 +5,9 @@ import type { OwnerDailyDigestReport } from "./ownerDailyDigestReadAdapter";
 
 import type { SupportDaySource as Daily } from "./OwnerSupportDay";
 
-// PostgreSQL timestamps may differ within one JS millisecond.
-function sameInstant(a:string,b:string) {
-  const fraction = (s:string) => (s.match(/\.(\d+)/)?.[1] ?? "").replace(/0+$/,"");
-  return Date.parse(a) === Date.parse(b) && fraction(a) === fraction(b);
-}
+import { compareDigestTime } from "./ownerDigestV2";
+
+const sameInstant = (a:string,b:string) => compareDigestTime(a,b)===0;
 
 export function matchesCrmSource(club:string, report:Daily) {
   const source = report.crmSource;
@@ -48,10 +46,10 @@ function PayoutSources({data,onDenied}:{data:OwnerDailyDigestReport;onDenied:()=
         new Set(r.rows.map(x=>x.tour)).size!==r.rows.length ||
         new Set(r.rows.map(x=>x.basis==="ordinary"?x.run:x.event)).size!==r.rows.length ||
         new Set(awards.map(a=>a.receipt)).size!==awards.length || new Set(payments).size!==payments.length ||
-        awards.some(a=>Date.parse(a.at)>Date.parse(data.snapshot!.asOf)) ||
+        awards.some(a=>!(compareDigestTime(a.at,data.snapshot!.asOf)<=0)) ||
         r.rows.some(x=>x.basis==="individual" &&
           x.awards.reduce((s,a)=>a.payment?s:s+BigInt(a.amount),BigInt(0))!==BigInt(x.due)) ||
-        r.rows.some(x=>x.basis==="global" && Date.parse(x.closed)>Date.parse(data.snapshot!.asOf)) ||
+        r.rows.some(x=>x.basis==="global" && !(compareDigestTime(x.closed,data.snapshot!.asOf)<=0)) ||
         r.rows.reduce((s,x)=>s+BigInt(x.due),BigInt(0))!==BigInt(r.total)) throw Error("Payout source mismatch");
       setState(r);
     } catch {setState("failed");}
@@ -82,9 +80,12 @@ function PayoutSources({data,onDenied}:{data:OwnerDailyDigestReport;onDenied:()=
           </details>
         </>:<>
           <p>Sự kiện nhiều ngày · {x.event}</p>
+          <p className="font-semibold">{compareDigestTime(x.closed,data.snapshot!.start)<0 ? "Chốt trước ngày nghiệp vụ" :
+            compareDigestTime(x.closed,data.snapshot!.endExclusive)<0 ? "Chốt trong ngày nghiệp vụ" : "Chốt sau ngày nghiệp vụ"}</p>
           <p>Bù quỹ ghi nhận khi chốt · {x.overlay.toLocaleString("vi-VN")} ₫</p>
           <p>Biên nhận chốt · {x.receipt}</p>
-          <p>Chốt lúc {x.closed}</p>
+          <p>Chốt lúc <time dateTime={x.closed}>{new Date(x.closed).toLocaleString("vi-VN",{timeZone:data.snapshot!.timezone,hourCycle:"h23"})}</time> · {data.snapshot!.timezone}</p>
+          <p className="text-white/75">Khoản bù của toàn sự kiện, chưa phân bổ cho đơn qua bot.</p>
         </>}
       </li>)}</ul>
     </>}
@@ -149,11 +150,14 @@ export default function OwnerDigestSources({club,report,digest,onDenied}:{
   const data = digest?.clubId === club && digest.reportDate === report.day ? digest : undefined;
   const snapshot = data?.snapshot;
   const source = report.crmSource;
+  const sameWindow = snapshot && sameInstant(snapshot.start,report.start) &&
+    sameInstant(snapshot.endExclusive,report.endExclusive);
   const status = !data ? "Chưa có nguồn tài chính và vận hành để đối chiếu"
     : !snapshot ? "Digest V1 thiếu mốc thời gian đối chiếu"
     : !source ? "Bản CSKH cũ thiếu mã nguồn"
     : snapshot.revision !== source.revision ? "CRM và Digest V2 khác phiên bản"
     : snapshot.timezone !== report.timezone ? "Khác múi giờ vận hành"
+    : !sameWindow ? "Khác khoảng thời gian nghiệp vụ"
     : !sameInstant(snapshot.asOf,source.readAt) ? "Khác thời điểm dữ liệu"
     : data.freshnessState !== "FRESH" ? "Digest V2 thiếu một phần dữ liệu"
     : "Cùng kỳ và thời điểm đọc";
@@ -166,12 +170,16 @@ export default function OwnerDigestSources({club,report,digest,onDenied}:{
       <div><dt className="font-semibold">Tài chính &amp; Đối soát · Vận hành</dt>
         {data ? <>
           <dd>{snapshot ? "Digest V2 · Bản "+snapshot.revision+" · "+snapshot.timezone : "Digest V1"} · Tạo {data.generatedAt}</dd>
+          {snapshot && !sameWindow && <>
+            <dd>Khoảng của Digest · {snapshot.start} – {snapshot.endExclusive}</dd>
+            <dd>Khoảng của CSKH · {report.start} – {report.endExclusive}</dd>
+          </>}
           <dd>{snapshot ? "Dữ liệu đến "+snapshot.asOf : "Thiếu thời điểm dữ liệu"}</dd>
           <dd><code>{data.digestId}</code></dd>
         </> : <dd>Thiếu báo cáo cùng CLB và ngày</dd>}</div>
     </dl>
     {data && snapshot && source && source.revision===snapshot.revision && snapshot.timezone===report.timezone &&
-      sameInstant(snapshot.asOf,source.readAt) && <>
+      sameWindow && sameInstant(snapshot.asOf,source.readAt) && <>
         <OperatingSources key={data.digestId} data={data} registrations={report.registrations} onDenied={onDenied} />
         {data.outstandingPayoutAmount!==null && <PayoutSources key={"p"+data.digestId} data={data} onDenied={onDenied} />}
         {data.provisionalPayrollAmount!==null && <PayrollSources key={"w"+data.digestId} data={data} onDenied={onDenied} />}

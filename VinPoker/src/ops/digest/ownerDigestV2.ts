@@ -1,5 +1,14 @@
 import { z } from "zod";
 
+// PostgreSQL can distinguish timestamps within a single JavaScript millisecond.
+const fraction = (s:string) => (s.match(/\.(\d+)/)?.[1] ?? "").replace(/0+$/,"");
+export function compareDigestTime(a:string,b:string) {
+  const delta=Date.parse(a)-Date.parse(b);
+  if (delta!==0) return delta;
+  const x=fraction(a),y=fraction(b);
+  return x===y ? 0 : x<y ? -1 : 1;
+}
+
 const id = z.string().regex(/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const version = z.string().max(64).regex(/^owner-daily-digest-v\d+\.\d+\.\d+$/);
@@ -39,9 +48,9 @@ export const digestV2 = z.object({
   const p = a.content_payload;
   return p.calculation_version === a.calculation_version &&
     validClubDay(p.business_date, p.effective_timezone, p.window_start_utc, p.window_end_utc) &&
-    Date.parse(p.window_end_utc) <= Date.parse(a.source_as_of) &&
-    Date.parse(a.source_as_of) <= Date.parse(a.generated_at) &&
-    Date.parse(a.generated_at) < Date.parse(a.expires_at);
+    compareDigestTime(p.window_end_utc,a.source_as_of) <= 0 &&
+    compareDigestTime(a.source_as_of,a.generated_at) <= 0 &&
+    compareDigestTime(a.generated_at,a.expires_at) < 0;
 });
 
 export function validClubDay(day: string, zone: string, start: string, end: string, generatedAt?: string) {
@@ -54,7 +63,7 @@ export function validClubDay(day: string, zone: string, start: string, end: stri
       const instant = new Date(stamp);
       const fields = Object.fromEntries(local.formatToParts(instant).map(part => [part.type, part.value]));
       return [fields.year,fields.month,fields.day].join("-") === day &&
-        [fields.hour,fields.minute,fields.second].join(":") === "06:00:00" && !instant.getUTCMilliseconds();
+        [fields.hour,fields.minute,fields.second].join(":") === "06:00:00" && !fraction(stamp);
     };
     const next = new Date(Date.parse(day) + 86400000).toISOString().slice(0,10);
     if (!atSix(start, day) || !atSix(end, next)) return false;

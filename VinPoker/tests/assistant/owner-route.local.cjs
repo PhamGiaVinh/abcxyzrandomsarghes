@@ -473,10 +473,10 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         assert.equal(await scope.evaluate(el=>el.scrollWidth>el.clientWidth),false);
         await scope.screenshot({path:join(out,"operating-"+width+".png")});
         await scope.getByText("Xem payout theo giải",{exact:true}).click();
-        await scope.getByText("Còn phải trả · 650.000 ₫",{exact:true}).waitFor();
+        await scope.getByText("Còn phải trả · 2.900.000 ₫",{exact:true}).waitFor();
         await scope.getByText("Có giải mới chốt thưởng từng người. Tổng này chưa gồm các hạng chưa chốt.",{exact:true}).waitFor();
         await scope.getByText("Thưởng cá nhân còn phải trả · 250.000 ₫",{exact:true}).waitFor();
-        const payout=scope.getByText("Còn phải trả · 650.000 ₫",{exact:true}).locator("..");
+        const payout=scope.getByText("Còn phải trả · 2.900.000 ₫",{exact:true}).locator("..");
         await payout.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
         for(const label of ["Thưởng cá nhân còn phải trả · 250.000 ₫","Payout còn lại · 400.000 ₫"]){
           const row=payout.getByText(label,{exact:true});
@@ -485,6 +485,16 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         }
         await payout.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
         await payout.screenshot({path:join(out,"payout-scope-"+width+".png")});
+        for (const [i,label] of ["Chốt trước ngày nghiệp vụ","Chốt trong ngày nghiệp vụ","Chốt sau ngày nghiệp vụ"].entries()) {
+          const row=payout.getByText(label,{exact:true}).locator("..");
+          await row.getByText("Bù quỹ ghi nhận khi chốt · 50.000 ₫",{exact:true}).waitFor();
+          await row.getByText("Payout còn lại · 750.000 ₫",{exact:true}).waitFor();
+          await row.getByText(/^Biên nhận chốt · /).waitFor();
+          await row.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+          assert.equal(await row.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+          await row.screenshot({path:join(out,"overlay-"+i+"-"+width+".png")});
+        }
+        console.log("PASS global overlay before, inside and at end of business day",width);
         await scope.getByText("Xem 1 biên nhận cá nhân",{exact:true}).click();
         const award=scope.getByText(/^Chốt cá nhân · /);
         await award.waitFor();

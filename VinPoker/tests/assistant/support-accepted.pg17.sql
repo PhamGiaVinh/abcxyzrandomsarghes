@@ -12,6 +12,26 @@ BEGIN
  SELECT (r.queued_at AT TIME ZONE s.timezone)::date INTO STRICT d FROM public.assistant_replies r
  JOIN public.club_settings s ON s.club_id=r.club_id WHERE r.club_id=a AND r.event_key='422:1';
  SELECT ((d+1)+time '06:00') AT TIME ZONE timezone INTO STRICT hi FROM public.club_settings WHERE club_id=a;
+ -- Frozen global closes straddling the report window. Keep the ordinary
+ -- payout and the independent early individual award in the same revision.
+ DECLARE ev uuid; final_id uuid; actor uuid:='91000000-0000-4000-8000-000000000001';
+   h text:=repeat('a',32); closed timestamptz;
+ BEGIN
+   FOREACH closed IN ARRAY ARRAY[hi-interval '24 hours 1 microsecond',hi-interval '1 microsecond',hi] LOOP
+     ev:=gen_random_uuid(); final_id:=gen_random_uuid();
+     INSERT INTO public.tournament_events(id,club_id,name) VALUES(ev,a,'TEST overlay');
+     INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,live_status,event_id,phase)
+       VALUES(final_id,a,'TEST prior close',hi-interval '12 days',150000,'finished',ev,'final');
+     UPDATE public.tournament_events SET final_tournament_id=final_id WHERE id=ev;
+     INSERT INTO public.multi_day_payout_finalizations_v1(event_id,club_id,final_tournament_id,
+       request_id,actor_id,request_hash,rules_version,funding_revision,qualification_revision,payout_input_hash,
+       direct_pool_vnd,transfer_pool_vnd,fee_vnd,recorded_overlay_vnd,unpaid_obligation_vnd,
+       club_retained_tie_vnd,unallocated_pool_vnd,obligations,tie_batches,source_snapshot,receipt,finalized_at)
+     VALUES(ev,a,final_id,gen_random_uuid(),actor,h,h,h,h,h,400000,300000,0,50000,750000,0,0,
+       jsonb_build_array(jsonb_build_object('playerId',actor,'participationId',gen_random_uuid(),
+         'totalVnd',750000,'paidVnd',0)),'[]','{}','{}',closed);
+   END LOOP;
+ END;
  -- Historical TEST receipts only. Real creation and re-entry run separately in archived-floor.
  DECLARE
    tour uuid:=gen_random_uuid(); guest uuid:=gen_random_uuid(); newcomer uuid:=gen_random_uuid(); extra_link uuid:=gen_random_uuid(); manual uuid:=gen_random_uuid();

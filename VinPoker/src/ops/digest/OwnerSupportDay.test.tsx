@@ -52,7 +52,15 @@ const panel = (club = "a", date: string | null = day) => (
 );
 const load = () =>
   fireEvent.click(screen.getByRole("button", { name: "Xem báo cáo CSKH" }));
-const digest = parseOwnerDailyDigestArtifact(ownerDailyDigestV2Fixture);
+const digest = parseOwnerDailyDigestArtifact({...ownerDailyDigestV2Fixture,
+  generated_at:data.generatedAt,source_as_of:data.generatedAt,expires_at:"2026-12-03T00:00:00Z",
+  content_payload:{...ownerDailyDigestV2Fixture.content_payload,business_date:day,
+    window_start_utc:"2026-11-30T23:00:00Z",window_end_utc:"2026-12-01T23:00:00Z"}});
+it.each(["window_start_utc","window_end_utc"])("rejects fractional club boundary %s",key=>{
+  const p=ownerDailyDigestV2Fixture.content_payload;
+  expect(()=>parseOwnerDailyDigestArtifact({...ownerDailyDigestV2Fixture,content_payload:{
+    ...p,[key]:p[key as keyof typeof p].toString().replace("Z",".000001Z")}})).toThrow();
+});
 const crmSource = {club:digest.clubId, day, revision:1, readAt:data.generatedAt};
 it.each(["negative","missing","wrong","denied"])("loads morning effort only from the matching delivery · %s",async mode=>{
   const ticket=crypto.randomUUID(),sample=crypto.randomUUID();
@@ -180,6 +188,36 @@ it.each(["ok","paid","missing","wrong","duplicate","noReceipt","paidDue","range"
     expect(screen.getByText("Chứng từ thanh toán · "+period.receipt)).toBeTruthy();
   } else if(mode==="denied") await waitFor(()=>expect(screen.queryByText("Xem lương dealer theo kỳ")).toBeNull());
   else await screen.findByText("Chưa xác minh được nguồn lương của bản này.");
+});
+it.each([
+  ["2026-12-01T05:59:59.999999+07:00","Chốt trước ngày nghiệp vụ"],
+  [data.start,"Chốt trong ngày nghiệp vụ"],
+  ["2026-12-01T22:59:59.999999Z","Chốt trong ngày nghiệp vụ"],
+  [data.endExclusive,"Chốt sau ngày nghiệp vụ"],
+  ["2026-12-02T00:00:00.000000Z","Chốt sau ngày nghiệp vụ"],
+  ["2026-12-02T00:00:00.000001Z","Chưa xác minh được nguồn payout của bản này."],
+])("classifies overlay receipt %s",async(closed,label)=>{
+  render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,
+    outstandingPayoutAmount:0,snapshot:{...digest.snapshot!,revision:1}}}/>);
+  rpc.mockResolvedValueOnce({data:{...data,crmSource}});
+  load();
+  const open=await screen.findByText("Xem payout theo giải");
+  rpc.mockResolvedValueOnce({data:{artifact:digest.digestId,total:0,rows:[
+    {basis:"global",tour:id,event:crypto.randomUUID(),receipt:crypto.randomUUID(),closed,overlay:50000,due:0},
+  ]}});
+  fireEvent.click(open);
+  await screen.findByText(label);
+  if(label.startsWith("Chốt")) expect(screen.getByText("Bù quỹ ghi nhận khi chốt · 50.000 ₫")).toBeTruthy();
+  else expect(screen.queryByText(/50.000 ₫/)).toBeNull();
+});
+it.each(["start","endExclusive"])("blocks sources if payout window differs at %s",async field=>{
+  render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,
+    snapshot:{...digest.snapshot!,revision:1,[field]:data.generatedAt}}}/>);
+  rpc.mockResolvedValueOnce({data:{...data,crmSource}});
+  load();
+  await screen.findByText("Khác khoảng thời gian nghiệp vụ");
+  expect(screen.queryByText("Xem payout theo giải")).toBeNull();
+  expect(screen.queryByText("Xem đăng ký, chấm công và F&B")).toBeNull();
 });
 it.each(["ok","paid","repeat","future","wrongTotal","sameEvent"])("checks individual award receipts · %s",async mode=>{
   const event=crypto.randomUUID(),receipt=crypto.randomUUID(),payment=crypto.randomUUID();

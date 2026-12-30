@@ -4,7 +4,7 @@ export type OwnerDigestMoneyState = "NONE" | "PROVISIONAL" | "CLOSED";
 export type OwnerDigestFreshnessState = "FRESH" | "PARTIAL" | "STALE";
 
 export type OwnerDailyDigestReport = {
-  snapshot?: { revision: number; timezone: string; asOf: string; serviceFee: number | null };
+  snapshot?: { revision: number; timezone: string; asOf: string; start: string; endExclusive: string; serviceFee: number | null };
   digestId: string;
   clubId: string;
   reportDate: string;
@@ -74,6 +74,7 @@ export function parseOwnerDailyDigestArtifact(value: unknown): OwnerDailyDigestR
     return {
       digestId: a.artifact_id, clubId: a.club_id, reportDate: p.business_date, generatedAt: a.generated_at,
       snapshot: { revision: a.snapshot_version, timezone: p.effective_timezone, asOf: a.source_as_of,
+        start: p.window_start_utc, endExclusive: p.window_end_utc,
         serviceFee: m.service_fee_paid_vnd.value },
       moneyState: p.money_state, freshnessState: p.freshness_state,
       registrations: m.registered_players.value, attendance: m.attendance_players.value,
