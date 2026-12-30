@@ -49,7 +49,7 @@ describe('payroll saved-state availability',()=>{
     render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
     await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
     fireEvent.change(screen.getByRole('textbox'),{target:{value:'VISIBLE'}});
-    const subtotal=screen.getByText(employment_type==='full_time'?'FT subtotal':'PT subtotal').closest('tr')!;
+    const subtotal=screen.getByText((await import('@/i18n')).default.t('payDetail.subtotal',{type:employment_type==='full_time'?'FT':'PT'})).closest('tr')!;
     expect(within(subtotal).getAllByText('2h')).toHaveLength(2);
     expect(subtotal).not.toHaveTextContent('10h');
     const cellText=within(subtotal).getAllByRole('cell').map(cell=>cell.textContent);
@@ -426,4 +426,27 @@ it('identifies the inclusive overtime filter and the per-section net pay order',
   expect(sort).toHaveAttribute('aria-pressed','true');
   fireEvent.change(screen.getByRole('textbox',{name:labels.t('payFilters.search')}),{target:{value:'no such person'}});
   expect(screen.getByText(labels.t('payFilters.none'))).toBeVisible();
+});
+
+it.each(['full_time','part_time'] as const)('aligns each payroll subtotal with its %s header and shows the exact rate',async employment_type=>{
+  editablePayroll();
+  const row={...state.rows[0],employment_type,base_salary_vnd:1234567,hourly_rate_vnd:45450,
+    gross_pay_vnd:600000,regular_pay_vnd:570000,ot_hours:2,ot_pay_vnd:30000,net_pay_after_tax_vnd:540000,
+    total_adjustments_vnd:-17000,net_pay_vnd:523000};
+  state.rows=[row];
+  render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+  await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
+  const table=screen.getByText(row.full_name).closest('table')!;
+  const [head,person,subtotal]=within(table).getAllByRole('row');
+  const columns=within(head).getAllByRole('columnheader');
+  const cells=within(subtotal).getAllByRole('cell');
+  expect(cells).toHaveLength(columns.length);
+  expect(within(person).getAllByRole('cell')).toHaveLength(columns.length);
+  const labels=(await import('@/i18n')).default;
+  for(const [key,value] of Object.entries({net_pay:523000,gross_pay:600000,adjustments:-17000,ot_pay:30000,net_after_tax:540000})){
+    const i=columns.findIndex(c=>c.textContent===labels.t('payDetail.'+key));
+    expect(cells[i].textContent).toBe(formatVND(value));
+    expect(within(person).getAllByRole('cell')[i].textContent).toBe(formatVND(value));
+  }
+  expect(person.textContent).toContain(formatVND(employment_type==='full_time'?1234567:45450));
 });
