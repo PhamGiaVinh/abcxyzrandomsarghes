@@ -250,13 +250,20 @@ const GroupChatScope = () => {
   }, [user?.id, authLoading, groupId, nav, readAttempt]);
 
   const [newBelow, setNewBelow] = useState(false);
-  const end = useRef<HTMLDivElement>(null);
+  // An outgoing reply from another device is not evidence that this device saw its context.
+  const incomingTime = useRef<HTMLSpanElement>(null);
   const acknowledged = useRef<string>();
-  const last = msgs.at(-1);
-  const readTime = last && !last._optimistic && last.sender_id !== user?.id && last.group_id === groupId
-    ? last.created_at : null;
+  let incoming: Msg | undefined;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const row = msgs[i];
+    if (row.group_id === groupId && row.sender_id && row.sender_id !== user?.id && !row._optimistic && !row.deleted_at) {
+      incoming = row;
+      break;
+    }
+  }
+  const readTime = incoming?.created_at;
   useEffect(() => {
-    const node = end.current;
+    const node = incomingTime.current;
     if (sync !== "ready" || !node || !scrollRef.current || !user || !groupId || !readTime || busy || forbidden || loadError ||
         !Number.isFinite(Date.parse(readTime)) || typeof IntersectionObserver === "undefined") return;
     let active = true, visible = false, sent = false;
@@ -279,7 +286,7 @@ const GroupChatScope = () => {
       active = false;
       observer.disconnect();
     };
-  }, [groupId, user?.id, readTime, busy, forbidden, loadError, sync, last]);
+  }, [groupId, user?.id, readTime, busy, forbidden, loadError, sync, incoming]);
 
   // Realtime: messages + members + group + typing broadcast
   useEffect(() => {
@@ -820,7 +827,7 @@ const GroupChatScope = () => {
                       {m.content}
                     </div>
                   )}
-                  <span className="text-[10px] text-muted-foreground mt-0.5 px-1">{fmtTime(m.created_at)}</span>
+                  <span ref={m === incoming ? incomingTime : undefined} className="text-[10px] text-muted-foreground mt-0.5 px-1">{fmtTime(m.created_at)}</span>
                 </div>
                 <MessageActions actor={user.id} sender={m.sender_id} space="group" thread={groupId} message={m.id}
                   deleted={!!m.deleted_at} pending={m._optimistic} reply={reply.action(m, false)} pin={pinAction} />
@@ -828,7 +835,7 @@ const GroupChatScope = () => {
             );
           })
         )}
-        <div ref={end} className="h-px" aria-hidden="true" />
+        <div className="h-px" aria-hidden="true" />
       </div>
       {newBelow && <Button className="mx-auto min-h-11 h-auto whitespace-normal rounded-full" onClick={() => scrollToBottom(false)}>
         {t("directChat.newMessages")}

@@ -585,3 +585,30 @@ it.each(['same','session','actor','group','cancel','revoked'] as const)('isolate
   expect(h.write.mock.calls[0][3]).toEqual(h.write.mock.calls[1][3]);
   expect(screen.queryByText('private-return.txt')).toBeNull();
 });
+
+it('observes the incoming timestamp even when another device has already replied',async()=>{
+  const normal=h.read.getMockImplementation()!;
+  const time='2026-10-18T00:00:00Z';
+  h.read.mockImplementation((table,filters)=>table!=='chat_group_messages'?normal(table,filters):{data:[
+    {id:'reply',group_id:'g-a',sender_id:'a',content:'My reply',created_at:'2026-10-18T00:01:00Z'},
+    {id:'incoming',group_id:'g-a',sender_id:'peer',content:'Peer question',created_at:time},
+  ]});
+  let notify!: (entries:{isIntersecting:boolean}[])=>void;
+  let target:Element|undefined;
+  vi.stubGlobal('IntersectionObserver',class {
+    constructor(callback:typeof notify){notify=callback;}
+    observe(node:Element){target=node;}
+    disconnect(){}
+  });
+  render(view());
+  await screen.findByText('My reply');
+  expect(target?.closest('[data-find-id]')).toHaveAttribute('data-find-id','incoming');
+  notify([{isIntersecting:false}]);
+  expect(h.write).not.toHaveBeenCalled();
+  notify([{isIntersecting:true},{isIntersecting:false}]);
+  expect(h.write).not.toHaveBeenCalled();
+  notify([{isIntersecting:true}]);
+  await waitFor(()=>expect(h.write).toHaveBeenCalledWith('chat_group_members','update',
+    {group_id:'g-a',user_id:'a',before_last_read_at:time},{last_read_at:time}));
+  expect(h.write).toHaveBeenCalledOnce();
+});
