@@ -33,7 +33,7 @@ import {
 import DealerPtWageGlobalPolicyControl from "@/components/cashier/DealerPtWageGlobalPolicyControl";
 import { useAuth } from "@/hooks/useAuth";
 import { PtStatementControl } from "./PtStatementControl";
-import { RefreshCw, Loader2, Clock, Coins, Wallet, Info, ShieldCheck, ShieldOff } from "lucide-react";
+import { WifiOff, RefreshCw, Loader2, Clock, Coins, Wallet, Info, ShieldCheck, ShieldOff } from "lucide-react";
 
 /**
  * Salary-C — Operator "Theo giờ · Part-time" sub-tab. Live accruing balances per PT dealer
@@ -107,8 +107,36 @@ function fmtHMS(ms: number): string {
 }
 
 export default function DealerPtWageTab(props: Props) {
+  const { t } = useTranslation();
+  const [offline, setOffline] = useState(() => navigator.onLine === false);
+  const [connection, setConnection] = useState(0);
+  useLayoutEffect(() => {
+    if (!props.finalizeStatements) return;
+    const disconnect = () => {
+      setOffline(true);
+      // Also invalidate the old dialog if offline and online are batched.
+      setConnection(value => value + 1);
+    };
+    const reconnect = () => setOffline(false);
+    setOffline(navigator.onLine === false);
+    window.addEventListener("offline", disconnect);
+    window.addEventListener("online", reconnect);
+    return () => {
+      window.removeEventListener("offline", disconnect);
+      window.removeEventListener("online", reconnect);
+    };
+  }, [props.finalizeStatements]);
+
   return <PayrollClubGate clubs={props.clubs} clubIds={props.clubIds}>
-    {club => <PtWageScope {...props} activeClub={club} />}
+    {club => props.finalizeStatements && offline
+      ? <div role="status" className="flex max-w-lg gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground">
+          <WifiOff aria-hidden="true" className="mt-1 size-5 shrink-0 text-primary" />
+          <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+            <p className="font-semibold">{t("liveFinance.offline")}</p>
+            <p className="text-sm text-muted-foreground">{t("ptStatement.reconnect")}</p>
+          </div>
+        </div>
+      : <PtWageScope key={connection} {...props} activeClub={club} />}
   </PayrollClubGate>;
 }
 

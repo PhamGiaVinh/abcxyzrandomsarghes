@@ -265,3 +265,33 @@ it('requires a fresh review when another statement replaces the one on screen',a
   expect(screen.getByLabelText('Mã tham chiếu chi PT')).toHaveValue('');
   expect(state.rpc.mock.calls.every(([name])=>name==='get_part_time_payroll_statement_status_v1')).toBe(true);
 });
+
+it('removes an unverified receipt and requires a new review after recovery', async () => {
+  const row = receipt('55555555-5555-4555-8555-555555555555');
+  state.rpc.mockResolvedValue({ data: row, error: null });
+  render(<PtStatementControl {...props()} />);
+  fireEvent.click(await screen.findByText('Phát lương và tất toán'));
+  state.rpc.mockResolvedValueOnce({data: null, error: { code: '42501' }});
+  fireEvent(window, new Event('focus'));
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByText(/Phiếu đã chốt:/)).toBeNull();
+  fireEvent.click(screen.getByText('Tải lại phiếu PT'));
+  await screen.findByText('Phát lương và tất toán');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(state.rpc.mock.calls.every(([name]) => name.startsWith('get_'))).toBe(true);
+});
+
+it('does not let a delayed refresh overwrite a newer paid receipt', async () => {
+  const row = receipt('55555555-5555-4555-8555-555555555555');
+  let finish!: () => void;
+  state.rpc.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({data:row,error:null});
+  })).mockResolvedValue({data:{...row,payment_id:'77777777-7777-4777-8777-777777777777'},error:null});
+  render(<PtStatementControl {...props()} />);
+  fireEvent.click(screen.getByText('Tải lại phiếu PT'));
+  await screen.findByText(/Đã ghi nhận chi/);
+  await act(async () => finish());
+  expect(screen.getByRole('status')).toHaveTextContent('Đã ghi nhận chi');
+  expect(screen.queryByText('Phát lương và tất toán')).toBeNull();
+});

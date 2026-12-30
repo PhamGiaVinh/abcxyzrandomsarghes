@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { startLiveReportRefresh } from '@/lib/liveReportRefresh';
 import { observeTrackerContextRead } from '@/lib/tournament/observeTrackerContextRead';
 import { z } from 'zod';
@@ -27,6 +27,12 @@ function ScopedControl({ clubId, dealerId, dealerName, actorId, onFinalized, can
   const storageKey = `vinpoker:pt-statement:v1:${actorId}:${clubId}:${dealerId}`;
   const alive = useRef(true);
   const inFlight = useRef(false);
+  const readGeneration = useRef(0);
+  useLayoutEffect(() => {
+    readGeneration.current++;
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
   const [statement, setStatement] = useState<Statement | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -54,6 +60,9 @@ function ScopedControl({ clubId, dealerId, dealerName, actorId, onFinalized, can
   }
 
   async function refresh() {
+    if (!alive.current || inFlight.current) return;
+    // A manual retry may finish before the original poll.
+    const generation = ++readGeneration.current;
     setReady(false);
     try {
       const payment = loadPtStatementPayment(sessionStorage, actorId, clubId, dealerId);
@@ -64,19 +73,23 @@ function ScopedControl({ clubId, dealerId, dealerName, actorId, onFinalized, can
       const row = await read(payment?.statement.request_id ?? pending);
       if (payment && (!row || row.statement_id !== payment.statement.statement_id
         || row.statement_hash !== payment.statement.statement_hash)) throw Error('PT_PAYMENT_STATEMENT_CHANGED');
-      if (!alive.current) return;
+      if (!alive.current || generation !== readGeneration.current) return;
       setStatement(row); setReady(true); setError(null);
     } catch {
-      if (alive.current) setError('ptStatement.readFailed');
+      if (!alive.current || generation !== readGeneration.current) return;
+      setStatement(null);
+      setConfirm(false);
+      setNextPeriod(false);
+      setReviewed(null);
+      setError('ptStatement.readFailed');
     }
   }
 
   useEffect(() => {
-    alive.current = true;
     const stop = startLiveReportRefresh(async () => {
       if (!inFlight.current) await refresh();
     });
-    return () => { alive.current = false; stop(); };
+    return stop;
     // The parent keys this entire scope by actor, session, club and dealer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -116,6 +129,7 @@ function ScopedControl({ clubId, dealerId, dealerName, actorId, onFinalized, can
           });
           writeFailure = result.error;
         } catch (cause) { writeFailure = cause; /* Readback decides whether the server committed. */ }
+        if (!alive.current) return;
         row = await read(request);
       }
       if (!alive.current) return;
@@ -196,7 +210,7 @@ function ScopedControl({ clubId, dealerId, dealerName, actorId, onFinalized, can
           <DialogDescription>{t('ptStatement.description')}</DialogDescription></DialogHeader>
         {error && <p role="alert" className="text-xs text-destructive">{t(error)}</p>}
         <DialogFooter className="gap-2 [&>button]:h-auto [&>button]:min-h-11 [&>button]:whitespace-normal"><Button variant="outline" disabled={busy} onClick={() => setConfirm(false)}>{t('ptReview.cancel')}</Button>
-          <Button disabled={busy} onClick={() => void finalize()}>{busy ? t('ptReview.checking') : t('ptStatement.confirm')}</Button></DialogFooter>
+          <Button disabled={busy || !ready} onClick={() => void finalize()}>{busy ? t('ptReview.checking') : t('ptStatement.confirm')}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
     <Dialog open={canPay && payConfirm} onOpenChange={open => { if (!busy) setReviewed(open ? statement : null); }}>
