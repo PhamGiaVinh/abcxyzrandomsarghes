@@ -6,10 +6,12 @@ import { execFileSync, spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
 assert.equal(process.env.PGHOST, '127.0.0.1');
-assert.equal(process.env.PGDATABASE, 'test_booking_support_v1');
+const guards = process.argv.includes('--guards');
+const database = guards ? 'test_booking_support_image_v1' : 'test_booking_support_v1';
+assert.equal(process.env.PGDATABASE, database);
 const args = ['-XAtq', '-v', 'ON_ERROR_STOP=1'];
 const query = sql => execFileSync('psql', [...args, '-c', sql], { encoding: 'utf8', timeout: 5000 }).trim();
-assert.equal(query("select current_database()||':'||host(inet_server_addr())"), 'test_booking_support_v1:127.0.0.1');
+assert.equal(query("select current_database()||':'||host(inet_server_addr())"), database + ':127.0.0.1');
 const actor = n => "SET ROLE authenticated; SELECT set_config('test.actor',u("+n+")::text,false); ";
 const act = (rev, action, id) => "SELECT booking_support_act_v1(u(1),u(53),"+rev+",'"+action+"',u("+id+"));";
 const guest = "INSERT INTO chat_messages(chat_id,sender_id,kind,content) VALUES(u(53),u(63),'text','guest');";
@@ -50,7 +52,7 @@ async function overlap(firstSql, secondSql, stale) {
     assert.equal(a.code, 0, a.err);
     if (stale) {
       assert.notEqual(b.code, 0);
-      assert.match(b.err, /booking_changed/);
+      assert.match(b.err, stale === 'denied' ? /42501/ : /booking_changed/);
     } else assert.equal(b.code, 0, b.err);
   } finally {
     first.child.stdin.end();
@@ -72,3 +74,12 @@ assert.equal(latest(), '5:working:true');
 assert.equal(query("SELECT count(*) FROM private.booking_event_v1 WHERE chat_id=u(53)"), '5');
 assert.equal(query("SELECT count(*) FROM chat_messages WHERE chat_id=u(53)"), '2');
 console.log('PASS simultaneous claims, guest reply before/after resolution and simultaneous retry');
+
+if (guards) {
+  const claim = '\\set VERBOSITY verbose\n' + actor(41) + act(5,'resolve',96);
+  await overlap('UPDATE booking_chats SET archived_at=now() WHERE id=u(53);', claim, 'denied');
+  query('UPDATE booking_chats SET archived_at=NULL WHERE id=u(53);');
+  await overlap('UPDATE tournaments SET deleted_at=now() WHERE id=u(21);', claim, 'denied');
+  assert.equal(latest(), '5:working:true');
+  console.log('PASS concurrent archive and soft delete prevent resolution after lock wait');
+}
