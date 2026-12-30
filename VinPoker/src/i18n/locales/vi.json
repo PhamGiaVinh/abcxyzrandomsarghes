@@ -79,6 +79,7 @@
       "step3": "Kết thúc ca",
       "shiftStart": "Bắt đầu ca",
       "arrival": "Check-in theo lịch",
+      "separateTimes": "Giờ check-in theo lịch và giờ chấm công được ghi riêng.",
       "pendingArrival": "Chưa check-in theo lịch",
       "delay": "Muộn {{minutes}} phút",
       "underMinute": "Muộn dưới 1 phút",
@@ -170,9 +171,7 @@
       "submit": "Gửi yêu cầu"
     },
     "pool": {
-      "pendingToast": "Đã check-in. Vào pool lúc {{time}}.",
-      "pendingBadge": "⏳ Đã có mặt · vào pool lúc {{time}}",
-      "inPool": "🟢 Đang trong pool xoay dealer"
+      "pendingToast": "Đã check-in. Vào pool lúc {{time}}."
     },
     "exitToMain": "Về app chính"
   },
