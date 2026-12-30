@@ -852,6 +852,7 @@
     },
     "arrival": {
       "loading": "Đang tải phân công bàn…",
+      "offline": "Mất kết nối. Phân công bàn sẽ được kiểm tra lại khi có mạng.",
       "loadFailed": "Chưa tải được phân công bàn.",
       "upcoming": "Phân công tiếp theo",
       "current": "Phân công hiện tại",

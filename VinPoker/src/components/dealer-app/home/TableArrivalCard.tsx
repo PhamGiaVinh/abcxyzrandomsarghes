@@ -11,8 +11,9 @@ function ArrivalTime({ value }: { value: string }) {
 
 export function TableArrivalCard({ dealerId, clubId }: { dealerId?: string; clubId?: string }) {
   const { t } = useTranslation();
-  const { live, query, acknowledge } = useTableArrival(dealerId, clubId);
-  if (!live) return null;
+  const { live, access, query, acknowledge, confirm } = useTableArrival(dealerId, clubId);
+  if (!live || !access.visible) return null;
+  if (!access.online) return <Card className="my-3 p-4"><p role="alert" className="text-sm">{t("dealer.arrival.offline")}</p></Card>;
   if (query.isLoading) return <p role="status" className="my-3 text-sm text-muted-foreground">{t("dealer.arrival.loading", "Đang tải phân công bàn…")}</p>;
   if (query.isError || query.isPaused) return (
     <Card className="my-3 p-4">
@@ -23,6 +24,10 @@ export function TableArrivalCard({ dealerId, clubId }: { dealerId?: string; club
   if (!query.data) return null;
   const { rows, duty, observed } = query.data;
   if (!rows.length && !duty) return null;
+  const submitted = acknowledge.variables;
+  const target = rows.find(row => !row.acknowledged_at && row.assignment_id === submitted?.assignment_id &&
+    row.table_session_id === submitted.table_session_id && row.attendance_id === submitted.attendance_id &&
+    row.dispatch_at === submitted.dispatch_at);
   const timer = duty && observed && (
     <dl className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
       <div>
@@ -54,15 +59,17 @@ export function TableArrivalCard({ dealerId, clubId }: { dealerId?: string; club
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground">{t("dealer.arrival.hint", "Bấm khi bạn đã đến bàn. Bàn giao vẫn theo lịch xoay.")}</p>
               <Button className="h-auto min-h-11 w-full whitespace-normal" disabled={acknowledge.isPending || query.isFetching}
-                onClick={() => { void acknowledge.mutateAsync(arrival).catch(() => undefined); }}>
-                {acknowledge.isPending ? t("dealer.arrival.sending", "Đang xác nhận…") : t("dealer.arrival.ready", "Sẵn sàng — đã đến bàn")}
+                onClick={() => { void confirm(arrival); }}>
+                {acknowledge.isPending && arrival === target ? t("dealer.arrival.sending", "Đang xác nhận…") : t("dealer.arrival.ready", "Sẵn sàng — đã đến bàn")}
               </Button>
+              {acknowledge.isError && arrival === target && <p role="alert" className="text-sm text-destructive">
+                {t("dealer.arrival.failed", "Chưa xác nhận được. Kiểm tra lại phân công rồi thử lại.")}
+              </p>}
             </div>
           )}
           {duty?.assignment === arrival.assignment_id && timer}
         </Card>
       ))}
-      {acknowledge.isError && <p role="alert" className="text-sm text-destructive">{t("dealer.arrival.failed", "Chưa xác nhận được. Kiểm tra lại phân công rồi thử lại.")}</p>}
     </div>
   );
 }

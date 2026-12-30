@@ -92,3 +92,78 @@ describe("dealer arrival acknowledgement", () => {
     expect(screen.queryByText("Đã xác nhận đến bàn")).not.toBeInTheDocument();
   });
 });
+
+describe("arrival recovery", () => {
+  const writes = () => state.rpc.mock.calls.filter(([name])=>name==="dealer_ack_table_arrival_v1");
+  beforeEach(()=>{
+    state.live=true; state.actor="actor-a";
+    state.rpc.mockReset().mockResolvedValue({data:[row]});
+  });
+  it("submits a double tap only once before React commits pending state", async()=>{
+    state.rpc.mockImplementation(async name=>name==="dealer_ack_table_arrival_v1"
+      ? {data:{...row,acknowledged_at:"2026-10-30T05:12:00Z"}} : {data:[row]});
+    mount();
+    const button=await screen.findByRole("button",{name:/Sẵn sàng/});
+    await act(async()=>{button.click();button.click()});
+    expect(writes()).toHaveLength(1);
+  });
+  it("hides an offline dispatch until the new assignment is verified",async()=>{
+    const network=vi.spyOn(navigator,"onLine","get").mockReturnValue(true);
+    try {
+      mount();
+      await screen.findByText("Bàn 4");
+      network.mockReturnValue(false);fireEvent(window,new Event("offline"));
+      expect(screen.queryByText("Bàn 4")).toBeNull();
+      expect(screen.queryByRole("button",{name:/Sẵn sàng/})).toBeNull();
+      expect(screen.getByRole("alert")).toHaveTextContent("Mất kết nối");
+      state.rpc.mockResolvedValue({data:[{...row,assignment_id:"next",table_name:"Bàn 7"}]});
+      network.mockReturnValue(true);fireEvent(window,new Event("online"));
+      await screen.findByText("Bàn 7");
+      expect(writes()).toHaveLength(0);
+    } finally {network.mockRestore();fireEvent(window,new Event("online"))}
+  });
+  it("recovers from a hung read and ignores late stale dispatches",async()=>{
+    let late!:(result:unknown)=>void;
+    state.rpc.mockImplementationOnce(()=>new Promise(done=>{late=done}));
+    vi.useFakeTimers();
+    const view=mount();
+    try{
+      await act(()=>vi.advanceTimersByTimeAsync(10100));
+      expect(screen.getByRole("alert")).toBeVisible();
+      state.rpc.mockResolvedValue({data:[{...row,assignment_id:"next",table_name:"Bàn 7"}]});
+      fireEvent.click(screen.getByRole("button"));
+      await act(()=>vi.advanceTimersByTimeAsync(100));
+      await act(async()=>late({data:[row]}));
+      expect(screen.getByText("Bàn 7")).toBeVisible();
+      expect(screen.queryByText("Bàn 4")).toBeNull();
+      expect(writes()).toHaveLength(0);
+    } finally {view.unmount();vi.useRealTimers()}
+  });
+  it("rechecks an ambiguous acknowledgement without retrying the write or showing stale failure",async()=>{
+    let confirmed=false;
+    state.rpc.mockImplementation(async name=>name==="dealer_ack_table_arrival_v1"
+      ? new Promise(()=>{}) : {data:[{...row,acknowledged_at:confirmed?"2026-10-30T05:02:00Z":null}]});
+    const view=mount();
+    const button=await screen.findByRole("button",{name:/Sẵn sàng/});
+    vi.useFakeTimers();
+    try{
+      fireEvent.click(button);
+      await act(()=>vi.advanceTimersByTimeAsync(20200));
+      expect(writes()).toHaveLength(1);
+      expect(screen.getByRole("alert")).toBeVisible();
+      expect(screen.getByRole("button",{name:/Sẵn sàng/})).toBeEnabled();
+      confirmed=true;
+      await act(()=>vi.advanceTimersByTimeAsync(5100));
+      expect(screen.getByText("Đã xác nhận đến bàn")).toBeVisible();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(writes()).toHaveLength(1);
+    }finally{view.unmount();vi.useRealTimers()}
+  });
+  it.each([{dispatch_at:"invalid"},{acknowledged_at:"bad"},{attendance_id:""}])("does not offer actions for an invalid row %j",async patch=>{
+    state.rpc.mockResolvedValue({data:[{...row,...patch}]});
+    mount();
+    await waitFor(()=>expect(screen.queryByText(/Đang tải/)).toBeNull());
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(screen.queryByText("Bàn 4")).toBeNull();
+  });
+});

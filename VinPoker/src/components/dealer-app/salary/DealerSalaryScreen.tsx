@@ -1,4 +1,4 @@
-import { useSalaryVisibility } from "@/hooks/useSalaryVisibility";
+import { useForegroundAccess } from "@/hooks/useForegroundAccess";
 import { startLiveReportRefresh } from '@/lib/liveReportRefresh';
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -76,7 +76,7 @@ export function DealerSalaryScreen() {
   const { t } = useTranslation();
   const link = useDealerLink();
   const { user,session, loading } = useAuth();
-  const access = useSalaryVisibility(link.source === "live");
+  const access = useForegroundAccess(link.source === "live");
   if (link.source === "live" && loading) return <Skeleton className="h-40 w-full rounded-2xl" />;
   if (link.source === "live" && !user) return <p role="alert">{t("dealer.salary.login", "Đăng nhập để xem lương của bạn.")}</p>;
   if (link.source === "live" && !access.visible) return null;
@@ -92,7 +92,7 @@ export function DealerSalaryScreen() {
 // No salary request before the dealer reveals it. Remount concealed on every scope change.
 export function DealerHomePay({link}: {link: UseDealerLinkResult}) {
   const { user, session, loading } = useAuth();
-  const access = useSalaryVisibility(true);
+  const access = useForegroundAccess(true);
   const { dealer } = link;
   if (!access.visible || !access.online || loading || !session || !user || !dealer ||
       dealer.userId !== user.id || link.unavailable || link.selectionLost) return null;

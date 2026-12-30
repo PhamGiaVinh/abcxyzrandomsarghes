@@ -853,6 +853,7 @@
     },
     "arrival": {
       "loading": "正在加载牌桌安排…",
+      "offline": "已离线。重新连接后将核对牌桌安排。",
       "loadFailed": "无法加载牌桌安排。",
       "upcoming": "下一项安排",
       "current": "当前安排",
