@@ -79,6 +79,98 @@ describe('GroupChat scoped reads',()=>{
   expect(screen.getByText('PRIVATE GROUP MESSAGE')).toBeVisible();
   expect(h.read.mock.calls.filter(([table,filters])=>table==='chat_group_members'&&filters.user_id==='a'&&filters.group_id==='g-a')).toHaveLength(2);
  });
+ it('retires an open group if the membership removal event never arrives', async()=>{
+  vi.useFakeTimers();
+  await act(async()=>{render(view());});
+  expect(screen.getByText('PRIVATE GROUP MESSAGE')).toBeVisible();
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'draft'}});
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockClear().mockImplementation((table,filters)=>table==='chat_group_members'?{data:[]}:normal(table,filters));
+  await act(async()=>vi.advanceTimersByTimeAsync(30000));
+  expect(screen.getByText('groupChat.chat.forbidden')).toBeVisible();
+  expect(screen.queryByText('PRIVATE GROUP MESSAGE')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  await act(async()=>vi.advanceTimersByTimeAsync(90000));
+  expect(h.read.mock.calls.filter(([table])=>table==='chat_group_members')).toEqual([
+    ['chat_group_members',expect.objectContaining({group_id:'g-a',user_id:'a'})],
+  ]);
+  expect(h.read.mock.calls.some(([table])=>table==='chat_group_messages')).toBe(false);
+  expect(h.write).not.toHaveBeenCalled();
+ });
+
+ it('recovers a failed membership check and keeps the draft without sending anything', async()=>{
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'keep me'}});
+  vi.useFakeTimers();
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_members'?{data:null,error:{message:'network'}}:normal(table,filters));
+  await act(async()=>h.status('SUBSCRIBED'));
+  expect(screen.getByText('groupPaging.verifyFailed')).toBeVisible();
+  h.read.mockImplementation(normal);
+  await act(async()=>vi.advanceTimersByTimeAsync(30000));
+  expect(screen.getByText('PRIVATE GROUP MESSAGE')).toBeVisible();
+  expect(screen.getByRole('textbox')).toHaveValue('keep me');
+  expect(h.write).not.toHaveBeenCalled();
+ });
+
+ it('rechecks membership first during an outage and cancels a stale check when the channel returns',async()=>{
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  vi.useFakeTimers();
+  const normal=h.read.getMockImplementation()!, pending=deferred();
+  h.read.mockClear().mockImplementation((table,filters)=>table==='chat_group_members'?pending.promise:normal(table,filters));
+  act(()=>h.status('CHANNEL_ERROR'));
+  await act(async()=>vi.advanceTimersByTimeAsync(30000));
+  expect(h.read.mock.calls.filter(([table])=>table==='chat_group_members')).toHaveLength(1);
+  expect(h.read.mock.calls.some(([table])=>table==='chat_group_messages')).toBe(false);
+  h.read.mockImplementation(normal);
+  await act(async()=>h.status('SUBSCRIBED'));
+  await act(async()=>pending.resolve({data:[]}));
+  expect(screen.getByText('PRIVATE GROUP MESSAGE')).toBeVisible();
+  expect(screen.queryByText('groupChat.chat.forbidden')).toBeNull();
+ });
+
+ it('does not read membership or history on a background timer with a healthy hidden room', async()=>{
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  vi.useFakeTimers();
+  h.read.mockClear();
+  const visible=vi.spyOn(document,'visibilityState','get').mockReturnValue('hidden');
+  try {
+    await act(async()=>vi.advanceTimersByTimeAsync(90000));
+    expect(h.read).not.toHaveBeenCalled();
+    visible.mockReturnValue('visible');
+    await act(async()=>{document.dispatchEvent(new Event('visibilitychange'));});
+    h.read.mockClear();
+    await act(async()=>vi.advanceTimersByTimeAsync(30000));
+    expect(h.read.mock.calls.filter(([table])=>table==='chat_group_members')).toHaveLength(1);
+    expect(h.read.mock.calls.some(([table])=>table==='chat_group_messages')).toBe(false);
+  } finally {visible.mockRestore();}
+ });
+
+ it.each([{data:null,error:{message:'timeout'}},{data:[{user_id:'other'}],error:null}])('pauses delayed uploads during an uncertain membership check and keeps the draft',async response=>{
+  vi.useFakeTimers();
+  let mounted!:ReturnType<typeof render>;
+  await act(async()=>{mounted=render(view());});
+  const delayed=deferred();
+  h.upload.mockReturnValue(delayed.promise);
+  const normal=h.read.getMockImplementation()!;
+  const file=mounted.container.querySelector('input[type="file"]')!;
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'draft during check'}});
+  fireEvent.change(file,{target:{files:[new File(['TEST'],'test.txt',{type:'text/plain'})]}});
+  fireEvent.keyDown(screen.getByRole('textbox'),{key:'Enter'});
+  expect(h.upload).toHaveBeenCalledOnce();
+  h.read.mockImplementation((table,filters)=>table==='chat_group_members'?response:normal(table,filters));
+  await act(async()=>vi.advanceTimersByTimeAsync(30000));
+  expect(screen.getByText('groupPaging.verifyFailed')).toBeVisible();
+  expect(screen.queryByText('PRIVATE GROUP MESSAGE')).toBeNull();
+  h.read.mockImplementation(normal);
+  await act(async()=>vi.advanceTimersByTimeAsync(30000));
+  expect(screen.getByRole('textbox')).toHaveValue('draft during check');
+  vi.useRealTimers();
+  await act(async()=>delayed.resolve({error:null}));
+  await waitFor(()=>expect(screen.getByRole('button',{name:'threadActions.send'})).toBeEnabled());
+  expect(h.write).not.toHaveBeenCalled();
+ });
+
  it('holds receipts and sends until reconnection confirms membership',async()=>{
   let notify!: (entries:{isIntersecting:boolean;intersectionRatio:number}[])=>void;
   vi.stubGlobal('IntersectionObserver',class {

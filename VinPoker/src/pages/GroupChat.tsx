@@ -288,8 +288,59 @@ const GroupChatScope = () => {
     const removed = new Set<string>();
     let joined = false;
     const missed = new Set<string>();
+    let needsHistory = false;
+    let membership: AbortController | null = null;
+    let timer: number | undefined;
+    const canCheck = () => active && current.current && navigator.onLine && document.visibilityState === "visible";
+    const cancelCheck = () => {
+      window.clearTimeout(timer);
+      timer = undefined;
+      membership?.abort();
+      membership = null;
+    };
+    const scheduleCheck = () => {
+      if (!canCheck() || timer !== undefined || membership || flight) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        if (!canCheck()) return;
+        if (interrupted.current || needsHistory) void refresh();
+        else void checkMembership();
+      }, 30_000);
+    };
+
+    // A lost membership DELETE must not leave an open room on screen indefinitely.
+    // Check only the actor's row during healthy sessions, never the whole history.
+    const checkMembership = async () => {
+      const request = new AbortController();
+      membership = request;
+      try {
+        const { data, error } = await waitForManualPlayerResponse(Promise.resolve(
+          supabase.from("chat_group_members").select("user_id")
+            .eq("group_id", groupId).eq("user_id", user.id).abortSignal(request.signal).limit(1)
+        ));
+        if (request.signal.aborted || !active || !current.current) return;
+        if (error || !Array.isArray(data)) throw new Error("membership_unavailable");
+        if (!data.length) revoke();
+        else if (data.length !== 1 || data[0]?.user_id !== user.id) throw new Error("membership_mismatch");
+      } catch {
+        if (request.signal.aborted || !active || !current.current) return;
+        // A transport error is not proof of removal. Hide content and preserve the draft.
+        connectionEpoch.current++;
+        needsHistory = true;
+        setOpenInvite(false);
+        setOpenMembers(false);
+        setSync("failed");
+      } finally {
+        if (membership === request) {
+          membership = null;
+          request.abort();
+          scheduleCheck();
+        }
+      }
+    };
     const refresh = async (replace = false, catchUp = false) => {
       if (!active || !current.current || (flight && !replace)) return;
+      cancelCheck();
       flight?.abort();
       const request = new AbortController();
       flight = request;
@@ -334,10 +385,13 @@ const GroupChatScope = () => {
         if (follow) scrollToBottom(false);
         else if (Array.from(rows.values()).some(m => !known.has(m.id) && m.sender_id !== user.id &&
           !removed.has(m.id) && (!before.length || messageOrder(m,before[before.length-1])>0))) setNewBelow(true);
+        needsHistory = false;
         setSync("ready");
         void loadProfiles([...new Set(Array.from(rows.values(),m=>m.sender_id))],()=>active && current.current);
       } catch {
         if (active && current.current && !request.signal.aborted) {
+          connectionEpoch.current++;
+          needsHistory = true;
           request.abort();
           if (scrollRef.current && !isNearBottom()) savePosition(scrollRef.current);
           setOpenInvite(false);
@@ -349,12 +403,17 @@ const GroupChatScope = () => {
           flight = null;
           syncing.current = false;
           if (active && current.current) setRetrying(false);
+          scheduleCheck();
         }
       }
     };
-    const resume = () => { if (document.visibilityState === "visible") void refresh(); };
+    const resume = () => {
+      if (canCheck()) void refresh();
+      else cancelCheck();
+    };
     syncNow.current = resume;
     const offline = () => {
+      cancelCheck();
       joined = false;
       interrupted.current = true;
       connectionEpoch.current++;
@@ -364,6 +423,7 @@ const GroupChatScope = () => {
       setOpenInvite(false);
       setOpenMembers(false);
       setTypingUsers({});
+      scheduleCheck();
     };
     const online = () => {
       if (ch.state === "joined") joined = true;
@@ -446,8 +506,10 @@ const GroupChatScope = () => {
         }
       });
     channelRef.current = ch;
+    scheduleCheck();
     return () => {
       active=false;
+      cancelCheck();
       flight?.abort();
       syncNow.current=undefined;
       syncing.current=false;
