@@ -2286,6 +2286,8 @@
     "security": "보안"
   },
   "dispatch": {
+    "unreadTables": "읽지 않은 테이블 배정",
+    "weekShifts": "이번 주 확인 대기 근무",
     "alerts": "알림",
     "exchange": "대화",
     "tasks": "업무",

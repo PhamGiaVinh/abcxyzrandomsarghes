@@ -2355,6 +2355,8 @@
     "security": "安保"
   },
   "dispatch": {
+    "unreadTables": "未读的牌桌分配",
+    "weekShifts": "本周待确认班次",
     "alerts": "通知",
     "exchange": "聊天",
     "tasks": "任务",

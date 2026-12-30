@@ -2526,6 +2526,8 @@
     "security": "Security"
   },
   "dispatch": {
+    "unreadTables": "Unread table assignments",
+    "weekShifts": "Shifts awaiting confirmation this week",
     "alerts": "Notices",
     "exchange": "Chats",
     "tasks": "Tasks",

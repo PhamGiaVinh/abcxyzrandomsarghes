@@ -70,13 +70,18 @@ function DispatchList({scope}:{scope:DealerScope}) {
   return <section aria-label={t("dispatch.alerts")} className="space-y-3">
     {query.isLoading && <p role="status">{t("dispatch.loading")}</p>}
     {(query.isError || query.isPaused) && <Button variant="outline" onClick={()=>void query.refetch()}>{t("dispatch.retry")}</Button>}
+    {enabled && query.isSuccess && !query.isPaused && rows.length > 0 && (
+      <h2 className="flex items-center justify-between gap-2 text-sm font-semibold">
+        {t("dispatch.unreadTables")} <span className="tabular-nums text-primary">{rows.filter(row => !row.seen).length}</span>
+      </h2>
+    )}
     {rows.map(row => <article key={[row.assignment,row.session,row.attendance,row.dispatched,row.incoming].join(":")}
       className="space-y-2 rounded-2xl border border-border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="flex items-center gap-1"><Clock3 size={14}/>{t(row.incoming?"dispatch.next":"dispatch.current")}</span>
         <time dateTime={row.dispatched}>{formatHm(row.dispatched)}</time>
       </div>
-      <h2 className="break-words text-xl font-bold">{row.table}</h2>
+      <h3 className="break-words text-xl font-bold">{row.table}</h3>
       {row.tournament && <p className="break-words text-sm">{row.tournament}</p>}
       <p className="text-xs text-muted-foreground">{t("dispatch.hint")}</p>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -88,6 +93,11 @@ function DispatchList({scope}:{scope:DealerScope}) {
       </div>
     </article>)}
     {seen.isError && <p className="text-sm" role="alert">{t("dispatch.failed")}</p>}
+    {week.isSuccess && !week.isPaused && !week.isError && shifts.length > 0 && (
+      <h2 className="flex items-center justify-between gap-2 pt-1 text-sm font-semibold">
+        {t("dispatch.weekShifts")} <span className="tabular-nums text-primary">{shifts.length}</span>
+      </h2>
+    )}
     {(week.isError || week.isPaused) ? <Button variant="outline" onClick={()=>void week.refetch()}>{t("dispatch.retryWeek")}</Button> :
       shifts.map(s => <Link key={s.id} to="/dealer/day" onClick={()=>chooseDay(s.workDate)}
         className="flex items-center gap-3 rounded-xl border bg-card p-3">
