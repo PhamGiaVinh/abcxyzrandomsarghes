@@ -186,19 +186,37 @@ function ExpenseReview({journal,zone}:{journal:z.infer<typeof expenses>;zone:str
       const list=adjustments.get(row.adjusts);
       if (list) list.push(row);
       else adjustments.set(row.adjusts,[row]);
-    } else if (row.paid) groups.get(row.amount)?.items.push(row);
+    }
+  }
+  const adjusted=new Map<string,bigint>();
+  for (const row of journal.rows) {
+    if (!row.paid || row.adjusts) continue;
+    groups.get(row.amount)?.items.push(row);
+    // Unique IDs and one parent per correction make rooted chains disjoint.
+    // Ignore corrections whose original is outside the reporting day.
+    const chain=adjustments.get(row.id);
+    if (!chain) continue;
+    let net=BigInt(row.amount);
+    for (const change of chain) {
+      if (change.paid) net+=BigInt(change.amount);
+      for (const child of adjustments.get(change.id)??[]) chain.push(child);
+    }
+    adjusted.set(row.id,net);
+    if (net!==BigInt(row.amount) && net>0 && net<=BigInt(Number.MAX_SAFE_INTEGER))
+      groups.get(Number(net))?.items.push(row);
   }
   const matches=[...groups].filter(([,g])=>g.items.length);
   if (!matches.length) return null;
   return <section aria-label="Đối chiếu sổ chi và lương dealer" className="rounded-lg border border-amber-200/30 p-3">
     <h4 className="font-semibold text-amber-200">Cần đối chiếu khoản đã trả cùng số tiền</h4>
-    <p>So từng chứng từ gốc với phiếu lương cùng giải trong ngày, trước điều chỉnh. Chưa có mã chung để xác nhận trùng. Không cộng hai nguồn hoặc tự loại khoản chi.</p>
+    <p>So phiếu lương cùng giải với số tiền gốc và số đã điều chỉnh trong ngày. Chỉ tính các khoản đã trả. Chưa có mã chung để xác nhận trùng. Không cộng hai nguồn hoặc tự loại khoản chi.</p>
     {matches.map(([amount,{items,wages}])=><details key={amount}>
       <summary className="cursor-pointer py-3">{amount.toLocaleString("vi-VN")} ₫ · {items.length} chứng từ chi · {wages.length} phiếu lương</summary>
       <ul className="max-h-72 overflow-auto [overflow-wrap:anywhere]">
         {items.map(x=><li key={"expense:"+x.id} className="py-2">
           <p>Sổ chi · {EXPENSE_CATEGORY_LABELS[x.category]} · {x.id}</p>
           <ClubTime at={x.at} zone={zone} />
+          {adjusted.has(x.id) && <p>Gốc {x.amount.toLocaleString("vi-VN")} ₫ · Sau điều chỉnh đã trả trong ngày {adjusted.get(x.id)?.toLocaleString("vi-VN")} ₫</p>}
           {adjustments.get(x.id)?.map(a=><p key={a.id}>Điều chỉnh trong ngày · {a.paid?"Đã trả":"Chưa trả"} · {a.amount.toLocaleString("vi-VN")} ₫ · {a.id}</p>)}
         </li>)}
         {wages.map(w=><li key={"wage:"+w.id} className="py-2">

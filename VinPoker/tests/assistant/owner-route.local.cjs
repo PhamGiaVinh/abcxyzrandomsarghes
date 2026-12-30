@@ -497,7 +497,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.equal(foreignClose.data.code,"42501");
       console.log("PASS native buy close, replay, separate all-channel and bot fees, foreign denied",width);
       await group.getByText("Xem sổ chi theo giải trong ngày",{exact:true}).click();
-      await group.getByText("Đã trả · 96.000 ₫",{exact:true}).waitFor();
+      await group.getByText("Đã trả · 142.000 ₫",{exact:true}).waitFor();
       await group.getByText("Lương dealer bán thời gian đã trả · 71.000 ₫",{exact:true}).waitFor();
       await group.getByText("Xem 1 phiếu lương",{exact:true}).click();
       await group.getByText(/^Phiếu lương · /).waitFor();
@@ -508,7 +508,8 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.equal(journal.data.rows.length,4);
       assert.equal(journal.data.ptReceipts.length,1);
       const review=group.getByRole("region",{name:"Đối chiếu sổ chi và lương dealer"});
-      await review.getByText("71.000 ₫ · 1 chứng từ chi · 1 phiếu lương",{exact:true}).click();
+      await review.getByText("71.000 ₫ · 2 chứng từ chi · 1 phiếu lương",{exact:true}).click();
+      await review.getByText("Gốc 76.000 ₫ · Sau điều chỉnh đã trả trong ngày 71.000 ₫",{exact:true}).waitFor();
       await review.getByText("Sổ chi · Bổ sung lương · "+journal.data.rows[2].id,{exact:true}).waitFor();
       await review.getByText("Lương dealer · "+journal.data.ptReceipts[0].id,{exact:true}).waitFor();
       assert.equal(await review.evaluate(el=>el.scrollWidth>el.clientWidth),false);
@@ -517,7 +518,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       const sessions=journal.data.ptReceipts[0].sessions;
       assert.equal(new Set(sessions).size,2);
       for (const session of sessions) await group.getByText("Phiên bàn · "+session,{exact:true}).waitFor();
-      assert.deepEqual(journal.data.rows.map(r=>r.amount),[30000,-5000,71000,12000]);
+      assert.deepEqual(journal.data.rows.map(r=>r.amount),[76000,-5000,71000,12000]);
       assert.equal(journal.data.rows[1].adjusts,journal.data.rows[0].id);
       assert.ok(!JSON.stringify(journal.data).includes("TEST private"));
       await group.getByText("Xem 4 chứng từ chi",{exact:true}).click();

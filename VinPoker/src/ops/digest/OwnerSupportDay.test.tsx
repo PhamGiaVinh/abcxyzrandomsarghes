@@ -729,6 +729,32 @@ it.each(["initial","reentry","wrongKind","late","missing","review"])("checks con
   else await screen.findByText(/Chưa xác minh được phí qua bot/);
 });
 
+it("matches paid corrections across a chain once, keeping original and unpaid amounts separate", async () => {
+  render(panel());
+  const tour=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
+  load();
+  fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+  const original={id:crypto.randomUUID(),category:"salary_topup",amount:76000,paid:true,at:data.start};
+  const correction={...original,id:crypto.randomUUID(),amount:-7000,adjusts:original.id};
+  const reversal={...original,id:crypto.randomUUID(),amount:2000,adjusts:correction.id};
+  const unpaid={...original,id:crypto.randomUUID(),amount:5000,adjusts:original.id,paid:false};
+  const pt={id:crypto.randomUUID(),sessions:[crypto.randomUUID()],amount:71000,at:data.start};
+  const report={club:"a",day,revision:1,tour,asOf:data.generatedAt,paid:71000,unpaid:5000,
+    ptPaid:71000,ptReceipts:[pt],rows:[reversal,unpaid,original,correction]};
+  rpc.mockResolvedValueOnce({data:report});
+  const read=screen.getByText("Xem sổ chi theo giải trong ngày");
+  fireEvent.click(read);
+  const review=await screen.findByRole("region",{name:"Đối chiếu sổ chi và lương dealer"});
+  expect(within(review).getByText("71.000 ₫ · 1 chứng từ chi · 1 phiếu lương")).toBeTruthy();
+  expect(within(review).getByText("Gốc 76.000 ₫ · Sau điều chỉnh đã trả trong ngày 71.000 ₫")).toBeTruthy();
+  for (const x of [...report.rows,pt]) expect(review.textContent?.split(x.id)).toHaveLength(2);
+  rpc.mockResolvedValueOnce({data:{...report,paid:2000,rows:[reversal,unpaid]}});
+  fireEvent.click(read);
+  await screen.findByText("Đã trả · 2.000 ₫");
+  expect(screen.queryByRole("region",{name:"Đối chiếu sổ chi và lương dealer"})).toBeNull();
+});
+
 it("groups equal paid amounts without pairing receipts, hiding adjustments or counting unpaid rows", async () => {
   render(panel());
   const tour=crypto.randomUUID();

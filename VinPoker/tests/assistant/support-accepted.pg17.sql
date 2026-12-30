@@ -82,9 +82,9 @@ BEGIN
    IF public.close_tournament_buy_v1(tour) IS DISTINCT FROM (closed||'{"status":"already_closed"}'::jsonb)
      OR public.get_tour_revenue_buy_close_v1(tour) IS DISTINCT FROM final_report
    THEN RAISE EXCEPTION 'closure replay changed snapshot'; END IF;
-   expense:=(public.record_club_expense(a,'marketing',30000,hi-interval '24 hours',
+   expense:=(public.record_club_expense(a,'marketing',76000,hi-interval '24 hours',
      'TEST private note','paid','cash',tour,p_idempotency_key=>'test-marketing')->>'expense_id')::uuid;
-   IF expense IS NULL OR (public.record_club_expense(a,'marketing',30000,hi-interval '24 hours',
+   IF expense IS NULL OR (public.record_club_expense(a,'marketing',76000,hi-interval '24 hours',
        'TEST private note','paid','cash',tour,p_idempotency_key=>'test-marketing')
        @> jsonb_build_object('idempotent',true,'expense_id',expense)) IS NOT TRUE
    THEN RAISE EXCEPTION 'expense receipt replay'; END IF;
@@ -204,7 +204,7 @@ BEGIN
      RAISE SQLSTATE 'Z0001';
    EXCEPTION WHEN SQLSTATE 'Z0001' THEN NULL;
    END;
-   IF journal->>'paid' IS DISTINCT FROM '96000' OR journal->>'unpaid' IS DISTINCT FROM '12000'
+   IF journal->>'paid' IS DISTINCT FROM '142000' OR journal->>'unpaid' IS DISTINCT FROM '12000'
      OR jsonb_array_length(journal->'rows')<>4 OR journal::text LIKE '%TEST private%'
      OR journal#>>'{rows,2,category}' IS DISTINCT FROM 'salary_topup'
      OR journal#>>'{rows,1,adjusts}' IS DISTINCT FROM journal#>>'{rows,0,id}'
