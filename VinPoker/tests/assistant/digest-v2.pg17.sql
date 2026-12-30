@@ -96,3 +96,68 @@ BEGIN
 END $$;
 ROLLBACK;
 SELECT 'PASS V2 ordinary plus global multi-day obligations and unchanged prior report';
+
+-- Native counter operations now, synthetic historical receipts at the business-day edges.
+BEGIN;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
+ b uuid:='92000000-0000-4000-8000-000000000002';
+ actor uuid:='91000000-0000-4000-8000-000000000001';
+ tea uuid:=gen_random_uuid(); oid uuid; d date; original jsonb; revised jsonb;
+ lo timestamptz; hi timestamptz; sales jsonb; req uuid:=gen_random_uuid();
+BEGIN
+ SELECT business_day,digest_v2 INTO STRICT d,original FROM public.assistant_owner_support_days
+ WHERE club_id=a AND revision=1 AND digest_v2 IS NOT NULL;
+ lo:=(original#>>'{content_payload,window_start_utc}')::timestamptz;
+ hi:=(original#>>'{content_payload,window_end_utc}')::timestamptz;
+ IF original#>>'{content_payload,freshness_state}' IS DISTINCT FROM 'PARTIAL'
+   OR original#>>'{content_payload,metrics,fnb_net_revenue_vnd,state}' IS DISTINCT FROM 'UNAVAILABLE'
+ THEN RAISE EXCEPTION 'unconfigured food source'; END IF;
+ INSERT INTO public.fnb_settings(club_id,fnb_in_club_net) VALUES(a,true),(b,true)
+ ON CONFLICT(club_id) DO UPDATE SET fnb_in_club_net=true;
+ INSERT INTO public.fnb_menu_items(id,club_id,name,price_vnd,tracks_inventory)
+ VALUES(tea,a,'TEST tea',15000,false);
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+ oid:=(public.fnb_create_order(a,'counter',NULL,NULL,NULL,
+   jsonb_build_array(jsonb_build_object('menu_item_id',tea,'qty',2)),req::text)->>'order_id')::uuid;
+ IF oid IS NULL OR public.fnb_mark_paid(oid)->>'status' IS DISTINCT FROM 'ok'
+ THEN RAISE EXCEPTION 'native counter payment'; END IF;
+ IF public.fnb_mark_paid(oid)->>'idempotent' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'counter retry'; END IF;
+ RESET ROLE;
+ sales:=public.assistant_digest_metrics_v2(a,hi,clock_timestamp());
+ IF sales#>>'{fnb_net_revenue_vnd,value}' IS DISTINCT FROM '30000' THEN RAISE EXCEPTION 'counter net'; END IF;
+ SET LOCAL ROLE authenticated;
+ IF public.fnb_cancel_order(oid,'TEST') ->>'status' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'native cancellation'; END IF;
+ IF public.fnb_cancel_order(oid,'TEST')->>'idempotent' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'cancel retry'; END IF;
+ RESET ROLE;
+ IF public.assistant_digest_metrics_v2(a,hi,clock_timestamp())#>>'{fnb_net_revenue_vnd,value}' IS DISTINCT FROM '0'
+   OR (SELECT count(*) FROM floor_private.fnb_shift_order_events_v1 WHERE order_id=oid)<>2
+ THEN RAISE EXCEPTION 'counter refund or receipt'; END IF;
+ PERFORM floor_private.fnb_cash_event_gate_v1(a);
+ PERFORM floor_private.fnb_cash_event_gate_v1(b);
+ INSERT INTO public.fnb_orders(club_id,source,status,subtotal_vnd,paid_at,created_at)
+ VALUES(a,'counter','paid',45000,lo,lo),(a,'counter','paid',5000,hi,hi),
+   (a,'counter','paid',70000,lo-interval '1 hour',lo-interval '2 hours'),
+   (b,'counter','paid',99000,lo,lo);
+ UPDATE public.fnb_orders SET status='cancelled',cancelled_at=hi-interval '1 microsecond',cancelled_by=actor
+ WHERE club_id=a AND paid_at=lo-interval '1 hour';
+ IF public.assistant_digest_metrics_v2(b,lo,hi)#>>'{fnb_net_revenue_vnd,value}' IS DISTINCT FROM '99000'
+   OR public.assistant_digest_metrics_v2(a,lo,hi)#>'{fnb_net_revenue_vnd}' IS DISTINCT FROM '{"state":"AVAILABLE","value":-25000}'::jsonb
+ THEN RAISE EXCEPTION 'historical refund, boundary or club'; END IF;
+ SET LOCAL ROLE authenticated;
+ PERFORM public.assistant_correct_support_day(a,d,1,gen_random_uuid(),'source_fix');
+ revised:=public.assistant_owner_digest_v2(a,d,2);
+ IF revised#>>'{content_payload,metrics,fnb_net_revenue_vnd,value}' IS DISTINCT FROM '-25000'
+   OR revised#>>'{content_payload,money_state}' IS DISTINCT FROM 'PROVISIONAL'
+   OR revised#>'{content_payload,warning_codes}' ? 'FNB_SOURCE_UNAVAILABLE'
+   OR NOT (revised#>'{content_payload,warning_codes}' ? 'PAYOUT_OUTSTANDING')
+   OR public.assistant_owner_digest_v2(a,d,1) IS DISTINCT FROM original
+ THEN RAISE EXCEPTION 'corrected food snapshot'; END IF;
+ IF revised#>>'{content_payload,freshness_state}' IS DISTINCT FROM 'FRESH'
+ THEN RAISE EXCEPTION 'complete digest marked partial'; END IF;
+ PERFORM set_config('fixture.corrected_digest',revised::text,true);
+END $$;
+SELECT current_setting('fixture.corrected_digest');
+ROLLBACK;
+SELECT 'PASS V2 counter sale, cancellation, signed refund, exact cutoff, two clubs and complete correction';

@@ -211,7 +211,6 @@ export async function httpFixture(
         if (run.status !== 0) throw Error((run.stderr || "topic switch stopped").replaceAll(token,"[hidden]").slice(-1000));
         console.log(run.stdout.trim());
         if (phase==="staff-owner" && process.env.VINPOKER_OWNER_BUILD) {
-          if(archivedOwner) console.log(sql(String.raw`\i tests/assistant/digest-v2.pg17.sql`).trim());
           const destination = run.stdout.split(/\r?\n/).find(line=>line.startsWith("FIXTURE_PATH "))?.slice(13);
           const receipt = JSON.parse(sql(`SELECT json_build_object('day',d.business_day,'revision',d.revision,
             'ticket',c.id) FROM public.assistant_owner_deliveries d
@@ -222,6 +221,16 @@ export async function httpFixture(
             const { createContractValidator } = await import("../../automation-platform/src/contracts/validator.js");
             const { loadOwnerDailyDigestReport } = await import("../../src/ops/digest/ownerDailyDigestReadAdapter.ts");
             const clubId = "92000000-0000-4000-8000-000000000001";
+            const checks = sql(String.raw`\i tests/assistant/digest-v2.pg17.sql`).trim().split(/\r?\n/);
+            for (const line of checks) if (line.startsWith("PASS ")) console.log(line);
+            const corrected = JSON.parse(checks.find(line=>line.startsWith("{")));
+            createContractValidator().validateDigestArtifact(corrected);
+            const complete = await loadOwnerDailyDigestReport({getLatest:async()=>corrected},{clubId,reportDate:receipt.day});
+            assert.equal(complete.snapshot.revision,2);
+            assert.equal(complete.freshnessState,"FRESH");
+            assert.equal(complete.fnbAmount,-25000);
+            assert.equal(complete.moneyState,"PROVISIONAL");
+            console.log("PASS signed F&B correction through automation contract and web reader");
             const read = async revision => {
               const response = await fetch("http://127.0.0.1:56484/rpc/assistant_owner_digest_v2", {
                 method:"POST",redirect:"error",

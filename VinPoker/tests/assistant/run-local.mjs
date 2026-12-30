@@ -153,6 +153,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const completeness = next.pop();
+      if (completeness !== "20270130000044_assistant_digest_completeness.sql") throw Error("Unexpected completeness migration");
       const payout = next.pop();
       if (payout !== "20270130000043_assistant_digest_payout.sql") throw Error("Unexpected payout migration");
       const payroll = next.pop();
@@ -269,9 +271,13 @@ try {
       sql("\\i supabase/pending-migrations/" + payroll,db);
       const beforePayout = capture();
       sql("\\i supabase/pending-migrations/" + payout,db);
+      const beforeCompleteness = capture();
+      sql("\\i supabase/pending-migrations/" + completeness,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
       checkToolCatalog(query => sql(query, db));
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + completeness,db);
+        if(capture()!==beforeCompleteness) throw Error("Digest completeness rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + payout,db);
         if(capture()!==beforePayout) throw Error("Digest payout rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + payroll,db);
