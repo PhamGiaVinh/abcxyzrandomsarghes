@@ -311,7 +311,7 @@ describe("DealerPtWageTab policy control", () => {
     expect(testState.rpc.mock.calls.some(([name])=>name==='pay_finalized_part_time_payroll_statement')).toBe(false);
   });});
 
-it.each(['delegate','viewer','other-club'] as const)('binds settlement to the server capability on a read-only wage policy tab (%s)', async mode => {
+it.each(['delegate','viewer','paid','other-club'] as const)('binds settlement to the server capability on a read-only wage policy tab (%s)', async mode => {
   const {FEATURES} = await import('@/lib/featureFlags');
   testState.rpc.mockReset();
   sessionStorage.clear();
@@ -328,12 +328,18 @@ it.each(['delegate','viewer','other-club'] as const)('binds settlement to the se
       accounts:[],submit:true,approve:false,pay:mode!=='viewer',void:false,reconcile:false
     }:{statement_id:'44444444-4444-4444-8444-444444444444',request_id:'55555555-5555-4555-8555-555555555555',
       club_id:club,dealer_id:dealer,state:'finalized',net_amount_vnd:120000,finalized_at:'2026-10-30T10:00:00+07:00',
-      payment_id:null,statement_hash:'a'.repeat(64)},error:null}));
+      payment_id:mode==='paid'?'77777777-7777-4777-8777-777777777777':null,statement_hash:'a'.repeat(64)},error:null}));
     render(<DealerPtWageTab clubIds={[club]} clubs={[{id:club,name:'TEST'}]} ownerClubIds={[]} readOnly finalizeStatements/>);
     await screen.findByText('PT TEST');
     expect(testState.rpc).toHaveBeenCalledWith('payroll_actions_v1',{p_club:club,p_period:null});
     if(mode!=='other-club') await screen.findByText(/Phiếu đã chốt:/);
     else expect(testState.rpc.mock.calls.some(([n])=>n==='get_part_time_payroll_statement_status_v1')).toBe(false);
+    if (mode === 'paid') {
+      expect(screen.getByText(/Đã ghi nhận chi/)).toBeInTheDocument();
+      expect(screen.getByText(/Còn phải trả: 0/)).toBeInTheDocument();
+      expect(screen.queryByText('Chưa có lịch sử thanh toán')).toBeNull();
+      expect(screen.queryByText('Đã trả (phiên này)')).toBeNull();
+    }
     expect(!!screen.queryByText('Phát lương và tất toán')).toBe(mode==='delegate');
     expect(screen.queryByText('Chốt phiếu PT')).toBeNull();
     expect(screen.queryByText('Thanh toán')).toBeNull();

@@ -5386,5 +5386,26 @@
     "offAllAck": "Tôi hiểu thao tác này chỉ đổi chính sách cho các lần đọc lương sau, không sửa phiếu lương đã trả.",
     "onAllConfirm": "Xác nhận bật toàn bộ",
     "offAllConfirm": "Xác nhận dừng toàn bộ"
+  },
+  "ptStatement": {
+    "readFailed": "Chưa xác minh được phiếu PT. Hãy tải lại trước khi chốt.",
+    "overlap": "Khoảng công này đã nằm trong bảng lương tháng. Cần đối soát bảng lương cũ trước khi chốt PT để tránh trả trùng.",
+    "existing": "Dealer đã có phiếu PT chốt chưa chi. Cần kiểm tra phiếu hiện có trước khi chốt thêm.",
+    "unconfirmed": "Chưa xác nhận chốt thành công. Mã yêu cầu được giữ lại. Thử lại sẽ kiểm tra đúng yêu cầu này.",
+    "paymentUnknown": "Chưa xác minh được khoản chi. Giữ nguyên yêu cầu và đối chiếu trước khi chi thêm.",
+    "finalized": "Phiếu đã chốt:",
+    "recorded": "Đã ghi nhận chi",
+    "unpaid": "Chưa chi",
+    "paid": "Đã chi:",
+    "due": "Còn phải trả:",
+    "receipt": "Mã chứng từ:",
+    "next": "Chốt kỳ PT tiếp theo",
+    "reload": "Tải lại phiếu PT",
+    "inactive": "Phiếu đã hủy hoặc thay thế. Cần kiểm tra lịch sử trước khi tạo phiếu mới.",
+    "finalize": "Chốt phiếu PT",
+    "owner": "Cần Owner chốt phiếu PT trước khi ghi nhận chi.",
+    "title": "Chốt phiếu PT cho {{name}}",
+    "description": "Máy chủ chốt số tiền theo giờ thực tế và giữ khoảng thời gian đó cho phiếu. Thao tác này chưa chi tiền.",
+    "confirm": "Xác nhận chốt phiếu"
   }
 }

@@ -5391,5 +5391,26 @@
     "offAllAck": "I understand only future pay views change. Paid statements stay unchanged.",
     "onAllConfirm": "Confirm for all clubs",
     "offAllConfirm": "Confirm stop for all clubs"
+  },
+  "ptStatement": {
+    "readFailed": "Could not verify the part-time statement. Reload before finalizing.",
+    "overlap": "These hours are already in monthly payroll. Reconcile that payroll before finalizing to avoid paying twice.",
+    "existing": "This dealer has an unpaid finalized statement. Review it before finalizing another.",
+    "unconfirmed": "Finalization is unconfirmed. Retrying checks the same saved request.",
+    "paymentUnknown": "Payment is unverified. Keep this request and reconcile it before paying again.",
+    "finalized": "Finalized amount",
+    "recorded": "Payment recorded",
+    "unpaid": "Unpaid",
+    "paid": "Paid",
+    "due": "Still due",
+    "receipt": "Receipt ID",
+    "next": "Finalize next pay period",
+    "reload": "Reload statement",
+    "inactive": "This statement was voided or replaced. Check its history before creating another.",
+    "finalize": "Finalize statement",
+    "owner": "The club owner must finalize the statement before payment can be recorded.",
+    "title": "Finalize statement for {{name}}",
+    "description": "The server calculates pay from actual hours and reserves those hours for this statement. This step does not pay the dealer.",
+    "confirm": "Confirm finalization"
   }
 }
