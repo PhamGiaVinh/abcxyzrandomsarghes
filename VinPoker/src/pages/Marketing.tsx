@@ -8,13 +8,11 @@ import { MarketingManager } from "@/components/marketing/MarketingManager";
 
 const Marketing = () => {
   const { t } = useTranslation();
-  const { loading, authError } = useAuth();
+  const { user, loading, authError } = useAuth();
 
   const access = useOperationalCapabilities();
   if (loading || access.loading) return <RouteLoader />;
-  if (authError || access.error) return <p role="alert" className="p-6">Chưa xác minh được quyền Marketing. Vui lòng tải lại trang.</p>;
-  // Role guard: marketers, club owners and super_admin only. (isMarketing already folds in
-  // super_admin + the guarded club_marketers membership — see useAuth.)
+  if (authError || access.error) return <p role="alert" className="p-6">{t("marketing.accessError")}</p>;
   if (!access.allows("marketing")) return <Navigate to="/" replace />;
 
   return (
@@ -23,7 +21,7 @@ const Marketing = () => {
         <h1 className="mb-1 font-display text-xl text-foreground">{t("marketing.title")}</h1>
         <p className="text-sm text-muted-foreground">{t("marketing.subtitle")}</p>
       </header>
-      <MarketingManager />
+      <MarketingManager key={user?.id} hasFacet={access.hasFacet} />
     </div>
   );
 };

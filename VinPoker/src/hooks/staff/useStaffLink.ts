@@ -12,10 +12,9 @@ import { setSelectedStaffId, useSelectedStaffId } from "@/lib/staffApp/selectedC
 import type { StaffDataSource, StaffProfileView } from "@/types/staffApp";
 
 const clubName = z.object({name:z.string()});
-const amount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).nullish();
 const membershipRows = z.array(z.object({id:z.string().min(1),club_id:z.string().min(1),user_id:z.string().min(1),
   full_name:z.string(),phone:z.string().nullish(),department:z.enum(['floor','cashier','tracker','service','security']),
-  employment_type:z.enum(['full_time','part_time']).nullish(),monthly_salary_vnd:amount,hourly_rate_vnd:amount,
+  employment_type:z.enum(['full_time','part_time']).nullish(),
   standard_hours_per_shift:z.number().finite().nonnegative().nullish(),status:z.string(),
   clubs:z.union([clubName,z.array(clubName)]).nullable(),
 }));
@@ -55,7 +54,7 @@ export function useStaffLink(): UseStaffLinkResult {
       const { data, error } = await observeTrackerContextRead(supabase
         .from("staff")
         .select(
-          "id, club_id, user_id, full_name, phone, department, employment_type, monthly_salary_vnd, hourly_rate_vnd, standard_hours_per_shift, status, clubs(name)"
+          "id, club_id, user_id, full_name, phone, department, employment_type, standard_hours_per_shift, status, clubs(name)"
         )
         .eq("user_id", user.id)
         .is("deleted_at", null)
@@ -75,8 +74,6 @@ export function useStaffLink(): UseStaffLinkResult {
           phone: s.phone ?? null,
           department: s.department,
           employmentType: s.employment_type ?? "full_time",
-          monthlySalaryVnd: s.monthly_salary_vnd ?? null,
-          hourlyRateVnd: s.hourly_rate_vnd ?? null,
           standardHoursPerShift: s.standard_hours_per_shift ?? null,
           status: s.status,
         })

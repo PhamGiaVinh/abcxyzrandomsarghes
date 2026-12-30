@@ -105,7 +105,7 @@ describe('finance read integrity',()=>{
   const {result}=renderHook(()=>useClubFinanceSummary(scope));
   await waitFor(()=>expect(result.current.loading).toBe(false));
   expect(fixture.from).not.toHaveBeenCalled();expect(result.current.summary).toBeNull();
-  expect(result.current.error).toBe('forbidden');
+  expect(result.current.error).toBe('forbidden');expect(result.current.errorKey).toBe('financeRead.forbidden');
  });
  it('does not let an old range overwrite a newer successful range',async()=>{
   const old=deferred(),fresh=deferred();fixture.rpc.mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise);
@@ -191,7 +191,7 @@ describe('finance read integrity',()=>{
   const {result}=renderHook(()=>useClubFinanceSummary(scope));
   await waitFor(()=>expect(result.current.loading).toBe(false));
   expect(fixture.rpc).toHaveBeenCalledTimes(1);expect(fixture.rpc.mock.calls[0][0]).toBe('get_club_finance_summary_v2');
-  expect(result.current.error).toContain('UTC+7');expect(result.current.summary).toBeNull();
+  expect(result.current.error).toContain('UTC+7');expect(result.current.errorKey).toBe('financeRead.missingBackend');expect(result.current.summary).toBeNull();
  });
 
  it('refreshes an open owner report without a manual click and retires its poll on unmount',async()=>{
