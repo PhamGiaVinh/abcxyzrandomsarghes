@@ -253,6 +253,7 @@ const GroupChatScope = () => {
 
   const [newBelow, setNewBelow] = useState(false);
   // An outgoing reply from another device is not evidence that this device saw its context.
+  const [incomingImage,setIncomingImage]=useState<HTMLImageElement|null>(null);
   const incomingTime = useRef<HTMLSpanElement>(null);
   const acknowledged = useRef<string>();
   let incoming: Msg | undefined;
@@ -265,12 +266,14 @@ const GroupChatScope = () => {
   }
   const readTime = incoming?.created_at;
   useEffect(() => {
-    const node = incomingTime.current;
+    const photo=incoming?.attachment_type==="image" && incoming.attachment_url;
+    const node=photo ? incomingImage : incomingTime.current;
+    if (photo && (!incomingImage || incomingImage.closest<HTMLElement>("[data-find-id]")?.dataset.findId!==incoming?.id)) return;
     if (disconnected || sync !== "ready" || !node || !scrollRef.current || !user || !groupId || !readTime || busy || forbidden || loadError ||
         !Number.isFinite(Date.parse(readTime)) || typeof IntersectionObserver === "undefined") return;
     let active = true, visible = false, sent = false;
     const mark = async () => {
-      if (interrupted.current || acknowledged.current === readTime || syncing.current || !active || !current.current || sent || !visible || document.visibilityState !== "visible") return;
+      if (!node.isConnected || interrupted.current || acknowledged.current === readTime || syncing.current || !active || !current.current || sent || !visible || document.visibilityState !== "visible") return;
       sent = true;
       try {
         const {error} = await supabase.from("chat_group_members").update({ last_read_at: readTime })
@@ -280,15 +283,16 @@ const GroupChatScope = () => {
       } catch { sent = false; }
     };
     const observer = new IntersectionObserver(entries => {
-      visible = entries.at(-1)?.isIntersecting === true;
+      const entry=entries.at(-1);
+      visible=entry?.isIntersecting===true && (!photo || entry.intersectionRatio>=0.25);
       void mark();
-    }, {root: scrollRef.current});
+    }, {root: scrollRef.current, threshold:photo ? 0.25 : 0});
     observer.observe(node);
     return () => {
       active = false;
       observer.disconnect();
     };
-  }, [groupId, user?.id, readTime, busy, forbidden, loadError, sync, incoming, disconnected]);
+  }, [groupId, user?.id, readTime, busy, forbidden, loadError, sync, incoming, incomingImage, disconnected]);
 
   // Realtime: messages + members + group + typing broadcast
   useEffect(() => {
@@ -855,7 +859,7 @@ const GroupChatScope = () => {
                   {reply.quote(m)}
                   {m.attachment_url && (
                     <div className={`${m._optimistic ? "opacity-60" : ""} mb-1`}>
-                      <PrivateChatAttachment reference={m.attachment_url} scope={{kind:'groups',id:groupId??''}} type={m.attachment_type ?? null} name={m.attachment_name} size={m.attachment_size} />
+                      <PrivateChatAttachment imageRef={m===incoming ? setIncomingImage : undefined} reference={m.attachment_url} scope={{kind:'groups',id:groupId??''}} type={m.attachment_type ?? null} name={m.attachment_name} size={m.attachment_size} />
                     </div>
                   )}
                   {hasText && (

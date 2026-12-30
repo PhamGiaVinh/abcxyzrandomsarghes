@@ -1,3 +1,4 @@
+import { MessageAttachment } from '@/components/groups/MessageAttachment';
 import { useRef } from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -163,4 +164,31 @@ it('ignores late denials after changing the active booking',async()=>{
   expect(denied).not.toHaveBeenCalled();
   display(['2']);await vi.advanceTimersByTimeAsync(400);
   expect(h.rpc.mock.calls.map(([,args])=>args.p_chat)).toEqual(['chat','other']);
+});
+
+it('only acknowledges a loaded, visible thumbnail and drops stale dwell timers on renewal',async()=>{
+  function Photo({url}:{url:string}){
+    const list=useRef<HTMLDivElement>(null);
+    const imageRef=useBookingSeen(list,'agent','club','chat',messages);
+    return <div ref={list}><MessageAttachment type="image" url={url} imageRef={imageRef} bookingIncoming="photo"/></div>;
+  }
+  const view=render(<Photo url="https://test.invalid/first"/>);
+  const image=()=>view.container.querySelector('img')!;
+  expect(image()).not.toHaveAttribute('data-booking-incoming');
+  fireEvent.error(image());
+  await vi.advanceTimersByTimeAsync(500);
+  expect(h.rpc).not.toHaveBeenCalled();
+  view.rerender(<Photo url="https://test.invalid/second"/>);
+  fireEvent.load(image());
+  expect(image()).toHaveAttribute('data-booking-incoming','photo');
+  display(['photo']);await vi.advanceTimersByTimeAsync(150);
+  view.rerender(<Photo url="https://test.invalid/third"/>);
+  expect(image()).not.toHaveAttribute('data-booking-incoming');
+  await vi.advanceTimersByTimeAsync(400);
+  expect(h.rpc).not.toHaveBeenCalled();
+  fireEvent.load(image());
+  display(['photo']);await vi.advanceTimersByTimeAsync(400);
+  expect(h.rpc).toHaveBeenCalledExactlyOnceWith('booking_mark_seen_v1',{
+    p_actor:'agent',p_club:'club',p_chat:'chat',p_messages:['photo'],
+  });
 });

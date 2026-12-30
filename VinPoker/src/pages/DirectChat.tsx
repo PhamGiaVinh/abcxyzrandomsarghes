@@ -304,6 +304,7 @@ const DirectChatScope = () => {
   };
   const latest=msgs.at(-1);
   // A reply from another device can be visible while the incoming message is off screen.
+  const [incomingImage,setIncomingImage]=useState<HTMLImageElement|null>(null);
   const incomingTime = useRef<HTMLDivElement>(null);
   let incoming: Message | undefined;
   for (let i = msgs.length - 1; i >= 0; i--) {
@@ -336,13 +337,15 @@ const DirectChatScope = () => {
 
   useEffect(()=>{
     const el=scrollRef.current;
-    const end=incomingTime.current;
+    const photo=incoming?.kind==="image";
+    const end=photo ? incomingImage : incomingTime.current;
+    if (photo && (!incomingImage || incomingImage.closest<HTMLElement>("[data-find-id]")?.dataset.findId!==incoming?.id)) return;
     if(disconnected||sync!=="ready"||!el||!end||!chatId||!incoming||!userId||!otherId||typeof IntersectionObserver==="undefined")return;
     const column=userId<otherId?"user_a_last_read_at":"user_b_last_read_at";
     const time=incoming.created_at;
     let active=true,visible=false,saving=false;
     const mark=async()=>{
-      if(!active||syncing.current||!visible||saving||document.visibilityState!=="visible")return;
+      if(!end.isConnected||!active||syncing.current||!visible||saving||document.visibilityState!=="visible")return;
       saving=true;
       try{
         const {error}=await supabase.from("direct_chats").update(column==="user_a_last_read_at"
@@ -352,13 +355,14 @@ const DirectChatScope = () => {
       }catch{saving=false;}
     };
     const observer=new IntersectionObserver(entries=>{
-      visible=entries.at(-1)?.isIntersecting === true;
+      const entry=entries.at(-1);
+      visible=entry?.isIntersecting===true && (!photo || entry.intersectionRatio>=0.25);
       if(visible)void mark();
-    },{root:el});
+    },{root:el,threshold:photo ? 0.25 : 0});
     observer.observe(end);
     document.addEventListener("visibilitychange",mark);
     return()=>{active=false;observer.disconnect();document.removeEventListener("visibilitychange",mark);};
-  },[busy,chatId,incoming,otherId,userId,sync,disconnected]);
+  },[busy,chatId,incoming,incomingImage,otherId,userId,sync,disconnected]);
 
   const acceptMessage = async(intent:DirectTextIntent,value:unknown)=>{
     const receipt=await matchDirectTextReceipt(intent,value);
@@ -547,7 +551,7 @@ const DirectChatScope = () => {
               <div className={`max-w-[82%] [overflow-wrap:anywhere] rounded-2xl ${isImage ? "p-1" : "px-3.5 py-2"} text-sm ${mine ? "bg-[#b81029] rounded-br-sm text-white" : "bg-muted dark:bg-[#302527] rounded-bl-sm"}`}>
                 {reply.quote(m)}
                 {isImage ? (
-                  <PrivateChatAttachment reference={m.content} scope={{kind:'dm',id:chatId??''}} type="image" name={t('directChat.noMsgImg')}/>
+                  <PrivateChatAttachment imageRef={m===incoming ? setIncomingImage : undefined} reference={m.content} scope={{kind:'dm',id:chatId??''}} type="image" name={t('directChat.noMsgImg')}/>
                 ) : (
                   <div className="whitespace-pre-wrap break-words">{m.content}</div>
                 )}

@@ -2458,6 +2458,16 @@
     "empty": "No table assignments or shifts awaiting confirmation this week.",
     "loading": "Loading table assignments…"
   },
+  "chatFile": {
+    "imageFailed": "Could not load the image.",
+    "invalid": "Invalid attachment.",
+    "scope": "This file belongs to another conversation.",
+    "checking": "Checking file access…",
+    "login": "Sign in to view this private file.",
+    "failed": "Could not verify access to this private file.",
+    "waiting": "Preparing the file or refreshing an expired link.",
+    "retry": "Try opening again"
+  },
   "workChat": {
     "sending": "Sending…",
     "retryHint": "Delivery unconfirmed. Tap send to retry with the same message ID.",
