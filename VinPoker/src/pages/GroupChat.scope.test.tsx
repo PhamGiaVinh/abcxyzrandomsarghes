@@ -516,10 +516,72 @@ it('does not reupload a private attachment on a missing receipt retry', async ()
   fireEvent.keyDown(input,{key:'Enter'});
   fireEvent.click(await screen.findByText('threadActions.check'));
   expect(JSON.stringify(sessionStorage)).not.toMatch(/private-file|private-chat/);
-  await screen.findByText('threadActions.missing');
+  await screen.findByText('threadActions.retryFile');
   fireEvent.keyDown(input,{key:'Enter'});
   await waitFor(()=>expect(sessionStorage.length).toBe(0));
   expect(h.upload).toHaveBeenCalledOnce();
   expect(h.write).toHaveBeenCalledTimes(2);
   expect(h.write.mock.calls[0][3]).toEqual(h.write.mock.calls[1][3]);
+});
+
+it.each(['same','session','actor','group','cancel','revoked'] as const)('isolates uploaded file retries after returning to the thread (%s)', async change => {
+  h.upload.mockResolvedValue({error:null});
+  const mounted = render(view());
+  const input = await screen.findByRole('textbox');
+  const read = h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages' && filters.id
+    ? {data:null,error:null} : read(table,filters));
+  h.write.mockRejectedValueOnce(new TypeError('offline')).mockImplementation((_,__,___,payload)=>({
+    data:{...payload,created_at:'2026-10-18T00:02:00Z'},error:null}));
+  fireEvent.change(mounted.container.querySelector('input[type=file]')!, {
+    target:{files:[new File(['TEST'],'private-return.txt',{type:'text/plain'})]}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  await screen.findByText('threadActions.check');
+  mounted.unmount();
+  if(change==='session') h.session.access_token='session-b';
+  if(change==='group') h.group='g-b';
+  if(change==='actor') h.actor='b';
+  const returned=render(view());
+  await screen.findByRole('textbox');
+  expect(JSON.stringify(sessionStorage)).not.toMatch(/private-return|private-chat/);
+  expect(h.write).toHaveBeenCalledTimes(1);
+  if(change==='group'||change==='actor'||change==='session'){
+    expect(screen.queryByText('private-return.txt')).toBeNull();
+    return;
+  }
+  expect(await screen.findByText('private-return.txt')).toBeVisible();
+  const send=screen.getByRole('button',{name:'threadActions.send'});
+  expect(send).toBeDisabled();
+  fireEvent.click(screen.getByText('threadActions.check'));
+  await screen.findByText('threadActions.retryFile');
+  if(change==='revoked'){
+    h.read.mockImplementation((table,filters)=>table==='chat_group_members'?{data:[]}:read(table,filters));
+    await act(async()=>{h.members();});
+    await screen.findByText('groupChat.chat.forbidden');
+    expect(screen.queryByText('private-return.txt')).toBeNull();
+    returned.unmount();
+    h.read.mockImplementation(read);
+    render(view());
+    await screen.findByText('threadActions.check');
+    expect(screen.queryByText('private-return.txt')).toBeNull();
+    expect(h.write).toHaveBeenCalledTimes(1);
+    return;
+  }
+  if(change==='cancel'){
+    const confirm=vi.spyOn(window,'confirm').mockReturnValue(true);
+    try { fireEvent.click(screen.getByText('threadActions.cancel')); } finally { confirm.mockRestore(); }
+    expect(screen.queryByText('private-return.txt')).toBeNull();
+    returned.unmount();
+    render(view());
+    await screen.findByRole('textbox');
+    expect(screen.queryByText('private-return.txt')).toBeNull();
+    expect(h.write).toHaveBeenCalledTimes(1);
+    return;
+  }
+  fireEvent.click(send);
+  await waitFor(()=>expect(sessionStorage.length).toBe(0));
+  expect(h.upload).toHaveBeenCalledOnce();
+  expect(h.write).toHaveBeenCalledTimes(2);
+  expect(h.write.mock.calls[0][3]).toEqual(h.write.mock.calls[1][3]);
+  expect(screen.queryByText('private-return.txt')).toBeNull();
 });

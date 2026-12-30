@@ -54,6 +54,12 @@ const PAGE = 50;
 const MAX_FILE_MB = 10;
 const ALLOWED_TYPES = /^(image\/.*|application\/pdf|application\/zip|application\/x-zip-compressed|application\/msword|application\/vnd\.openxmlformats-officedocument\..*|application\/vnd\.ms-excel|text\/plain)$/;
 
+// Keep only uploaded file metadata for a same-session return. File bytes,
+// signed URLs, captions and names never enter the persisted retry journal.
+type UploadedFile = Pick<GroupPayload, "attachment_url" | "attachment_name" | "attachment_type" | "attachment_size">;
+type FileRetry = { messageId: string; contentHash: string; file: UploadedFile };
+const uploads = new WeakMap<object, Map<string, FileRetry>>();
+
 const GroupChat = () => {
   const {user,session,loading}=useAuth();
   const {groupId}=useParams<{groupId:string}>();
@@ -93,7 +99,9 @@ const GroupChatScope = () => {
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingPreview, setPendingPreview] = useState<string | null>(null);
   const [typingUsers, setTypingUsers] = useState<Record<string, { name: string; ts: number }>>({});
+  const uploadKey = JSON.stringify([sessionReadEpoch(session), user?.id, groupId]);
   const revoke = () => {
+    if (session) uploads.get(session)?.delete(uploadKey);
     current.current = false;
     setForbidden(true);
     setText("");
@@ -469,14 +477,29 @@ const GroupChatScope = () => {
   const [pending, setPending] = useState<PendingGroup | null>(null);
   const [missing, setMissing] = useState(false);
   const [blocked, setBlocked] = useState(false);
-  const lastPayload = useRef<GroupPayload | null>(null);
+  const lastUpload = useRef<FileRetry | null>(null);
+  const retryFile = pending && lastUpload.current?.messageId === pending.messageId &&
+    lastUpload.current.contentHash === pending.contentHash ? lastUpload.current.file : null;
+  const previewFile = pendingFile ?? (retryFile && {
+    name: retryFile.attachment_name, size: retryFile.attachment_size ?? 0,
+  });
+  const forgetUpload = (intent: PendingGroup) => {
+    if (session && uploads.get(session)?.get(uploadKey)?.messageId === intent.messageId) {
+      uploads.get(session)?.delete(uploadKey);
+    }
+    lastUpload.current = null;
+  };
   const locked = sync !== "ready" || blocked || !!pending && !missing;
   const reply = useThreadReply(msgs, inputRef, scrollRef, blocked || !!pending || sending, pending?.replyTo);
   useEffect(() => {
     if (busy || !user || !groupId || !group || forbidden || loadError) return;
-    try { setPending(pendingGroup(user.id, groupId)); }
+    try {
+      const saved = pendingGroup(user.id, groupId);
+      if (session) lastUpload.current = uploads.get(session)?.get(uploadKey) ?? null;
+      setPending(saved);
+    }
     catch { setBlocked(true); }
-  }, [user?.id, groupId, group?.id, busy, forbidden, loadError]);
+  }, [user?.id, groupId, group?.id, busy, forbidden, loadError, session, uploadKey]);
 
   const accept = async (intent: PendingGroup, row: Parameters<typeof confirmGroup>[1]) => {
     const result = await confirmGroup(intent, row);
@@ -487,7 +510,7 @@ const GroupChatScope = () => {
       ? previous.map(m => m.id === result.id ? result : m) : [...previous, result]);
     setPending(null);
     setMissing(false);
-    lastPayload.current = null;
+    forgetUpload(intent);
     if ((result.content ?? "") === text.trim()) setText("");
     clearPending();
   };
@@ -512,7 +535,7 @@ const GroupChatScope = () => {
     if (!user || !groupId || busy || forbidden || loadError || !group || sendingRef.current || !current.current) return;
     if (locked || syncing.current) return;
     const trimmed = text.trim();
-    if (!trimmed && !pendingFile) return;
+    if (!trimmed && !previewFile) return;
     if (trimmed.length > MAX_LEN) { toast.error(t("groupChat.chat.textTooLong", { n: MAX_LEN })); return; }
 
     let attachment_url: string | null = null;
@@ -532,8 +555,8 @@ const GroupChatScope = () => {
       setMissing(false);
       return;
     }
-    if (saved && lastPayload.current?.attachment_url) {
-      ({attachment_url, attachment_type, attachment_name, attachment_size} = lastPayload.current);
+    if (saved && retryFile?.attachment_url) {
+      ({attachment_url, attachment_type, attachment_name, attachment_size} = retryFile);
     } else if (pendingFile && !saved) {
       const isImg = pendingFile.type.startsWith("image/");
       const ext = pendingFile.name.split(".").pop() ?? "bin";
@@ -568,7 +591,18 @@ const GroupChatScope = () => {
       return;
     }
     retainGroup(intent);
-    lastPayload.current = payload;
+    if (attachment_url) {
+      const item = {messageId: intent.messageId, contentHash: intent.contentHash,
+        file: {attachment_url, attachment_type, attachment_name, attachment_size}};
+      lastUpload.current = item;
+      if (session) {
+        const cache = uploads.get(session) ?? new Map<string, FileRetry>();
+        cache.delete(uploadKey);
+        cache.set(uploadKey, item);
+        if (cache.size > 30) cache.delete(cache.keys().next().value!);
+        uploads.set(session, cache);
+      }
+    }
     setMissing(false);
     setMsgs(prev => prev.some(m => m.id === tempId) ? prev : [...prev, {
       ...payload, created_at: new Date().toISOString(), _optimistic: true,
@@ -814,31 +848,31 @@ const GroupChatScope = () => {
       )}
 
       {/* Pending attachment preview */}
-      {pendingFile && (
+      {previewFile && (
         <div className="px-3 pt-2 bg-card/40">
           <div className="flex items-center gap-2 p-2 rounded-lg border border-border/40 bg-background">
             {pendingPreview ? (
-              <img src={pendingPreview} alt="preview" className="w-12 h-12 object-cover rounded" />
+              <img src={pendingPreview} alt="" className="w-12 h-12 object-cover rounded" />
             ) : (
               <div className="w-12 h-12 rounded bg-muted flex items-center justify-center"><Paperclip className="w-5 h-5 text-muted-foreground" /></div>
             )}
             <div className="flex-1 min-w-0">
-              <div className="text-xs font-semibold truncate">{pendingFile.name}</div>
-              <div className="text-[10px] text-muted-foreground">{(pendingFile.size / 1024).toFixed(1)} KB</div>
+              <div className="text-xs font-semibold truncate">{previewFile.name}</div>
+              <div className="text-[10px] text-muted-foreground">{(previewFile.size / 1024).toFixed(1)} KB</div>
             </div>
-            <Button size="icon" variant="ghost" className="h-7 w-7" disabled={sending || !!pending} onClick={clearPending}><X className="w-4 h-4" /></Button>
+            {!pending && <Button size="icon" aria-label={t("threadActions.removeFile")} variant="ghost" className="size-11 shrink-0" disabled={sending} onClick={clearPending}><X className="w-4 h-4" /></Button>}
           </div>
         </div>
       )}
 
       {(pending || blocked) && <div role="status" className="flex max-h-[30dvh] flex-wrap items-center gap-2 overflow-y-auto px-3 py-2 text-sm">
-        <p>{t(blocked ? "threadActions.blocked" : missing ? "threadActions.missing" : "threadActions.unconfirmed")}</p>
-        {pending && !blocked && <Button variant="outline" disabled={sending} onClick={checkReceipt}>{t("threadActions.check")}</Button>}
-        {missing && pending && !blocked && <Button variant="ghost" disabled={sending} onClick={() => {
+        <p className="min-w-0 max-w-full [overflow-wrap:anywhere]">{t(blocked ? "threadActions.blocked" : missing ? (retryFile ? "threadActions.retryFile" : "threadActions.missing") : "threadActions.unconfirmed")}</p>
+        {pending && !blocked && <Button className="h-auto min-h-11 max-w-full whitespace-normal" variant="outline" disabled={sending} onClick={checkReceipt}>{t("threadActions.check")}</Button>}
+        {missing && pending && !blocked && <Button className="h-auto min-h-11 max-w-full whitespace-normal" variant="ghost" disabled={sending} onClick={() => {
           if (sendingRef.current || !window.confirm(t("threadActions.confirm"))) return;
           try {
             forgetGroup(pending);
-            setPending(null); setMissing(false); lastPayload.current = null; clearPending();
+            setPending(null); setMissing(false); forgetUpload(pending); clearPending();
           } catch { setBlocked(true); }
         }}>{t("threadActions.cancel")}</Button>}
       </div>}
@@ -870,7 +904,7 @@ const GroupChatScope = () => {
             rows={1}
             className={threadField}
           />
-          <Button className={threadSend} onClick={send} disabled={locked || sending || busy || !group || (!text.trim() && !pendingFile)} size="icon" aria-label={t("threadActions.send")}>
+          <Button className={threadSend} onClick={send} disabled={locked || sending || busy || !group || (!text.trim() && !previewFile)} size="icon" aria-label={t("threadActions.send")}>
             {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           </Button>
         </div>
