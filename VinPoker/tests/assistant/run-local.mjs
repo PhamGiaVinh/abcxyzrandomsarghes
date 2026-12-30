@@ -153,6 +153,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const expenses = next.pop();
+      if (expenses !== "20270130000046_assistant_tour_expenses.sql") throw Error("Unexpected tour expense migration");
       const confirmation = next.pop();
       if (confirmation !== "20270130000045_assistant_fee_confirmation.sql") throw Error("Unexpected fee confirmation migration");
       const completeness = next.pop();
@@ -278,9 +280,13 @@ try {
       const fees = () => sql("SELECT pg_get_functiondef('public.assistant_bot_fees(uuid,date,integer,uuid)'::regprocedure)",db);
       const beforeConfirmation = fees();
       sql("\\i supabase/pending-migrations/" + confirmation,db);
+      sql("\\i supabase/pending-migrations/" + expenses,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
       checkToolCatalog(query => sql(query, db));
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + expenses,db);
+        if(sql("SELECT to_regprocedure('public.assistant_tour_expenses(uuid,date,integer,uuid)') IS NULL",db).trim()!=="t")
+          throw Error("Tour expense rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + confirmation,db);
         if(fees()!==beforeConfirmation) throw Error("Fee confirmation rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + completeness,db);

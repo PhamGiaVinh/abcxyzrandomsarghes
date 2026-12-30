@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { z } from "zod";
+import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABELS, type ExpenseCategory } from "@/lib/clubExpenses/types";
 import { loadFinalTourRevenue, TourRevenueAccessDenied, type FinalTourRevenue } from "../finance/tourRevenueRead";
 
 function ClubTime({ at, zone }: { at: string; zone: string }) {
@@ -155,6 +156,69 @@ function BotFees({ onDenied, club, day, revision, tour, ids, reentries, start, e
     </>}
   </section>;
 }
+const signed = z.number().int().safe();
+const expenses = z.object({
+  club:z.string(), day:z.string().date(), revision:z.number().int(), tour:z.string().uuid(),
+  asOf:z.string().datetime({offset:true}), paid:signed.nullable(), unpaid:signed.nullable(),
+  rows:z.array(z.object({
+    id:z.string().uuid(), category:z.enum(EXPENSE_CATEGORIES as [ExpenseCategory,...ExpenseCategory[]]),
+    at:z.string().datetime({offset:true}), paid:z.boolean(), amount:signed.refine(n=>n!==0),
+    adjusts:z.string().uuid().optional(),
+  }).strict()),
+}).strict();
+
+function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}: Scope & {tour:string}) {
+  const [result,setResult]=useState<z.infer<typeof expenses> | "loading" | "failed" | null>(null);
+  async function read() {
+    setResult("loading");
+    try {
+      const {supabase}=await import("@/integrations/supabase/client");
+      const {data,error,status}=await supabase.rpc("assistant_tour_expenses" as never,{
+        p_club:club,p_day:day,p_revision:revision,p_tour:tour,
+      } as never);
+      if (status===401 || status===403 || error?.code==="42501") return onDenied();
+      if (error) throw error;
+      const r=expenses.parse(data);
+      if (r.club!==club || r.day!==day || r.revision!==revision || r.tour!==tour ||
+        Date.parse(r.asOf)<Date.parse(endExclusive) ||
+        new Set(r.rows.map(x=>x.id)).size!==r.rows.length ||
+        r.rows.some(x=>Date.parse(x.at)<Date.parse(start) || Date.parse(x.at)>=Date.parse(endExclusive) || x.adjusts===x.id))
+        throw Error("Invalid expense scope");
+      for (const key of ["paid","unpaid"] as const) {
+        const total=r[key];
+        const sum=r.rows.reduce((n,x)=>x.paid===(key==="paid")?n+BigInt(x.amount):n,BigInt(0));
+        if (r.rows.length ? total===null || BigInt(total)!==sum : total!==null) throw Error("Expense total mismatch");
+      }
+      setResult(r);
+    } catch { setResult("failed"); }
+  }
+  return <section className="text-sm">
+    <button type="button" className="py-3 underline" onClick={read} disabled={result==="loading"}>
+      {result==="loading"?"Đang đọc sổ chi…":"Xem sổ chi theo giải trong ngày"}
+    </button>
+    {result==="failed" && <p>Chưa xác minh được sổ chi theo giải.</p>}
+    {result && typeof result==="object" && <div className="space-y-2">
+      <p>Ngày nghiệp vụ {day} · Tra cứu lúc <ClubTime at={result.asOf} zone={zone} /> ({zone})</p>
+      <p>Chỉ gồm chứng từ ghi riêng cho giải, loại chi chung và chi theo series. Chưa phân bổ chi phí cho AI.</p>
+      {result.rows.length===0 ? <p>Chưa có chứng từ chi riêng cho giải trong ngày.</p> : <>
+        <p>Đã trả · {result.paid?.toLocaleString("vi-VN")} ₫</p>
+        <p>Chưa trả · {result.unpaid?.toLocaleString("vi-VN")} ₫</p>
+        <details>
+          <summary className="cursor-pointer py-2">Xem {result.rows.length} chứng từ chi</summary>
+          <ul className="max-h-64 overflow-auto break-all">
+            {result.rows.map(x=><li key={x.id} className="py-2">
+              <p>{EXPENSE_CATEGORY_LABELS[x.category]} · {x.paid?"Đã trả":"Chưa trả"} · {x.amount.toLocaleString("vi-VN")} ₫</p>
+              <ClubTime at={x.at} zone={zone} />
+              <p>Chứng từ chi · {x.id}</p>
+              {x.adjusts && <p>Điều chỉnh cho · {x.adjusts}</p>}
+            </li>)}
+          </ul>
+        </details>
+      </>}
+    </div>}
+  </section>;
+}
+
 export default function BotTours({ bot, sources, ...scope }: Scope & { bot: string[]; sources: unknown }) {
   if (!bot.length) return null;
   const parsed = z.record(z.string().uuid(), z.string().uuid()).safeParse(sources);
@@ -179,6 +243,7 @@ export default function BotTours({ bot, sources, ...scope }: Scope & { bot: stri
       {ids.map(id => <p className="break-all" key={id}>Đăng ký {id}</p>)}
       <BotFees {...scope} tour={tour} ids={ids} />
       <TourFees tour={tour} onDenied={scope.onDenied} zone={scope.zone} />
+      <TourExpenses {...scope} tour={tour} />
     </details>)}
   </section>;
 }

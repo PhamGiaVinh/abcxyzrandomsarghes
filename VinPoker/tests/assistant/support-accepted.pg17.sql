@@ -16,7 +16,7 @@ BEGIN
    tour uuid:=gen_random_uuid(); guest uuid:=gen_random_uuid(); manual uuid:=gen_random_uuid();
    owner_a uuid:='91000000-0000-4000-8000-000000000001';
    link uuid:=gen_random_uuid(); till uuid:=gen_random_uuid(); first_entry uuid:=gen_random_uuid();
-   reg uuid; stamp timestamptz; price jsonb; closed jsonb; final_report jsonb;
+   reg uuid; stamp timestamptz; price jsonb; closed jsonb; final_report jsonb; expense uuid;
  BEGIN
    INSERT INTO auth.users(id) VALUES(guest),(manual);
    INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,live_status)
@@ -63,6 +63,19 @@ BEGIN
    IF public.close_tournament_buy_v1(tour) IS DISTINCT FROM (closed||'{"status":"already_closed"}'::jsonb)
      OR public.get_tour_revenue_buy_close_v1(tour) IS DISTINCT FROM final_report
    THEN RAISE EXCEPTION 'closure replay changed snapshot'; END IF;
+   expense:=(public.record_club_expense(a,'marketing',30000,hi-interval '24 hours',
+     'TEST private note','paid','cash',tour,p_idempotency_key=>'test-marketing')->>'expense_id')::uuid;
+   IF expense IS NULL OR (public.record_club_expense(a,'marketing',30000,hi-interval '24 hours',
+       'TEST private note','paid','cash',tour,p_idempotency_key=>'test-marketing')
+       @> jsonb_build_object('idempotent',true,'expense_id',expense)) IS NOT TRUE
+   THEN RAISE EXCEPTION 'expense receipt replay'; END IF;
+   PERFORM public.record_club_expense(a,'marketing',-5000,hi-interval '3 hours',
+     p_payment_status=>'paid',p_payment_source=>'cash',p_tournament_id=>tour,p_adjusts_id=>expense);
+   PERFORM public.record_club_expense(a,'supplies',12000,hi-interval '1 second',p_tournament_id=>tour);
+   PERFORM public.record_club_expense(a,'rent',900000,hi-interval '1 hour');
+   PERFORM public.record_club_expense(a,'marketing',51000,hi,p_tournament_id=>tour);
+   IF (SELECT count(*) FROM public.get_club_expenses(a,hi-interval '24 hours',hi+interval '1 second') s,
+       LATERAL jsonb_array_elements(s->'rows'))<>5 THEN RAISE EXCEPTION 'expense setup'; END IF;
    RESET ROLE;
  END;
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at)
@@ -75,6 +88,22 @@ BEGIN
  -- The quality fixture's three replies finish the following day.
  OR snap#>'{activity,unconfirmed}' IS DISTINCT FROM '["422:71","731:1","731:2","731:3"]'::jsonb
  THEN RAISE EXCEPTION 'wrong prior support cohort'; END IF;
+ DECLARE tour uuid; journal jsonb;
+ BEGIN
+   SELECT value::uuid INTO STRICT tour FROM (SELECT DISTINCT value FROM jsonb_each_text(snap#>'{registrations,botTours}')) t;
+   journal:=public.assistant_tour_expenses(a,d,1,tour);
+   IF journal->>'paid' IS DISTINCT FROM '25000' OR journal->>'unpaid' IS DISTINCT FROM '12000'
+     OR jsonb_array_length(journal->'rows')<>3 OR journal::text LIKE '%TEST private%'
+     OR journal#>>'{rows,1,adjusts}' IS DISTINCT FROM journal#>>'{rows,0,id}'
+   THEN RAISE EXCEPTION 'expense attribution'; END IF;
+   BEGIN PERFORM public.assistant_tour_expenses(a,d,2,tour); RAISE EXCEPTION 'unknown revision';
+   EXCEPTION WHEN no_data_found THEN NULL; END;
+   BEGIN PERFORM public.assistant_tour_expenses(a,d,1,gen_random_uuid()); RAISE EXCEPTION 'unknown tour';
+   EXCEPTION WHEN no_data_found THEN NULL; END;
+   PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
+   BEGIN PERFORM public.assistant_tour_expenses(a,d,1,tour); RAISE EXCEPTION 'cashier read owner journal';
+   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ END;
  RESET ROLE;
 END $$;
 SELECT business_day FROM public.assistant_owner_support_days

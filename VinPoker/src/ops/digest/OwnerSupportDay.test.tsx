@@ -590,6 +590,29 @@ it.each(["initial","reentry","wrongKind","late","missing","review"])("checks con
   else await screen.findByText(/Chưa xác minh được phí qua bot/);
 });
 
+it.each(["ok","empty","duplicate","wrongTotal","wrongDay","late","denied"])("reads scoped tour expenses · %s", async mode => {
+  render(panel());
+  const tour=crypto.randomUUID(), receipt=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
+  load();
+  fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+  const row={id:receipt,category:"marketing",amount:30000,paid:true,at:mode==="late"?data.endExclusive:data.start};
+  rpc.mockResolvedValueOnce(mode==="denied"?{status:403,error:{code:"42501"}}:{data:{
+    club:"a",day:mode==="wrongDay"?"2026-11-30":day,revision:1,tour,asOf:data.generatedAt,
+    paid:mode==="empty"?null:mode==="wrongTotal"?20000:mode==="duplicate"?60000:30000,
+    unpaid:mode==="empty"?null:0,rows:mode==="empty"?[]:mode==="duplicate"?[row,row]:[row]
+  }});
+  fireEvent.click(screen.getByText("Xem sổ chi theo giải trong ngày"));
+  await waitFor(()=>expect(rpc).toHaveBeenLastCalledWith("assistant_tour_expenses",{p_club:"a",p_day:day,p_revision:1,p_tour:tour}));
+  if (mode==="ok") {
+    await screen.findByText("Đã trả · 30.000 ₫");
+    expect(screen.getByText("Chứng từ chi · "+receipt)).toBeTruthy();
+  } else if (mode==="empty") await screen.findByText(/Chưa có chứng từ chi riêng/);
+  else if (mode==="denied") await waitFor(()=>expect(screen.queryByText(/1 lượt qua bot/)).toBeNull());
+  else await screen.findByText("Chưa xác minh được sổ chi theo giải.");
+  if(mode!=="ok") expect(screen.queryByText(/Đã trả ·/)).toBeNull();
+});
+
 it.each(["bot", "event"])("clears the entire support report on denied %s fee access", async kind => {
   render(panel());
   const tour = crypto.randomUUID();
