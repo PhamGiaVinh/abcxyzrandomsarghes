@@ -38,7 +38,12 @@ test("V2 unavailable is distinct from a verified zero, including on retry", asyn
   const data = sample(1);
   const input = { clubId: data.club_id, reportDate: "2026-12-27" };
   const source = { getLatest: async () => data };
-  await assert.rejects(loadOwnerDailyDigestReport(source, input), /SCHEMA_UNSUPPORTED/);
+  const web = await loadOwnerDailyDigestReport(source, input);
+  assert.equal(web.rakeAmount, null);
+  assert.equal(web.snapshot.serviceFee, data.content_payload.metrics.service_fee_paid_vnd.value);
+  assert.equal(web.snapshot.revision, data.snapshot_version);
+  assert.equal(web.snapshot.asOf, data.source_as_of);
+  assert.deepEqual(await loadOwnerDailyDigestReport(source, input), web);
   const read = () => readOwnerSnapshot(validator, source, input);
   const result = await read();
   assert.equal(result.schemaVersion, 2);
@@ -56,6 +61,21 @@ test("V2 rejects wrong club, wrong day and modified metrics", async () => {
   await assert.rejects(readOwnerSnapshot(validator, source, { ...input, reportDate: "2026-12-26" }), /DATE_MISMATCH/);
   data.content_payload.metrics.entries_count.value++;
   await assert.rejects(readOwnerSnapshot(validator, source, input), /hash/);
+  await assert.rejects(loadOwnerDailyDigestReport(source, input), /CHECKSUM_MISMATCH/);
+});
+
+test("both readers verify each V2 digest reference before displaying a report", async () => {
+  for (const key of ["input_hash","output_hash","content_sha256","source_data_hash"]) {
+    const data = sample(0);
+    const input = {clubId:data.club_id, reportDate:data.content_payload.business_date};
+    const source = {getLatest: async () => data};
+    const web = await loadOwnerDailyDigestReport(source,input);
+    assert.equal(web.rakeAmount,0);
+    assert.equal(web.entries,data.content_payload.metrics.entries_count.value);
+    data[key] = "0".repeat(64);
+    await assert.rejects(readOwnerSnapshot(validator,source,input),/hash/);
+    await assert.rejects(loadOwnerDailyDigestReport(source,input),/CHECKSUM_MISMATCH/);
+  }
 });
 
 test("business day switches at 06:00 Bangkok without mixing source windows", async () => {

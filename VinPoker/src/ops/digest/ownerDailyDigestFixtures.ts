@@ -86,7 +86,7 @@ function artifact(input: {
   });
 }
 
-const hash = "a".repeat(64);
+const hash = "68a4bd7114b17a80240228be9dce6c2c4d2ed634dad93e33d9a0c98f1537b1f0";
 const calculation_version = "owner-daily-digest-v2.0.0";
 const zero = {state:"AVAILABLE",value:0};
 export const ownerDailyDigestV2Fixture = {

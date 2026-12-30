@@ -1,4 +1,5 @@
-import { digestV2 } from "./ownerDigestV2";
+import { digestV2 } from "./ownerDigestV2.ts";
+import { digestSnapshotVector } from "../../../automation-platform/src/lib/digest-snapshot-vector.js";
 export type OwnerDigestMoneyState = "NONE" | "PROVISIONAL" | "CLOSED";
 export type OwnerDigestFreshnessState = "FRESH" | "PARTIAL" | "STALE";
 
@@ -51,6 +52,15 @@ export async function loadOwnerDailyDigestReport(
   }
   if (input.reportDate && report.reportDate !== input.reportDate) {
     throw new OwnerDailyDigestReadError("OWNER_DIGEST_REPORT_DATE_MISMATCH");
+  }
+  if (report.snapshot) {
+    const raw = asRecord(artifact, "OWNER_DIGEST_ARTIFACT_MALFORMED");
+    const bytes = new TextEncoder().encode(digestSnapshotVector(raw.content_payload));
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const expected = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+    if ([raw.source_data_hash, raw.input_hash, raw.output_hash, raw.content_sha256].some(hash => hash !== expected)) {
+      throw new OwnerDailyDigestReadError("OWNER_DIGEST_CHECKSUM_MISMATCH");
+    }
   }
   return report;
 }
