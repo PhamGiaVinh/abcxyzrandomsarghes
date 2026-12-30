@@ -172,7 +172,39 @@ const expenses = z.object({
   }).strict()),
 }).strict();
 
+type ExpenseRows = z.infer<typeof expenses>["rows"];
+
+// A parent may legitimately fall outside this business day. Keep the signed
+// journal intact but do not use an incomplete chain to suggest a payroll match.
+function correctionIssues(rows: ExpenseRows) {
+  const byId=new Map(rows.map(row=>[row.id,row]));
+  const checked=new Map<string,string>();
+  for (const row of rows) {
+    if (!row.paid || !row.adjusts || checked.has(row.id)) continue;
+    const path=new Set<string>();
+    let current=row, reason="";
+    while (current.adjusts) {
+      if (checked.has(current.id)) { reason=checked.get(current.id)!; break; }
+      if (path.has(current.id)) { reason="Chuỗi điều chỉnh khép vòng"; break; }
+      path.add(current.id);
+      const parent=byId.get(current.adjusts);
+      if (!parent) { reason="Không thấy chứng từ được điều chỉnh trong ngày · "+current.adjusts; break; }
+      if (!parent.paid) {
+        reason="Chứng từ được điều chỉnh chưa trả · "+parent.id;
+        if (parent.adjusts) reason+=" · Điều chỉnh cho "+parent.adjusts;
+        break;
+      }
+      if (current.category!==parent.category) { reason="Loại chi thay đổi trong chuỗi điều chỉnh · "+current.id; break; }
+      current=parent;
+    }
+    for (const id of path) checked.set(id,reason);
+  }
+  return checked;
+}
+
 function ExpenseReview({journal,zone}:{journal:z.infer<typeof expenses>;zone:string}) {
+  const issues=correctionIssues(journal.rows);
+  const pending=journal.rows.filter(x=>issues.get(x.id));
   // Amounts are search keys only. Neither source carries a shared payment ID.
   const groups=new Map<number,{wages:typeof journal.ptReceipts;items:typeof journal.rows}>();
   const adjustments=new Map<string,typeof journal.rows>();
@@ -200,13 +232,16 @@ function ExpenseReview({journal,zone}:{journal:z.infer<typeof expenses>;zone:str
     const chain=adjustments.get(row.id);
     if (!chain) continue;
     let net=BigInt(row.amount);
+    let complete=true;
     for (const change of chain) {
+      if (issues.get(change.id)) complete=false;
       if (change.paid) {
         net+=BigInt(change.amount);
         if (row.category==="salary_topup") linked.add(change.id);
       }
       for (const child of adjustments.get(change.id)??[]) chain.push(child);
     }
+    if (!complete) continue;
     adjusted.set(row.id,net);
     if (net!==BigInt(row.amount) && net>0 && net<=BigInt(Number.MAX_SAFE_INTEGER))
       groups.get(Number(net))?.items.push(row);
@@ -216,10 +251,22 @@ function ExpenseReview({journal,zone}:{journal:z.infer<typeof expenses>;zone:str
   // supplement in this journal, and that chain must not cross categories.
   const batch=journal.ptPaid!==null && (journal.ptReceipts.length>1 ||
     supplements.filter(x=>!x.adjusts).length>1) && linked.size===supplements.length &&
-    supplements.every(x=>linked.has(x.id)) &&
+    supplements.every(x=>linked.has(x.id) && !issues.get(x.id)) &&
     supplements.reduce((sum,x)=>sum+BigInt(x.amount),BigInt(0))===BigInt(journal.ptPaid);
-  if (!matches.length && !batch) return null;
-  return <section aria-label="Đối chiếu sổ chi và lương dealer" className="rounded-lg border border-amber-200/30 p-3">
+  return <>
+    {pending.length>0 && <section aria-label="Điều chỉnh cần kiểm tra" className="rounded-lg border border-amber-200/30 p-3">
+      <h4 className="font-semibold text-amber-200">Cần kiểm tra {pending.length} điều chỉnh đã trả</h4>
+      <p>Sổ chi vẫn giữ các khoản này. Hãy tra chứng từ liên quan trước khi so với lương dealer.</p>
+      <ul className="max-h-72 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
+        {pending.map(x=><li key={x.id} className="py-2">
+          <p className="font-medium">{issues.get(x.id)}</p>
+          <p>{EXPENSE_CATEGORY_LABELS[x.category]} · {x.amount.toLocaleString("vi-VN")} ₫ · <ClubTime at={x.at} zone={zone} /></p>
+          <p>Điều chỉnh · {x.id}</p>
+          <p>Chứng từ liên quan · {x.adjusts}</p>
+        </li>)}
+      </ul>
+    </section>}
+    {(matches.length>0 || batch) && <section aria-label="Đối chiếu sổ chi và lương dealer" className="rounded-lg border border-amber-200/30 p-3">
     <h4 className="font-semibold text-amber-200">Cần đối chiếu khoản đã trả cùng số tiền</h4>
     <p>So phiếu lương cùng giải với số tiền gốc và số đã điều chỉnh trong ngày. Chỉ tính các khoản đã trả. Chưa có mã chung để xác nhận trùng. Không cộng hai nguồn hoặc tự loại khoản chi.</p>
     {batch && <details>
@@ -251,7 +298,8 @@ function ExpenseReview({journal,zone}:{journal:z.infer<typeof expenses>;zone:str
         </li>)}
       </ul>
     </details>)}
-  </section>;
+    </section>}
+  </>;
 }
 
 function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}: Scope & {tour:string}) {

@@ -789,6 +789,41 @@ it.each(["split","combined","both","different","missingRoot","unpaidRoot"])("com
   expect(screen.getByText("Đã trả · 90.000 ₫")).toBeTruthy();
 });
 
+it.each([
+  ["outside","Không thấy chứng từ được điều chỉnh trong ngày"],
+  ["unpaid","Chứng từ được điều chỉnh chưa trả"],
+  ["mixed","Loại chi thay đổi trong chuỗi điều chỉnh"],
+  ["cycle","Chuỗi điều chỉnh khép vòng"],
+])("shows unresolved paid corrections without inferring a match · %s", async (mode,reason) => {
+  render(panel());
+  const tour=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
+  load();
+  fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+  const root={id:crypto.randomUUID(),category:"salary_topup",amount:76000,paid:true,at:data.start};
+  const change={...root,id:crypto.randomUUID(),amount:-7000,adjusts:root.id,
+    category:mode==="mixed"?"marketing":root.category,paid:mode!=="unpaid"};
+  const last={...root,id:crypto.randomUUID(),amount:mode==="unpaid"?-5000:2000,adjusts:change.id};
+  if(mode==="outside") change.adjusts=crypto.randomUUID();
+  if(mode==="cycle") change.adjusts=last.id;
+  const rows=[last,root,change];
+  const pt={id:crypto.randomUUID(),sessions:[crypto.randomUUID()],amount:71000,at:data.start};
+  const report={club:"a",day,revision:1,tour,asOf:data.generatedAt,paid:71000,unpaid:change.paid?0:-7000,
+    ptPaid:71000,ptReceipts:[pt],rows};
+  rpc.mockResolvedValueOnce({data:report});
+  const button=screen.getByText("Xem sổ chi theo giải trong ngày");
+  fireEvent.click(button);
+  await screen.findByText("Đã trả · 71.000 ₫");
+  expect(screen.queryByRole("region",{name:"Đối chiếu sổ chi và lương dealer"})).toBeNull();
+  const alert=screen.getByRole("region",{name:"Điều chỉnh cần kiểm tra"});
+  expect(alert.textContent).toContain(reason);
+  for(const receipt of [last.id,change.id,change.adjusts]) expect(alert.textContent).toContain(receipt);
+  rpc.mockResolvedValueOnce({data:{...report,rows:[root],paid:76000,unpaid:0}});
+  fireEvent.click(button);
+  await screen.findByText("Đã trả · 76.000 ₫");
+  expect(screen.queryByRole("region",{name:"Điều chỉnh cần kiểm tra"})).toBeNull();
+});
+
 it("matches paid corrections across a chain once, keeping original and unpaid amounts separate", async () => {
   render(panel());
   const tour=crypto.randomUUID();
