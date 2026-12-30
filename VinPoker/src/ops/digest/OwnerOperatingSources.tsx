@@ -10,6 +10,11 @@ const registration=z.object({
 }).strict();
 const evidence=z.object({
   artifact:id,guests:z.array(z.array(registration).min(1)),
+  finance:z.array(z.object({
+    tour:id,buys:amount,waiting:amount,refunds:amount,unavailable:amount,
+    rake:amount.nullable(),service:amount.nullable(),originReview:amount,
+    bot:z.object({ids:z.array(id),rake:amount,service:amount}).strict().nullable(),
+  }).strict()).optional(),
   staff:z.array(z.object({role:z.enum(["staff","dealer"]),shifts:z.array(id).min(1)}).strict()),
   food:z.array(z.object({id,paid:amount,cancelled:amount}).strict()).nullable(),
 }).strict();
@@ -37,6 +42,22 @@ function verify(raw:unknown,data:OwnerDailyDigestReport) {
   if (r.food===null ? data.fnbAmount!==null : data.fnbAmount===null || !unique(r.food.map(x=>x.id)) ||
     r.food.reduce((s,x)=>s+BigInt(x.paid)-BigInt(x.cancelled),BigInt(0))!==BigInt(data.fnbAmount))
     throw Error("Food mismatch");
+  if (r.finance) {
+    const tours=new Set(r.finance.map(x=>x.tour));
+    if (tours.size!==r.finance.length || regs.some(x=>!tours.has(x.tour))) throw Error("Missing finance tour");
+    for (const f of r.finance) {
+      const rows=regs.filter(x=>x.tour===f.tour);
+      const matches=(list:typeof rows,rake:number|null,fee:number|null)=>rake!==null && fee!==null &&
+        list.every(x=>x.fees) && list.reduce((n,x)=>n+BigInt(x.fees!.rake),BigInt(0))===BigInt(rake) &&
+        list.reduce((n,x)=>n+BigInt(x.fees!.service),BigInt(0))===BigInt(fee);
+      if (!f.bot) continue;
+      const ids=new Set(f.bot.ids);
+      const bot=rows.filter(x=>ids.has(x.id));
+      if (f.unavailable || f.waiting || f.originReview || f.buys!==rows.length || !matches(rows,f.rake,f.service) ||
+        ids.size!==f.bot.ids.length || bot.length!==ids.size || !matches(bot,f.bot.rake,f.bot.service))
+        throw Error("Finance source mismatch");
+    }
+  }
   return r;
 }
 
@@ -63,6 +84,22 @@ export default function OperatingSources({data,onDenied}:{data:OwnerDailyDigestR
     {state==="failed" && <p>Chưa đối chiếu được chứng từ vận hành của bản này.</p>}
     {state && typeof state==="object" && <div className="space-y-2">
       <p>Gồm mọi kênh đăng ký đã xác nhận cho các giải bắt đầu trong ngày nghiệp vụ. Mỗi khách chỉ tính một lần dù đăng ký lại.</p>
+      {state.finance?.length ? <details>
+        <summary className="cursor-pointer py-2">Đối chiếu phí với Tài chính &amp; Đối soát</summary>
+        <p>Tạm tính theo ngày bắt đầu giải, kể cả đăng ký từ ngày trước. Phí qua bot đã nằm trong tổng phí. Chưa trừ chi phí và chưa tính biên đóng góp.</p>
+        <ul className="max-h-80 overflow-auto">{state.finance.map(f=><li key={f.tour} className="border-t border-white/10 py-2">
+          <p>Giải · {f.tour}</p>
+          <p>{f.buys} lượt sau hoàn · {f.refunds} lượt đã hoàn</p>
+          {f.rake!==null && f.service!==null && <p>Mọi kênh · Rake {vnd(f.rake)} · Phí dịch vụ {vnd(f.service)}</p>}
+          {f.waiting>0 && <p>{f.waiting} lượt đã thu đang chờ ghế.</p>}
+          {f.unavailable>0 && <p>{f.unavailable} lượt thiếu chứng từ phí hợp lệ.</p>}
+          {f.originReview>0 && <p>{f.originReview} đăng ký cần kiểm tra xác nhận qua bot.</p>}
+          {!f.bot?<p>Chưa đủ căn cứ tách phí qua bot.</p>:f.bot.ids.length?<>
+            <p className="font-semibold">Bot tạo {f.bot.ids.length} đăng ký · Rake {vnd(f.bot.rake)} · Phí dịch vụ {vnd(f.bot.service)}</p>
+            {f.bot.ids.map(key=><p key={key}>Đăng ký qua bot · {key}</p>)}
+          </>:<p>Không có đăng ký do bot tạo trong nhóm đã khớp.</p>}
+        </li>)}</ul>
+      </details>:null}
       <details>
         <summary className="cursor-pointer py-2">{data.registrations} khách đăng ký · {data.attendance} khách đã đến · {data.entries} lượt</summary>
         {data.rakeAmount===null?<p>Chưa xác minh đủ phí đăng ký.</p>:

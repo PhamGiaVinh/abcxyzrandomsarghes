@@ -394,6 +394,12 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         const scope=trigger.locator("xpath=ancestor::details[1]");
         await scope.locator("summary").first().click();
         await trigger.click();
+        await scope.getByText("Đối chiếu phí với Tài chính & Đối soát",{exact:true}).click();
+        await scope.getByText("Mọi kênh · Rake 36.000 ₫ · Phí dịch vụ 15.000 ₫",{exact:true}).waitFor();
+        await scope.getByText("Bot tạo 2 đăng ký · Rake 24.000 ₫ · Phí dịch vụ 10.000 ₫",{exact:true}).waitFor();
+        for(const r of [initial,reentry]) await scope.getByText("Đăng ký qua bot · "+r.order,{exact:true}).waitFor();
+        assert.equal(await scope.getByText("Đăng ký qua bot · "+manual.order,{exact:true}).count(),0);
+        await page.getByText("Đăng nhập thành công!",{exact:true}).waitFor({state:"hidden"});
         await scope.getByText("2 khách đăng ký · 1 khách đã đến · 1 lượt",{exact:true}).click();
         await scope.getByText("Rake · 36.000 ₫ · Phí dịch vụ · 15.000 ₫",{exact:true}).waitFor();
         for(const r of receipts){

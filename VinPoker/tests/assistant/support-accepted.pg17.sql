@@ -49,6 +49,23 @@ BEGIN
        direction,method,purpose,amount,applied_amount,actor_id,idempotency_key,created_at)
      VALUES(a,tour,reg,till,'in','cash','buyin',117000,117000,owner_a,'TESTFEE'||n,stamp+interval '2 minutes');
    END LOOP;
+   -- Paid but waiting for a seat belongs to Finance only. Never merge unlike cohorts.
+   BEGIN
+     DECLARE waiting_player uuid:=gen_random_uuid();
+     BEGIN
+       INSERT INTO auth.users(id) VALUES(waiting_player);
+       INSERT INTO public.tournament_registrations(tournament_id,club_id,player_id,buy_in,total_pay,
+         reference_code,status,created_at,committed_at,cashier_paid_at,price_snapshot)
+       VALUES(tour,a,waiting_player,100000,117000,'TESTWAIT','pending',stamp,stamp,stamp,price);
+       snap:=public.assistant_digest_operating_projection(a,hi-interval '24 hours',hi);
+       IF (snap#>'{sources,finance}' @> jsonb_build_array(jsonb_build_object('tour',tour,
+         'buys',4,'waiting',1,'rake',48000,'service',20000,'bot',NULL))) IS NOT TRUE
+         OR snap#>>'{metrics,rake_paid_vnd,value}' IS DISTINCT FROM '36000'
+       THEN RAISE EXCEPTION 'waiting seat included in matched cohort'; END IF;
+       RAISE SQLSTATE 'Z0003';
+     END;
+   EXCEPTION WHEN SQLSTATE 'Z0003' THEN NULL;
+   END;
    SET LOCAL ROLE authenticated;
    PERFORM set_config('request.jwt.claim.sub',owner_a::text,true);
    IF public.get_tour_revenue_buy_close_v1(tour)->>'status' IS DISTINCT FROM 'buy_open'

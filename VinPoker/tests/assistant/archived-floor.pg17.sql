@@ -532,6 +532,9 @@ BEGIN
          OR EXISTS(SELECT FROM public.assistant_owner_support_days WHERE club_id=cid AND digest_v2 IS NOT NULL)
          THEN RAISE EXCEPTION 'native fees or default gate %',r; END IF;
        r:=public.assistant_digest_operating_projection(cid,now()-interval '1 hour',now()+interval '2 hours')->'sources';
+       IF (r->'finance' @> jsonb_build_array(jsonb_build_object('tour',tour,'originReview',2,'bot',NULL))) IS NOT TRUE
+       THEN RAISE EXCEPTION 'quotes after statement cutoff included'; END IF;
+       PERFORM set_config('fixture.finance_ids',jsonb_build_array(cid,tour,reg,second_reg)::text,true);
        IF jsonb_array_length(r->'guests') IS DISTINCT FROM 1 OR jsonb_array_length(r#>'{guests,0}') IS DISTINCT FROM 2
          OR (SELECT count(*) FROM jsonb_array_elements(r#>'{guests,0}') x
            WHERE x->>'tour'=tour::text AND x#>>'{fees,rake}'='12000' AND x#>>'{fees,service}'='5000'
@@ -543,6 +546,28 @@ BEGIN
    END;
  END IF;
 END $$;
+-- Native quotes use clock_timestamp(). Only the next statement can include both.
+DO $$
+DECLARE ids jsonb; cid uuid; tour uuid; r jsonb;
+BEGIN
+ IF current_setting('fixture.v2_native',true) IS DISTINCT FROM 'verified' THEN RETURN; END IF;
+ ids:=current_setting('fixture.finance_ids')::jsonb;
+ cid:=(ids->>0)::uuid; tour:=(ids->>1)::uuid;
+ r:=public.assistant_digest_operating_projection(cid,now()-interval '1 hour',now()+interval '2 hours');
+ IF (r#>'{sources,finance}' @> jsonb_build_array(jsonb_build_object('tour',tour,'buys',2,'waiting',0,
+   'bot',jsonb_build_object('ids',jsonb_build_array(ids->2,ids->3),'rake',24000,'service',10000)))) IS NOT TRUE
+ THEN RAISE EXCEPTION 'native Finance mismatch'; END IF;
+ BEGIN
+   UPDATE public.assistant_registration_quotes SET terms=jsonb_set(terms,'{price,rake}','0')
+     WHERE registration_id=(ids->>3)::uuid;
+   r:=public.assistant_digest_operating_projection(cid,now()-interval '1 hour',now()+interval '2 hours');
+   IF (r#>'{sources,finance}' @> jsonb_build_array(jsonb_build_object(
+     'tour',tour,'originReview',1,'bot',NULL,'rake',24000))) IS NOT TRUE
+   THEN RAISE EXCEPTION 'mismatched quote attributed to bot'; END IF;
+   RAISE SQLSTATE 'P9902';
+ EXCEPTION WHEN SQLSTATE 'P9902' THEN NULL; END;
+END $$;
+SELECT 'PASS Finance source before and after quote cutoff, mismatched reentry excluded' WHERE current_setting('fixture.v2_native',true)='verified';
 SELECT current_setting('fixture.bot') IN ('contest','staff_food','reminder') AS keep_fixture \gset
 \if :keep_fixture
 COMMIT;
