@@ -4481,3 +4481,11 @@ Tra VP-AI-07, Storage và sổ đến 83ac434a3. Bản rút gọn trước đây
 - Deno cached-only, grammY mô phỏng. Tái hiện mất cảnh báo 72/73, sau sửa đạt 73/73. Ca dài có sáu bộ phận, giá vốn và chiến dịch cùng ca cũ thiếu nguồn. Kiểm một tin tối đa 4096 ký tự, không lặp nhóm cảnh báo, đủ liên kết.
 - Chạy lại --archived-owner-margin do thay mã gửi. PostgreSQL 17 và PostgREST 14.1 cô lập với hai CLB giả, Telegram mô phỏng. Mỗi CLB một lần gửi qua hai tiến trình và thử lại, số F&B và đăng ký vẫn đúng, biên nhận còn sau rollback. Ca vượt giới hạn kiểm riêng ở Deno. Không thay web, SQL, cờ hoặc quyền. Chưa triển khai telegram-player-assistant, chưa UAT hay production.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-10e7f68b7.sha256, SHA-256 D06C19D5D5E810E50CA54956A5F898DE294E13C9C5DD74556624B4B7B37C252F.
+
+### VP-AI-07 · Đối chiếu chứng từ trước kỳ · 95bf8c8b8
+
+Tra VP-AI-07, Storage và sổ tới 10e7f68b7. Migration 073 thêm RPC chỉ đọc assistant_tour_prior_expense cho chủ CLB. Dùng lại quyền và phạm vi sổ chi theo CLB, giải, ngày, revision. Chỉ theo liên kết trực tiếp của điều chỉnh đã trả tới chứng từ trước kỳ khi người dùng yêu cầu. Hiển thị thời điểm phát sinh, trạng thái trả hiện tại, loại và số tiền riêng. Không đưa vào tổng ngày hoặc ghép lương theo số tiền. Không gửi ghi chú hay tự kết luận trùng. Chưa xử lý toàn bộ chuỗi xuyên kỳ.
+
+- Ca mới thất bại trước sửa, sau sửa 397/397 OwnerSupportDay đạt, typecheck assistant-owner và build TEST 1798652454380 đạt. Thứ tự SQL 2/2. Kiểm luồng gốc trước và sau 230 migration với 69 bảng AI khóa.
+- PostgreSQL 17 và PostgREST 14.1 cô lập, Auth và Telegram mô phỏng. Chromium 390/820/1440 tra điều chỉnh vật tư −3.000 ₫, chứng từ 85.000 ₫ trước kỳ, tổng đã trả trong ngày vẫn 210.000 ₫. Kiểm từ chối CLB khác, mã không liên quan và cùng ngày, rollback gỡ RPC. Chưa áp dụng SQL, chưa UAT, chưa production. Không đổi Edge hoặc cờ.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-95bf8c8b8.sha256, SHA-256 9063DB7A72F17FB8DEB56DF37E9FA0AFD1B515B433071857B50A1E88E97616C6. Ảnh trong vp-owner-route-gsXzen cùng thư mục.
