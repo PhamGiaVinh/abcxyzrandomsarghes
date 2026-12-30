@@ -1,3 +1,4 @@
+import { isThreadShortcut } from "@/lib/threadKeyboard";
 import { watchChatReceipt } from "@/lib/watchChatReceipt";
 import { useDirectBlock } from "@/components/groups/DirectBlock";
 import { MessageActions } from "@/components/groups/MessageActions";
@@ -576,7 +577,7 @@ const DirectChatScope = () => {
         <textarea ref={replyInput} rows={1} className={threadField}
           value={text}
           onChange={(e) => {setText(e.target.value);if(!pendingSend||pendingState==='missing')setSendError(null);}}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && isThreadShortcut(e.nativeEvent)) { e.preventDefault(); send(); } }}
           placeholder={t("directChat.typeMsg")}
           maxLength={2000}
           disabled={block.locked || sending || uploading||pendingSend?.kind==='image'||(!!pendingSend&&pendingState!=='missing')}

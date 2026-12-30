@@ -47,6 +47,19 @@ describe('DirectChat scope and read failures',()=>{
    expect(h.write).not.toHaveBeenCalled();
   } finally { Object.assign(FEATURES,{directBlock:previous}); }
  });
+  it('keeps the draft while choosing IME candidates or holding Enter', async () => {
+    render(<MemoryRouter><DirectChat/></MemoryRouter>);
+    await screen.findByText('PRIVATE OLD MESSAGE');
+    const field=screen.getByRole('textbox');
+    fireEvent.change(field,{target:{value:'予約'}});
+    for (const key of [{isComposing:true}, {keyCode:229}, {repeat:true}]) {
+      fireEvent.keyDown(field,{key:'Enter',...key});
+      expect(field).toBeEnabled();
+      expect(field).toHaveValue('予約');
+    }
+    expect(h.write.mock.calls.filter(([,op])=>op==='insert')).toHaveLength(0);
+  });
+
  it('keeps the draft and clears only a definitively refused new send',async()=>{
   h.write.mockResolvedValue({data:null,error:{code:'42501',message:'direct_unavailable'}});
   render(<MemoryRouter><DirectChat/></MemoryRouter>);
