@@ -38,27 +38,43 @@ function log(prefix, checks) {
   for (const check of checks) assert(files.get(paths[0]).includes(check), check);
   return paths[0];
 }
-const topic = log("thread-web-", ["PASS 52 accepted events, 12 intake IDs", "PASS owner delivery once, 12 peers",
+// Keep validating the original browser and archived fixtures independently.
+log("thread-web-", ["PASS 52 accepted events, 12 intake IDs", "PASS owner delivery once, 12 peers",
   "PASS owner intake costs, six sources, late adjustment, protected prior version at 390/820/1440",
   "PASS per-intake costs, no hold, historical evidence and rollback"]);
-const handoff = log("schedule-archive-", ["PASS T489-T500 12 consented handoffs, 12 refusals",
+log("schedule-archive-", ["PASS T489-T500 12 consented handoffs, 12 refusals",
   "PASS 12 protected staff deliveries", "12 linked receipts and zero AI resolutions"]);
-const faq = log("faq-current-", ["ok | 301 passed | 0 failed"]);
-let suite;
-for (const [index, line] of files.get(faq).split(/\r?\n/).entries()) {
-  const header = line.match(/^running \d+ tests? from \.\/(\w+_test\.ts)$/);
-  if (header) suite = header[1];
-  const id = line.match(/^(T\d{3}) /)?.[1];
-  if (!id) continue;
-  const n = Number(id.slice(1));
-  assert(n >= 1 && n <= 180 || n >= 461 && n <= 500, id);
-  assert.match(line, / \.\.\. ok \([^)]+\)$/, id);
-  const slot = (n - 1) % 30 + 1;
-  const switched = n <= 180 && [7, 12].includes(slot);
-  const expected = switched ? "conversation_test.ts" : matrix.data[n - 1]["Tệp kiểm thử"].split(" + ")[0];
-  assert.equal(suite, expected, id);
-  if (n <= 180) assert(line.split(" ").includes(matrix.data[n - 1]["Điều kiện TEST"].split(" ")[0]), id);
-  add(id, faq, "L" + (index + 1), "Deno", switched ? topic : n >= 489 ? handoff : "");
+const topic = log("topic-http-", [
+  "PASS club 1 six locales, 26 replies", "PASS club 2 six locales, 26 replies",
+  "PASS 52 accepted events, 12 intake IDs", "12 peers served in support, 13 queued",
+  "6 independent requests, 3 confirmed and 3 open", "PASS per-intake costs",
+]);
+const handoff = log("handoff-", [
+  "PASS T489-T500 12 consented handoffs, 12 refusals", "PASS 12 protected staff deliveries",
+  "12 linked receipts and zero AI resolutions", "PASS blocked stale take after return 99 to 100",
+]);
+// Service-language assertions ran alongside the transport tests. Count them
+// once and retain their own file and line, including the exact suite header.
+for (const faq of [
+  log("faq-current-", ["ok | 261 passed | 0 failed"]),
+  log("registry-service-", ["ok | 106 passed | 0 failed"]),
+]) {
+  let suite;
+  for (const [index, line] of files.get(faq).split(/\r?\n/).entries()) {
+    const header = line.match(/^running \d+ tests? from \.\/(\w+_test\.ts)$/);
+    if (header) suite = header[1];
+    const id = line.match(/^(T\d{3}) /)?.[1];
+    if (!id) continue;
+    const n = Number(id.slice(1));
+    assert(n >= 1 && n <= 180 || n >= 461 && n <= 500, id);
+    assert.match(line, / \.\.\. ok \([^)]+\)$/, id);
+    const slot = (n - 1) % 30 + 1;
+    const switched = n <= 180 && [7, 12].includes(slot);
+    const expected = switched ? "conversation_test.ts" : matrix.data[n - 1]["Tệp kiểm thử"].split(" + ")[0];
+    assert.equal(suite, expected, id);
+    if (n <= 180) assert(line.split(" ").includes(matrix.data[n - 1]["Điều kiện TEST"].split(" ")[0]), id);
+    add(id, faq, "L" + (index + 1), "Deno", switched ? topic : n >= 489 ? handoff : "");
+  }
 }
 assert.equal(records.size, 220);
 

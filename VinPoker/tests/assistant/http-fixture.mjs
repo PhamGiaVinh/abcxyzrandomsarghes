@@ -55,7 +55,7 @@ export async function httpFixture(
 \i supabase/pending-migrations/20270130000031_assistant_outbound_handoff.sql
 \i tests/assistant/campaign-take.pg17.sql`));
   }
-  const server = spawn("postgrest", [], {
+  const start = () => spawn("postgrest", [], {
     cwd: root,
     windowsHide: true,
     stdio: "ignore",
@@ -75,14 +75,27 @@ export async function httpFixture(
       PGRST_DB_POOL: "4",
     },
   });
-  const closed = new Promise((resolve) => {
+  const onClose = server => new Promise((resolve) => {
     server.on("close", resolve);
     server.on("error", () => resolve(-1));
   });
+  let server = start();
+  let closed = onClose(server);
   try {
     let ready = false;
+    let restarted = false;
     for (let i = 0; i < 80; i++) {
-      if (server.exitCode !== null) throw Error("PostgREST stopped: " + server.exitCode);
+      // Intermittent Windows exit 3 before the first anonymous probe completes.
+      // Never repeat fixture setup, a signed request or a delivery attempt.
+      if (!restarted && process.platform === "win32" && server.exitCode === 3) {
+        await closed;
+        restarted = true;
+        console.log("PostgREST startup exit 3, retrying local server once before tests");
+        server = start();
+        closed = onClose(server);
+        continue;
+      }
+      if (server.exitCode !== null) throw Error("PostgREST stopped during startup (" + server.exitCode + ")");
       try {
         const r = await fetch(
           "http://127.0.0.1:56484/rpc/" +

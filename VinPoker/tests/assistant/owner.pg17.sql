@@ -143,6 +143,7 @@ SELECT 'PASS timing cohort, cutoff and accepted staff receipt';
 \i supabase/pending-migrations/20270129000145_assistant_case_categories.sql
 \i supabase/pending-migrations/20270129000147_assistant_staff_assignment.sql
 \i supabase/pending-migrations/20270129000148_assistant_handoff_revision.sql
+\i supabase/pending-migrations/20270130000036_assistant_case_revision_order.sql
 \endif
 \i tests/assistant/tenant-access.pg17.sql
 \i tests/assistant/owner-boundaries.pg17.sql

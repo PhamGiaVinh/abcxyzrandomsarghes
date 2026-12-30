@@ -192,6 +192,8 @@ if (Deno.args.includes("--bookings")) {
     !digest.includes("Lượt đăng ký tạo trong ngày (kể cả hủy): 6 · Người chơi: 1") ||
     !digest.includes("Tài khoản Telegram đã phục vụ · Chưa đủ dữ liệu") ||
     !digest.includes("Bot tạo: 3 · Tổng re-entry: 0 · Lần đầu: 6") ||
+    !digest.includes("Tỷ trọng đăng ký qua bot · 3/6 (50%)") ||
+    !digest.includes("Đóng góp tài chính · Chưa có số đối soát trong bản tin") ||
     !digest.includes("Trong các lượt tạo trong ngày, thu đủ trước 06:00, chưa trừ hoàn tiền: 5 (83,3%)") ||
     !digest.includes("Trong nhóm thu đủ · Có ghế 20% · Chờ ghế 20%") ||
     !digest.includes("Có chứng từ từng xếp ghế: 1/5 lượt thu đủ") ||

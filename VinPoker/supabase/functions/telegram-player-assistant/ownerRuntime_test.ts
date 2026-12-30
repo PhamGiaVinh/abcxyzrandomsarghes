@@ -467,11 +467,31 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
   ]) {
     if (text.split(alert).length !== 2) throw Error("missing or duplicate alert " + alert);
   }
+  if (!text.includes("Đóng góp tài chính · Chưa có số đối soát trong bản tin")) {
+    throw Error("missing financial coverage in long report");
+  }
   if (
     /[\ud800-\udfff]/u.test(text) || !text.includes("Tồn đầu ngày: " + 2 * n) ||
     !text.includes("đủ điều kiện đo: " + n) || !text.includes("Bot tạo: " + n) || !text.includes("Còn chờ " + n) ||
     !text.endsWith("club=92000000-0000-4000-8000-000000000001&date=2026-12-01&supportRevision=1#support-day")
   ) throw Error("digest length " + text.length + " unpaired surrogate " + /[\ud800-\udfff]/u.test(text));
+});
+
+Deno.test("Owner distinguishes the bot share of registrations from financial contribution", async () => {
+  for (const [orders, botOrders, expected] of [
+    [6, 3, "3/6 (50%)"], [3, 1, "1/3 (33,3%)"], [2, 0, "0/2 (0%)"],
+    [0, 0, "Không áp dụng"], [undefined, 0, "Chưa đủ dữ liệu"],
+    [4, undefined, "Chưa đủ dữ liệu"], [1, 2, "Cần đối soát"], [0, -1, "Cần đối soát"],
+  ] as const) {
+    const { runtime, sends, enable } = fixture("ok", { orders, botOrders, players: 1, rides: 7 });
+    enable();
+    if (await runtime.dispatch() !== "accepted") throw Error("owner delivery");
+    const text = sends[0];
+    const label = "Tỷ trọng đăng ký qua bot · ";
+    if (text.split(label).length !== 2 || !text.includes(label + expected) ||
+      !text.includes("Đóng góp tài chính · Chưa có số đối soát trong bản tin") ||
+      text.length > 4096) throw Error("registration cohort " + expected);
+  }
 });
 
 Deno.test("owner text preserves the complete link and summary at the Telegram limit", () => {

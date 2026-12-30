@@ -89,7 +89,8 @@ if (Deno.args[0] === "reminder") {
       "Yêu cầu độc lập qua Telegram: 6",
       "AI giải quyết có xác nhận: 3 (50%)",
       "Còn mở phía AI: 3 (50%)",
-      "Tài khoản Telegram tương tác: 12",
+      "Telegram đã nhận phản hồi CSKH cho 12 tài khoản · Chưa gộp tra cứu riêng",
+      "Tài khoản có tin CSKH xếp hàng: 13",
       "Không ghi nhận gọi model: 4/6 (66,7%)",
       "Mỗi yêu cầu: 0,000002 USD",
       "Mỗi yêu cầu AI đã xác nhận: 0,000003 USD",
@@ -99,11 +100,11 @@ if (Deno.args[0] === "reminder") {
   ) {
     if (!text.includes(line)) throw Error("missing digest field " + line);
   }
-  if (/71[12]:|Flight B|UTC\+7/.test(text)) {
+  if (/71[12]:|Flight B|UTC\+7|Tài khoản Telegram tương tác|phản hồi CSKH cho 13/.test(text)) {
     throw Error("raw sources in digest");
   }
   console.log(
-    "PASS owner delivery once, 12 peers, 6 independent requests, 3 confirmed and 3 open",
+    "PASS owner delivery once, 12 peers served in support, 13 queued, 6 independent requests, 3 confirmed and 3 open",
   );
 } else if (Deno.args[0] === "customer") {
   const examples = [

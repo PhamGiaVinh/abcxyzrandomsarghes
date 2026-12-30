@@ -136,6 +136,13 @@ export function createOwnerRuntime(
       const orderSubset = (n: number) => withinOrders(n) ? n : NaN;
       const paid = orderSubset(job.paidOrders);
       const botOrders = orderSubset(job.botOrders);
+      // Both counts refer to registrations created on the same business day.
+      // The delivery projection contains no reconciled financial contribution.
+      const registrationShare = job.orders == null || job.botOrders == null
+        ? "Chưa đủ dữ liệu"
+        : !withinOrders(job.botOrders) ? "Cần đối soát"
+        : job.orders === 0 ? "Không áp dụng"
+        : botOrders + "/" + job.orders + " (" + percentage(botOrders, job.orders) + ")";
       // Count original service orders, never parent journeys, room nights or later milestones.
       const orderTotal = () => {
         const label = "Bot tạo trong ngày (kể cả hủy) · ";
@@ -201,6 +208,8 @@ export function createOwnerRuntime(
         "Bot tạo: " + count(botOrders) + " · Tổng re-entry: " +
         count(orderSubset(job.reentries)) + " · Lần đầu: " +
         (withinOrders(job.reentries) ? count(job.orders - job.reentries) : "—"),
+        "Tỷ trọng đăng ký qua bot · " + registrationShare,
+        "Đóng góp tài chính · Chưa có số đối soát trong bản tin",
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
         " đêm · Chuyến xe: " + count(job.rides),
       ];
@@ -233,6 +242,11 @@ export function createOwnerRuntime(
         "Đêm lưu trú đã xác minh: " + count(job.roomNightsUsed),
         "Quỹ phòng đã đặt: " + allotment(),
       ];
+      const backlog = queueLine(job.queue, job.opened, job.closed, job.waiting, job.assigned);
+      const outcomes = [
+        ratingLine(job.csat, job.ratingCount),
+        campaignLines(job.privateCampaigns).join("\n"),
+      ];
       const summary = [
         ...brief,
         "",
@@ -243,7 +257,7 @@ export function createOwnerRuntime(
         "",
         "Phiếu chuyển nhân viên · Mở mới: " + count(job.opened) +
         " · Đã đóng: " + count(job.closed),
-        queueLine(job.queue, job.opened, job.closed, job.waiting, job.assigned),
+        backlog,
         ...complaints,
         ...reopenLines(job.queue),
         ...(Number.isSafeInteger(job.waiting) && job.waiting > 0 ||
@@ -271,12 +285,11 @@ export function createOwnerRuntime(
             " hành trình toàn CLB chưa phân bổ theo ngày",
           ]
           : []),
+        ...outcomes,
       ];
       // Each entry is self-contained so compact messages never separate
       // response rates from the population they describe.
       const details = [
-        ratingLine(job.csat, job.ratingCount),
-        campaignLines(job.privateCampaigns).join("\n"),
         telegramReachLines(job.telegramReach).join("\n"),
         costLine(job.modelCosts),
         ...(intake.length && (job.queue.intakeUsage || job.queue.intakeTotal === 0)
@@ -300,7 +313,7 @@ export function createOwnerRuntime(
       // Keep each alert with its cohort and cutoff when the daily summary alone exceeds Telegram's limit.
       const priority = [
         requests.join("\n"), ...complaints, uncertain, seating.join("\n"), flight,
-        ...serviceWork, bundleWork, sla, reminders,
+        ...serviceWork, bundleWork, sla, reminders, backlog, ...outcomes,
       ];
       const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup), brief, priority);
       let message = null;

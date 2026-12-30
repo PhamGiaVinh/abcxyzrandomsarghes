@@ -1,3 +1,6 @@
+-- This reduced fixture has no private lookup source. Use actual support
+-- receipts without treating the queue size as the number served.
+\i supabase/pending-migrations/20270130000032_assistant_support_accepted.sql
 -- Only the disposable customer events move to the preceding business day.
 DO $$
 DECLARE b uuid:='92000000-0000-4000-8000-000000000002'; n int; due date; snap jsonb; q jsonb; sample jsonb; ticket text;
@@ -27,6 +30,8 @@ BEGIN
      AND kind='resolution' AND value=1)<>3 THEN RAISE EXCEPTION 'receipt mismatch for %',n; END IF;
  END LOOP;
  SELECT (statement_timestamp() AT TIME ZONE timezone)::date-1 INTO STRICT due FROM public.club_settings WHERE club_id=b;
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff)
+ VALUES ('712:5000',b,799,'vi','[]',true);
  UPDATE public.assistant_replies SET queued_at=queued_at-interval '24 hours', claimed_at=claimed_at-interval '24 hours',
    finished_at=finished_at-interval '24 hours' WHERE split_part(event_key,':',1) IN ('711','712');
  UPDATE public.assistant_feedback_events SET received_at=received_at-interval '24 hours'
@@ -52,7 +57,16 @@ BEGIN
  RESET ROLE;
  q:=public.assistant_queue_counts(snap);
  IF (q @> '{"intakeTotal":6,"intakeVerified":3,"intakeStaff":0,"intakeOpen":3,"intakeUnknown":0}') IS NOT TRUE
- OR jsonb_array_length(snap#>'{activity,contacts}') IS DISTINCT FROM 12
+ OR jsonb_array_length(snap#>'{activity,contacts}') IS DISTINCT FROM 13
+ OR snap#>'{activity,unconfirmed}' IS DISTINCT FROM '["712:5000"]'::jsonb
+ OR snap ? 'telegramServed'
+ OR snap->'supportAccepted' IS DISTINCT FROM (
+   SELECT jsonb_agg(first_key ORDER BY first_key) FROM (
+     SELECT min(event_key) AS first_key FROM public.assistant_replies
+     WHERE club_id=b AND state='accepted' AND message_id>0 AND chat_id BETWEEN 700 AND 711
+     GROUP BY chat_id
+   ) recipients)
+ OR jsonb_array_length(snap->'supportAccepted') IS DISTINCT FROM 12
  OR jsonb_array_length(snap#>'{activity,clarifications}') IS DISTINCT FROM 12
  OR jsonb_array_length(snap#>'{activity,answers}') IS DISTINCT FROM 14
  OR (SELECT count(*) FROM jsonb_each(snap->'standaloneCases') c
