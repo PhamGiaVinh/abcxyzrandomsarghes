@@ -26,6 +26,7 @@ BEGIN
  IF public.assistant_digest_dealer_due(a) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'paid period counted'; END IF;
  IF EXISTS(SELECT FROM unnest(ARRAY['anon','service_role','authenticated']) role_name
    WHERE has_function_privilege(role_name,'public.assistant_digest_metrics_v2(uuid,timestamptz,timestamptz)','EXECUTE')
+   OR has_function_privilege(role_name,'public.assistant_digest_payout_sources(uuid)','EXECUTE')
    OR has_table_privilege(role_name,'public.assistant_owner_support_days','SELECT'))
  THEN RAISE EXCEPTION 'unexpected raw V2 access'; END IF;
  SET LOCAL ROLE authenticated;
@@ -52,6 +53,7 @@ BEGIN
    OR public.assistant_owner_digest_v2(a,d,1) IS DISTINCT FROM first_report
  THEN RAISE EXCEPTION 'correction, retry or prior V2 drift'; END IF;
  PERFORM public.assistant_daily_schedule(a,false);
+ IF public.assistant_owner_payout_sources(a,d,1) IS NOT NULL THEN RAISE EXCEPTION 'disabled payout read'; END IF;
  IF public.assistant_owner_digest_v2(a,d) IS NOT NULL THEN RAISE EXCEPTION 'disabled V2 read'; END IF;
 END $$;
 ROLLBACK;
@@ -76,7 +78,7 @@ BEGIN
    request_id,actor_id,request_hash,rules_version,funding_revision,qualification_revision,payout_input_hash,
    direct_pool_vnd,transfer_pool_vnd,fee_vnd,recorded_overlay_vnd,unpaid_obligation_vnd,
    club_retained_tie_vnd,unallocated_pool_vnd,obligations,tie_batches,source_snapshot,receipt)
- VALUES(ev,a,tour,gen_random_uuid(),actor,h,h,h,h,h,450000,300000,0,0,750000,0,0,
+ VALUES(ev,a,tour,gen_random_uuid(),actor,h,h,h,h,h,400000,300000,0,50000,750000,0,0,
    jsonb_build_array(jsonb_build_object('playerId',actor,'participationId',gen_random_uuid(),
      'totalVnd',750000,'paidVnd',0)),'[]','{}','{}');
  ledger:=private.multi_day_unified_obligation_accounting_v1(ev);
@@ -93,9 +95,46 @@ BEGIN
    OR (revised#>'{content_payload,warning_codes}' ? 'PAYOUT_OUTSTANDING') IS NOT TRUE
    OR public.assistant_owner_digest_v2(a,d,1) IS DISTINCT FROM original
  THEN RAISE EXCEPTION 'mixed obligation snapshot'; END IF;
+ DECLARE sources jsonb:=public.assistant_owner_payout_sources(a,d,2);
+ BEGIN
+   IF sources->'artifact' IS DISTINCT FROM revised->'artifact_id' OR sources->>'total' IS DISTINCT FROM '1150000'
+     OR jsonb_array_length(sources->'rows') IS DISTINCT FROM 2
+     OR (sources->'rows' @> jsonb_build_array(jsonb_build_object('basis','global','event',ev,'tour',tour,
+       'overlay',50000,'due',750000))) IS NOT TRUE
+     OR public.assistant_owner_payout_sources(a,d,1)->>'total' IS DISTINCT FROM '400000'
+     OR public.assistant_owner_payout_sources(a,d,3) IS NOT NULL
+   THEN RAISE EXCEPTION 'wrong payout source revision'; END IF;
+   RESET ROLE;
+   ev:=gen_random_uuid(); tour:=gen_random_uuid();
+   INSERT INTO public.tournament_events(id,club_id,name) VALUES(ev,a,'TEST inconsistent obligation');
+   INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,live_status,event_id,phase)
+     VALUES(tour,a,'TEST inconsistent final',now()-interval '11 days',150000,'finished',ev,'final');
+   UPDATE public.tournament_events SET final_tournament_id=tour WHERE id=ev;
+   INSERT INTO public.multi_day_payout_finalizations_v1(event_id,club_id,final_tournament_id,
+     request_id,actor_id,request_hash,rules_version,funding_revision,qualification_revision,payout_input_hash,
+     direct_pool_vnd,transfer_pool_vnd,fee_vnd,recorded_overlay_vnd,unpaid_obligation_vnd,
+     club_retained_tie_vnd,unallocated_pool_vnd,obligations,tie_batches,source_snapshot,receipt)
+   VALUES(ev,a,tour,gen_random_uuid(),actor,h,h,h,h,h,150000,0,0,0,150000,0,0,
+     jsonb_build_array(jsonb_build_object('playerId',actor,'participationId',gen_random_uuid(),
+       'totalVnd',150001,'paidVnd',0)),'[]','{}','{}');
+   BEGIN
+     PERFORM private.multi_day_unified_obligation_accounting_v1(ev);
+     RAISE EXCEPTION 'native imbalance not detected';
+   EXCEPTION WHEN check_violation THEN
+     IF SQLERRM<>'multi_day_payout_correction_unreconciled' THEN RAISE; END IF;
+   END;
+   SET LOCAL ROLE authenticated;
+   PERFORM public.assistant_correct_support_day(a,d,2,gen_random_uuid(),'source_fix');
+   revised:=public.assistant_owner_digest_v2(a,d,3);
+   IF revised#>>'{content_payload,metrics,payout_outstanding_vnd,state}' IS DISTINCT FROM 'UNAVAILABLE'
+     OR revised#>>'{content_payload,metrics,dealer_payroll_outstanding_vnd,value}' IS DISTINCT FROM '450000'
+     OR public.assistant_owner_payout_sources(a,d,3) IS NOT NULL
+     OR public.assistant_owner_payout_sources(a,d,2) IS DISTINCT FROM sources
+   THEN RAISE EXCEPTION 'unbalanced payout must not suppress digest or change prior evidence'; END IF;
+ END;
 END $$;
 ROLLBACK;
-SELECT 'PASS V2 ordinary plus global multi-day obligations and unchanged prior report';
+SELECT 'PASS V2 ordinary plus global multi-day obligations, frozen overlay, native imbalance and unchanged prior report';
 
 -- Native counter operations now, synthetic historical receipts at the business-day edges.
 BEGIN;

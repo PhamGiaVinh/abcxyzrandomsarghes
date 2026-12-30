@@ -54,6 +54,25 @@ const load = () =>
   fireEvent.click(screen.getByRole("button", { name: "Xem báo cáo CSKH" }));
 const digest = parseOwnerDailyDigestArtifact(ownerDailyDigestV2Fixture);
 const crmSource = {club:digest.clubId, day, revision:1, readAt:data.generatedAt};
+it.each(["ok","wrongArtifact","sum","duplicate","future","denied"] )("checks payout sources · %s",async mode=>{
+  render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,
+    outstandingPayoutAmount:1150000,snapshot:{...digest.snapshot!,revision:1,asOf:data.generatedAt}}} />);
+  rpc.mockResolvedValueOnce({data:{...data,crmSource}});
+  load();
+  const open=await screen.findByText("Xem payout theo giải");
+  rpc.mockResolvedValueOnce(mode==="denied"?{status:403}:{data:{
+    artifact:mode==="wrongArtifact"?crypto.randomUUID():digest.digestId,total:1150000,rows:[
+      {basis:"ordinary",tour:id,run:crypto.randomUUID(),due:400000},
+      {basis:"global",tour:mode==="duplicate"?id:crypto.randomUUID(),event:crypto.randomUUID(),receipt:crypto.randomUUID(),
+        closed:mode==="future"?"2027-01-01T00:00:00Z":data.start,overlay:50000,due:mode==="sum"?800000:750000},
+    ]}});
+  fireEvent.click(open);
+  if(mode==="ok"){
+    await screen.findByText("Còn phải trả · 1.150.000 ₫");
+    expect(screen.getByText("Bù quỹ ghi nhận khi chốt · 50.000 ₫")).toBeTruthy();
+  } else if(mode==="denied") await waitFor(()=>expect(screen.queryByText("Xem payout theo giải")).toBeNull());
+  else await screen.findByText("Chưa xác minh được nguồn payout của bản này.");
+});
 it.each([{club:id},{revision:2},{day:"2026-12-02"},{readAt:data.start}])("refuses mismatched CRM source %o", async change => {
   render(panel(digest.clubId));
   rpc.mockResolvedValueOnce({data:{...data,crmSource:{...crmSource,...change}}});

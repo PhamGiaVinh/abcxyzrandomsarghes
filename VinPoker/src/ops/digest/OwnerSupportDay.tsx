@@ -880,7 +880,7 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision }: { club: strin
       {report && (
         <>
           <p className="text-sm">{report.timezone} · Bản {report.revision}{historical && " · Lịch sử"}</p>
-          <OwnerDigestSources club={club} report={report} digest={digest} />
+          <OwnerDigestSources onDenied={onDenied} club={club} report={report} digest={digest} />
           <DailyBotOrders key={report.revision} report={report} />
           <SnapshotCosts key={"costs-" + report.revision} value={report.modelCosts}
             closed={report.sources.closed.filter(id => !report.closedForRelink?.includes(id))}

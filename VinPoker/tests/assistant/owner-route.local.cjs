@@ -201,6 +201,10 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     if (p === "/rest/v1/rpc/list_owner_daily_digest_clubs") {
       return send([{ club_id: club, club_name: "VinPoker TEST" }]);
     }
+    if (pgV2 && p === "/rest/v1/rpc/assistant_owner_payout_sources") {
+      const result=await local.read("assistant_owner_payout_sources",req.postDataJSON(),denied);
+      return send(result.data,result.status);
+    }
     if (p === "/rest/v1/rpc/assistant_owner_digest_v2") {
       if(!pgV2) return send(null);
       const payload=req.postDataJSON();
@@ -567,6 +571,13 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         const sources=status.locator("xpath=ancestor::details[1]");
         await sources.getByText(club+"/"+reportDay+"/"+revision,{exact:true}).waitFor();
         await sources.getByText(artifactReads[0].data.artifact_id,{exact:true}).waitFor();
+        if(pgV2) {
+          await sources.getByText("Xem payout theo giải",{exact:true}).click();
+          await sources.getByText("Payout còn lại · 400.000 ₫",{exact:true}).waitFor();
+          await sources.getByText(/^Bản chia thưởng · /).waitFor();
+          const foreign=await local.read("assistant_owner_payout_sources",artifactReads[0].payload,true);
+          assert.equal(foreign.status,403);
+        }
         assert.equal(await sources.evaluate(el=>el.scrollWidth>el.clientWidth),false);
         await sources.screenshot({path:join(out,"sources-"+width+".png")});
         await status.click();

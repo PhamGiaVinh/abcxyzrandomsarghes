@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { z } from "zod";
 import type { OwnerDailyDigestReport } from "./ownerDailyDigestReadAdapter";
 
 import type { SupportDaySource as Daily } from "./OwnerSupportDay";
@@ -14,8 +16,60 @@ export function matchesCrmSource(club:string, report:Daily) {
     source.revision === report.revision && sameInstant(source.readAt,report.generatedAt));
 }
 
-export default function OwnerDigestSources({club,report,digest}:{
-  club:string; report:Daily; digest?:OwnerDailyDigestReport;
+const money=z.number().int().safe().nonnegative();
+const base={tour:z.string().uuid(),due:money};
+const payout=z.object({
+  artifact:z.string().uuid(), total:money, rows:z.array(z.discriminatedUnion("basis",[
+    z.object({...base,basis:z.literal("ordinary"),run:z.string().uuid()}).strict(),
+    z.object({...base,basis:z.literal("global"),event:z.string().uuid(),receipt:z.string().uuid(),
+      overlay:money,closed:z.string().datetime({offset:true})}).strict(),
+  ])).min(1),
+}).strict();
+
+function PayoutSources({data,onDenied}:{data:OwnerDailyDigestReport;onDenied:()=>void}) {
+  const [state,setState]=useState<z.infer<typeof payout>|"loading"|"failed"|null>(null);
+  async function load() {
+    setState("loading");
+    try {
+      const {supabase}=await import("@/integrations/supabase/client");
+      const response=await supabase.rpc("assistant_owner_payout_sources" as never,{
+        p_club_id:data.clubId,p_business_date:data.reportDate,p_revision:data.snapshot!.revision,
+      } as never);
+      if(response.status===401 || response.status===403 || response.error?.code==="42501") return onDenied();
+      if(response.error) throw response.error;
+      const r=payout.parse(response.data);
+      if(r.artifact!==data.digestId || r.total!==data.outstandingPayoutAmount ||
+        new Set(r.rows.map(x=>x.tour)).size!==r.rows.length ||
+        new Set(r.rows.map(x=>x.basis==="global"?x.event:x.run)).size!==r.rows.length ||
+        r.rows.some(x=>x.basis==="global" && Date.parse(x.closed)>Date.parse(data.snapshot!.asOf)) ||
+        r.rows.reduce((s,x)=>s+BigInt(x.due),BigInt(0))!==BigInt(r.total)) throw Error("Payout source mismatch");
+      setState(r);
+    } catch {setState("failed");}
+  }
+  return <section className="pb-3">
+    <button type="button" className="py-3 underline" onClick={load} disabled={state==="loading"}>
+      {state==="loading"?"Đang đối chiếu…":"Xem payout theo giải"}
+    </button>
+    {state==="failed" && <p>Chưa xác minh được nguồn payout của bản này.</p>}
+    {state && typeof state==="object" && <>
+      <p className="font-semibold">Còn phải trả · {state.total.toLocaleString("vi-VN")} ₫</p>
+      <p>Tại thời điểm đọc báo cáo, gồm cả giải các ngày trước. Khoản bù quỹ đã nằm trong quỹ thưởng, không cộng thêm vào số phải trả.</p>
+      <ul className="max-h-80 overflow-auto">{state.rows.map(x=><li key={x.tour} className="mt-2 border-t border-white/10 pt-2">
+        <p>Giải · {x.tour}</p>
+        <p>Payout còn lại · {x.due.toLocaleString("vi-VN")} ₫</p>
+        {x.basis==="ordinary"?<p>Bản chia thưởng · {x.run}</p>:<>
+          <p>Sự kiện nhiều ngày · {x.event}</p>
+          <p>Bù quỹ ghi nhận khi chốt · {x.overlay.toLocaleString("vi-VN")} ₫</p>
+          <p>Biên nhận chốt · {x.receipt}</p>
+          <p>Chốt lúc {x.closed}</p>
+        </>}
+      </li>)}</ul>
+    </>}
+  </section>;
+}
+
+export default function OwnerDigestSources({club,report,digest,onDenied}:{
+  club:string; report:Daily; digest?:OwnerDailyDigestReport; onDenied:()=>void;
 }) {
   const data = digest?.clubId === club && digest.reportDate === report.day ? digest : undefined;
   const snapshot = data?.snapshot;
@@ -41,6 +95,9 @@ export default function OwnerDigestSources({club,report,digest}:{
           <dd><code>{data.digestId}</code></dd>
         </> : <dd>Thiếu báo cáo cùng CLB và ngày</dd>}</div>
     </dl>
+    {data && snapshot && source && source.revision===snapshot.revision && snapshot.timezone===report.timezone &&
+      sameInstant(snapshot.asOf,source.readAt) && data.outstandingPayoutAmount!==null &&
+      <PayoutSources key={data.digestId} data={data} onDenied={onDenied} />}
     <p className="pb-3 text-white/75">Số liệu từng nguồn được trình bày riêng. Chưa ghép tỷ lệ hoặc tính đóng góp khi chưa đối chiếu nhóm khách và chứng từ.</p>
   </details>;
 }
