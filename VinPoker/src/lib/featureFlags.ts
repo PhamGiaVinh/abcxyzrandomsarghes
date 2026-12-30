@@ -67,6 +67,13 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  chatThreadSound: false, // Browser only. Requires chatInboxSummary.
+  bookingPrivateUploads: false, // Enable only after 4832, private bucket and participant verification.
+  bookingSendRecovery: false, // Verify participant receipt reads and private booking uploads before rollout.
+  chatReplies: false, // Requires reviewed 4843 and verified message policies.
+  bookingSupportImages: false, // Private support reads require 4832, 4833 and 4840.
+  bookingPersonalReads: false, // Requires 4842 and chatInboxSummary
+  bookingSupport: false, // 20270129004833 and owner-approved pilot required
   chatReports: false, // Requires 4854 and approved activation
   chatModeration: false, // Requires 4855
   chatModeratorControl: false, // Requires 4856

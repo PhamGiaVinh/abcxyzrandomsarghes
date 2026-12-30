@@ -1,3 +1,4 @@
+import { BookingSupport } from "@/components/groups/BookingSupport";
 import { ModerationReader } from "@/components/groups/ModerationReader";
 import type { ThreadIndex } from "@/lib/chatInboxSummary";
 import { FEATURES } from '@/lib/featureFlags';
@@ -184,16 +185,28 @@ const ScopedChatInbox = () => {
     ? loadedChats.filter(chat => spaces?.booking[chat.id])
     : loadedChats, [loadedChats, spaces]);
 
+  const [tab,setTab]=useState<string>(returnTo?.tab ?? 'dm');
+  const [bookingsVisited,setBookingsVisited]=useState(returnTo?.tab === 'bookings');
+  const [supportAccess,setSupportAccess]=useState<boolean>();
+  const [bookingView,chooseBookingView]=useState<'mine'|'reception'|'queue'|undefined>(()=>
+    returnTo?.tab==='bookings' ? (returnTo.href.includes('?asReceptionist=')?'reception':'mine') : undefined);
+  const hasReception=FEATURES.bookingSupport && chats.some(row=>row.player_id!==user?.id);
+  const showQueue=FEATURES.bookingSupport && supportAccess && (!bookingView||bookingView==='queue');
+  const showReception=hasReception && (bookingView==='reception' ||
+    (!bookingView&&!supportAccess&&!chats.some(row=>row.player_id===user?.id)));
+  const scopedBookings=useMemo(()=>FEATURES.bookingSupport
+    ? chats.filter(row=>showReception ? row.player_id!==user?.id : row.player_id===user?.id)
+    : chats,[chats,user?.id,showReception]);
   const filtered = useMemo(() => {
-    if (!q.trim()) return chats;
+    if (!q.trim()) return scopedBookings;
     const s = q.toLowerCase();
-    return chats.filter((c) => {
+    return scopedBookings.filter((c) => {
       const t = tournaments[c.tournament_id]?.name?.toLowerCase() ?? "";
       const cl = clubs[c.club_id]?.name?.toLowerCase() ?? "";
       const p = profiles[c.player_id]?.display_name?.toLowerCase() ?? "";
       return t.includes(s) || cl.includes(s) || p.includes(s);
     });
-  }, [chats, q, tournaments, clubs, profiles]);
+  }, [scopedBookings, q, tournaments, clubs, profiles]);
 
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
   if (!user) return <Navigate to="/auth" replace />;
@@ -202,7 +215,8 @@ const ScopedChatInbox = () => {
   const archived = filtered.filter((c) => !!c.archived_at);
   const open = active.filter((c) => c.status !== "closed");
   const closed = active.filter((c) => c.status === "closed");
-  const title = (isClubAdmin || isAdmin) ? t("chatInbox.titleAdmin") : t("chatInbox.titleUser");
+  const inSupportQueue = tab === "bookings" && showQueue;
+  const title = inSupportQueue ? t("bookingSupport.title") : (isClubAdmin || isAdmin) ? t("chatInbox.titleAdmin") : t("chatInbox.titleUser");
   const canUnarchive = isClubAdmin || isAdmin;
 
   const unarchive = async (chatId: string) => {
@@ -244,8 +258,8 @@ const ScopedChatInbox = () => {
           <h1 className="font-display text-2xl font-semibold text-[#fff2d9]">{title}</h1>
         </div>
         <div className="text-xs text-[#f5d394]">
-          {FEATURES.chatInboxSummary ? spaces && t("inboxSummary.totals", { count, conversations })
-            : t("chatInbox.bookingsCount", { n: chats.length })}
+          {inSupportQueue ? null : FEATURES.chatInboxSummary ? spaces && t("inboxSummary.totals", { count, conversations })
+            : t("chatInbox.bookingsCount", { n: scopedBookings.length })}
         </div>
       </div>
 
@@ -259,11 +273,11 @@ const ScopedChatInbox = () => {
         </div>
       )}
 
-      <Tabs defaultValue={returnTo?.tab ?? "dm"} className="w-full">
+      <Tabs value={tab} onValueChange={value=>{setTab(value);if(value==="bookings")setBookingsVisited(true)}} className="w-full">
         <TabsList className="grid h-auto w-full grid-cols-3 [&>button]:min-h-11 [&>button]:whitespace-normal [&>button]:px-1 [&>button]:text-xs">
           <TabsTrigger value="dm"><MessageCircle className="mr-1.5 hidden h-3.5 w-3.5 sm:block" />{t("chatInbox.tabDM")}<UnreadBadge threads={spaces?.dm} /></TabsTrigger>
           <TabsTrigger value="groups"><Users className="mr-1.5 hidden h-3.5 w-3.5 sm:block" />{t("inboxSummary.groups")}<UnreadBadge threads={spaces?.group} /></TabsTrigger>
-          <TabsTrigger value="bookings"><Inbox className="mr-1.5 hidden h-3.5 w-3.5 sm:block" />{t("chatInbox.tabBookings")}<UnreadBadge threads={spaces?.booking} /></TabsTrigger>
+          <TabsTrigger value="bookings"><Inbox className="mr-1.5 hidden h-3.5 w-3.5 sm:block" />{t(FEATURES.bookingSupport ? "inboxSpaces.support" : "chatInbox.tabBookings")}<UnreadBadge threads={spaces?.booking} /></TabsTrigger>
         </TabsList>
 
         <TabsContent value="dm" className="mt-3">
@@ -274,7 +288,21 @@ const ScopedChatInbox = () => {
           <GroupList threads={spaces?.group} />
         </TabsContent>
 
-        <TabsContent value="bookings" className="mt-3 space-y-4">
+        <TabsContent value="bookings" forceMount={FEATURES.bookingSupport && bookingsVisited ? true : undefined} className="mt-3 space-y-4 data-[state=inactive]:hidden">
+          {FEATURES.bookingSupport && (supportAccess || hasReception) && <div className="flex flex-wrap gap-1 text-sm">
+            {([...(supportAccess ? ['queue' as const] : []), 'mine' as const, ...(hasReception ? ['reception' as const] : [])]).map(view=>{
+              const active=showQueue?'queue':showReception?'reception':'mine';
+              return <button type="button" key={view} aria-pressed={active===view}
+                onClick={()=>{setQ('');chooseBookingView(view)}}
+                className="min-h-11 border-b-2 border-transparent px-2 aria-pressed:border-[#c78a44] aria-pressed:font-semibold">
+                {t(view==='queue'?'bookingSupport.title':view==='mine'?'inboxSpaces.myBookings':'inboxSpaces.reception')}
+              </button>;
+            })}
+          </div>}
+          {FEATURES.bookingSupport && <BookingSupport actor={user.id} onAccess={setSupportAccess} visible={!!showQueue && tab==="bookings"}/>}
+          {FEATURES.bookingSupport && supportAccess===undefined
+            ? <p role="status">{t("bookingSupport.loading")}</p>
+            : !showQueue && <div key={showReception?'reception':'mine'} className="space-y-4">
           {unarchiveError && <div role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm space-y-2">
             <p>{unarchiveError}</p><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>{void load();}}>{t("chatInbox.retry")}</Button>
           </div>}
@@ -288,23 +316,23 @@ const ScopedChatInbox = () => {
             />
           </div>
 
-          {error && chats.length > 0 && <div role="status" className="rounded-lg border border-destructive/40 bg-card p-3 space-y-2">
+          {error && scopedBookings.length > 0 && <div role="status" className="rounded-lg border border-destructive/40 bg-card p-3 space-y-2">
             <p className="text-sm">{error}</p><Button type="button" variant="outline" size="sm" onClick={()=>{void load();}}>{t("chatInbox.retry")}</Button>
           </div>}
-          {busy && chats.length === 0 ? (
+          {busy && scopedBookings.length === 0 ? (
             <div className="flex justify-center py-12"><Loader2 className="w-5 h-5 animate-spin text-primary" /></div>
-          ) : error && chats.length === 0 ? (
+          ) : error && scopedBookings.length === 0 ? (
             <Card className="p-6 text-center border-destructive/40">
               <p className="text-sm text-destructive">{error}</p>
               <button onClick={() => { void load(); }} className="mt-3 text-xs underline text-primary">{t("chatInbox.retry")}</button>
             </Card>
-          ) : chats.length === 0 ? (
+          ) : scopedBookings.length === 0 ? (
             <Card className="p-10 text-center gradient-card">
               <MessageCircle className="w-10 h-10 mx-auto text-muted-foreground mb-2" />
               <p className="text-sm text-muted-foreground">{t("chatInbox.noBookings")}</p>
             </Card>
           ) : (
-            <Tabs defaultValue={returnTo?.archived ? "archived" : "active"} className="w-full">
+            <Tabs defaultValue={returnTo?.archived && (returnTo.href.includes("?asReceptionist=")===!!showReception || !FEATURES.bookingSupport) ? "archived" : "active"} className="w-full">
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="active">{t("chatInbox.tabActive", { n: active.length })}</TabsTrigger>
                 <TabsTrigger value="archived">
@@ -329,6 +357,7 @@ const ScopedChatInbox = () => {
               </TabsContent>
             </Tabs>
           )}
+          </div>}
         </TabsContent>
       </Tabs>
     </div>

@@ -1,3 +1,4 @@
+import { FEATURES } from "@/lib/featureFlags";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -40,7 +41,8 @@ export function parseInboxSummary(payload: unknown, actor: string, previews: boo
 }
 
 export async function readInboxSummary(actor: string, previews: boolean, signal: AbortSignal) {
-  const { data, error } = await supabase.rpc("chat_inbox_summary_v1" as never,
+  const rpc = FEATURES.bookingPersonalReads && FEATURES.chatInboxSummary ? "chat_inbox_summary_v2" : "chat_inbox_summary_v1";
+  const { data, error } = await supabase.rpc(rpc as never,
     { p_previews: previews } as never).abortSignal(signal);
   if (error) throw new Error("inbox_unavailable");
   return parseInboxSummary(data, actor, previews);
