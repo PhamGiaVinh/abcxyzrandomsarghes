@@ -48,6 +48,7 @@ END $$;
 -- A scheduled tick starts in a new statement after the opt-in was committed.
 SELECT current_database()='vinpoker_ops_ai_archive' AS vp_archive_ticks \gset
 \if :vp_archive_ticks
+UPDATE public.assistant_daily_optins SET digest_v2_enabled=true WHERE club_id='92000000-0000-4000-8000-000000000001';
 \i tests/assistant/archive-schedule-ticks.pg17.sql
 \endif
 DO $$

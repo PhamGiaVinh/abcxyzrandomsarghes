@@ -11,29 +11,45 @@ type DigestRpcResult = {
 
 export type OwnerDailyDigestRpcClient = {
   rpc(
-    name: "get_latest_owner_daily_digest_artifact",
-    args: { p_club_id: string; p_business_date?: string },
+    name: "get_latest_owner_daily_digest_artifact" | "assistant_owner_digest_v2",
+    args: { p_club_id: string; p_business_date?: string; p_revision?: number },
   ): PromiseLike<DigestRpcResult>;
 };
 
 export function createOwnerDailyDigestSupabaseSource(
   client: OwnerDailyDigestRpcClient,
+  v2?: { revision?: number },
 ): OwnerDailyDigestReadSource {
   return {
     async getLatest({ clubId, reportDate }) {
-      const { data, error, status } = await client.rpc("get_latest_owner_daily_digest_artifact", {
+      const args = {
         p_club_id: clubId,
         ...(reportDate ? { p_business_date: reportDate } : {}),
-      });
-
-      if (status === 401 || status === 403 || error?.code === "42501") {
-        throw new OwnerDailyDigestReadError("OWNER_DIGEST_FORBIDDEN");
+      };
+      if (v2 && reportDate) {
+        const data = unwrap(await client.rpc("assistant_owner_digest_v2", {
+          ...args, ...(v2.revision ? { p_revision: v2.revision } : {}),
+        }));
+        if (data !== null) {
+          if (!data || typeof data !== "object" || !("schema_version" in data) || data.schema_version !== 2 ||
+              (v2.revision && (!("snapshot_version" in data) || data.snapshot_version !== v2.revision))) {
+            throw new OwnerDailyDigestReadError("OWNER_DIGEST_ARTIFACT_MALFORMED");
+          }
+          return data;
+        }
       }
-      if (!error) return data;
-      if (error.code === "42883" || error.code === "42P01") {
-        throw new OwnerDailyDigestReadError("OWNER_DIGEST_READ_BOUNDARY_NOT_LIVE");
-      }
-      throw new OwnerDailyDigestReadError("OWNER_DIGEST_READ_FAILED");
+      return unwrap(await client.rpc("get_latest_owner_daily_digest_artifact", args));
     },
   };
+}
+
+function unwrap({data,error,status}:DigestRpcResult) {
+  if (status === 401 || status === 403 || error?.code === "42501") {
+    throw new OwnerDailyDigestReadError("OWNER_DIGEST_FORBIDDEN");
+  }
+  if (!error && (status === undefined || (status >= 200 && status < 300))) return data;
+  if (error?.code === "42883" || error?.code === "42P01") {
+    throw new OwnerDailyDigestReadError("OWNER_DIGEST_READ_BOUNDARY_NOT_LIVE");
+  }
+  throw new OwnerDailyDigestReadError("OWNER_DIGEST_READ_FAILED");
 }

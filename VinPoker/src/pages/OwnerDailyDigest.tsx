@@ -93,7 +93,9 @@ function ScopedDigest({ auth, onRefresh, onDenied }: DigestProps & { onDenied: (
   const reportDate = searchParams.get("date");
   const supportRevision = digestSourceRevision(searchParams);
   const dateValid = supportRevision !== null && (reportDate === null || isOwnerDigestReportDate(reportDate));
-  const readScope = JSON.stringify([selectedClub?.id, reportDate]);
+  const useV2 = isClubOwner && import.meta.env.VITE_ASSISTANT_OWNER === "true" && !!reportDate &&
+    !!selectedClub && (import.meta.env.VITE_ASSISTANT_DIGEST_V2_CLUBS ?? "").split(",").includes(selectedClub.id);
+  const readScope = JSON.stringify([selectedClub?.id, reportDate, useV2, supportRevision]);
 
   useEffect(() => {
     if (!selectedClub || clubsLoading || clubsError || !dateValid) return;
@@ -102,7 +104,7 @@ function ScopedDigest({ auth, onRefresh, onDenied }: DigestProps & { onDenied: (
     setState({ kind: "loading" });
     setStateScope(readScope);
 
-    void resolveReadSource()
+    void resolveReadSource(useV2, supportRevision ?? undefined)
       .then((source) => loadOwnerDailyDigestReport(source, { clubId: selectedClub.id, ...(reportDate !== null ? { reportDate } : {}) }))
       .then((report) => {
         if (current) setState(report ? { kind: "ready", report } : { kind: "empty" });
@@ -122,7 +124,7 @@ function ScopedDigest({ auth, onRefresh, onDenied }: DigestProps & { onDenied: (
     return () => {
       current = false;
     };
-  }, [clubsError, clubsLoading, selectedClub, dateValid, readScope, reportDate, onDenied]);
+  }, [clubsError, clubsLoading, selectedClub, dateValid, readScope, reportDate, onDenied, useV2, supportRevision]);
 
   useEffect(() => {
     if (supportRevision && dateValid && selectedClub && !clubsLoading && !refreshing) {
@@ -203,13 +205,13 @@ function PageMessage({ title, body }: { title: string; body: string }) {
   );
 }
 
-async function resolveReadSource(): Promise<OwnerDailyDigestReadSource> {
+async function resolveReadSource(useV2: boolean, revision?: number): Promise<OwnerDailyDigestReadSource> {
   if (import.meta.env.DEV) {
     const fixture = await import("@/ops/digest/ownerDailyDigestFixtures");
     return fixture.ownerDailyDigestFixtureSource;
   }
   const source = await import("@/ops/digest/ownerDailyDigestPrimaryRuntimeSource");
-  return source.ownerDailyDigestPrimarySupabaseSource;
+  return useV2 ? source.versionedOwnerSource(revision) : source.ownerDailyDigestPrimarySupabaseSource;
 }
 
 async function resolveClubScopeSource(): Promise<OwnerDailyDigestClubScopeSource> {

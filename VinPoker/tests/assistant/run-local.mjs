@@ -153,6 +153,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const digestV2 = next.pop();
+      if (digestV2 !== "20270130000041_assistant_owner_digest_v2.sql") throw Error("Unexpected V2 migration");
       const provenance = next.pop();
       if (provenance !== "20270130000040_assistant_digest_source.sql") throw Error("Unexpected digest source migration");
       const inbox = next.pop();
@@ -257,9 +259,13 @@ try {
       sql("\\i supabase/pending-migrations/" + deadline,db);
       sql("\\i supabase/pending-migrations/" + inbox,db);
       sql("\\i supabase/pending-migrations/" + provenance,db);
+      sql("\\i supabase/pending-migrations/" + digestV2,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
       checkToolCatalog(query => sql(query, db));
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + digestV2,db);
+        if(sql("SELECT to_regprocedure('public.assistant_owner_digest_v2(uuid,date,integer)') IS NULL",db).trim()!=="t")
+          throw Error("Digest V2 rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + provenance,db);
         if(sql("SELECT to_regprocedure('public.assistant_snapshot_digest_source()') IS NULL",db).trim()!=="t")
           throw Error("CRM source rollback drift");
@@ -334,6 +340,7 @@ try {
       const refreshEvidence = sql(String.raw`SET fixture.bot='priced'; SET fixture.check_refresh='yes';
 \i tests/assistant/archived-floor.pg17.sql`,db);
       if (!refreshEvidence.includes("PASS owner refresh after native reentry")) throw Error("Missing seat refresh check");
+      if (!refreshEvidence.includes("PASS V2 native fee split")) throw Error("Missing V2 native comparison");
       console.log(refreshEvidence.trim());
       console.log(sql(String.raw`\i tests/assistant/archived-owner.pg17.sql`,db));
       sql(String.raw`\i tests/assistant/archive-schedule-base.pg17.sql`,db);

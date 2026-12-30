@@ -104,6 +104,7 @@ async function run(browser, width, root, local, mode = "owner", changedTotal = f
       revision
     : target;
   const responses = [], scopeReads = [], artifactReads = [];
+  const pgV2=local?.archivedOwner && process.env.VINPOKER_PG_DIGEST_V2==="1";
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
@@ -196,6 +197,13 @@ async function run(browser, width, root, local, mode = "owner", changedTotal = f
     }
     if (p === "/rest/v1/rpc/list_owner_daily_digest_clubs") {
       return send([{ club_id: club, club_name: "VinPoker TEST" }]);
+    }
+    if (p === "/rest/v1/rpc/assistant_owner_digest_v2") {
+      if(!pgV2) return send(null);
+      const payload=req.postDataJSON();
+      const result=await local.read("assistant_owner_digest_v2",payload,denied);
+      artifactReads.push({payload,status:result.status,data:result.data});
+      return send(result.data,result.status);
     }
     if (p === "/rest/v1/rpc/get_latest_owner_daily_digest_artifact") {
       return send(v2);
@@ -440,7 +448,8 @@ async function run(browser, width, root, local, mode = "owner", changedTotal = f
       return;
     }
     if (local?.archivedOwner) {
-      await page.locator("dd").filter({ hasText: /^137$/ }).waitFor();
+      if(pgV2) await page.getByText(/^V2 · Bản /).first().waitFor();
+      else await page.locator("dd").filter({ hasText: /^137$/ }).waitFor();
       assert.equal(await page.locator("dd").filter({ hasText: /^283$/ }).count(), 0);
     }
     if (local) {
@@ -453,7 +462,7 @@ async function run(browser, width, root, local, mode = "owner", changedTotal = f
       assert.equal(report.revision, revision);
       if(local.archivedOwner) {
         assert.deepEqual(report.crmSource,{club,day:reportDay,revision,readAt:report.generatedAt});
-        const status=page.getByText("Digest V1 thiếu mốc thời gian đối chiếu",{exact:true});
+        const status=page.getByText(pgV2?"Digest V2 thiếu một phần dữ liệu":"Digest V1 thiếu mốc thời gian đối chiếu",{exact:true});
         await status.click();
         const sources=status.locator("xpath=ancestor::details[1]");
         await sources.getByText(club+"/"+reportDay+"/"+revision,{exact:true}).waitFor();
@@ -461,7 +470,17 @@ async function run(browser, width, root, local, mode = "owner", changedTotal = f
         assert.equal(await sources.evaluate(el=>el.scrollWidth>el.clientWidth),false);
         await sources.screenshot({path:join(out,"sources-"+width+".png")});
         await status.click();
-        console.log("PASS CRM source identity and V1 comparison withheld",width);
+        if(pgV2) {
+          const artifact=artifactReads[0].data;
+          assert.equal(artifact.source_as_of,report.crmSource.readAt);
+          assert.equal(artifact.snapshot_version,report.revision);
+          assert.equal(artifact.content_payload.window_start_utc,report.start);
+          assert.equal(artifact.content_payload.window_end_utc,report.endExclusive);
+          const foreign=await local.read("assistant_owner_digest_v2",artifactReads[0].payload,true);
+          assert.equal(foreign.status,403);
+          assert.equal(foreign.data.code,"42501");
+          console.log("PASS PostgREST V2 matching CRM, partial financials and foreign denial",width);
+        } else console.log("PASS CRM source identity and V1 comparison withheld",width);
       }
       assert.deepEqual([
         report.opened,
@@ -778,11 +797,15 @@ async function run(browser, width, root, local, mode = "owner", changedTotal = f
       assert.equal(calls.length, 4);
       const artifact = artifactReads[0].data;
       assert.equal(artifact.club_id, club);
-      assert.equal(artifact.schema_version, 1);
-      assert.equal(artifact.content_payload.metrics.registrations, 137);
+      assert.equal(artifact.schema_version, pgV2?2:1);
+      if(pgV2){
+        assert.deepEqual(artifact.content_payload.metrics.registered_players,{state:"AVAILABLE",value:0});
+        assert.deepEqual(artifact.content_payload.metrics.rake_paid_vnd,{state:"AVAILABLE",value:0});
+        assert.deepEqual(artifact.content_payload.metrics.fnb_net_revenue_vnd,{state:"UNAVAILABLE",value:null});
+      } else assert.equal(artifact.content_payload.metrics.registrations, 137);
       assert.equal(artifact.content_payload.money_state, "PROVISIONAL");
       assert.deepEqual(artifactReads, [{
-        payload: { p_club_id: club, p_business_date: reportDay },
+        payload: { p_club_id: club, p_business_date: reportDay, ...(pgV2?{p_revision:revision}:{}) },
         status: 200,
         data: artifact,
       }]);

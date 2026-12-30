@@ -507,6 +507,14 @@ BEGIN
          jsonb_build_object('id',second_reg,'state','verified','rake',rake_cost,'serviceFee',service_cost))))
        IS NOT TRUE OR jsonb_array_length(r->'orders')<>2 THEN RAISE EXCEPTION 'fee mismatch %',r; END IF;
      RESET ROLE;
+     IF current_setting('fixture.check_refresh',true)='yes' THEN
+       r:=public.assistant_digest_metrics_v2(cid,now()-interval '1 hour',now()+interval '2 hours');
+       IF NOT (r @> '{"registered_players":{"value":1},"attendance_players":{"value":1},"entries_count":{"value":2},
+               "rake_paid_vnd":{"value":24000},"service_fee_paid_vnd":{"value":10000}}')
+         OR EXISTS(SELECT FROM public.assistant_owner_support_days WHERE club_id=cid AND digest_v2 IS NOT NULL)
+         THEN RAISE EXCEPTION 'native fees or default gate %',r; END IF;
+       PERFORM set_config('fixture.v2_native','verified',true);
+     END IF;
      PERFORM set_config('fixture.reentry','verified',true);
    END;
  END IF;
@@ -516,6 +524,7 @@ SELECT current_setting('fixture.bot') IN ('contest','staff_food','reminder') AS 
 COMMIT;
 \else
 SELECT 'PASS reproduced mismatched entry table before correction' WHERE current_setting('fixture.mismatch',true)='verified';
+SELECT 'PASS V2 native fee split' WHERE current_setting('fixture.v2_native',true)='verified';
 SELECT 'PASS isolated native reentry' WHERE current_setting('fixture.native_reentry',true)='verified';
 SELECT 'PASS native stack without AI' WHERE current_setting('fixture.isolation',true)='verified';
 SELECT 'PASS owner refresh after native reentry' WHERE current_setting('fixture.refresh_result',true)='verified';

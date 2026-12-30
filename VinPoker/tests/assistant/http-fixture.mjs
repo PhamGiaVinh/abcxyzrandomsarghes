@@ -211,6 +211,7 @@ export async function httpFixture(
         if (run.status !== 0) throw Error((run.stderr || "topic switch stopped").replaceAll(token,"[hidden]").slice(-1000));
         console.log(run.stdout.trim());
         if (phase==="staff-owner" && process.env.VINPOKER_OWNER_BUILD) {
+          if(archivedOwner) console.log(sql(String.raw`\i tests/assistant/digest-v2.pg17.sql`).trim());
           const destination = run.stdout.split(/\r?\n/).find(line=>line.startsWith("FIXTURE_PATH "))?.slice(13);
           const receipt = JSON.parse(sql(`SELECT json_build_object('day',d.business_day,'revision',d.revision,
             'ticket',c.id) FROM public.assistant_owner_deliveries d
@@ -249,7 +250,7 @@ export async function httpFixture(
                 if (denied || payload.p_club!=="92000000-0000-4000-8000-000000000001" ||
                   (method==="assistant_case_action" && payload.p_action!=="take") ||
                   (method==="assistant_staff_send" && ![retryText,uncertainText].includes(payload.p_text))) throw Error("unexpected reply scope");
-              } else if (!["assistant_support_version","assistant_sla_queue",...(approvals?["assistant_approval_inbox"]:[]),...(archivedOwner?["assistant_inbox","cashier_club_ids","assistant_owner_period","list_owner_daily_digest_clubs","get_latest_owner_daily_digest_artifact"]:[])].includes(method)) throw Error("unexpected RPC");
+              } else if (!["assistant_support_version","assistant_sla_queue",...(approvals?["assistant_approval_inbox"]:[]),...(archivedOwner?["assistant_inbox","cashier_club_ids","assistant_owner_period","list_owner_daily_digest_clubs","get_latest_owner_daily_digest_artifact","assistant_owner_digest_v2"]:[])].includes(method)) throw Error("unexpected RPC");
               const actor = denied ? "91000000-0000-4000-8000-000000000003" : "91000000-0000-4000-8000-000000000001";
               const result = await fetch("http://127.0.0.1:56484/rpc/"+method,{
                 method:"POST",redirect:"error",body:JSON.stringify(payload),
