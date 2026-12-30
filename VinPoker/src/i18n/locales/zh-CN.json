@@ -472,6 +472,7 @@
     "retry": "重新加载工资权限"
   },
   "rakePanel": {
+    "reselect": "所选赛事已不在列表中，请重新选择赛事查看数据。",
     "difference": "暂计数据与结算数据不同。CSV 使用结算数据。",
     "confirmed": "已结算 · {{value}}",
     "title": "各赛事抽水",

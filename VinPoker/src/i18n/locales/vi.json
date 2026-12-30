@@ -472,6 +472,7 @@
     "retry": "Tải lại quyền lương"
   },
   "rakePanel": {
+    "reselect": "Giải đang xem không còn trong danh sách. Hãy chọn lại giải để xem số liệu.",
     "difference": "Số tạm thu khác số đã chốt. File CSV dùng số đã chốt.",
     "confirmed": "Đã chốt · {{value}}",
     "title": "Rake theo giải",

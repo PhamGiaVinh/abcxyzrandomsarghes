@@ -10,6 +10,10 @@ import { finalTourRevenueCsv, loadFinalTourRevenue, loadLiveTourRevenue, type Fi
 
 
 export default function TourRevenuePanel({ clubId }: { clubId: string }) {
+  return <ClubTourRevenue key={clubId} clubId={clubId}/>;
+}
+
+function ClubTourRevenue({clubId}:{clubId:string}) {
   const { t, i18n } = useTranslation();
   const money = (n: number | null) => n === null ? t("rakePanel.missing")
     : new Intl.NumberFormat(i18n.language).format(n) + (i18n.language === "vi" ? " đ" : " VND");
@@ -22,7 +26,8 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
   const selectId = useId();
   const [live, setLive] = useState<LiveTourRevenue | null>(null);
   const [error, setError] = useState(false);
-  const [selectedId, setSelectedId] = useState("");
+  // null chooses the first report once. An empty string requires explicit reselection.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [final, setFinal] = useState<{ id: string; report: FinalTourRevenue | null; error: boolean } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
@@ -30,8 +35,7 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
   const [download, setDownload] = useState<{ tourId: string; url: string } | null>(null);
   const exportRequest = useRef(0);
   const current = live?.clubId === clubId ? live : null;
-  const tour = current?.tours.find(t => t.tournamentId === selectedId)
-    ?? current?.tours.find(t => t.paidBuys > 0) ?? current?.tours[0];
+  const tour = current?.tours.find(t => t.tournamentId === selectedId);
   const tourId = tour?.tournamentId;
   const closeMarker = tour?.registrationClosedAt;
   // Server asOf is statement_timestamp(), independent of activity and the device clock.
@@ -71,6 +75,10 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
         if (!active || generation !== attempt) return;
         if (latest && compareEntryTime(latest, result.asOf) > 0) return;
         latest = result.asOf;
+        setSelectedId(previous => {
+          if (previous === null) return (result.tours.find(row => row.paidBuys > 0) ?? result.tours[0])?.tournamentId ?? null;
+          return result.tours.some(row => row.tournamentId === previous) ? previous : "";
+        });
         setLive(result);
         setVerified(true);
         setError(false);
@@ -182,12 +190,14 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
     </div>}
     {error ? <p role="alert" className="mt-3 text-sm text-amber-200">{t("rakePanel.error")}</p>
       : !current ? !offline && <p role="status" className="mt-3 text-sm text-[#c7b4aa]">{t("rakePanel.loading")}</p>
-        : !tour ? <p className="mt-3 text-sm text-[#c7b4aa]">{t("rakePanel.empty")}</p> : <>
+        : !current.tours.length ? <p className="mt-3 text-sm text-[#c7b4aa]">{t("rakePanel.empty")}</p> : <>
           <label htmlFor={selectId} className="mt-4 block text-sm text-[#c7b4aa]">{t("rakePanel.select")}</label>
-          <select id={selectId} value={tour.tournamentId} disabled={exporting || !ready} onChange={e => setSelectedId(e.target.value)}
+          <select id={selectId} value={tourId ?? ""} disabled={exporting || !ready} onChange={e => setSelectedId(e.target.value)}
             className="mt-1 min-h-11 w-full min-w-0 rounded-lg border border-white/20 bg-[#191215] px-3 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e6c084]">
+            {!tour && <option value="" disabled>{t("rakePanel.select")}</option>}
             {current.tours.map(t => <option key={t.tournamentId} value={t.tournamentId}>{t.name}</option>)}
           </select>
+          {!tour ? <p role="status" className="mt-3 text-sm text-amber-200">{t("rakePanel.reselect")}</p> : <>
           <p className="mt-2 break-words text-sm text-white">{tour.name}</p>
           <p className="mt-1 text-xs text-[#c7b4aa]">{t("rakePanel.date")}: {tour.eventDay ?? t("rakePanel.unknown")}</p>
           <p className="mt-2 text-xs text-[#c7b4aa]">
@@ -231,6 +241,7 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
               href={download.url} download={`rake-${tourId}.csv`}>{t("rakePanel.retry")}</a>}
             {exportError && <p role="alert" className="mt-2 text-sm text-amber-200">{t("rakePanel.exportError")}</p>}
           </div>
+          </>}
         </>}
   </section>;
 }

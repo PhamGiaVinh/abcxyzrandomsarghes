@@ -472,6 +472,7 @@
     "retry": "Reload payroll permissions"
   },
   "rakePanel": {
+    "reselect": "The selected tournament is no longer listed. Choose a tournament to view its figures.",
     "difference": "Live and final figures differ. The CSV uses final figures.",
     "confirmed": "Final · {{value}}",
     "title": "Tournament rake",
