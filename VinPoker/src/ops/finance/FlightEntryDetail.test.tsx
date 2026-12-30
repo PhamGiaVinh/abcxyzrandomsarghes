@@ -136,3 +136,34 @@ it("does not reopen receipt details after the event becomes unverified and recov
   expect(screen.getByText("flightDetail.open")).toHaveAttribute("aria-expanded","false");
   expect(h.rpc).toHaveBeenCalledTimes(4);
 });
+
+it.each(["extra buy","skipped row","repeat id","changed mix","overdrawn flight","older snapshot"] as const)(
+ "restarts a filtered review without mixing pages on %s",async problem=>{
+ const total={buys:26,firstEntries:26,reentries:0,uniquePlayers:26};
+ const list=Array.from({length:26},(_,i)=>({...rows[2],code:"Bill "+i,id:uid(90-i)}));
+ const base={...all,kind:"first",summary:{...scope,event:total,flight:total},
+   flights:[{...total,id:B,name:"Flight B"}],count:26};
+ const split={buys:25,firstEntries:25,reentries:0,uniquePlayers:25};
+ const paired={...base,summary:{...base.summary,flight:split},flights:[
+   {...split,id:B,name:"Flight B"},{...flights[1]}]};
+ const first=problem==="overdrawn flight"?paired:base;
+ const extra={...total,buys:27,firstEntries:27,uniquePlayers:27};
+ const changed=problem==="extra buy"?{...base,count:27,summary:{...scope,event:extra,flight:extra},
+    flights:[{...extra,id:B,name:"Flight B"}]}:problem==="changed mix"?paired:first;
+ const tail=problem==="skipped row"?[]:problem==="repeat id"?
+   [{...list[25],id:list[0].id,created:"2026-12-29T10:12:34.123455Z"}]:
+   problem==="extra buy"?[list[25],{...list[25],id:uid(64),code:"Bill 26"}]:list.slice(25);
+ const next={...changed,rows:tail,summary:{...changed.summary,
+   asOf:problem==="older snapshot"?"2026-12-29T10:12:34.123455Z":"2026-12-29T10:12:34.123457Z"}};
+ h.rpc.mockImplementation((_,args)=>({abortSignal:async()=>({data:args.p_before_id?
+   next:{...first,rows:list.slice(0,25),more:true}})}));
+ render(<FlightEntryDetail scope={scope} drill={{selected:null,kind:"first"}}/>);
+ fireEvent.click(await screen.findByText("flightDetail.next"));
+ expect(await screen.findByRole("alert")).toHaveTextContent("flightDetail.restart");
+ expect(screen.queryByText("Bill 25")).toBeNull();
+ expect(screen.queryByText("flightDetail.empty")).toBeNull();
+ fireEvent.click(screen.getByText("flightDetail.refresh"));
+ await screen.findByText("Bill 0");
+ expect(h.rpc.mock.calls[2][1]).toMatchObject({p_kind:"first",p_before_id:null,p_before_time:null});
+ expect(h.rpc).toHaveBeenCalledTimes(3);
+});

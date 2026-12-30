@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, RefreshCw } from "lucide-react";
 import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext";
-import { parseEntryDetail, sameCounts, type Cursor, type EntryDetail, type Kind, type Summary } from "./flightEntryContract";
+import { parseEntryDetail, sameCounts, continuesEntries, entryBreakdown, entryCheckpoint, type EntryCheckpoint, type EntryDetail, type Kind, type Summary } from "./flightEntryContract";
 
 const button = "min-h-11 rounded-lg px-3 text-sm font-semibold disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ffdc98]";
 const selectedStyle = "bg-[#8f1627] text-white";
@@ -40,12 +40,13 @@ function DetailPage({scope,initial}:{scope:Summary;initial?:Drill}){
   const {t,i18n}=useTranslation();
   const [selected,setSelected]=useState<string|null>(initial?.selected??null);
   const [kind,setKind]=useState<Kind>(initial?.kind??"all");
-  const [cursors,setCursors]=useState<Cursor[]>([]);
+  const [cursors,setCursors]=useState<EntryCheckpoint[]>([]);
+  const [breakdown,setBreakdown]=useState("");
   const [attempt,reload]=useState(0);
-  const [result,setResult]=useState<{key:string;value:EntryDetail|null}>();
+  const [result,setResult]=useState<{key:string;value:EntryDetail|null|"changed"}>();
   const {clubId,tournamentId,eventId}=scope;
   const before=cursors.at(-1);
-  const requestKey=JSON.stringify([clubId,tournamentId,eventId,selected,kind,before,attempt]);
+  const requestKey=JSON.stringify([clubId,tournamentId,eventId,selected,kind,before?.id,before?.created,attempt]);
   // A five-second KPI poll should not reset a user's filters or refetch every open page.
   useEffect(()=>{
     const controller=new AbortController();
@@ -62,18 +63,21 @@ function DetailPage({scope,initial}:{scope:Summary;initial?:Drill}){
         if(controller.signal.aborted)return;
         if(error)throw error;
         const value=parseEntryDetail(data,{clubId,tournamentId,eventId},selected,kind,before);
-        setResult({key:requestKey,value});
+        setResult({key:requestKey,value:continuesEntries(value,cursors,breakdown)?value:"changed"});
       }catch{
         if(!controller.signal.aborted)setResult({key:requestKey,value:null});
       }finally{clearTimeout(timer)}
     })();
     return ()=>{clearTimeout(timer);controller.abort()};
-  },[client,clubId,tournamentId,eventId,selected,kind,before,requestKey]);
+  },[client,clubId,tournamentId,eventId,selected,kind,before,requestKey,cursors,breakdown]);
   const data=result?.key===requestKey?result.value:undefined;
   const reset=()=>{setCursors([]);reload(n=>n+1)};
   const refresh=<button type="button" className={button+" flex items-center gap-1.5 text-[#ffda94]"} onClick={reset}>
     <RefreshCw className="size-4" aria-hidden/>{t("flightDetail.refresh")}</button>;
   if(data===undefined)return <p role="status" className="py-4 text-sm">{t("flightDetail.loading")}</p>;
+  if(data==="changed")return <div role="alert" className="py-3 text-sm text-amber-200 [overflow-wrap:anywhere]">
+    {t("flightDetail.restart")}{refresh}
+  </div>;
   if(!data)return <div role="alert" className="py-3 text-sm">{t("flightKpi.unknown")}{refresh}</div>;
   const stale=!sameCounts(scope.event!,data.summary.event!)||!sameCounts(scope.flight!,data.summary.flight!);
   const names=new Map(data.flights.map(f=>[f.id,f.name]));
@@ -121,7 +125,11 @@ function DetailPage({scope,initial}:{scope:Summary;initial?:Drill}){
     {!data.rows.length && <p role="status">{t("flightDetail.empty")}</p>}
     {(cursors.length>0 || data.more) && <div className="flex flex-wrap justify-between">
       <button className={button} disabled={!cursors.length} onClick={()=>setCursors(cursors.slice(0,-1))}>{t("flightDetail.prev")}</button>
-      <button className={button} disabled={!data.more||!last} onClick={()=>last&&setCursors([...cursors,{id:last.id,created:last.created}])}>{t("flightDetail.next")}</button>
+      <button className={button} disabled={!data.more||!last} onClick={()=>{
+        if(!last||!data.more)return;
+        if(!cursors.length)setBreakdown(entryBreakdown(data));
+        setCursors([...cursors,entryCheckpoint(data)]);
+      }}>{t("flightDetail.next")}</button>
     </div>}
   </div>;
 }

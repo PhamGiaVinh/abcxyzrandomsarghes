@@ -542,6 +542,7 @@
     "received": "Đã nhận dữ liệu"
   },
   "flightDetail": {
+    "restart": "Các trang không còn khớp. Làm mới để đối chiếu từ trang đầu với bộ lọc hiện tại.",
     "open": "Đối chiếu lượt mua theo flight",
     "refresh": "Làm mới",
     "loading": "Đang tải đăng ký…",

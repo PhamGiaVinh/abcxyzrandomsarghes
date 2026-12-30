@@ -75,3 +75,40 @@ export function parseEntryDetail(raw: unknown, scope:Pick<Summary,"clubId"|"tour
   }
   return data;
 }
+
+// Retain only the fields needed to reconcile pages, never payment amounts or codes.
+export function entryCheckpoint(data: EntryDetail) {
+  const last = data.rows.at(-1)!;
+  return {
+    id: last.id, created: last.created, asOf: data.summary.asOf,
+    rows: data.rows.map(({id, flight, again}) => ({id, flight, again})),
+  };
+}
+export type EntryCheckpoint = ReturnType<typeof entryCheckpoint>;
+
+export function entryBreakdown(data: EntryDetail) {
+  // Exclude the snapshot clock, labels and display order, which may change independently.
+  return JSON.stringify([data.summary.event, data.flights.map(f =>
+    [f.id, f.buys, f.firstEntries, f.reentries, f.uniquePlayers] as const
+  ).sort(([a],[b]) => a.localeCompare(b))]);
+}
+
+export function continuesEntries(data: EntryDetail, prior: EntryCheckpoint[], breakdown: string) {
+  const previous = prior.at(-1);
+  if (!previous) return true;
+  if (compareEntryTime(data.summary.asOf, previous.asOf) < 0 || entryBreakdown(data) !== breakdown) return false;
+  const left = data.count - prior.length * 25;
+  if (left <= 0 || data.rows.length !== Math.min(25, left) || data.more !== (left > 25)) return false;
+  const ids = new Set<string>();
+  const remaining = new Map(data.flights.map(f => [f.id, {first:f.firstEntries, again:f.reentries}]));
+  for (const page of [...prior, data]) {
+    for (const row of page.rows) {
+      const available = remaining.get(row.flight);
+      const key = row.again ? "again" : "first";
+      if (ids.has(row.id) || !available?.[key]) return false;
+      ids.add(row.id);
+      available[key]--;
+    }
+  }
+  return true;
+}

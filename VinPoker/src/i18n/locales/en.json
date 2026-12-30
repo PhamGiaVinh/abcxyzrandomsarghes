@@ -542,6 +542,7 @@
     "received": "Received"
   },
   "flightDetail": {
+    "restart": "The pages no longer match. Refresh to start at page one with the same filters.",
     "open": "Review entries by flight",
     "refresh": "Refresh",
     "loading": "Loading registrations…",
