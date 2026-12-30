@@ -1,3 +1,5 @@
+import { FEATURES } from "@/lib/featureFlags";
+import { DealerHomePay } from "../salary/DealerSalaryScreen";
 import { publishedShifts } from "@/hooks/dealer/useDispatchNotices";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -51,7 +53,8 @@ function useClubDay() {
 
 export function DealerHomeScreen() {
   const { t } = useTranslation();
-  const { dealer, isDealer, loading: linkLoading } = useDealerLink();
+  const link = useDealerLink();
+  const { dealer, isDealer, loading: linkLoading } = link;
   const today = useClubDay();
   const day = useTodayShift(dealer, today);
   const week = useWeeklySchedule(dealer, today);
@@ -129,6 +132,7 @@ export function DealerHomeScreen() {
       <div ref={arrival} id="table-arrivals" tabIndex={-1} className="scroll-mt-20">
         <TableArrivalCard clubId={dealer?.clubId} key={dealer?.dealerId} dealerId={dealer?.dealerId} />
       </div>
+      {FEATURES.dealerSelfSalary && link.source === "live" && dealer?.status === "active" && <DealerHomePay link={link} />}
       <QuickActionGrid />
       {weekShifts && <UpcomingShiftList shifts={weekShifts} today={today} />}
     </div>

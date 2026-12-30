@@ -2,7 +2,8 @@ import { useSalaryVisibility } from "@/hooks/useSalaryVisibility";
 import { startLiveReportRefresh } from '@/lib/liveReportRefresh';
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Clock, Lock, Info, History, Wallet } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Eye, EyeOff, Clock, Lock, Info, History, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useDealerLink } from "@/hooks/dealer/useDealerLink";
 import type { UseDealerLinkResult } from "@/hooks/dealer/useDealerLink";
@@ -88,6 +89,39 @@ export function DealerSalaryScreen() {
   return <ScopedDealerSalaryScreen key={JSON.stringify([access.epoch,user?.id,sessionReadEpoch(session),link.source,link.dealer?.dealerId,link.dealer?.clubId])} link={link} />;
 }
 
+// No salary request before the dealer reveals it. Remount concealed on every scope change.
+export function DealerHomePay({link}: {link: UseDealerLinkResult}) {
+  const { user, session, loading } = useAuth();
+  const access = useSalaryVisibility(true);
+  const { dealer } = link;
+  if (!access.visible || !access.online || loading || !session || !user || !dealer ||
+      dealer.userId !== user.id || link.unavailable || link.selectionLost) return null;
+  return <HomePayCard key={JSON.stringify([access.epoch, sessionReadEpoch(session), user.id, dealer.clubId, dealer.dealerId])} link={link}/>;
+}
+
+function HomePayCard({link}: {link: UseDealerLinkResult}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const Icon = open ? EyeOff : Eye;
+  return <section className="mb-3 rounded-2xl border border-border bg-card px-4 py-2 [overflow-wrap:anywhere]">
+    <div className="flex flex-wrap items-center justify-between gap-x-3">
+      <div className="min-w-0 py-1">
+        <h2 className="flex items-center gap-2 text-sm font-semibold"><Wallet className="size-4 shrink-0 text-primary" aria-hidden/>{t("dealer.salary.title")}</h2>
+        <p className="text-xs text-muted-foreground">{link.dealer?.clubName}</p>
+      </div>
+      <button type="button" className="flex min-h-11 items-center gap-2 text-sm font-semibold text-primary"
+        aria-expanded={open} onClick={()=>setOpen(current=>!current)}>
+        <Icon className="size-4 shrink-0" aria-hidden/>{t(open ? "dealer.salary.hide" : "dealer.salary.reveal")}
+      </button>
+    </div>
+    {open && <div className="mt-2 border-t border-border pt-3">
+      <ScopedDealerSalaryScreen link={link} compact/>
+      <Link className="inline-flex min-h-11 items-center text-sm font-semibold text-primary underline underline-offset-4"
+        to="/dealer/salary">{t("dealer.salary.details")}</Link>
+    </div>}
+  </section>;
+}
+
 function salaryEvidence(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) || 'error' in value) {
     throw new Error('Chưa xác minh được dữ liệu lương. Vui lòng tải lại.');
@@ -113,7 +147,7 @@ function partTimeEvidence(row: Record<string, unknown>): PtWage {
   return row as PtWage;
 }
 
-function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
+function ScopedDealerSalaryScreen({link, compact=false}:{link:UseDealerLinkResult; compact?:boolean}) {
   const { t, i18n } = useTranslation();
   const { dealer, isDealer, loading: linkLoading, source } = link;
   const dealerId = dealer?.dealerId ?? null;
@@ -197,7 +231,7 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
       await load(true);
     }, shiftOpen && !error ? 5_000 : 60_000);
   }, [source, empType, shiftOpen, error, loading, load]);
-  const Header = (
+  const Header = !compact && (
     <>
       <h1 className="text-xl font-display font-bold text-foreground mb-1">{t("dealer.salary.title", "Lương của tôi")}</h1>
       <p className="text-[12px] text-muted-foreground mb-3">
@@ -206,6 +240,7 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
     </>
   );
 
+  if (compact && (linkLoading || loading)) return <Skeleton className="h-14 w-full" />;
   if (linkLoading) {
     return <div className="[overflow-wrap:anywhere]">{Header}<Skeleton className="h-40 w-full rounded-2xl mb-3" /><Skeleton className="h-56 w-full rounded-2xl" /></div>;
   }
@@ -244,6 +279,10 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
       liveDeltaMs,
       accrual.isLiveAccruing,
     );
+    if (compact) return <>
+      <p className="text-xs text-muted-foreground">{t("dealer.salary.unpaidBalance")}</p>
+      <p className="text-xl font-bold tabular-nums text-primary">{formatVND(liveBalance)}</p>
+    </>;
     const ratePerSecond = ptWageRatePerSecondVnd(rate);
     const shiftMs = open && pt.current_shift_start ? nowMs - new Date(pt.current_shift_start).getTime() : 0;
     const accruedH = (((pt.accrued_minutes ?? 0) * 60_000) + liveDeltaMs) / 3_600_000;
@@ -378,7 +417,7 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-border bg-card divide-y divide-border mb-3">
+      {!compact && <div className="rounded-2xl border border-border bg-card divide-y divide-border mb-3">
         <Row label={t("dealer.salary.monthlySalary", "Lương tháng")} value={ft.monthly_salary_vnd==null?t("dealer.salary.noValue", "Chưa có dữ liệu"):formatVND(ft.monthly_salary_vnd)} />
         <Row label={t("dealer.salary.hours", "Giờ làm")} value={ft.total_hours==null?t("dealer.salary.noValue", "Chưa có dữ liệu"):`${Number.isInteger(ft.total_hours) ? ft.total_hours.toFixed(1) : ft.total_hours}h`} />
         {(ft.ot_pay_vnd ?? 0) > 0 && <Row label={t("dealer.salary.ot", "Tăng ca (OT)")} value={`+${formatVND(ft.ot_pay_vnd ?? 0)}`} positive />}
@@ -388,7 +427,7 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
         {(ft.pit_deduction_vnd ?? 0) > 0 && <Row label={t("dealer.salary.pit", "Thuế TNCN")} value={`−${formatVND(ft.pit_deduction_vnd ?? 0)}`} negative />}
         {adj !== 0 && <Row label={t("dealer.salary.adjustments", "Điều chỉnh")} value={`${adj > 0 ? "+" : "−"}${formatVND(Math.abs(adj))}`} positive={adj > 0} negative={adj < 0} />}
         <Row label={t("dealer.salary.net", "Thực lãnh")} value={formatVND(ft.net_pay_vnd ?? 0)} strong />
-      </div>
+      </div>}
 
       <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
         <Info className="w-3.5 h-3.5" />{t("dealer.salary.ftSavedNote", "Số liệu từ bảng lương đã lưu của CLB.")}

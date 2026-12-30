@@ -773,6 +773,9 @@
   },
   "dealer": {
     "salary": {
+      "reveal": "Xem lương",
+      "hide": "Ẩn lương",
+      "details": "Chi tiết lương",
       "title": "Lương của tôi",
       "you": "Bạn",
       "login": "Đăng nhập để xem lương của bạn.",

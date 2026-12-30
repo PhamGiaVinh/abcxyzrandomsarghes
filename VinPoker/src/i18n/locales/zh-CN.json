@@ -774,6 +774,9 @@
   },
   "dealer": {
     "salary": {
+      "reveal": "查看工资",
+      "hide": "隐藏工资",
+      "details": "工资详情",
       "title": "我的工资",
       "you": "你",
       "login": "请登录查看工资。",

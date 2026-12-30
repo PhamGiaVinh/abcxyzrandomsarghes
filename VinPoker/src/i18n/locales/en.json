@@ -773,6 +773,9 @@
   },
   "dealer": {
     "salary": {
+      "reveal": "Show pay",
+      "hide": "Hide pay",
+      "details": "Pay details",
       "title": "My pay",
       "you": "You",
       "login": "Sign in to view your pay.",
