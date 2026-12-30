@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DealerPayrollTabV2 from "./DealerPayrollTabV2";
@@ -95,6 +96,28 @@ describe("DealerPtWageTab policy control", () => {
     } finally {
       testState.actor = actor;
       Reflect.deleteProperty(HTMLElement.prototype,'scrollIntoView');
+    }
+  });
+
+  it('translates the selected club without reloading wages or losing policy input', async () => {
+    const view = render(<DealerPtWageTab clubIds={['club-1']} clubs={clubs} />);
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: 'Bật tích lũy liên tục' }));
+      fireEvent.change(screen.getByLabelText('Lý do thay đổi'), {target: {value: 'TEST PT'}});
+      const reads = testState.rpc.mock.calls.length;
+      for (const [lang, label] of Object.entries({
+        en: 'Reason for change', 'zh-CN': '变更原因', ko: '변경 사유', ja: '変更理由', th: 'เหตุผลที่เปลี่ยน', vi: 'Lý do thay đổi',
+      })) {
+        await act(async () => { await i18n.changeLanguage(lang); });
+        expect(screen.getByLabelText(label)).toHaveValue('TEST PT');
+        expect(screen.getByRole('dialog')).toHaveTextContent('HSOP');
+        expect(testState.rpc).toHaveBeenCalledTimes(reads);
+        const dict = i18n.getResource(lang, 'translation', 'ptWage');
+        expect(Object.keys(dict).sort()).toEqual(Object.keys(i18n.getResource('vi', 'translation', 'ptWage')).sort());
+      }
+    } finally {
+      view.unmount();
+      await i18n.changeLanguage('vi');
     }
   });
 
