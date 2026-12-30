@@ -1256,9 +1256,12 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
         <>
           {/* ── Owner Finance Summary — số liệu đối chiếu, không thay đổi số lương đã lưu ── */}
           <section aria-label={t("paySummary.title")} className="rounded-xl border border-border bg-card p-3 space-y-3 [overflow-wrap:anywhere]">
+            <h3 className="flex flex-wrap justify-between gap-x-3 text-sm font-semibold">
+              <span>{clubs.find((club) => club.id === activeClubId)?.name || t("paySummary.title")}</span>
+              {currentRange && <span>{t("paySummary.month", { m: currentRange.month, y: currentRange.year })}</span>}
+            </h3>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <h3 className="text-sm font-semibold">{t("paySummary.title")}</h3>
                 <p className="text-xs text-muted-foreground">
                   {savedPeriodId ? t("paySummary.net") : t("paySummary.estimate")}
                 </p>

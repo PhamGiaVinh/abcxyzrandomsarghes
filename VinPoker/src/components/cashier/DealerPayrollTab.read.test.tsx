@@ -391,6 +391,7 @@ it.each([['paid','CLB đã ghi chi'],['reconciled','Đã đối soát'],['future
   await screen.findByText('Trạng thái bảng lương');
   expect(screen.queryByText('Cần chuẩn bị chi trả')).toBeNull();
   const summary=within(screen.getByRole('region',{name:'Tổng quan kỳ lương'}));
+  expect(summary.getByRole("heading",{name:/TEST Tháng \d+\/\d{4}/})).toBeVisible();
   expect(summary.getByText(label)).toBeVisible();
   expect(summary.getByText('Tổng thực lãnh')).toBeVisible();
   expect(summary.getAllByText(formatVND(10895001),{normalizer:s=>s}).length).toBeGreaterThanOrEqual(2);
