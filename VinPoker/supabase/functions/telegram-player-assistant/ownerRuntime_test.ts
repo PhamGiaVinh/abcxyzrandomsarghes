@@ -434,6 +434,7 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
   if (compact.length > 4096 || !compact.endsWith("&supportRevision=1#support-day") ||
     !compact.includes("Xem báo cáo đầy đủ trên web.")) throw Error("compact link");
   for (const marker of [
+    "Bot tạo trong ngày (kể cả hủy) · " + (6 * n) + " đơn · Trong đó F&B " + (3 * n),
     "Chờ ghế " + n + " · Cần kiểm tra " + n,
     "đăng ký cần kiểm tra · Bot tạo " + n,
     "Tin nhân viên chưa rõ kết quả: " + n,
@@ -1147,5 +1148,28 @@ Deno.test("Owner checks current delivery rights after claim and before sending",
     enable();
     if (await runtime.dispatch() !== "unknown" || sends.length ||
       calls.map(path => path.split("_").at(-1)).join() !== "claim,authorize,finish") throw Error(mode);
+  }
+});
+
+Deno.test("daily bot orders count separate service IDs once and never replace missing groups with zero", async () => {
+  const base = { foodCreated: 2, foodPaid: 1, foodShipped: 1, foodCancelled: 1,
+    bundles: { confirmed: 1, partial: 1, review: 2, cancelled: 3, expired: 4, undated: 5 } };
+  for (const [override, expected] of [
+    [{}, "7 đơn · Trong đó F&B 2"],
+    [{ botOrders: 0, rooms: 0, rides: 0, nights: 0, foodCreated: 0, foodPaid: 0, foodShipped: 0, foodCancelled: 0 },
+      "0 đơn · Trong đó F&B 0"],
+    [{ foodCreated: undefined }, "Chưa đủ dữ liệu"],
+    [{ rooms: null }, "Chưa đủ dữ liệu"],
+    [{ botOrders: 3 }, "Cần đối soát"],
+    [{ rides: -1 }, "Cần đối soát"],
+    [{ foodCreated: "2" }, "Cần đối soát"],
+    [{ rooms: Number.MAX_SAFE_INTEGER }, "Cần đối soát"],
+  ] as const) {
+    const { runtime, sends, enable } = fixture("ok", { ...base, ...override });
+    enable();
+    await runtime.dispatch();
+    const label = "Bot tạo trong ngày (kể cả hủy) · ";
+    if (sends[0]?.split(label).length !== 2 ||
+      !sends[0].split("Lời mời phản hồi trong ngày")[0].includes(label + expected)) throw Error(expected);
   }
 });

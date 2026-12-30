@@ -134,6 +134,16 @@ export function createOwnerRuntime(
       const orderSubset = (n: number) => withinOrders(n) ? n : NaN;
       const paid = orderSubset(job.paidOrders);
       const botOrders = orderSubset(job.botOrders);
+      // Count original service orders, never parent journeys, room nights or later milestones.
+      const orderTotal = () => {
+        const label = "Bot tạo trong ngày (kể cả hủy) · ";
+        const parts = [job.botOrders, job.rooms, job.rides, job.foodCreated];
+        if (job.orders == null || parts.some(n => n == null)) return label + "Chưa đủ dữ liệu";
+        if (!withinOrders(job.botOrders) || parts.some(n => count(n) === "—")) return label + "Cần đối soát";
+        const sum = parts.reduce((a, b) => a + b, 0);
+        if (!Number.isSafeInteger(sum)) return label + "Cần đối soát";
+        return label + sum + " đơn · Trong đó F&B " + job.foodCreated;
+      };
       const bundles = job.bundles;
       const hasBundles = bundles != null &&
         [bundles.confirmed, bundles.partial, bundles.review, bundles.expired,
@@ -175,6 +185,7 @@ export function createOwnerRuntime(
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
         count(job.assigned),
         effortLine(job.effort, job.effortCoverage, job),
+        orderTotal(),
         "Lượt đăng ký tạo trong ngày (kể cả hủy): " + count(job.orders) +
         " · Người chơi: " + count(orderSubset(job.players)),
         "Bot tạo: " + count(botOrders) + " · Tổng re-entry: " +
@@ -250,7 +261,8 @@ export function createOwnerRuntime(
       // response rates from the population they describe.
       const details = [
         ratingLine(job.csat, job.ratingCount),
-        reachLines(job.telegramReach, job.privateCampaigns).join("\n"),
+        campaignLines(job.privateCampaigns).join("\n"),
+        telegramReachLines(job.telegramReach).join("\n"),
         costLine(job.modelCosts),
         ...(intake.length && (job.queue.intakeUsage || job.queue.intakeTotal === 0)
           ? [intakeCostLine(job.queue.intakeTotal, job.queue.intakeVerified, job.queue.intakeUsage, job.queue.directTurns)]
@@ -358,6 +370,10 @@ export function reachLines(
   reach?: Record<string, number>,
   campaign?: Record<string, number>,
 ) {
+  return [...telegramReachLines(reach), ...campaignLines(campaign)];
+}
+
+function telegramReachLines(reach?: Record<string, number>) {
   const valid = (n: number) => Number.isSafeInteger(n) && n >= 0;
   const lines: string[] = [];
   if (
@@ -374,6 +390,12 @@ export function reachLines(
       "Bài đăng nhóm hoặc kênh · " + reach.channelPosts,
     );
   } else lines.push("Tin riêng và bài đăng · Chưa có dữ liệu");
+  return lines;
+}
+
+function campaignLines(campaign?: Record<string, number>) {
+  const valid = (n: number) => Number.isSafeInteger(n) && n >= 0;
+  const lines: string[] = [];
   if (
     campaign &&
     [campaign.accepted, campaign.accounts, campaign.responded].every(valid) &&
