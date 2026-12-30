@@ -106,7 +106,9 @@ async function run(browser, width, root, local, mode = "owner") {
   page.on("pageerror", (e) => errors.push(e.name));
   let denied = false, logins = 0, disconnected = false;
   const attempts = [];
-  const approvalTest=!local && process.env.VINPOKER_APPROVAL_TEST==="1";
+  const approvalTest=(!local || (local.changeAudience && !local.supportOnly && !local.inboxTarget)) &&
+    process.env.VINPOKER_APPROVAL_TEST==="1";
+  let approvalResult;
   const approvalReads=[];
   await context.route("**/*", async (route) => {
     const req = route.request(), url = new URL(req.url());
@@ -186,6 +188,11 @@ async function run(browser, width, root, local, mode = "owner") {
       const method = p.split("/").pop();
       if(approvalTest && method==="assistant_approval_inbox"){
         approvalReads.push(req.postDataJSON());
+        if(local){
+          const result=await local.read(method,req.postDataJSON(),denied);
+          approvalResult=result;
+          return send(result.data,result.status);
+        }
         return send({club_id:club,viewer:id,as_of:"2031-01-01T10:00:00Z",
           items:["shift","agenda","campaign","private"].map((kind,i)=>({
             kind,id:registrations[i],creator:ticket,revision:"3",source:"TEST",
@@ -255,10 +262,20 @@ async function run(browser, width, root, local, mode = "owner") {
       await panel.getByRole("button",{name:"Xem việc cần duyệt"}).press("Enter");
       await panel.getByText(/4 việc cần xử lý/).waitFor();
       assert.deepEqual(approvalReads,[{p_club:club}]);
-      assert.deepEqual(await panel.getByRole("link").evaluateAll(links=>links.map(a=>a.getAttribute("href"))),
-        ["/dealer-swing","/floor","/marketing","/marketing"]);
+      const links=await panel.getByRole("link").evaluateAll(links=>links.map(a=>a.getAttribute("href")));
+      assert.deepEqual(links.sort(),["/dealer-swing","/floor","/marketing","/marketing"]);
+      if(local){
+        assert.equal(approvalResult.status,200);
+        const rows=approvalResult.data.items;
+        assert.deepEqual(rows.map(r=>r.kind+":"+r.stage).sort(),
+          ["agenda:review","campaign:review","private:review","shift:publish"]);
+        assert.ok(!JSON.stringify(rows).includes("TEST private"));
+        const foreign=await local.read("assistant_approval_inbox",{p_club:club},true);
+        assert.equal(foreign.status,403);
+        assert.equal(foreign.data.code,"42501");
+      }
       await panel.locator("summary").first().click();
-      await panel.getByText(registrations[0],{exact:true}).waitFor();
+      await panel.getByText(local?approvalResult.data.items[0].id:registrations[0],{exact:true}).waitFor();
       assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
       await page.getByText("Đăng nhập thành công!",{exact:true}).waitFor({state:"hidden"});
       const last=panel.getByRole("link").last();
@@ -267,7 +284,16 @@ async function run(browser, width, root, local, mode = "owner") {
       if(width===390)await page.setViewportSize({width,height:1180});
       await panel.screenshot({path:join(out,"approvals-"+width+".png")});
       if(width===390)await page.setViewportSize({width,height:900});
-      console.log("PASS simulated live approval list and source",width);
+      if(local && width===1440){
+        local.changeAudience();
+        await panel.getByRole("button",{name:"Tải lại",exact:true}).click();
+        await panel.getByText(/3 việc cần xử lý/).waitFor();
+        assert.deepEqual(approvalResult.data.items.map(r=>r.kind+":"+r.stage).sort(),
+          ["agenda:review","campaign:preview","shift:publish"]);
+        assert.equal(await panel.getByText(/Tin riêng/).count(),0);
+        console.log("PASS changed target clears private review and requires fresh campaign preview");
+      }
+      console.log(local?"PASS PostgREST approval list, source and foreign denial":"PASS simulated live approval list and source",width);
     }
     await page.getByText("Xem báo cáo CSKH · Bản " + revision, { exact: true })
       .click();

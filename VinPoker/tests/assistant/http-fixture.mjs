@@ -237,7 +237,10 @@ export async function httpFixture(
           // has two accepted replies, another misses cutoff and B shares a chat.
           const supportDay = archivedOwner ? sql(String.raw`\i tests/assistant/support-accepted.pg17.sql`).trim() : null;
           if (archivedOwner && !/^\d{4}-\d\d-\d\d$/.test(supportDay)) throw Error("missing support day");
+          const approvals=archivedOwner && process.env.VINPOKER_APPROVAL_TEST==="1";
+          if(approvals) sql(String.raw`\i tests/assistant/approval-browser.pg17.sql`);
           await checkRoute(process.env.VINPOKER_OWNER_BUILD, {
+            changeAudience:approvals ? ()=>sql("UPDATE public.club_channel_integrations SET target_ref='TEST_B' WHERE club_id='92000000-0000-4000-8000-000000000001' AND channel='telegram' AND target_ref='TEST_A'") : null,
             destination, ...receipt, archivedOwner, supportDay,
             retry: retry ? {queued,text:retryText,uncertainText,dispatch} : null,
             read: async (method, payload, denied) => {
@@ -246,7 +249,7 @@ export async function httpFixture(
                 if (denied || payload.p_club!=="92000000-0000-4000-8000-000000000001" ||
                   (method==="assistant_case_action" && payload.p_action!=="take") ||
                   (method==="assistant_staff_send" && ![retryText,uncertainText].includes(payload.p_text))) throw Error("unexpected reply scope");
-              } else if (!["assistant_support_version","assistant_sla_queue",...(archivedOwner?["assistant_inbox","cashier_club_ids","assistant_owner_period","list_owner_daily_digest_clubs","get_latest_owner_daily_digest_artifact"]:[])].includes(method)) throw Error("unexpected RPC");
+              } else if (!["assistant_support_version","assistant_sla_queue",...(approvals?["assistant_approval_inbox"]:[]),...(archivedOwner?["assistant_inbox","cashier_club_ids","assistant_owner_period","list_owner_daily_digest_clubs","get_latest_owner_daily_digest_artifact"]:[])].includes(method)) throw Error("unexpected RPC");
               const actor = denied ? "91000000-0000-4000-8000-000000000003" : "91000000-0000-4000-8000-000000000001";
               const result = await fetch("http://127.0.0.1:56484/rpc/"+method,{
                 method:"POST",redirect:"error",body:JSON.stringify(payload),
