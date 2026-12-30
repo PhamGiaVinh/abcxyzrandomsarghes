@@ -1918,6 +1918,27 @@
     "next": "다음"
   },
   "flightKpi": {"title":"플라이트별 참가","scope":"결제 확인, 환불 제외","flight":"선택한 플라이트","event":"전체 이벤트","buys":"총 참가","firstEntries":"첫 참가","reentries":"재참가","uniquePlayers":"참가자","unknown":"확인되지 않음"},
+  "opsReport": {
+    "report": "클럽 보고서",
+    "provisional": "잠정",
+    "readOnly": "읽기 전용",
+    "refresh": "재무 및 대사 새로고침",
+    "note": "기록된 금액만 반영합니다. 최종 이익은 달라질 수 있습니다.",
+    "loading": "재무 요약 불러오는 중…",
+    "sources": "수익원",
+    "costs": "기록된 비용",
+    "wages": "실수령 급여(지급된 시간제 급여 포함)",
+    "included": "그중 지급된 시간제 급여",
+    "food": "식음료 원가",
+    "comp": "무료 제공 원가",
+    "staking": "스테이킹 수수료",
+    "payout": "지급 수수료",
+    "liability": "예수금과 미지급 상금은 부채입니다. 이 보고서에서는 금액을 확인할 수 없습니다.",
+    "blocked": "재무 데이터 사용 불가",
+    "price": "결제된 참가 내역에 구매 당시 가격이 없습니다. 해당 기간의 대회 영수증을 확인하세요.",
+    "unavailable": "금액을 확인할 수 없습니다. 보고서를 새로고침하세요.",
+    "staff": "정규직 급여 기간은 {{period}}입니다. 시간제 미지급 잔액에는 이전 근무가 포함될 수 있습니다. 이 금액은 기록된 비용에서 제외됩니다."
+  },
   "financeDetails": {
     "payroll": "급여 비용",
     "saved": "저장됨",
