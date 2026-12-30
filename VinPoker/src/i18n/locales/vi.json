@@ -4921,6 +4921,19 @@
     "blindUnavailable": "Blind —", "ante": "Ante", "received": "Nhận", "main": "pot chính", "side": "pot phụ",
     "publicCards": "Bài đã công khai của {{name}}", "net": "Lãi ròng", "pending": "Kết quả đang được kiểm tra", "replay": "Xem lại hand"
   },
+  "seriesTable": {
+    "title": "Chi tiết từng giải",
+    "event": "Giải",
+    "fee": "Phí giải",
+    "service": "Phí dịch vụ",
+    "entries": "Tổng lượt",
+    "players": "Người chơi",
+    "repeat": "Mua lại",
+    "yield": "Phí / Buy-in",
+    "noGuarantee": "Chưa có GTD",
+    "note": "Dấu — chỉ dữ liệu còn thiếu. Bảng này dùng để phân tích giải, không thay thế báo cáo kế toán.",
+    "poolNote": "Quỹ thưởng là số đã nhập cho giải. Số này chưa tự cập nhật theo buy-in và có thể khác số thực thu."
+  },
   "seriesMetrics": {
     "events": "Số giải",
     "fees": "Phí giải ước tính",
