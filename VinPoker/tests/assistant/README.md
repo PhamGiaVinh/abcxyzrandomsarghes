@@ -4417,3 +4417,11 @@ Tra VP-AI-07, Storage và sổ đến 724e75065. Dùng lại số sau giảm tr�
 - foodmatch-red.log tái hiện thiếu đối chiếu. foodmatch-green.log đạt 336/336 Vitest, gồm 10 ca mới về chênh lệch bù trừ, trùng mã, thiếu chứng từ, đơn nhân viên thiếu phản hồi, lệch phiên bản và dữ liệu cũ. TypeScript assistant-owner đạt sau khi bổ sung hai trường vào SupportDaySource. Vite vp-foodmatch-20261230232414 bản 1798647855136.
 - foodmatch-owner-20261230232521.log chạy --archived-owner-http với PostgreSQL 17, PostgREST 14 và schema TEST cashier-live-catalog-44958496021. Chứng từ lịch sử giả của một đơn bot thu kỳ trước và hủy sát cuối ngày 70.000 ₫, đơn tại quầy 45.000 ₫. CRM bot −70.000 ₫, nhân viên có AI hỗ trợ 0 ₫, Digest V2 toàn CLB −25.000 ₫. Truy ngược đúng mã đơn, biên nhận thu và hủy qua Chromium 390/820/1440 px. Ảnh vp-owner-route-vPfhOl/food-morning-*.png và food-origin-*.png. Auth và Telegram mô phỏng, chưa UAT, chưa production. Đơn nhân viên có giá trị khác 0 kiểm bằng Vitest ở bước này.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-17a87be27.sha256, SHA-256 D1AD747FC8260F9F9D9ED022ECAFDBC3B26F423869F41796C684BD6EC3BCE4DC.
+
+### VP-AI-07 · Giờ bàn theo giải · e63b2ff28
+
+Tra VP-AI-07, Storage và sổ tới 17a87be27. Bổ sung 068 và rollback, chỉ đọc khi chủ CLB mở giải có đăng ký qua bot trong bản chốt ngày. Ngày và giải lấy theo revision, phiên và phân công lấy lúc tra cứu. Chỉ cộng phần giao với ngày nghiệp vụ. Phiên chưa đóng hoặc dữ liệu ca mâu thuẫn làm ẩn tổng. Chưa phân bổ lương tháng, chưa chốt biên đóng góp.
+
+- Vitest Owner 12 ca mới phát hiện thiếu chức năng, sau đó 348/348 đạt. Typecheck assistant-owner, kiểm tra thứ tự SQL 2/2, Vite TEST 1798648486497.
+- PostgreSQL 17 từ schema lưu trữ, PostgREST 14.1, Auth và Telegram mô phỏng. Sửa kiểm thử so sánh số JSON thay vì chuỗi. Hai phiên, ba phân công khớp 55 phút, loại khoảng nghỉ, thử ranh giới ngày, thiếu 5 phút, phiên mở, chấm công kết thúc sớm và CLB khác. Chromium 390/820/1440, ảnh vp-owner-route-4b2jRE/table-hours-*.png. Tắt AI, kiểm tra luồng gốc trước và sau 225 migration với 69 bảng AI khóa. Chưa UAT, chưa kiểm thiết bị thật, chưa chạy trên môi trường đích.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-e63b2ff28.sha256, SHA-256 636CDFB25635E5EFB806B83815CCEFFD7585107218279D1FCBF82090A6A525F6.
