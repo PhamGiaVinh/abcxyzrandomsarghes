@@ -2459,6 +2459,8 @@
     "loading": "Loading table assignments…"
   },
   "workChat": {
+    "sending": "Sending…",
+    "retryHint": "Delivery unconfirmed. Tap send to retry with the same message ID.",
     "title": "Messages",
     "title_nav": "Chat",
     "notice": "Club announcements",

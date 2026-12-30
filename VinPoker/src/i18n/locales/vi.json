@@ -2455,6 +2455,8 @@
     "loading": "Đang tải phân công bàn…"
   },
   "workChat": {
+    "sending": "Đang gửi…",
+    "retryHint": "Chưa xác nhận được tin. Nhấn gửi lại để thử với cùng mã tin.",
     "title": "Tin nhắn",
     "notice": "Thông báo CLB",
     "empty": "Chưa có tin nhắn",

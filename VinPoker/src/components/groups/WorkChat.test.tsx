@@ -453,3 +453,84 @@ it('acknowledges the visible coworker message only, never a later own reply', as
   ]);
  } finally {vi.unstubAllGlobals()}
 });
+
+async function resumeDuringSend(){
+  await draftThread();
+  let finish!:(response:unknown)=>void;
+  h.rpc.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));
+  fireEvent.click(screen.getByLabelText('workChat.send'));
+  const hide=vi.spyOn(document,'hidden','get');
+  try{
+    hide.mockReturnValue(true);
+    fireEvent(document,new Event('visibilitychange'));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    hide.mockReturnValue(false);
+    fireEvent(document,new Event('visibilitychange'));
+    await screen.findByText('Only A');
+  }finally{hide.mockRestore()}
+  return async(response:unknown)=>act(async()=>{finish(response)});
+}
+
+it('keeps one pending work send across a background round trip and clears the remounted composer on confirmation',async()=>{
+  const finish=await resumeDuringSend();
+  expect(screen.getByRole('textbox')).toBeDisabled();
+  fireEvent.click(screen.getByLabelText('workChat.send'));
+  expect(h.rpc.mock.calls.filter(([n])=>n==='work_send_v1')).toHaveLength(1);
+  await finish({data:2});
+  expect(screen.getByRole('textbox')).toHaveValue('');
+  expect(screen.getByRole('textbox')).toBeEnabled();
+  expect(screen.getByLabelText('workChat.send')).toBeDisabled();
+});
+
+it('keeps the original request for manual retry when the remounted work send loses its response',async()=>{
+  const finish=await resumeDuringSend();
+  await finish({error:'offline',status:0});
+  expect(screen.getByRole('alert')).toBeVisible();
+  expect(screen.getByRole('textbox')).toHaveValue('handover');
+  const writes=()=>h.rpc.mock.calls.filter(([n])=>n==='work_send_v1');
+  expect(writes()).toHaveLength(1);
+  h.rpc.mockResolvedValueOnce({data:2});
+  await act(async()=>{fireEvent.click(screen.getByLabelText('workChat.send'))});
+  expect(writes()).toHaveLength(2);
+  expect(writes()[1]).toEqual(writes()[0]);
+  expect(screen.getByRole('textbox')).toHaveValue('');
+});
+
+it('closes the remounted room if the pending work send is denied',async()=>{
+  const finish=await resumeDuringSend();
+  await finish({error:{code:'42501'}});
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByText('Only A')).toBeNull();
+  expect(screen.getByText('clubTasks.retry')).toBeVisible();
+});
+
+it('a receipt can settle a background send before its RPC, without clearing the next draft',async()=>{
+  const finish=await resumeDuringSend();
+  const request=h.rpc.mock.calls.find(([n])=>n==='work_send_v1')![1].p_request;
+  h.rpc.mockResolvedValueOnce(inboxA).mockResolvedValueOnce({data:[...page,{...page[0],seq:2,mine:true,request,body:'handover'}]});
+  await act(async()=>h.signal({new:{club_id:'A'}}));
+  expect(screen.getByRole('textbox')).toHaveValue('');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'next draft'}});
+  await finish({error:'no response',status:0});
+  expect(screen.getByRole('textbox')).toHaveValue('next draft');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(h.rpc.mock.calls.filter(([n])=>n==='work_send_v1')).toHaveLength(1);
+});
+
+it('removes a denied room from the inbox without closing a different active room',async()=>{
+  h.rpc.mockResolvedValueOnce({data:[...inboxA.data,{...inboxA.data[0],key:'dm:other',label:'Other'}]});
+  await draftThread();
+  let finish!:(response:unknown)=>void;
+  h.rpc.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));
+  fireEvent.click(screen.getByLabelText('workChat.send'));
+  fireEvent.click(screen.getByText('An A'));
+  fireEvent.click(await screen.findByText('Other'));
+  await screen.findByText('Only A');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'other draft'}});
+  await act(async()=>finish({error:{code:'42501'}}));
+  expect(screen.getByRole('textbox')).toHaveValue('other draft');
+  fireEvent.click(screen.getByText('Other'));
+  await waitFor(()=>expect(screen.queryByRole('textbox')).toBeNull());
+  expect(screen.queryByText('An A')).toBeNull();
+  expect(screen.getByText('Other')).toBeVisible();
+});
