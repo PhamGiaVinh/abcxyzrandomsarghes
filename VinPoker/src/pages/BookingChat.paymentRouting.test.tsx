@@ -207,6 +207,30 @@ describe('booking retry identity',()=>{
   });
 });
 describe('BookingChat canonical registration routing',()=>{
+ it('restores a reply draft in the same conversation and keeps cancellation after leaving',async()=>{
+  const id='21000000-0000-4000-8000-000000000035';
+  const previous=FEATURES.chatReplies;
+  Object.assign(FEATURES,{chatReplies:true});
+  try {
+    h.personal=true; h.history.mockReturnValue({data:[{id,chat_id:h.chat,sender_id:h.player,kind:'text',content:'Private question',created_at:new Date().toISOString()}]});
+
+    Object.assign(FEATURES,{bookingSendRecovery:true});
+    const first=render(<BookingChat/>);
+    await screen.findByText('Private question');
+    fireEvent.click(screen.getByRole('button',{name:'chatReply.reply'}));
+    fireEvent.change(screen.getByRole('textbox'),{target:{value:'Unsent answer'}});
+    first.unmount();
+    const second=render(<BookingChat/>);
+    expect(await screen.findByRole('textbox')).toHaveValue('Unsent answer');
+    expect(screen.getByRole('button',{name:'chatReply.reply'})).toHaveAttribute('aria-pressed','true');
+    fireEvent.click(screen.getByRole('button',{name:'chatReply.cancel'}));
+    second.unmount();
+    render(<BookingChat/>);
+    expect(await screen.findByRole('textbox')).toHaveValue('Unsent answer');
+    expect(screen.queryByText('chatReply.replying')).toBeNull();
+    expect(JSON.stringify([localStorage,sessionStorage])).not.toContain('Unsent answer');
+  }finally{Object.assign(FEATURES,{chatReplies:previous,bookingSendRecovery:false});}
+ });
  it('sends a same-thread reply by id only and clears its preview on success',async()=>{
   const id='21000000-0000-4000-8000-000000000035';
   const previous=FEATURES.chatReplies;

@@ -19,7 +19,7 @@ type Row = {
 export function useThreadReply(
   rows: readonly Row[], input: RefObject<HTMLElement>, history: RefObject<HTMLElement>,
   locked: boolean, pendingId?: string,
-  options?: { enabled?:boolean; onSelect?:(id:string|null)=>void;
+  options?: { selectedId?:string|null; enabled?:boolean; onSelect?:(id:string|null)=>void;
     paging?: {more:boolean;busy:boolean;failed:boolean;load:()=>Promise<void>} },
 ) {
   const { t } = useTranslation();
@@ -29,7 +29,8 @@ export function useThreadReply(
   const available = useMemo(() => new Map((enabled ? rows : [])
     .filter(m => !m._optimistic && !m.deleted_at)
     .map(m => [m.id, m])), [enabled, rows]);
-  const id = pendingId ?? (enabled ? selected : null);
+  const target = options?.selectedId === undefined ? selected : options.selectedId;
+  const id = pendingId ?? (enabled ? target : null);
 
   const [jump,setJump]=useState<{
     origin:string; target:string; before:string; remaining:number;
@@ -149,7 +150,7 @@ export function useThreadReply(
       aria-label={t("chatReply.cancel")} onClick={() => { choose(null); input.current?.focus(); }}><X className="size-4" aria-hidden/></button>
   </div>;
 
-  return { action, quote, composer, clear: () => select(null), id };
+  return { action, quote, composer, clear: () => choose(null), id };
 }
 
 export function replyFields(id?: string | null) {

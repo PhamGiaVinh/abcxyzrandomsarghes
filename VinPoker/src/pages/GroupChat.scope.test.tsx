@@ -503,6 +503,29 @@ describe('GroupChat scoped reads',()=>{
   fireEvent.change(input,{target:{value:'UNVERIFIED'}});fireEvent.keyDown(input,{key:'Enter'});
   expect(h.write.mock.calls.filter(([,action])=>action==='insert')).toHaveLength(0);
  });
+ it('restores a reply draft in the same conversation and keeps cancellation after leaving',async()=>{
+  const id='21000000-0000-4000-8000-000000000035';
+  const previous=FEATURES.chatReplies;
+  Object.assign(FEATURES,{chatReplies:true});
+  try {
+    const normal=h.read.getMockImplementation()!; h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?{data:[{id,group_id:h.group,sender_id:'peer',content:'Private question',created_at:new Date().toISOString()}]}:normal(table,filters));
+    h.write.mockImplementation((table,op,filters,row)=>({data:{...row,created_at:new Date().toISOString(),deleted_at:null},error:null}));
+    const first=render(view());
+    await screen.findByText('Private question');
+    fireEvent.click(screen.getByRole('button',{name:'chatReply.reply'}));
+    fireEvent.change(screen.getByRole('textbox'),{target:{value:'Unsent answer'}});
+    first.unmount();
+    const second=render(view());
+    expect(await screen.findByRole('textbox')).toHaveValue('Unsent answer');
+    expect(screen.getByRole('button',{name:'chatReply.reply'})).toHaveAttribute('aria-pressed','true');
+    fireEvent.click(screen.getByRole('button',{name:'chatReply.cancel'}));
+    second.unmount();
+    render(view());
+    expect(await screen.findByRole('textbox')).toHaveValue('Unsent answer');
+    expect(screen.queryByText('chatReply.replying')).toBeNull();
+    expect(JSON.stringify([localStorage,sessionStorage])).not.toContain('Unsent answer');
+  }finally{Object.assign(FEATURES,{chatReplies:previous});}
+ });
  it('sends a same-thread reply by id only and clears its preview on success',async()=>{
   const id='21000000-0000-4000-8000-000000000035';
   const previous=FEATURES.chatReplies;

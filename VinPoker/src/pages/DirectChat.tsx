@@ -62,7 +62,7 @@ const DirectChatScope = () => {
   const [other, setOther] = useState<{ display_name: string; avatar_url?: string | null } | null>(null);
   const [msgs, setMsgs] = useState<Message[]>([]);
   const [busy, setBusy] = useState(true);
-  const { root, text, setText } = useThreadScreen(session, user?.id, "dm", otherId, !busy);
+  const { root, text, setText, draftReply } = useThreadScreen(session, user?.id, "dm", otherId, !busy);
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const block = useDirectBlock(user?.id, chatId, sending || uploading);
@@ -81,7 +81,7 @@ const DirectChatScope = () => {
   const [paging,setPaging]=useState(false);
   const [pageFailed,setPageFailed]=useState(false);
   const historyPaging = { more, busy: paging, failed: pageFailed, load: () => loadOlder() };
-  const reply = useThreadReply(msgs, replyInput, scrollRef, uploading || sending || !!pendingSend, pendingSend?.replyTo, { paging: historyPaging });
+  const reply = useThreadReply(msgs, replyInput, scrollRef, uploading || sending || !!pendingSend, pendingSend?.replyTo, { ...draftReply, paging: historyPaging });
   const [unseen,setUnseen]=useState(false);
   const pageFlight=useRef<AbortController|null>(null);
   const anchor=useRef<{row:HTMLElement;offset:number}|null>(null);

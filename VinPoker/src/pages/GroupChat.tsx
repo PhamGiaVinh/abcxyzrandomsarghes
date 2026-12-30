@@ -85,7 +85,7 @@ const GroupChatScope = () => {
   const connectionEpoch = useRef(0);
   const syncNow = useRef<() => void>();
   const syncing = useRef(false);
-  const { root, text, setText } = useThreadScreen(session, user?.id, "group", groupId, !busy && sync !== "failed");
+  const { root, text, setText, draftReply, discardDraft } = useThreadScreen(session, user?.id, "group", groupId, !busy && sync !== "failed");
   const [sending, setSending] = useState(false);
   const sendingRef=useRef(false);
   const deletingRef=useRef(false);
@@ -108,7 +108,7 @@ const GroupChatScope = () => {
     if (session) uploads.get(session)?.delete(uploadKey);
     current.current = false;
     setForbidden(true);
-    setText("");
+    discardDraft();
     setMsgs([]);
     setGroup(null);
     setProfiles({});
@@ -586,7 +586,7 @@ const GroupChatScope = () => {
   const verifying = disconnected || sync !== "ready";
   const locked = verifying || blocked || !!pending && !missing;
   const historyPaging = { more: hasMore && !verifying && !busy && !loadError, busy: olderLoading, failed: olderError, load: () => loadOlder() };
-  const reply = useThreadReply(msgs, inputRef, scrollRef, blocked || !!pending || sending, pending?.replyTo, { paging: historyPaging });
+  const reply = useThreadReply(msgs, inputRef, scrollRef, blocked || !!pending || sending, pending?.replyTo, { ...draftReply, paging: historyPaging });
   useEffect(() => {
     if (busy || !user || !groupId || !group || forbidden || loadError) return;
     try {
