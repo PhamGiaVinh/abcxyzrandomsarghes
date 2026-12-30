@@ -10403,6 +10403,18 @@
       "filename": "20270129004853_work_read_sync_v1.sql",
       "sha256": "8ea40b5d611f82f53623df89c9040db235be9cee52125c779ec5d914364d39af",
       "domain": "work-read-sync"
+    },
+    {
+      "version": "20270129004857",
+      "filename": "20270129004857_direct_block_v1.sql",
+      "sha256": "c9af7d12fa9f606a242d19c0c257597c1d1a33b8742ef081719d058293f7ff91",
+      "domain": "direct-block"
+    },
+    {
+      "version": "20270129004858",
+      "filename": "20270129004858_chat_media_links_v1.sql",
+      "sha256": "89a2a006f9dd0c2204234e78db093c6f79a4cc70dc0ade7619a7a1e0c473f151",
+      "domain": "chat-media-links"
     }
   ],
   "floorActiveAllowlist": [
