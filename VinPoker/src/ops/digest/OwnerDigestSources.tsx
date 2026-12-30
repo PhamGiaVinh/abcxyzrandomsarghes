@@ -23,6 +23,7 @@ export default function OwnerDigestSources({club,report,digest}:{
   const status = !data ? "Chưa có nguồn tài chính và vận hành để đối chiếu"
     : !snapshot ? "Digest V1 thiếu mốc thời gian đối chiếu"
     : !source ? "Bản CSKH cũ thiếu mã nguồn"
+    : snapshot.revision !== source.revision ? "CRM và Digest V2 khác phiên bản"
     : snapshot.timezone !== report.timezone ? "Khác múi giờ vận hành"
     : !sameInstant(snapshot.asOf,source.readAt) ? "Khác thời điểm dữ liệu"
     : data.freshnessState !== "FRESH" ? "Digest V2 thiếu một phần dữ liệu"

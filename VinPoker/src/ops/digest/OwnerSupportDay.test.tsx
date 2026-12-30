@@ -61,12 +61,14 @@ it.each([{club:id},{revision:2},{day:"2026-12-02"},{readAt:data.start}])("refuse
   expect(await screen.findByText(/Chưa xác minh được số liệu/)).toBeTruthy();
 });
 it.each([
-  ["2026-12-02T00:00:00Z","FRESH","Cùng kỳ và thời điểm đọc"],
-  ["2026-12-02T00:00:00.000001Z","FRESH","Khác thời điểm dữ liệu"],
-  ["2026-12-02T00:00:00Z","PARTIAL","Digest V2 thiếu một phần dữ liệu"],
-] as const)("compares CRM to V2 at %s %s",async (asOf,freshnessState,label)=>{
+  [1,"2026-12-02T00:00:00Z","FRESH","Cùng kỳ và thời điểm đọc"],
+  [1,"2026-12-02T00:00:00.000001Z","FRESH","Khác thời điểm dữ liệu"],
+  [1,"2026-12-02T00:00:00Z","PARTIAL","Digest V2 thiếu một phần dữ liệu"],
+  [2,"2026-12-02T00:00:00Z","FRESH","CRM và Digest V2 khác phiên bản"],
+  [2,"2026-12-02T00:00:00Z","PARTIAL","CRM và Digest V2 khác phiên bản"],
+] as const)("compares CRM to V2 revision %i at %s %s",async (revision,asOf,freshnessState,label)=>{
   render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,
-    generatedAt:"2026-12-02T00:05:00Z",freshnessState,snapshot:{...digest.snapshot!,asOf}}} />);
+    generatedAt:"2026-12-02T00:05:00Z",freshnessState,snapshot:{...digest.snapshot!,revision,asOf}}} />);
   rpc.mockResolvedValueOnce({data:{...data,crmSource}});
   load();
   expect(await screen.findByText(label)).toBeTruthy();

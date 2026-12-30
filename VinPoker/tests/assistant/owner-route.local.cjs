@@ -79,7 +79,7 @@ const queue = {
     destinations: [],
   }],
 };
-async function generatedDigest() {
+async function generatedDigest(revision) {
   const {loadFixtureDefinition, materializeCanonicalSnapshotFixture, materializeSnapshotCreatedEvent} =
     await import("../../automation-platform/src/fixtures.js");
   const {buildDigestArtifactFromCanonicalSnapshot} = await import("../../automation-platform/src/domain/digest.js");
@@ -88,13 +88,16 @@ async function generatedDigest() {
   const scheduled = fixture.scheduled_events.find(row => row.club_id === tenant.club_id);
   tenant.club_id = scheduled.club_id = club;
   tenant.timezone = snap.timezone;
+  tenant.canonical_snapshot_template.snapshot_version = revision;
   const snapshot = materializeCanonicalSnapshotFixture({club:tenant,scheduled,nowMs:Date.parse(snap.generatedAt)});
   const event = materializeSnapshotCreatedEvent({club:tenant,scheduled,snapshot});
   return buildDigestArtifactFromCanonicalSnapshot({event,club:{...tenant,canonical_snapshot:snapshot}});
 }
-async function run(browser, width, root, local, mode = "owner", changedTotal = false) {
+async function run(browser, width, root, local, mode = "owner", scenario = "matching") {
+  const changedTotal = scenario === "changed";
+  const stale = scenario === "stale";
   const v2 = !local && mode === "owner" && process.env.VINPOKER_TEST_DIGEST_V2==="1"
-    ? await generatedDigest() : null;
+    ? await generatedDigest(stale ? snap.revision - 1 : snap.revision) : null;
   if(v2 && changedTotal) v2.content_payload.metrics.registered_players.value++;
   const reportDay = local?.day ?? day;
   const revision = local?.revision ?? 2;
@@ -330,15 +333,16 @@ async function run(browser, width, root, local, mode = "owner", changedTotal = f
       } else {
         await page.locator("dd").filter({hasText:/^128$/}).waitFor();
       }
-      const status=page.getByText(invalid?"Chưa có nguồn tài chính và vận hành để đối chiếu":"Cùng kỳ và thời điểm đọc",{exact:true});
+      const status=page.getByText(invalid?"Chưa có nguồn tài chính và vận hành để đối chiếu":
+        stale?"CRM và Digest V2 khác phiên bản":"Cùng kỳ và thời điểm đọc",{exact:true});
       await status.click();
       const sources=status.locator("xpath=ancestor::details[1]");
       await sources.getByText(club+"/"+day+"/"+revision,{exact:true}).waitFor();
       assert.equal(await sources.getByText(v2.artifact_id,{exact:true}).count(),invalid?0:1);
       assert.equal(await sources.evaluate(el=>el.scrollWidth>el.clientWidth),false);
-      await sources.screenshot({path:join(out,"generated-v2-"+(invalid?"changed-":"")+width+".png")});
+      await sources.screenshot({path:join(out,"generated-v2-"+(scenario==="matching"?"":scenario+"-")+width+".png")});
       await status.click();
-      console.log("PASS generated V2 with simulated RPC",width,invalid?"changed total withheld, CRM retained":"receipt and matching period");
+      console.log("PASS generated V2 with simulated RPC",width,scenario);
     }
     if (local?.supportOnly) {
       const block = page.getByRole("region", {name:"Phản hồi CSKH qua Telegram"});
@@ -846,7 +850,10 @@ async function checkRoute(directory, local) {
     if (local?.archivedOwner) await run(browser, 390, root, local, "foreign");
     for (const width of [390, 820, 1440]) {
       await run(browser, width, root, local);
-      if(!local && process.env.VINPOKER_TEST_DIGEST_V2==="1") await run(browser,width,root,null,"owner",true);
+      if(!local && process.env.VINPOKER_TEST_DIGEST_V2==="1") {
+        await run(browser,width,root,null,"owner","changed");
+        await run(browser,width,root,null,"owner","stale");
+      }
       if (local?.supportDay) {
         await run(browser,width,root,{...local,day:local.supportDay,revision:1,supportOnly:true,
           destination:path+"?club="+club+"&date="+local.supportDay+"&supportRevision=1#support-day"});
