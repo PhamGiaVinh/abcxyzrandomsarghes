@@ -394,3 +394,35 @@ it("does not turn an absent live amount into zero or conceal the confirmed fee",
   expect(screen.getByText("Đã chốt · 45.000 đ").closest("dd")).toHaveTextContent("Chưa đủ dữ liệu");
   expect(screen.queryByText("0 đ")).toBeNull();
 });
+
+it("keeps the initially displayed flight through poll reordering and a newly paid flight",async()=>{
+  const b={...tour,tournamentId:"tour-b",name:"Flight B",rake:180000};
+  mock.live.mockResolvedValue({...payload(),tours:[{...b,paidBuys:0},tour]});
+  render(<TourRevenuePanel clubId="club-a" />);
+  const select=await screen.findByRole("combobox");
+  expect(select).toHaveValue("tour-a");
+  mock.live.mockResolvedValue({...payload(),tours:[b,tour]});
+  await act(async()=>mock.notify[0]());
+  expect(select).toHaveValue("tour-a");
+  expect(screen.getByText("90.000 đ")).toBeVisible();
+  expect(mock.final).not.toHaveBeenCalledWith(mock.client,"tour-b");
+});
+it("requires reselection after a selected flight disappears, even over a temporary empty result",async()=>{
+  const b={...tour,tournamentId:"tour-b",name:"Flight B",rake:180000};
+  mock.live.mockResolvedValue({...payload(),tours:[tour,b]});
+  render(<TourRevenuePanel clubId="club-a" />);
+  fireEvent.change(await screen.findByRole("combobox"),{target:{value:"tour-b"}});
+  await screen.findByText("180.000 đ");
+  mock.final.mockClear();
+  for(const tours of [[],[tour],[tour,b]]){
+    mock.live.mockResolvedValue({...payload(),tours});
+    await act(async()=>mock.notify[0]());
+    expect(screen.queryByText("90.000 đ")).toBeNull();
+    expect(screen.queryByText("180.000 đ")).toBeNull();
+    expect(screen.queryByRole("button",{name:"Xuất báo cáo rake đã chốt"})).toBeNull();
+    expect(mock.final).not.toHaveBeenCalled();
+  }
+  expect(screen.getByRole("combobox")).toHaveValue("");
+  fireEvent.change(screen.getByRole("combobox"),{target:{value:"tour-a"}});
+  expect(await screen.findByText("90.000 đ")).toBeVisible();
+});
