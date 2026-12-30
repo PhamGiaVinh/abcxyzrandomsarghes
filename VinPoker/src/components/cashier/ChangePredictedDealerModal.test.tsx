@@ -14,6 +14,41 @@ function props() { return { open: true, onOpenChange: vi.fn(), tableName: "TEST 
 beforeEach(() => { rpc.mockReset(); sessionStorage.clear(); });
 afterEach(()=>{cleanup();vi.useRealTimers();});
 describe("exact next-dealer intent modal", () => {
+  it.each([
+    [10, 11, 0, false],
+    [10, 15, 0, true],
+    [20, 16, 0, false],
+    [20, 20, 0, true],
+    [10, 11, 6, false],
+    [10, 11, 7, true],
+  ] as const)("scheduled rest %i, elapsed %i, planned in %i → selectable %s", (rest, elapsed, lead, selectable) => {
+    vi.useFakeTimers();
+    const now = Date.parse("2026-10-15T20:00:00Z");
+    vi.setSystemTime(now);
+    const p = props();
+    p.dealers[0].last_released_at = new Date(now - elapsed * 60_000).toISOString();
+    render(<ChangePredictedDealerModal {...p} restMinutes={rest}
+      context={{ ...context, swingDueAt: new Date(now + lead * 60_000).toISOString() }} />);
+    const candidate = screen.getByRole("button", { name: /TEST candidate/ });
+    if (selectable) expect(candidate).toBeEnabled();
+    else expect(candidate).toBeDisabled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("refreshes a waiting candidate in the open modal when the rest floor is reached", () => {
+    vi.useFakeTimers();
+    const now = Date.parse("2026-10-15T20:00:00Z");
+    vi.setSystemTime(now);
+    const p = props();
+    p.dealers[0].last_released_at = new Date(now - 15 * 60_000 + 1000).toISOString();
+    render(<ChangePredictedDealerModal {...p} />);
+    const candidate = () => screen.getByRole("button", { name: /TEST candidate/ });
+    expect(candidate()).toBeDisabled();
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(candidate()).toBeEnabled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it('bounds a hung write and receipt lookup without discarding or reissuing the original intent',async()=>{
     vi.useFakeTimers();const p=props();rpc.mockReturnValue(new Promise(()=>{}));
     render(<ChangePredictedDealerModal {...p}/>);

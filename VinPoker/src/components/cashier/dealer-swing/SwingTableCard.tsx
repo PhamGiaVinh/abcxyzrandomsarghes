@@ -20,6 +20,7 @@ import SwingClockRing from "./SwingClockRing";
 import { deriveTableSwingView, formatTimeHHmm, type TableTimeline } from "./swingTableView";
 import { dealerStatusStyle, type DealerTableStatus } from "./dealerStatusStyle";
 import { FeatureTableBadge, useFeatureTableBorder } from "./FeatureTableBadge";
+import { scheduledRestMinutes } from "@/lib/rotationEligibility";
 import { getPreAssignStatusLabel } from "@/lib/dealerSwingState";
 import { getOpenTableWarmupRemainingSeconds } from "@/lib/breakPoolState";
 import { findDealerTableTournament, isTournamentStructureBreak } from "@/lib/dealerTableInventory";
@@ -217,7 +218,7 @@ export default function SwingTableCard({
   // ── Final-handoff guards (lifted verbatim from the action-row IIFE) ──
   const slot0Att = slot0HasDealer ? dealers.find((d) => d.id === slot0!.in_attendance_id) : undefined;
   const slot0EligibleMs = slot0Att?.last_released_at
-    ? new Date(slot0Att.last_released_at).getTime() + restMinCfg * 60_000
+    ? new Date(slot0Att.last_released_at).getTime() + scheduledRestMinutes(restMinCfg) * 60_000
     : null;
   const replacementNotRested = slot0Locked && slot0EligibleMs != null && slot0EligibleMs > nowMs;
   const swingDisabled = !a || !canSwing || replacementNotRested || swingingAssignmentId === a.id;
