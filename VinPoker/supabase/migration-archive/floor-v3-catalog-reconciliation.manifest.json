@@ -10517,6 +10517,12 @@
       "filename": "20270129004864_payroll_inner_authority_v1.sql",
       "sha256": "1c004ea9fc1d6158636941824db28e261cf532a56580d2723114162bf68b2763",
       "domain": "payroll-inner-authority"
+    },
+    {
+      "version": "20270129004865",
+      "filename": "20270129004865_work_reply_v1.sql",
+      "sha256": "a855454bc5c8365b9fe1c0464941bd701120088ab8cfd7a6417e0d5dc2ded21b",
+      "domain": "work-reply"
     }
   ],
   "floorActiveAllowlist": [
