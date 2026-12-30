@@ -5388,6 +5388,7 @@
     "offAllConfirm": "Xác nhận dừng toàn bộ"
   },
   "ptStatement": {
+    "reconnect": "Phiếu PT sẽ tự tải lại khi có mạng. Nếu vừa xác nhận chi, hãy kiểm tra chứng từ trước khi thử lại.",
     "readFailed": "Chưa xác minh được phiếu PT. Hãy tải lại trước khi chốt.",
     "overlap": "Khoảng công này đã nằm trong bảng lương tháng. Cần đối soát bảng lương cũ trước khi chốt PT để tránh trả trùng.",
     "existing": "Dealer đã có phiếu PT chốt chưa chi. Cần kiểm tra phiếu hiện có trước khi chốt thêm.",

@@ -308,6 +308,17 @@ describe("DealerPtWageTab policy control", () => {
     await act(async()=>vi.advanceTimersByTimeAsync(5000));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByLabelText('Mã tham chiếu chi PT')).toHaveValue('KEEP_LOCAL_TEST');
+    fireEvent(window,new Event('offline'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText(/Phiếu đã chốt:/)).toBeNull();
+    expect(screen.queryByText('Tổng tạm tính chưa chốt')).toBeNull();
+    const count = testState.rpc.mock.calls.length;
+    await act(async()=>vi.advanceTimersByTimeAsync(10000));
+    expect(testState.rpc).toHaveBeenCalledTimes(count);
+    fireEvent(window,new Event('online'));
+    await act(async()=>vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByText(/Phiếu đã chốt:/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(testState.rpc.mock.calls.some(([name])=>name==='pay_finalized_part_time_payroll_statement')).toBe(false);
   });});
 
