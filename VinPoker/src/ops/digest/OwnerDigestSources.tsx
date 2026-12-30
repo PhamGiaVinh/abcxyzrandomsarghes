@@ -63,13 +63,15 @@ function PayoutSources({data,onDenied}:{data:OwnerDailyDigestReport;onDenied:()=
     {state==="failed" && <p>Chưa xác minh được nguồn payout của bản này.</p>}
     {state && typeof state==="object" && <>
       <p className="font-semibold">Còn phải trả · {state.total.toLocaleString("vi-VN")} ₫</p>
+      {state.rows.some(x=>x.basis==="individual") &&
+        <p className="text-amber-200">Có giải mới chốt thưởng từng người. Tổng này chưa gồm các hạng chưa chốt.</p>}
       <p>Tại thời điểm đọc báo cáo, gồm cả giải các ngày trước. Khoản bù quỹ đã nằm trong quỹ thưởng, không cộng thêm vào số phải trả.</p>
       <ul className="max-h-80 overflow-auto">{state.rows.map(x=><li key={x.tour} className="mt-2 border-t border-white/10 pt-2">
         <p>Giải · {x.tour}</p>
-        <p>Payout còn lại · {x.due.toLocaleString("vi-VN")} ₫</p>
+        <p>{x.basis==="individual"?"Thưởng cá nhân còn phải trả":"Payout còn lại"} · {x.due.toLocaleString("vi-VN")} ₫</p>
         {x.basis==="ordinary"?<p>Bản chia thưởng · {x.run}</p>:x.basis==="individual"?<>
           <p>Sự kiện nhiều ngày · {x.event}</p>
-          <p>Chỉ gồm khoản đã chốt cho từng người. Chưa chốt toàn giải.</p>
+          <p>Chưa chốt toàn giải.</p>
           <details>
             <summary className="cursor-pointer py-3">Xem {x.awards.length} biên nhận cá nhân</summary>
             {x.awards.map(a=><div key={a.receipt} className="py-2">

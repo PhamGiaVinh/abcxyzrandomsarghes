@@ -130,7 +130,9 @@ export function OwnerDailyDigestView({
             </section>
           )}
           <section className="grid gap-3 md:grid-cols-2" aria-label="Giải thích trạng thái số tiền">
-            <Notice title="Payout đang chờ" body="Đây là khoản phải trả, không phải doanh thu của CLB." />
+            <Notice title="Payout đang chờ" body={report.snapshot
+              ? "CLB còn phải trả các khoản thưởng đã chốt trên báo cáo. Giải nhiều ngày có thể còn hạng chưa chốt dù số tiền hiển thị là 0 ₫."
+              : "Đây là khoản phải trả, không phải doanh thu của CLB."} />
             <Notice title="Lương tạm tính" body="Chưa phải lương đã chốt hoặc đã trả. Sai lệch phải đi qua quy trình duyệt riêng." />
           </section>
           <footer className="flex flex-col gap-2 rounded-2xl border border-white/7 bg-white/[0.025] px-4 py-3 text-xs text-[#7f9388] sm:flex-row sm:items-center sm:justify-between">

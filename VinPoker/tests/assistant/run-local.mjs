@@ -26,7 +26,8 @@ const nativeCron = process.argv[2] === "--pg-cron";
 const foodLedger = process.argv[2] === "--food-ledger-http";
 const staffFoodHttp = foodLedger || process.argv[2] === "--staff-food-http";
 const agendaMode = process.argv[2] === "--archived-agenda";
-const finalPayout = process.argv[2] === "--archived-final-payout";
+const earlyRace = process.argv[2] === "--archived-early-race";
+const finalPayout = earlyRace || process.argv[2] === "--archived-final-payout";
 const archivedOff = process.argv[2] === "--archived-off";
 const reminderMode = process.argv[2] === "--archived-reminder";
 const archivedOwner = reminderMode || process.argv[2] === "--archived-owner-http";
@@ -88,7 +89,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", clusterOwner, "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--archived-agenda","--archived-final-payout","--archived-off","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--quality-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--archived-agenda","--archived-early-race","--archived-final-payout","--archived-off","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--quality-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -119,16 +120,17 @@ try {
     }
     if (finalPayout) {
       sql([...selected,...next].map(name=>"\\i supabase/pending-migrations/"+name).join("\n"),db);
-      const result=sql(String.raw`SET fixture.bot='staff_food';
+      const result=sql((earlyRace?"\\set early_race true\n":"")+String.raw`SET fixture.bot='staff_food';
 \i tests/assistant/archived-floor.pg17.sql
 \i tests/assistant/archived-staff-food.pg17.sql
 \set final_payout true
 \i tests/assistant/final-day.pg17.sql`,db);
-      if (!result.includes("PASS native final payout") || !result.includes("PASS two simulated cash records"))
+      if (earlyRace ? !result.includes("PASS unpaid early award") :
+        !result.includes("PASS native early rank") || !result.includes("PASS native final payout") || !result.includes("PASS two simulated cash records"))
         throw Error("Missing native close evidence");
       console.log(result.trim());
       const { finalPayoutRace } = await import("./final-payout-race.mjs");
-      await finalPayoutRace({sql:q=>sql(q,db).trim(),env,password,port,archive:true});
+      await finalPayoutRace({sql:q=>sql(q,db).trim(),env,password,port,archive:true},earlyRace);
       break archive;
     }
     if (archivedOff) {

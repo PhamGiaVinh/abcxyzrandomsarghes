@@ -21,7 +21,7 @@ export function OwnerDigestMetricGrid({ report }: { report: OwnerDailyDigestRepo
   const money: MetricProps[] = [
     { label: "Rake giữ lại", value: formatMoney(report.rakeAmount), icon: Coins, tone: "positive" },
     { label: "Doanh thu F&B", value: formatMoney(report.fnbAmount), icon: UtensilsCrossed, tone: (report.fnbAmount ?? 0) < 0 ? "warning" : "positive" },
-    { label: "Payout đang chờ", value: formatMoney(report.outstandingPayoutAmount), icon: WalletCards, tone: "warning" },
+    { label: report.snapshot ? "Thưởng đã chốt, chưa chi" : "Payout đang chờ", value: formatMoney(report.outstandingPayoutAmount), icon: WalletCards, tone: "warning" },
     { label: report.snapshot ? "Lương dealer đang chờ" : "Lương tạm tính", value: formatMoney(report.provisionalPayrollAmount), icon: ReceiptText, tone: "warning" },
   ];
 

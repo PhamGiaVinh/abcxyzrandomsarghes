@@ -23,6 +23,7 @@ it("renders no warning section when the snapshot has no notices", async () => {
   render(<OwnerDailyDigestView clubName="TEST" refreshing={false} onRefresh={() => {}}
     state={{ kind: "ready", report: { ...report, warningCodes: [], actionCodes: [] } }} />);
   expect(screen.queryByRole("region", { name: "Lưu ý trong báo cáo" })).toBeNull();
+  expect(screen.queryByText("Thưởng đã chốt, chưa chi")).toBeNull();
 });
 
 it("renders V2 without merging fees, losing negative F&B or inventing payroll",async()=>{
@@ -33,6 +34,8 @@ it("renders V2 without merging fees, losing negative F&B or inventing payroll",a
   for(const text of [/V2 · Bản 3/,"Phí dịch vụ","123 ₫","-500 ₫","Chưa có dữ liệu"])
     expect(screen.getByText(text)).toBeInTheDocument();
   expect(screen.getAllByText("0 ₫")).toHaveLength(2);
+  expect(screen.getByText("Thưởng đã chốt, chưa chi").parentElement).toHaveTextContent("0 ₫");
+  expect(screen.getByText(/Giải nhiều ngày có thể còn hạng chưa chốt/)).toBeInTheDocument();
 });
 it("preserves club and day scope and rejects inconsistent V2 sources",async()=>{
   const read=(value:unknown)=>loadOwnerDailyDigestReport({getLatest:async()=>value},

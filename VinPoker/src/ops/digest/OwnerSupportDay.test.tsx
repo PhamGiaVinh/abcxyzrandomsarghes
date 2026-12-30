@@ -168,6 +168,8 @@ it.each(["ok","paid","repeat","future","wrongTotal","sameEvent"])("checks indivi
   fireEvent.click(open);
   if(mode==="ok"||mode==="paid"){
     await screen.findByText("Chốt cá nhân · "+receipt);
+    expect(screen.getByText("Có giải mới chốt thưởng từng người. Tổng này chưa gồm các hạng chưa chốt.")).toBeTruthy();
+    expect(screen.getByText("Thưởng cá nhân còn phải trả · "+(mode==="paid"?"0":"250.000")+" ₫")).toBeTruthy();
     expect(!!screen.queryByText("Chứng từ đã chi · "+payment)).toBe(mode==="paid");
   } else await screen.findByText("Chưa xác minh được nguồn payout của bản này.");
 });

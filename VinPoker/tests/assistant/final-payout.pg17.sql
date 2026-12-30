@@ -1,6 +1,6 @@
 -- Invoked only in final-day.pg17.sql's disposable local database.
 DO $$
-DECLARE x record; r jsonb; preview jsonb; receipt jsonb; req uuid:=gen_random_uuid();
+DECLARE x record; r jsonb;
 BEGIN
  IF current_database()<>'vinpoker_ops_ai_archive' OR current_user<>'postgres'
  OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet OR inet_server_port()<>56483
@@ -18,9 +18,18 @@ BEGIN
  r:=public.floor_bust_player_v3(x.entry,x.revision,x.epoch,x.chips,gen_random_uuid(),'TEST runner up');
  IF r->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'bust %',r->>'error'; END IF;
  RESET ROLE;
- SELECT e.id,e.player_id,s.chip_count,z.revision,z.control_epoch INTO STRICT x.entry,x.player,x.chips,x.revision,x.epoch
- FROM public.tournament_entries e JOIN public.tournament_seats s ON s.entry_id=e.id AND s.is_active
- JOIN public.table_sessions z ON z.id=s.table_session_id WHERE e.tournament_id=x.tour AND z.id=x.sid;
+END $$;
+CREATE FUNCTION pg_temp.close_final() RETURNS void LANGUAGE plpgsql AS $$
+DECLARE x record; r jsonb; preview jsonb; receipt jsonb; req uuid:=gen_random_uuid();
+BEGIN
+ SELECT t.id tour,t.event_id ev,c.owner_id actor,e.player_id player,e.id entry,s.chip_count chips,
+   s.tournament_table_id tab,z.revision,z.control_epoch epoch,z.id sid INTO STRICT x
+ FROM public.tournaments t JOIN public.clubs c ON c.id=t.club_id
+ JOIN public.tournament_entries e ON e.tournament_id=t.id
+ JOIN public.tournament_seats s ON s.entry_id=e.id AND s.is_active
+ JOIN public.table_sessions z ON z.id=s.table_session_id AND z.tournament_id=t.id
+ WHERE t.phase='final' AND e.status='seated';
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',x.actor)::text,true);
  SET LOCAL ROLE authenticated;
  r:=public.floor_free_sit_player_v1(x.entry,x.revision,x.epoch,x.chips,gen_random_uuid(),'TEST final winner');
  IF r->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'free winner %',r->>'error'; END IF;
@@ -57,6 +66,13 @@ BEGIN
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  RESET ROLE;
 END $$;
+SAVEPOINT before_early_award;
+\i tests/assistant/early-award.pg17.sql
+\if :{?early_race}
+RELEASE SAVEPOINT before_early_award;
+\else
+ROLLBACK TO before_early_award;
+SELECT pg_temp.close_final();
 DO $$
 DECLARE f public.multi_day_payout_finalizations_v1; evidence jsonb;
 BEGIN
@@ -125,3 +141,4 @@ SELECT pg_temp.check_final_balance(2,130000);
 SELECT pg_temp.check_final_balance(3,0);
 SELECT 'PASS two simulated cash records, duplicate and changed requests, native balances 200000/130000/0 and frozen Owner V2 sources';
 ROLLBACK TO sequential_markers;
+\endif

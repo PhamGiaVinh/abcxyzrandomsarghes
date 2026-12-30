@@ -423,7 +423,17 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         await scope.screenshot({path:join(out,"operating-"+width+".png")});
         await scope.getByText("Xem payout theo giải",{exact:true}).click();
         await scope.getByText("Còn phải trả · 650.000 ₫",{exact:true}).waitFor();
-        await scope.getByText("Payout còn lại · 250.000 ₫",{exact:true}).waitFor();
+        await scope.getByText("Có giải mới chốt thưởng từng người. Tổng này chưa gồm các hạng chưa chốt.",{exact:true}).waitFor();
+        await scope.getByText("Thưởng cá nhân còn phải trả · 250.000 ₫",{exact:true}).waitFor();
+        const payout=scope.getByText("Còn phải trả · 650.000 ₫",{exact:true}).locator("..");
+        await payout.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+        for(const label of ["Thưởng cá nhân còn phải trả · 250.000 ₫","Payout còn lại · 400.000 ₫"]){
+          const row=payout.getByText(label,{exact:true});
+          await row.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+          await row.click({trial:true});
+        }
+        await payout.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+        await payout.screenshot({path:join(out,"payout-scope-"+width+".png")});
         await scope.getByText("Xem 1 biên nhận cá nhân",{exact:true}).click();
         const award=scope.getByText(/^Chốt cá nhân · /);
         await award.waitFor();
@@ -657,6 +667,9 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
           assert.equal(ops.status,403);
           await sources.getByText("Xem payout theo giải",{exact:true}).click();
           await sources.getByText("Payout còn lại · 400.000 ₫",{exact:true}).waitFor();
+          assert.equal(await sources.getByText(/Có giải mới chốt thưởng từng người/).count(),0);
+          await page.getByText("Thưởng đã chốt, chưa chi",{exact:true}).waitFor();
+          await page.getByText(/Giải nhiều ngày có thể còn hạng chưa chốt/).waitFor();
           await sources.getByText(/^Bản chia thưởng · /).waitFor();
           await sources.getByText("Xem lương dealer theo kỳ",{exact:true}).click();
           await sources.getByText("Lương dealer chờ chi · 450.000 ₫",{exact:true}).waitFor();
