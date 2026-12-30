@@ -159,28 +159,36 @@ export function createOwnerRuntime(
       const lookupCount = lookups?.ticket + lookups?.food + lookups?.journey;
       const lookupLines = lookups && [lookups.ticket, lookups.food, lookups.journey, lookupCount, lookups.accounts]
           .every(n => Number.isSafeInteger(n) && n >= 0) && lookups.accounts > 0 && lookups.accounts <= lookupCount
-        ? ["Tra cứu riêng đã ghi nhận · " + lookups.accounts + " tài khoản · Vé " + lookups.ticket +
+        ? ["Tra cứu riêng đã ghi nhận · " + lookups.accounts + " tài khoản VinPoker · Vé " + lookups.ticket +
           " · Món " + lookups.food + " · Hành trình " + lookups.journey]
         : [];
+      // Lookup accounts identify VinPoker users. The union is deduplicated by Telegram peer.
       const served = job.telegramServed;
-      const total = served?.supportOnly + served?.lookupOnly + served?.both;
-      const servedLines = lookupLines.length && served &&
-          [served.supportOnly, served.lookupOnly, served.both, total, job.contacts]
-            .every(n => Number.isSafeInteger(n) && n >= 0) &&
-          served.supportOnly + served.both <= job.contacts && served.lookupOnly + served.both > 0 &&
-          served.lookupOnly + served.both <= lookupCount
-        ? ["Telegram đã nhận phản hồi cho " + total + " tài khoản · Chỉ CSKH " + served.supportOnly +
-          " · Chỉ tra cứu " + served.lookupOnly + " · Cả hai " + served.both]
-        : [];
       const support = job.supportAccepted;
-      if (!served && count(support) !== "—" && count(job.contacts) !== "—" &&
-          support <= job.contacts && (count(job.answers) === "—" || job.answers === 0 || support > 0)) {
-        servedLines.push("Telegram đã nhận phản hồi CSKH cho " + support + " tài khoản");
-      }
+      const supportFits = (n: number) => count(n) !== "—" && count(job.contacts) !== "—" &&
+        n <= job.contacts && (count(job.answers) === "—" || job.answers === 0 || n > 0);
+      const servedLine = () => {
+        const label = "Tài khoản Telegram đã phục vụ · ";
+        const conflict = label + "Cần đối soát";
+        if (served == null) {
+          if (support == null) return label + "Chưa đủ dữ liệu";
+          if (!supportFits(support)) return conflict;
+          return "Telegram đã nhận phản hồi CSKH cho " + support + " tài khoản · Chưa gộp tra cứu riêng";
+        }
+        if (!lookupLines.length) return conflict;
+        const { supportOnly, lookupOnly, both } = served;
+        if (![supportOnly, lookupOnly, both].every(n => Number.isSafeInteger(n) && n >= 0)) return conflict;
+        const total = supportOnly + lookupOnly + both;
+        if (!Number.isSafeInteger(total) || !supportFits(supportOnly + both) ||
+          lookupOnly + both === 0 || lookupOnly + both > lookupCount ||
+          (support != null && support !== supportOnly + both)) return conflict;
+        return "Telegram đã nhận phản hồi cho " + total + " tài khoản · Chỉ CSKH " + supportOnly +
+          " · Chỉ tra cứu " + lookupOnly + " · Cả hai " + both;
+      };
       const brief = [
         "CSKH · " + clubLabel(job.name),
         job.day + " · Bản " + count(job.revision),
-        ...servedLines,
+        servedLine(),
         "Tài khoản có tin CSKH xếp hàng: " + count(job.contacts),
         ...lookupLines,
         verified,
@@ -219,6 +227,12 @@ export function createOwnerRuntime(
           count(bundles.review) + " · Hết hạn " + count(bundles.expired) +
           " · Đã hủy " + count(bundles.cancelled)
         : "Hành trình kết hợp · Chưa có dữ liệu";
+      // In long reports, keep measured alerts ahead of missing room placeholders.
+      const hasRoomEvidence = job.roomNightsUsed != null || job.roomAllotment != null;
+      const roomDetails = [
+        "Đêm lưu trú đã xác minh: " + count(job.roomNightsUsed),
+        "Quỹ phòng đã đặt: " + allotment(),
+      ];
       const summary = [
         ...brief,
         "",
@@ -245,8 +259,7 @@ export function createOwnerRuntime(
         flight,
         "",
         "Dịch vụ",
-        "Đêm lưu trú đã xác minh: " + count(job.roomNightsUsed),
-        "Quỹ phòng đã đặt: " + allotment(),
+        ...(hasRoomEvidence ? roomDetails : []),
         ...serviceWork,
         ...(job.bookingReview > 0
           ? [bookingSupportLine(job.bookingSupport, job.bookingReview)]
@@ -279,6 +292,7 @@ export function createOwnerRuntime(
           ? "Chưa có dữ liệu"
           : count(job.closedForRelink)),
         returnLines(job.returns).join("\n"),
+        ...(!hasRoomEvidence ? [roomDetails.join("\n")] : []),
       ];
       const link = "https://vinpoker.vercel.app/club/admin/daily-digest?club=" +
         encodeURIComponent(club) + "&date=" + job.day +

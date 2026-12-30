@@ -72,7 +72,7 @@ if (trip) {
     const text = sent[0];
     if (
       !text.includes(loseReceipt ? " · Bản 1\n" : " · Bản 2\n") ||
-      !text.includes("Tra cứu riêng đã ghi nhận · 1 tài khoản · Vé 15 · Món 0 · Hành trình 4") ||
+      !text.includes("Tra cứu riêng đã ghi nhận · 1 tài khoản VinPoker · Vé 15 · Món 0 · Hành trình 4") ||
       !text.includes("Bot tạo: 1 · Tổng re-entry:") ||
       !text.includes("Trong đó qua bot: 1\n") ||
       (loseReceipt ? !/Chờ ghế [1-9]\d*/.test(text) : !/Có ghế [1-9]\d* · Chờ ghế \d+/.test(text)) ||
@@ -190,6 +190,7 @@ if (Deno.args.includes("--bookings")) {
     !digest.includes("F&B · Bot tạo 3 đơn · Đã thu 2 · Đã giao 1 · Đã hủy 1") ||
     !digest.includes("Chưa giao và chưa hủy lúc 06:00: 1 · Trong đó đã thu 0") ||
     !digest.includes("Lượt đăng ký tạo trong ngày (kể cả hủy): 6 · Người chơi: 1") ||
+    !digest.includes("Tài khoản Telegram đã phục vụ · Chưa đủ dữ liệu") ||
     !digest.includes("Bot tạo: 3 · Tổng re-entry: 0 · Lần đầu: 6") ||
     !digest.includes("Trong các lượt tạo trong ngày, thu đủ trước 06:00, chưa trừ hoàn tiền: 5 (83,3%)") ||
     !digest.includes("Trong nhóm thu đủ · Có ghế 20% · Chờ ghế 20%") ||

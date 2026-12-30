@@ -1192,3 +1192,26 @@ Deno.test("a delayed owner claim or authorization cannot start a digest send", a
     }
   }
 });
+
+Deno.test("Owner distinguishes queued contacts, incomplete coverage and contradictory receipts", async () => {
+  const lookups = { ticket: 2, food: 1, journey: 0, accounts: 1 };
+  const lookupOnly = { supportOnly: 0, both: 0, lookupOnly: 2 };
+  for (const [metrics, expected] of [
+    [{}, "Tài khoản Telegram đã phục vụ · Chưa đủ dữ liệu"],
+    [{ supportAccepted: 0, answers: 0 }, "phản hồi CSKH cho 0 tài khoản · Chưa gộp tra cứu riêng"],
+    [{ supportAccepted: 0, answers: 1 }, "Tài khoản Telegram đã phục vụ · Cần đối soát"],
+    [{ privateLookups: lookups, telegramServed: lookupOnly, answers: 1 }, "Tài khoản Telegram đã phục vụ · Cần đối soát"],
+    [{ privateLookups: lookups, telegramServed: lookupOnly, answers: 0 }, "Telegram đã nhận phản hồi cho 2 tài khoản"],
+    [{ privateLookups: lookups, telegramServed: { ...lookupOnly, both: 1 }, supportAccepted: 3 },
+      "Tài khoản Telegram đã phục vụ · Cần đối soát"],
+  ] as const) {
+    const { runtime, sends, enable } = fixture("ok", metrics);
+    enable();
+    if (await runtime.dispatch() !== "accepted" || sends.length !== 1) throw Error("delivery");
+    const text = sends[0];
+    if (!text.includes(expected) || !text.includes("Tài khoản có tin CSKH xếp hàng: 3") ||
+      ("privateLookups" in metrics && !text.includes("1 tài khoản VinPoker")) ||
+      (expected.includes("đối soát") && text.includes("Telegram đã nhận phản hồi")) ||
+      !text.endsWith("&supportRevision=1#support-day") || text.length > 4096) throw Error(expected);
+  }
+});
