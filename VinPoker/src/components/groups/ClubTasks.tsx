@@ -75,13 +75,16 @@ export function ClubTasks({list,chat}:{list:z.infer<typeof clubs>;chat?:(club:st
   </section>;
 }
 
-type WorkspaceProps={club:string;booking?:string;bookingSource?:{id:string;at:string};clearSource?:()=>void;origin?:Origin;composerRef?:React.RefCallback<HTMLDetailsElement>};
+export type TaskDraftSlot={draft?:{club:string;booking?:string;origin?:Origin;description:string;priority:string;due:string}};
+type WorkspaceProps={draftSlot?:TaskDraftSlot;club:string;booking?:string;bookingSource?:{id:string;at:string};clearSource?:()=>void;origin?:Origin;composerRef?:React.RefCallback<HTMLDetailsElement>};
 export function TaskWorkspace(props:WorkspaceProps){
   const scope=JSON.stringify([props.club,props.booking,props.origin?.room,props.origin?.seq]);
   return <ScopedTasks key={scope} {...props}/>;
 }
 
-function ScopedTasks({club,booking,origin,composerRef,bookingSource,clearSource}:WorkspaceProps){
+function ScopedTasks({club,booking,origin,composerRef,bookingSource,clearSource,draftSlot}:WorkspaceProps){
+  const localDraft=useRef<TaskDraftSlot>({});
+  const slot=draftSlot??localDraft.current;
   const label=useLabels();
   const [data,setData]=useState<Board>();
   const [error,setError]=useState<false|true|"offline">(false);
@@ -104,11 +107,12 @@ function ScopedTasks({club,booking,origin,composerRef,bookingSource,clearSource}
         const allowed=new Set(next.tasks.filter(t=>t.mine&&t.state==='working').map(taskKey));
         for(const key of notes.current.keys())if(!allowed.has(key))notes.current.delete(key);
       }
+      if(!next.people.length)delete slot.draft;
       setData(next);
       setError(false);
     }catch{
       if(live.current&&epoch.current===e){
-        notes.current.clear();
+        notes.current.clear();delete slot.draft;
         setData(undefined);
         setError(true);
       }
@@ -159,7 +163,7 @@ function ScopedTasks({club,booking,origin,composerRef,bookingSource,clearSource}
   if(!data||(booking||origin)&&!data.people.length)return null;
   return <fieldset disabled={busy} className="min-w-0 space-y-3">
     {status&&<p role="status" className="text-sm">{label(status)}</p>}
-    {data.people.length>0&&<CreateTask bookingSource={bookingSource} clearSource={clearSource} composerRef={composerRef} people={data.people} run={run} booking={booking} origin={origin}/>}
+    {data.people.length>0&&<CreateTask slot={slot} club={club} bookingSource={bookingSource} clearSource={clearSource} composerRef={composerRef} people={data.people} run={run} booking={booking} origin={origin}/>}
     {!booking&&!origin&&<>
       {data.owner&&<LeadSettings people={data.people} run={run}/>}
       {!data.tasks.length&&<p className="text-sm text-muted-foreground">{label('empty')}</p>}
@@ -180,7 +184,23 @@ function readTaskDraft(form:HTMLFormElement){
   return {member,description,priority,due:due?new Date(due).toISOString():null};
 }
 
-function CreateTask({people,run,booking,origin,composerRef,bookingSource,clearSource}:Controls&Omit<WorkspaceProps,"club">){
+function CreateTask({people,run,booking,origin,composerRef,bookingSource,clearSource,club,slot}:Controls&WorkspaceProps&{slot:TaskDraftSlot}){
+  const formRef=useRef<HTMLFormElement>(null);
+  // Restore only unsent fields after the board has revalidated assignment rights.
+  useLayoutEffect(()=>{
+    const form=formRef.current,draft=slot.draft;
+    if(!form||!draft)return;
+    if(draft.club!==club||draft.booking!==booking||draft.origin?.room!==origin?.room||draft.origin?.seq!==origin?.seq){
+      delete slot.draft;
+      return;
+    }
+    for(const name of ['description','priority','due'] as const){
+      const control=form.elements.namedItem(name);
+      if(control instanceof HTMLTextAreaElement||control instanceof HTMLSelectElement||control instanceof HTMLInputElement)control.value=draft[name];
+    }
+    const details=form.closest('details');
+    if(details)details.open=true;
+  },[slot,club,booking,origin?.room,origin?.seq]);
   const label=useLabels();
   const [selected,select]=useState<Board['people'][number]>();
   const [reviewed,setReviewed]=useState<ReturnType<typeof readTaskDraft>>();
@@ -195,8 +215,16 @@ function CreateTask({people,run,booking,origin,composerRef,bookingSource,clearSo
     }
   },[recipient,selected]);
   return <details ref={composerRef} className="rounded-xl border px-3 py-1"><summary className="min-h-11 cursor-pointer py-3 font-medium">{label('create')}</summary>
-    <form className="mt-3 grid min-w-0 gap-2" onChange={e=>{
-      if((e.target as HTMLInputElement).name!=='review')setReviewed(undefined);
+    <form ref={formRef} className="mt-3 grid min-w-0 gap-2" onChange={e=>{
+      const name=(e.target as HTMLInputElement).name;
+      if(name==='review')return;
+      setReviewed(undefined);
+      if(name==='member')return;
+      const fields=new FormData(e.currentTarget);
+      const description=String(fields.get('description')??'');
+      if(description.trim()){
+        slot.draft={club,booking,origin,description,priority:String(fields.get('priority')),due:String(fields.get('due')??'')};
+      }else delete slot.draft;
     }} onSubmit={async e=>{
       e.preventDefault();
       const form=e.currentTarget;
@@ -207,6 +235,8 @@ function CreateTask({people,run,booking,origin,composerRef,bookingSource,clearSo
         setReviewed(undefined);
         return;
       }
+      // An uncertain submission must never reappear as a new command.
+      delete slot.draft;
       if(await run('club_task_create_v2',{
         p_member:recipient.id,p_user:recipient.user,p_dept:recipient.dept,p_description:draft.description,
         p_priority:draft.priority,p_key:origin?.room??null,p_seq:origin?.seq??null,

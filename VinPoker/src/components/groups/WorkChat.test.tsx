@@ -6,6 +6,7 @@ const render=(ui:React.ReactElement)=>mount(ui,{wrapper:MemoryRouter});
 const h=vi.hoisted(()=>({rpc:vi.fn(),removeChannel:vi.fn(),signal:(_event:{new:{club_id:string}})=>{}}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{...h,channel:()=>({on:(_event:string,_opts:unknown,signal:typeof h.signal)=>{h.signal=signal;return {subscribe:()=>({})}}})}}));
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
+vi.mock('@/lib/featureFlags',()=>({FEATURES:{clubTasks:true}}));
 const key='dm:peer';
 const page=[{seq:1,body:'Only A',mine:false,name:'An',request:null,sent_at:'2026-12-29'}];
 beforeEach(()=>{
@@ -549,4 +550,32 @@ it('remembers the start of an exact page through the next inbox refresh',async()
  expect(screen.queryByText('bookingSupport.older')).toBeNull();
  expect(screen.getByText('threadFind.end')).toBeVisible();
  expect(screen.queryByText('bookingSupport.more')).toBeNull();
+});
+
+it('checks room access and restores the source task after app switching',async()=>{
+ const club='00000000-0000-4000-8000-000000000001';
+ let allowed=true;
+ h.rpc.mockImplementation(async name=>{
+  if(name==='work_inbox_v1')return {data:[{key,label:'An A',writable:true,last:null,canAssign:allowed,unread:1}]};
+  if(name==='work_page_v1')return {data:page};
+  if(name==='club_task_board_v1')return {data:{club,owner:false,tasks:[],people:[{id:club,user:club,dept:'service',name:'Mai',leads:[]}]}};
+  return {error:'unexpected'};
+ });
+ render(<WorkChat club={club} actor="one"/>);
+ fireEvent.click(await screen.findByText('An A'));
+ fireEvent.click(await screen.findByLabelText('clubTasks.create'));
+ fireEvent.click(await screen.findByText('clubTasks.create'));
+ fireEvent.change(screen.getByLabelText('clubTasks.description'),{target:{value:'Check seats'}});
+ const hidden=vi.spyOn(document,'hidden','get');
+ try{
+  for(allowed of [true,false]){
+   hidden.mockReturnValue(true);fireEvent(document,new Event('visibilitychange'));
+   expect(screen.queryByDisplayValue('Check seats')).toBeNull();
+   hidden.mockReturnValue(false);fireEvent(document,new Event('visibilitychange'));
+   await screen.findByText('Only A');
+   if(allowed)expect(await screen.findByDisplayValue('Check seats')).toBeVisible();
+   else expect(screen.queryByLabelText('clubTasks.description')).toBeNull();
+  }
+  expect(h.rpc.mock.calls.some(([name])=>name==='club_task_create_v2')).toBe(false);
+ }finally{hidden.mockRestore()}
 });

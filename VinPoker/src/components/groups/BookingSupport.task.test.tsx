@@ -103,3 +103,36 @@ it('keeps the draft but requires fresh approval for another guest message in the
   expect(JSON.stringify(commands)).not.toMatch(/PRIVATE|10:00:15|000000000009/);
   expect(rpc.mock.calls.some(([n])=>n==='booking_support_act_v1')).toBe(false);
 });
+
+it.each([false,true])('resumes unsent booking tasks only after a new board read (revoked=%s)',async revoked=>{
+  await open();
+  fireEvent.click(await screen.findByRole('button',{name:/clubTasks.create/}));
+  fireEvent.change(screen.getByLabelText('clubTasks.recipient'),{target:{value:member}});
+  fireEvent.change(screen.getByLabelText('clubTasks.description'),{target:{value:'Check capacity'}});
+  fireEvent.change(screen.getByLabelText('clubTasks.priority'),{target:{value:'high'}});
+  fireEvent.click(screen.getByRole('checkbox'));
+  const online=vi.spyOn(navigator,'onLine','get');
+  try{
+    online.mockReturnValue(false);
+    fireEvent(window,new Event('offline'));
+    expect(screen.queryByDisplayValue('Check capacity')).toBeNull();
+    allowed=!revoked;
+    online.mockReturnValue(true);
+    fireEvent(window,new Event('online'));
+    await screen.findByText('PRIVATE GUEST');
+    await waitFor(()=>expect(rpc.mock.calls.filter(([n])=>n==='club_task_board_v1').length).toBeGreaterThan(1));
+    if(revoked){
+      expect(screen.queryByDisplayValue('Check capacity')).toBeNull();
+      allowed=true;
+      fireEvent(window,new Event('online'));
+      expect(await screen.findByLabelText('clubTasks.description')).toHaveValue('');
+    }else{
+      expect(await screen.findByDisplayValue('Check capacity')).toBeVisible();
+      expect(screen.getByLabelText('clubTasks.priority')).toHaveValue('high');
+      expect(screen.getByLabelText('clubTasks.recipient')).toHaveValue('');
+      expect(screen.getByRole('checkbox')).not.toBeChecked();
+      expect(screen.getByText('clubTasks.assign')).toBeDisabled();
+    }
+    expect(rpc.mock.calls.some(([n])=>n==='club_task_create_v2')).toBe(false);
+  }finally{online.mockRestore()}
+});

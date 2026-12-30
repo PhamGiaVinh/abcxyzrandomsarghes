@@ -447,3 +447,33 @@ it('shows only the confirmed internal description and drops review when the disp
   expect(screen.queryByRole('region',{name:'clubTasks.reviewSummary'})).toBeNull();
   expect(screen.getByRole('textbox')).toHaveValue('Review capacity');
 });
+
+it('reopens an unsent internal draft after revalidation without carrying it into another club',async()=>{
+  const view=await approved();
+  const hide=vi.spyOn(document,'hidden','get');
+  try{
+    hide.mockReturnValue(true);fireEvent(document,new Event('visibilitychange'));
+    expect(screen.queryByDisplayValue('Review capacity')).toBeNull();
+    hide.mockReturnValue(false);fireEvent(document,new Event('visibilitychange'));
+    expect(await screen.findByDisplayValue('Review capacity')).toBeVisible();
+    expect(screen.getByLabelText('clubTasks.recipient')).toHaveValue('');
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    rpc.mockResolvedValueOnce({data:{...data,club:booking}});
+    view.rerender(<TaskWorkspace club={booking} booking={booking}/>);
+    await screen.findByText('clubTasks.create');
+    expect(screen.getByLabelText('clubTasks.description')).toHaveValue('');
+  }finally{hide.mockRestore()}
+});
+
+it('does not revive a submitted command as a fresh draft when its reply is lost',async()=>{
+  await approved();
+  rpc.mockRejectedValueOnce(new Error('timeout'));
+  await act(async()=>{fireEvent.click(screen.getByText('clubTasks.assign'))});
+  const hidden=vi.spyOn(document,'hidden','get');
+  try{
+    hidden.mockReturnValue(true);fireEvent(document,new Event('visibilitychange'));
+    hidden.mockReturnValue(false);fireEvent(document,new Event('visibilitychange'));
+    expect(await screen.findByLabelText('clubTasks.description')).toHaveValue('');
+    expect(rpc.mock.calls.filter(([name])=>name==='club_task_create_v2')).toHaveLength(1);
+  }finally{hidden.mockRestore()}
+});

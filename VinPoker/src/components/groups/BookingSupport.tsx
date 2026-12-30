@@ -2,7 +2,7 @@ import {bookingWindow,checkBookingPage} from '@/lib/bookingHistory';
 import {ThreadFind} from './ThreadFind';
 import {BookingSupportImage} from './BookingSupportImage';
 import {personalBookingReads,useBookingSeen} from '@/hooks/useBookingSeen';
-import {TaskWorkspace} from './ClubTasks';
+import {TaskWorkspace,type TaskDraftSlot} from './ClubTasks';
 import {FEATURES} from '@/lib/featureFlags';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -97,6 +97,7 @@ function ClubQueue({club,actor,visible,onDenied}:{club:string;actor?:string;visi
   const [messages,setMessages]=useState<Message[]>([]);
   // This ref only exists when the server grants recipients in the active club.
   // The action targets the existing booking form and never receives the guest payload.
+  const taskDraft=useRef<TaskDraftSlot>({});
   const [taskForm,setTaskForm]=useState<HTMLDetailsElement|null>(null);
   const [sourceId,setSourceId]=useState<string>();
   const attachForm=useCallback((form:HTMLDetailsElement|null)=>{
@@ -144,7 +145,7 @@ function ClubQueue({club,actor,visible,onDenied}:{club:string;actor?:string;visi
     setData(undefined);setMessages([]);setFailed(true);setHandoff(undefined);
     lastPage.current=undefined;anchor.current=null;setOlder(false);
     if(!(cause instanceof TemporarySupportError)){
-      drafts.current.clear();
+      drafts.current.clear();delete taskDraft.current.draft;
       setQuery('');setFilter(undefined);
       clearReply();
     }
@@ -193,7 +194,7 @@ function ClubQueue({club,actor,visible,onDenied}:{club:string;actor?:string;visi
         setChanged(false);
         retry.current={payload:'',key:''};
       }
-      if(!active){setMessages([]);setOlder(false);if(selected){select('');setBody('');}}
+      if(!active){delete taskDraft.current.draft;setMessages([]);setOlder(false);if(selected){select('');setBody('');}}
       else setMessages(previous=>{
         const overlap=previous.findIndex(m=>m.id===page[0]?.id);
         return overlap>0?[...previous.slice(0,overlap),...page]:page;
@@ -229,6 +230,7 @@ function ClubQueue({club,actor,visible,onDenied}:{club:string;actor?:string;visi
     if(selected&&body.trim()&&item?.mine){
       drafts.current.set(selected,{body,command:retry.current});
     }
+    if(chat!==selected)delete taskDraft.current.draft;
     if(chat)setData(undefined);
     const draft=drafts.current.get(chat);
     drafts.current.delete(chat);
@@ -379,7 +381,7 @@ function ClubQueue({club,actor,visible,onDenied}:{club:string;actor?:string;visi
           </div>;
         })}
       </div>
-      {FEATURES.clubTasks&&<TaskWorkspace key={item.id} club={club} booking={item.id} composerRef={attachForm}
+      {FEATURES.clubTasks&&<TaskWorkspace draftSlot={taskDraft.current} key={item.id} club={club} booking={item.id} composerRef={attachForm}
         bookingSource={source?{id:source.id,at:source.created_at}:undefined} clearSource={()=>setSourceId(undefined)}/>}
       {unseen&&<Button variant="secondary" onClick={()=>{if(list.current)list.current.scrollTop=list.current.scrollHeight;pinned.current=true;setUnseen(false)}}>↓ {t('bookingSupport.more')}</Button>}
       {item.mine&&['working','waiting'].includes(item.state)&&<form className="flex items-end gap-2" onSubmit={e=>{e.preventDefault();if(body.trim())void mutate('reply')}}>

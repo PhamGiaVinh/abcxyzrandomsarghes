@@ -8,7 +8,7 @@ import {z} from 'zod';
 import {Button} from '@/components/ui/button';
 import {supabase} from '@/integrations/supabase/client';
 import {FEATURES} from '@/lib/featureFlags';
-import {TaskWorkspace} from './ClubTasks';
+import {TaskWorkspace,type TaskDraftSlot} from './ClubTasks';
 
 const room=z.object({key:z.string(),label:z.string(),last:z.string().nullable(),writable:z.boolean(),canAssign:z.boolean(),unread:z.number().int().nonnegative()});
 const seq=z.number().int().positive().safe();
@@ -68,6 +68,10 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   const [retry,reload]=useState(0);
   const inboxVersion=useRef(0);
   const positions=useRef(new Map<string,Position>());
+  const taskDraft=useRef<TaskDraftSlot>({});
+  useLayoutEffect(()=>{
+    if(taskDraft.current.draft?.origin?.room!==selected)delete taskDraft.current.draft;
+  },[selected]);
   const drafts=useRef(new Map<string,Draft>());
   const visible = section ? rooms.filter(r => (r.key === "notice") === (section === "notice")) : rooms;
   useLayoutEffect(()=>{setVisit(undefined)},[section]);
@@ -116,6 +120,7 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
         for(const key of drafts.current.keys())if(!rows.some(r=>r.key===key && r.writable))drafts.current.delete(key);
         for(const key of positions.current.keys())if(!rows.some(r=>r.key===key))positions.current.delete(key);
         setVisit(v=>rows.some(r=>r.key===v?.key)?v:undefined);
+        if(!rows.some(r=>r.canAssign&&r.key===taskDraft.current.draft?.origin?.room))delete taskDraft.current.draft;
         setRooms(rows);setError(false);update(n=>n+1);
       }catch(cause){
         if(!alive||generation!==inboxVersion.current)return;
@@ -126,7 +131,7 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
         if(!(cause instanceof TemporaryWorkError)){
           queued=false;
           setVisit(undefined);
-          drafts.current.clear();positions.current.clear();
+          drafts.current.clear();positions.current.clear();delete taskDraft.current.draft;
         }
       }finally{
         if(alive&&generation===inboxVersion.current){
@@ -149,9 +154,10 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   },[club,actor,retry]);
   if(section==="hidden")return null;
   if(error)return <>{beforeRooms}<Button variant="outline" onClick={()=>reload(n=>n+1)}>{t('clubTasks.retry')}</Button></>;
-  if(current)return <Thread key={selected+":"+current.writable} club={club} channel={current} title={label(current)} tick={tick}
+  if(current)return <Thread taskDraft={taskDraft.current} key={selected+":"+current.writable} club={club} channel={current} title={label(current)} tick={tick}
     clubName={clubName} settled={()=>{if(activeRoom.current===current.key)update(n=>n+1)}} denied={()=>{
       inboxVersion.current++;
+      if(taskDraft.current.draft?.origin?.room===current.key)delete taskDraft.current.draft;
       drafts.current.delete(current.key);positions.current.delete(current.key);
       if(activeRoom.current!==current.key){
         setRooms(list=>list.filter(room=>room.key!==current.key));
@@ -169,7 +175,7 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   </button>)}</div></>;
 }
 
-function Thread({club,clubName,channel,title,tick,drafts,back,denied,settled,positions}:{settled:()=>void;positions:Map<string,Position>;denied:()=>void;club:string;clubName?:string;channel:Room;title:string;tick:number;drafts:Map<string,Draft>;back:()=>void}){
+function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,settled,positions}:{taskDraft:TaskDraftSlot;settled:()=>void;positions:Map<string,Position>;denied:()=>void;club:string;clubName?:string;channel:Room;title:string;tick:number;drafts:Map<string,Draft>;back:()=>void}){
   const {t,i18n}=useTranslation();
   const dateFormat=useMemo(()=>new Intl.DateTimeFormat(i18n?.resolvedLanguage,{dateStyle:'short',timeStyle:'short'}),[i18n?.resolvedLanguage]);
   const key=channel.key;
@@ -185,7 +191,7 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied,settled,pos
   const root=useThreadViewport(!failed);
   const [older,setOlder]=useState(false);
   const [more,setMore]=useState(false),[refresh,bump]=useState(0);
-  const [source,setSource]=useState<number>();
+  const [source,setSource]=useState<number|undefined>(()=>taskDraft.draft?.origin?.room===key?taskDraft.draft.origin.seq:undefined);
   const incomingTime=useRef<HTMLTimeElement>(null),area=useRef<HTMLDivElement>(null);
   const mounted=useRef(false);
   const reading=useRef(false),pinned=useRef(true);
@@ -224,7 +230,9 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied,settled,pos
       // Sequences are shared across rooms. Only a matching row proves overlap.
       // Preserve older messages under the reader while the new pages arrive.
       let part=head;
-      const target=restore.current?.seq??(!pinned.current?latest:undefined);
+      const readingSeq=restore.current?.seq??(!pinned.current?latest:undefined);
+      const taskSeq=messages.length?undefined:taskDraft.draft?.origin?.seq;
+      const target=taskSeq?Math.min(readingSeq??taskSeq,taskSeq):readingSeq;
       while(!before && target && part.length===60 && part[0].seq>target){
         part=await readPage(part[0].seq);
         if(epoch.current!==generation)return;
@@ -250,7 +258,7 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied,settled,pos
         if(cause instanceof DeniedWorkError){denied();return}
         refreshQueued.current=false;
         restore.current=positions.get(key);
-        setMessages([]);setOlder(false);setFailed(true);setSource(undefined);
+        setMessages([]);setOlder(false);setFailed(true);if(!taskDraft.draft)setSource(undefined);
       }
     }finally{
       if(epoch.current===generation){
@@ -362,7 +370,7 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied,settled,pos
           <time ref={m.seq===incomingSeq?incomingTime:undefined} className="px-1 text-[10px] text-muted-foreground" dateTime={m.sent_at}>
             {Number.isFinite(Date.parse(m.sent_at))?dateFormat.format(new Date(m.sent_at)):''}
           </time>
-          {FEATURES.clubTasks&&channel.canAssign&&<Button size="sm" variant="ghost" aria-label={t('clubTasks.create')} onClick={()=>setSource(m.seq===source?undefined:m.seq)}><ClipboardPlus className="size-4"/></Button>}
+          {FEATURES.clubTasks&&channel.canAssign&&<Button size="sm" variant="ghost" aria-label={t('clubTasks.create')} onClick={()=>{delete taskDraft.draft;setSource(m.seq===source?undefined:m.seq)}}><ClipboardPlus className="size-4"/></Button>}
         </div>)}
         <div className="h-px"/>
       </div>
@@ -383,7 +391,7 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied,settled,pos
             draft?.state==='unknown'?<RotateCw className="size-4"/>:<Send className="size-4"/>}
         </Button>
       </form>}
-      {source&&FEATURES.clubTasks&&channel.canAssign&&<div className="max-h-[45%] shrink-0 overflow-y-auto overscroll-contain px-2 pb-2"><TaskWorkspace key={source} club={club} origin={{room:key,seq:source}}/></div>}
+      {source&&FEATURES.clubTasks&&channel.canAssign&&messages.some(m=>m.seq===source)&&<div className="max-h-[45%] shrink-0 overflow-y-auto overscroll-contain px-2 pb-2"><TaskWorkspace draftSlot={taskDraft} key={source} club={club} origin={{room:key,seq:source}}/></div>}
     </>}
   </div>;
 }
