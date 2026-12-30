@@ -170,7 +170,7 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied,positions}:
   const [busy,setBusy]=useState(false),[older,setOlder]=useState(false);
   const [more,setMore]=useState(false),[refresh,bump]=useState(0);
   const [source,setSource]=useState<number>();
-  const end=useRef<HTMLDivElement>(null),area=useRef<HTMLDivElement>(null);
+  const incomingTime=useRef<HTMLTimeElement>(null),area=useRef<HTMLDivElement>(null);
   const mounted=useRef(false);
   const sending=useRef(false),reading=useRef(false),pinned=useRef(true);
   const restore=useRef<Position|undefined>(positions.get(key));
@@ -179,6 +179,10 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied,positions}:
   const refreshQueued=useRef(false);
   const findRows=useMemo(()=>messages.map(m=>({id:String(m.seq),content:m.body})),[messages]);
   const latest=messages.at(-1)?.seq;
+  // The scroll position follows every message. Read receipts follow coworkers only.
+  const incomingSeq=useMemo(()=>{
+    for(let i=messages.length-1;i>=0;i--)if(!messages[i].mine)return messages[i].seq;
+  },[messages]);
   const args={p_club:club,p_key:key};
   async function load(before?:number){
     if(reading.current){
@@ -269,20 +273,20 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied,positions}:
     else setMore(true);
   },[latest,messages[0]?.seq]);
   useEffect(()=>{
-    if(!end.current||!latest||latest<=seen.current||typeof IntersectionObserver==='undefined')return;
+    if(!incomingTime.current||!incomingSeq||incomingSeq<=seen.current||typeof IntersectionObserver==='undefined')return;
     let active=true;
     const observer=new IntersectionObserver(entries=>{
-      if(!active||!entries.some(e=>e.isIntersecting)||document.hidden||!navigator.onLine||seen.current>=latest)return;
-      seen.current=latest;
-      void call('work_seen_v1',{...args,p_seq:latest}).catch(cause=>{
+      if(!active||entries.at(-1)?.isIntersecting!==true||document.hidden||!navigator.onLine||seen.current>=incomingSeq)return;
+      seen.current=incomingSeq;
+      void call('work_seen_v1',{...args,p_seq:incomingSeq}).catch(cause=>{
         // A new tick can replace the observer while its receipt is in flight.
         // The keyed thread, not the observer, owns the authorization decision.
         if(mounted.current&&cause instanceof DeniedWorkError){denied();return}
-        if(seen.current===latest)seen.current=0;
+        if(seen.current===incomingSeq)seen.current=0;
       });
     });
-    observer.observe(end.current);return ()=>{active=false;observer.disconnect()};
-  },[latest,tick]);
+    observer.observe(incomingTime.current);return ()=>{active=false;observer.disconnect()};
+  },[incomingSeq,tick]);
   function remember(el:HTMLDivElement){
     pinned.current=el.scrollHeight-el.scrollTop-el.clientHeight<30;
     if(pinned.current){positions.delete(key);setMore(false);return}
@@ -333,12 +337,12 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied,positions}:
         {messages.map(m=><div data-find-id={m.seq} key={m.seq} className={'w-fit max-w-[87%] '+(m.mine?'ml-auto text-right':'')}>
           {!m.mine&&<span className="block truncate px-1 text-xs text-muted-foreground">{m.name}</span>}
           <p className={'whitespace-pre-wrap rounded-2xl px-3 py-2 text-left [overflow-wrap:anywhere] '+(m.mine?'bg-[#b81029] text-white rounded-br-sm':'bg-muted dark:bg-[#302527] rounded-bl-sm')}>{m.body}</p>
-          <time className="px-1 text-[10px] text-muted-foreground" dateTime={m.sent_at}>
+          <time ref={m.seq===incomingSeq?incomingTime:undefined} className="px-1 text-[10px] text-muted-foreground" dateTime={m.sent_at}>
             {Number.isFinite(Date.parse(m.sent_at))?dateFormat.format(new Date(m.sent_at)):''}
           </time>
           {FEATURES.clubTasks&&channel.canAssign&&<Button size="sm" variant="ghost" aria-label={t('clubTasks.create')} onClick={()=>setSource(m.seq===source?undefined:m.seq)}><ClipboardPlus className="size-4"/></Button>}
         </div>)}
-        <div ref={end} className="h-px"/>
+        <div className="h-px"/>
       </div>
       {more&&<Button variant="secondary" onClick={()=>{if(area.current)area.current.scrollTop=area.current.scrollHeight}}>{t('bookingSupport.more')}</Button>}
       {unknown&&<p role="alert">{t('clubTasks.changed')}</p>}
