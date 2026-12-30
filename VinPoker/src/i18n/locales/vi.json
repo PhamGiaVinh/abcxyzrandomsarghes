@@ -1,4 +1,31 @@
 {
+  "directBlock": {
+    "block": "Chặn tin nhắn",
+    "unblock": "Bỏ chặn",
+    "paused": "Bạn đã chặn tin nhắn",
+    "note": "Cả hai sẽ không thể gửi tin riêng cho nhau. Lịch sử trò chuyện vẫn được giữ nguyên.",
+    "resume": "Bạn sẽ cho phép nhắn tin riêng trở lại nếu người kia cũng cho phép.",
+    "confirm": "Xác nhận",
+    "cancel": "Hủy",
+    "retry": "Chưa xác minh được trạng thái. Kiểm tra lại",
+    "loading": "Đang kiểm tra trạng thái…",
+    "unavailable": "Hiện không thể gửi tin trong cuộc trò chuyện này."
+  },
+  "reminders": {
+    "mark": "Đánh dấu chưa đọc cho riêng tôi",
+    "clear": "Bỏ dấu nhắc",
+    "only": "Chỉ xem tin đã đánh dấu",
+    "empty": "Không còn dấu nhắc",
+    "error": "Chưa đồng bộ được dấu nhắc."
+  },
+  "groupPin": {
+    "title": "Tin ghim của nhóm",
+    "pin": "Ghim tin nhắn",
+    "replace": "Thay tin ghim",
+    "remove": "Bỏ ghim",
+    "retry": "Chưa xác minh được tin ghim. Kiểm tra lại",
+    "changed": "Tin ghim đã thay đổi. Hãy kiểm tra trước khi ghim lại."
+  },
   "ownerDigest": {
     "dateLabel": "Ngày báo cáo",
     "latest": "Mới nhất",

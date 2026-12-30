@@ -1,4 +1,31 @@
 {
+  "directBlock": {
+    "block": "Block messages",
+    "unblock": "Unblock",
+    "paused": "You blocked messages",
+    "note": "Neither of you will be able to send private messages to the other. Your history will stay available.",
+    "resume": "Private messages can resume if the other person also allows them.",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "retry": "Status unavailable. Check again",
+    "loading": "Checking status…",
+    "unavailable": "You can’t send messages in this chat right now."
+  },
+  "reminders": {
+    "mark": "Mark unread for me",
+    "clear": "Remove reminder",
+    "only": "Marked only",
+    "empty": "No reminders left",
+    "error": "Could not sync reminders."
+  },
+  "groupPin": {
+    "title": "Pinned in this group",
+    "pin": "Pin message",
+    "replace": "Replace pinned message",
+    "remove": "Unpin",
+    "retry": "Could not verify the pin. Check again",
+    "changed": "The pin changed. Review it before trying again."
+  },
   "ownerDigest": {
     "dateLabel": "Report date",
     "latest": "Latest",

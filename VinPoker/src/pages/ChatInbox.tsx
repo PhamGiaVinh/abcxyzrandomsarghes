@@ -1,9 +1,9 @@
-import { WorkChat } from '@/components/groups/WorkChat';
-import { ClubTasks, useTaskClubs } from '@/components/groups/ClubTasks';
-import { BriefcaseBusiness } from "lucide-react";
-import { BookingSupport } from "@/components/groups/BookingSupport";
+import { ReminderFilter, ReminderRow, useInboxReminders } from "@/components/InboxReminders";
 import { ModerationReader } from "@/components/groups/ModerationReader";
 import type { ThreadIndex } from "@/lib/chatInboxSummary";
+import { WorkChat } from '@/components/groups/WorkChat';
+import { ClubTasks, useTaskClubs } from '@/components/groups/ClubTasks';
+import { BookingSupport } from '@/components/groups/BookingSupport';
 import { FEATURES } from '@/lib/featureFlags';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
@@ -14,7 +14,7 @@ import { useUnreadChats } from "@/hooks/useUnreadChats";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Loader2, MessageCircle, Inbox, Search, ArchiveRestore, UserSearch, Send, Users } from "lucide-react";
+import { BriefcaseBusiness, Loader2, MessageCircle, Inbox, Search, ArchiveRestore, UserSearch, Send, Users } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { GroupList } from "@/components/groups/GroupList";
@@ -64,6 +64,7 @@ const ScopedChatInbox = () => {
   const work = useTaskClubs(FEATURES.clubTasks ? user?.id ?? null : null);
   const hasWork = FEATURES.clubTasks && work.list.length > 0;
   const [tab, setTab] = useState<string>(returnTo?.tab ?? "dm");
+  const marks = useInboxReminders(FEATURES.chatReminders ? user?.id : undefined);
   const [bookingsVisited,setBookingsVisited]=useState(returnTo?.tab==="bookings");
   const [workVisited, setWorkVisited] = useState(false);
   useEffect(() => {
@@ -223,8 +224,10 @@ const ScopedChatInbox = () => {
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
   if (!user) return <Navigate to="/auth" replace />;
 
-  const active = filtered.filter((c) => !c.archived_at);
-  const archived = filtered.filter((c) => !!c.archived_at);
+  const personalMarks = !showReception && FEATURES.bookingSupport ? marks : undefined;
+  const visibleBookings = personalMarks ? filtered.filter(c => marks.visible("booking", c.id)) : filtered;
+  const active = visibleBookings.filter((c) => !c.archived_at);
+  const archived = visibleBookings.filter((c) => !!c.archived_at);
   const open = active.filter((c) => c.status !== "closed");
   const closed = active.filter((c) => c.status === "closed");
   const inSupportQueue = tab === "bookings" && showQueue;
@@ -303,11 +306,11 @@ const ScopedChatInbox = () => {
         </TabsContent>}
 
         <TabsContent value="dm" className="mt-3">
-          <DirectMessagesTab userId={user.id} threads={spaces?.dm} />
+          <DirectMessagesTab marks={marks} userId={user.id} threads={spaces?.dm} />
         </TabsContent>
 
         <TabsContent value="groups" className="mt-3">
-          <GroupList threads={spaces?.group} />
+          <GroupList marks={marks} threads={spaces?.group} />
         </TabsContent>
 
         <TabsContent value="bookings" forceMount={FEATURES.bookingSupport && bookingsVisited ? true : undefined} className="mt-3 space-y-4 data-[state=inactive]:hidden">
@@ -325,6 +328,7 @@ const ScopedChatInbox = () => {
           {FEATURES.bookingSupport && supportAccess===undefined
             ? <p role="status">{t("bookingSupport.loading")}</p>
             : !showQueue && <div key={showReception?'reception':'mine'} className="space-y-4">
+          <ReminderFilter marks={personalMarks} space="booking" items={filtered} />
           {unarchiveError && <div role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm space-y-2">
             <p>{unarchiveError}</p><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>{void load();}}>{t("chatInbox.retry")}</Button>
           </div>}
@@ -362,9 +366,9 @@ const ScopedChatInbox = () => {
                 </TabsTrigger>
               </TabsList>
               <TabsContent value="active" className="space-y-4 mt-3">
-                <Section t={t} title={t("chatInbox.sectionActive")} items={open} tournaments={tournaments} clubs={clubs} profiles={profiles} unread={perChat} userId={user.id} lastMsg={lastMsg} highlight />
+                <Section marks={personalMarks} t={t} title={t("chatInbox.sectionActive")} items={open} tournaments={tournaments} clubs={clubs} profiles={profiles} unread={perChat} userId={user.id} lastMsg={lastMsg} highlight />
                 {closed.length > 0 && (
-                  <Section t={t} title={t("chatInbox.sectionClosed")} items={closed} tournaments={tournaments} clubs={clubs} profiles={profiles} unread={perChat} userId={user.id} lastMsg={lastMsg} />
+                  <Section marks={personalMarks} t={t} title={t("chatInbox.sectionClosed")} items={closed} tournaments={tournaments} clubs={clubs} profiles={profiles} unread={perChat} userId={user.id} lastMsg={lastMsg} />
                 )}
               </TabsContent>
               <TabsContent value="archived" className="space-y-2 mt-3">
@@ -374,7 +378,7 @@ const ScopedChatInbox = () => {
                     <p className="text-xs text-muted-foreground mt-1">{t("chatInbox.autoArchiveHint")}</p>
                   </Card>
                 ) : (
-                  <Section t={t} title={t("chatInbox.sectionArchived")} items={archived} tournaments={tournaments} clubs={clubs} profiles={profiles} unread={perChat} userId={user.id} lastMsg={lastMsg} archived canUnarchive={canUnarchive} onUnarchive={unarchive} unarchiveBlocked={unarchiveBlocked} unarchivePending={unarchivePending} />
+                  <Section marks={personalMarks} t={t} title={t("chatInbox.sectionArchived")} items={archived} tournaments={tournaments} clubs={clubs} profiles={profiles} unread={perChat} userId={user.id} lastMsg={lastMsg} archived canUnarchive={canUnarchive} onUnarchive={unarchive} unarchiveBlocked={unarchiveBlocked} unarchivePending={unarchivePending} />
                 )}
               </TabsContent>
             </Tabs>
@@ -388,7 +392,7 @@ const ScopedChatInbox = () => {
 
 // ============= Direct Messages Tab =============
 
-const DirectMessagesTab = ({ userId, threads }: { userId: string; threads?: ThreadIndex }) => {
+const DirectMessagesTab = ({ userId, threads, marks }: { userId: string; marks: ReturnType<typeof useInboxReminders>; threads?: ThreadIndex }) => {
   const { t } = useTranslation();
   const nav = useNavigate();
   const [searchQ, setSearchQ] = useState("");
@@ -519,6 +523,7 @@ const DirectMessagesTab = ({ userId, threads }: { userId: string; threads?: Thre
         </Card>
       )}
 
+      <ReminderFilter marks={marks} space="dm" items={chats} />
       {readError && <div role="status" className="rounded-lg border border-destructive/40 bg-card p-3 space-y-2">
         <p className="text-sm">{readError}</p>
         <Button type="button" variant="outline" size="sm" onClick={() => { void loadChats(); }}>{t("chatInbox.retry")}</Button>
@@ -533,7 +538,7 @@ const DirectMessagesTab = ({ userId, threads }: { userId: string; threads?: Thre
         </Card>
       ) : (
         <div className="space-y-2">
-          {chats.map((c: any) => {
+          {chats.filter(c => marks.visible("dm", c.id)).map((c: any) => {
             const otherId = c.user_a === userId ? c.user_b : c.user_a;
             const p = profiles[otherId];
             const lm = FEATURES.chatInboxSummary ? threads?.[c.id]?.latest : lastMsgs[c.id];
@@ -541,7 +546,8 @@ const DirectMessagesTab = ({ userId, threads }: { userId: string; threads?: Thre
             const myLastRead = c.user_a === userId ? c.user_a_last_read_at : c.user_b_last_read_at;
             const isUnread = FEATURES.chatInboxSummary ? unread > 0 : lm && lm.sender_id !== userId && new Date(lm.created_at) > new Date(myLastRead);
             return (
-              <Link key={c.id} to={`/dm/${otherId}`} className="block rounded-xl focus-visible:ring-2 focus-visible:ring-primary">
+              <ReminderRow key={c.id} marks={marks} space="dm" id={c.id} label={p?.display_name ?? t("chatInbox.noDMUser")}>
+              <Link to={`/dm/${otherId}`} className="block rounded-xl focus-visible:ring-2 focus-visible:ring-primary">
                 <div className="flex min-h-20 items-center gap-3 rounded-xl px-2 py-3 hover:bg-muted/50">
                   {p?.avatar_url ? (
                     <img src={p.avatar_url} alt={p.display_name} className="h-12 w-12 shrink-0 rounded-full object-cover" />
@@ -566,6 +572,7 @@ const DirectMessagesTab = ({ userId, threads }: { userId: string; threads?: Thre
                   {isUnread && (FEATURES.chatInboxSummary ? <span className="shrink-0 rounded-full bg-[#a21126] px-2 py-0.5 text-xs font-bold text-white">{unread > 99 ? "99+" : unread}</span> : <span className="w-2.5 h-2.5 rounded-full bg-primary shrink-0" />)}
                 </div>
               </Link>
+              </ReminderRow>
             );
           })}
         </div>
@@ -587,7 +594,7 @@ const formatRelTime = (iso?: string) => {
   return new Date(iso).toLocaleDateString();
 };
 
-const Section = ({ t, title, items, tournaments, clubs, profiles, unread, userId, lastMsg, highlight, archived, canUnarchive, onUnarchive, unarchiveBlocked, unarchivePending }: any) => (
+const Section = ({ marks, t, title, items, tournaments, clubs, profiles, unread, userId, lastMsg, highlight, archived, canUnarchive, onUnarchive, unarchiveBlocked, unarchivePending }: any) => (
   <div className="space-y-2">
     {!archived && <div className="text-xs uppercase tracking-wider text-muted-foreground">{title} · {items.length}</div>}
     {items.length === 0 && !archived && <div className="text-sm text-muted-foreground py-2">{t("chatInbox.noConversations")}</div>}
@@ -608,7 +615,8 @@ const Section = ({ t, title, items, tournaments, clubs, profiles, unread, userId
       const otherName = isPlayer ? (cl?.name ?? t("chatInbox.defaultClub")) : `${p?.display_name ?? t("chatInbox.defaultPlayer")}${p?.phone ? ` · ${p.phone}` : ""}`;
       const sub = t2?.name ?? t("chatInbox.defaultTournament");
       return (
-        <div key={c.id} className="relative">
+        <ReminderRow key={c.id} marks={isPlayer ? marks : undefined} space="booking" id={c.id} label={otherName + " · " + sub}>
+        <div className="relative">
           <Link to={to} data-archived-booking={archived ? "" : undefined} className="block">
             <Card className={`p-3 flex items-center gap-3 hover:border-primary/50 transition ${unreadHi ? "border-primary/60 bg-primary/5" : archived ? "opacity-70 border-dashed" : highlight ? "border-primary/20" : ""}`}>
               <div className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 ${unreadHi ? "gradient-neon shadow-neon" : "bg-muted"}`}>
@@ -644,6 +652,7 @@ const Section = ({ t, title, items, tournaments, clubs, profiles, unread, userId
             </Button>
           )}
         </div>
+        </ReminderRow>
       );
     })}
   </div>

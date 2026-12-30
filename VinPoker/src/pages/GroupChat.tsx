@@ -1,6 +1,9 @@
-import { ReportMessage } from "@/components/groups/ReportMessage";
+import { MessageActions } from "@/components/groups/MessageActions";
 import { readGroupMembership, resumeGroup } from "@/lib/groupResume";
 import { messageOrder, olderFilter } from "@/lib/chatOrder";
+import { useGroupPin } from "@/components/groups/GroupPin";
+import type { TablesInsert } from "@/integrations/supabase/types";
+import { useThreadReply, replyFields } from "@/components/groups/ThreadReply";
 import { ThreadFind } from "@/components/groups/ThreadFind";
 import {pendingGroup, prepareGroup, retainGroup, forgetGroup, confirmGroup, type PendingGroup, type GroupPayload} from "@/lib/groupSend";
 import { useThreadScreen, threadFrame, threadHeader, threadField, threadSend } from "@/hooks/useThreadScreen";
@@ -32,6 +35,7 @@ interface Group {
 }
 
 interface Msg {
+  reply_to_id?: string | null;
   id: string;
   group_id: string;
   sender_id: string;
@@ -110,6 +114,10 @@ const GroupChatScope = () => {
     setOpenMembers(false);
     setOpenInvite(false);
   };
+  const pin = useGroupPin(user?.id,
+    sync !== "failed" && !busy && !loadError && !forbidden && group?.id === groupId ? groupId : undefined,
+    !!user && user.id === group?.created_by,
+    revoke);
   const scrollRef = useRef<HTMLDivElement>(null);
   const committed = useRef(msgs);
   const reading = useRef<{id: string; offset: number} | null>(null);
@@ -411,6 +419,7 @@ const GroupChatScope = () => {
         const m = payload.new as Msg;
         if (m.group_id === groupId && m.deleted_at) {
           removed.add(m.id);
+          pin.invalidate();
           setMsgs((prev) => prev.filter((x) => x.id !== m.id));
         }
       })
@@ -524,6 +533,7 @@ const GroupChatScope = () => {
   };
   const verifying = disconnected || sync !== "ready";
   const locked = verifying || blocked || !!pending && !missing;
+  const reply = useThreadReply(msgs, inputRef, scrollRef, blocked || !!pending || sending, pending?.replyTo);
   useEffect(() => {
     if (busy || !user || !groupId || !group || forbidden || loadError) return;
     try {
@@ -538,6 +548,7 @@ const GroupChatScope = () => {
     const result = await confirmGroup(intent, row);
     if (!current.current) return;
     forgetGroup(intent);
+    reply.clear();
     setMsgs(previous => previous.some(m => m.id === result.id)
       ? previous.map(m => m.id === result.id ? result : m) : [...previous, result]);
     setPending(null);
@@ -614,6 +625,7 @@ const GroupChatScope = () => {
     tempId = saved?.messageId ?? crypto.randomUUID();
     const payload: GroupPayload = {
       id: tempId, group_id: groupId, sender_id: user.id, content: trimmed || null,
+      ...replyFields(saved ? saved.replyTo : reply.id),
       attachment_url, attachment_type, attachment_name, attachment_size,
     };
     const intent = await prepareGroup(payload);
@@ -641,7 +653,7 @@ const GroupChatScope = () => {
     }]);
     scrollToBottom(false);
     const {data, error} = await waitForManualPlayerResponse(Promise.resolve(
-      supabase.from("chat_group_messages").insert(payload).select("*").single()));
+      supabase.from("chat_group_messages").insert<TablesInsert<"chat_group_messages">>(payload).select("*").single()));
     if (!current.current) return;
     if (error) throw error;
     await accept(intent, data);
@@ -792,6 +804,7 @@ const GroupChatScope = () => {
           {t(sync==="checking" ? "dmResume.loading" : "dmResume.retry")}
         </Button>
       </div>}
+      {pin.banner}
       {/* Messages */}
       <div data-thread-history ref={scrollRef} onScroll={handleScroll} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-2 [overflow-anchor:none]">
         {hasMore && !busy && !olderError && <div className="flex justify-center">
@@ -821,6 +834,7 @@ const GroupChatScope = () => {
           </div>
         ) : (
           msgs.map((m, i) => {
+            const pinAction = pin.action(m);
             const isMe = m.sender_id === user.id;
             const prev = msgs[i - 1];
             const showAvatar = !prev || prev.sender_id !== m.sender_id;
@@ -838,6 +852,7 @@ const GroupChatScope = () => {
                   {showAvatar && !isMe && (
                     <span className="text-xs font-medium text-muted-foreground mb-1 px-1">{prof?.display_name ?? t("groupChat.chat.unknown")}</span>
                   )}
+                  {reply.quote(m)}
                   {m.attachment_url && (
                     <div className={`${m._optimistic ? "opacity-60" : ""} mb-1`}>
                       <PrivateChatAttachment reference={m.attachment_url} scope={{kind:'groups',id:groupId??''}} type={m.attachment_type ?? null} name={m.attachment_name} size={m.attachment_size} />
@@ -852,7 +867,8 @@ const GroupChatScope = () => {
                   )}
                   <span ref={m === incoming ? incomingTime : undefined} className="text-[11px] text-muted-foreground mt-0.5 px-1">{fmtTime(m.created_at)}</span>
                 </div>
-                <ReportMessage actor={user.id} sender={m.sender_id} space="group" thread={groupId} message={m.id}/>
+                <MessageActions actor={user.id} sender={m.sender_id} space="group" thread={groupId} message={m.id}
+                  deleted={!!m.deleted_at} pending={m._optimistic} reply={reply.action(m, false)} pin={pinAction} />
               </div>
             );
           })
@@ -863,6 +879,7 @@ const GroupChatScope = () => {
         {t("directChat.newMessages")}
       </Button>}
 
+      {reply.composer}
       {/* Typing indicator */}
       {typingLabel && (
         <div className="px-4 py-1 text-[11px] text-muted-foreground italic flex items-center gap-1.5 bg-card/30">

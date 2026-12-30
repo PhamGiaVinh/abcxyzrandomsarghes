@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentProps } from "react";
 import { Flag } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -6,8 +6,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { FEATURES } from "@/lib/featureFlags";
 import { supabase } from "@/integrations/supabase/client";
 import { waitForManualPlayerResponse } from "@/lib/floorManualPlayerIntent";
+import { GroupMessageActions } from "./GroupPin";
 
-type Props = {
+type Props = Pick<ComponentProps<typeof GroupMessageActions>, "reply" | "pin"> & {
   actor: string;
   sender: string;
   space: "dm" | "group";
@@ -20,15 +21,15 @@ type Props = {
 const reasons = ["spam", "harassment", "fraud", "privacy", "other"] as const;
 type Reason = typeof reasons[number];
 
-export function ReportMessage(props: Props) {
-  const { actor, sender, thread, message, space } = props;
+export function MessageActions(props: Props) {
+  const { actor, sender, thread, message, space, reply, pin } = props;
   if (!FEATURES.chatReports || !actor || !thread || !sender || sender === actor || props.pending || props.deleted) {
-    return null;
+    return pin ? <GroupMessageActions reply={reply} pin={pin}/> : reply;
   }
   return <ReportAction key={JSON.stringify([actor, space, thread, message, sender])} {...props} />;
 }
 
-function ReportAction({ actor, space, thread, message }: Props) {
+function ReportAction({ actor, space, thread, message, reply, pin }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [reason, select] = useState<Reason>();
@@ -60,7 +61,7 @@ function ReportAction({ actor, space, thread, message }: Props) {
     className="grid size-11 shrink-0 self-center place-items-center rounded-full text-muted-foreground hover:bg-muted"
     onClick={() => setOpen(true)}><Flag className="size-4" aria-hidden /></button>;
   return <>
-    {report}
+    <GroupMessageActions reply={reply} pin={pin} report={report}/>
     {open && <Dialog open onOpenChange={value => {
       if (!value && status === "idle") select(undefined);
       setOpen(value);
