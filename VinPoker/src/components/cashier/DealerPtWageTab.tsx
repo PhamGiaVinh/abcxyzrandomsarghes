@@ -2,7 +2,8 @@ import { FEATURES } from "@/lib/featureFlags";
 import { usePayrollActions } from "./PayrollDelegation";
 import { startLiveReportRefresh } from "@/lib/liveReportRefresh";
 import { observeTrackerContextRead } from "@/lib/tournament/observeTrackerContextRead";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { PayrollClubGate } from "./PayrollClubGate";
+import { useLayoutEffect, useState, useEffect, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -103,10 +104,15 @@ function fmtHMS(ms: number): string {
   return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, finalizeStatements = false, ownerClubIds }: Props) {
+export default function DealerPtWageTab(props: Props) {
+  return <PayrollClubGate clubs={props.clubs} clubIds={props.clubIds}>
+    {club => <PtWageScope {...props} activeClub={club} />}
+  </PayrollClubGate>;
+}
+
+function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false, ownerClubIds }: Props & { activeClub: ClubRow }) {
   const { user, isAdmin, isClubAdmin, isClubOwner } = useAuth();
-  const [clubFilter, setClubFilter] = useState<string>(clubIds[0] ?? "");
-  const activeClubId = clubFilter || clubIds[0] || "";
+  const activeClubId = activeClub.id;
 
   const scoped = finalizeStatements && ownerClubIds !== undefined && FEATURES.ptStatementDelegation
     && FEATURES.payrollDelegation && FEATURES.ptCashSources;
@@ -144,9 +150,14 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
   const policySubmitRef = useRef(false);
   const canFinalizeForClub = scoped ? rights?.owner === true && !readOnly : isAdmin || isClubAdmin || (ownerClubIds ? ownerClubIds.includes(activeClubId) : isClubOwner);
   const canManagePolicy = !readOnly && canFinalizeForClub;
-  const activeClub = clubs.find((club) => club.id === activeClubId) ?? null;
-
-  useEffect(() => { activeClubIdRef.current = activeClubId; }, [activeClubId]);
+  useLayoutEffect(() => {
+    activeClubIdRef.current = activeClubId;
+    return () => {
+      activeClubIdRef.current = "";
+      fetchSequenceRef.current += 1;
+      globalPolicySequenceRef.current += 1;
+    };
+  }, [activeClubId]);
 
   const fetchData = useCallback(async () => {
     if (!activeClubId) return;
@@ -243,14 +254,6 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
     setPayOpen(true);
   };
 
-  const handleClubChange = (clubId: string) => {
-    fetchSequenceRef.current += 1;
-    setClubFilter(clubId);
-    setPolicyOpen(false);
-    setPolicyReason("");
-    setPolicyAcknowledged(false);
-  };
-
   const openPolicyDialog = () => {
     setPolicyReason("");
     setPolicyAcknowledged(false);
@@ -272,6 +275,7 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
     try {
       const request = buildDealerPtWagePolicyRequest(targetClubId, nextEnabled, policyReason);
       const { error: rpcError } = await db.rpc("set_dealer_pt_wage_accrual_policy", { ...request });
+      if (!activeClubIdRef.current) return;
       if (rpcError) throw rpcError;
 
       setPolicyOpen(false);
@@ -280,6 +284,7 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
       toast.success(nextEnabled ? "Đã bật tích lũy liên tục cho CLB đã chọn." : "Đã trở về giới hạn 24 giờ cho CLB đã chọn.");
       if (targetClubId === activeClubIdRef.current) await fetchData();
     } catch (e: unknown) {
+      if (!activeClubIdRef.current) return;
       toast.error(rpcErrorMessage(e, "Không thể cập nhật chính sách lương."));
     } finally {
       policySubmitRef.current = false;
@@ -291,6 +296,7 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
     try {
       const request = buildDealerPtWageGlobalPolicyRequest(nextEnabled, reason);
       const { error: rpcError } = await db.rpc("set_all_approved_dealer_pt_wage_accrual", { ...request });
+      if (!activeClubIdRef.current) return;
       if (rpcError) throw rpcError;
 
       toast.success(nextEnabled
@@ -298,6 +304,7 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
         : "Đã dừng chính sách tích luỹ liên tục cho toàn bộ CLB đã duyệt.");
       await Promise.all([fetchData(), fetchGlobalPolicy()]);
     } catch (e: unknown) {
+      if (!activeClubIdRef.current) return;
       toast.error(rpcErrorMessage(e, "Không thể cập nhật chính sách lương toàn hệ thống."));
       throw e;
     }
@@ -318,6 +325,7 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
         p_idempotency_key: key,
         p_note: null,
       });
+      if (!activeClubIdRef.current) return;
       if (rpcError) throw rpcError;
       const result = (data ?? {}) as { amount_vnd?: number; idempotent?: boolean };
       const amt = Number(result.amount_vnd ?? 0);
@@ -326,6 +334,7 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
       setPayOpen(false);
       await fetchData();
     } catch (e: unknown) {
+      if (!activeClubIdRef.current) return;
       toast.error(rpcErrorMessage(e, "Lỗi thanh toán"));
     } finally {
       setPaying(false);
@@ -336,14 +345,6 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
     <div className="h-full flex flex-col gap-3">
       {/* Toolbar */}
       <div className="flex items-center gap-2 flex-wrap">
-        {clubs.length > 1 && (
-          <Select value={clubFilter} onValueChange={handleClubChange}>
-            <SelectTrigger className="w-48 h-8 text-xs"><SelectValue placeholder="Chọn CLB" /></SelectTrigger>
-            <SelectContent>
-              {clubs.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        )}
         <Button size="sm" variant="outline" className="h-8 text-xs" onClick={fetchData} disabled={loading}>
           <RefreshCw className={`w-3.5 h-3.5 mr-1 ${loading ? "animate-spin" : ""}`} /> Làm mới
         </Button>

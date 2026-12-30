@@ -1,16 +1,22 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import DealerPayrollTabV2 from "./DealerPayrollTabV2";
 import DealerPtWageTab from "./DealerPtWageTab";
 
 const testState = vi.hoisted(() => ({
+  actor: '11111111-1111-4111-8111-111111111111',
   auth: { isAdmin: true, isClubAdmin: false, isClubOwner: false },
   rpc: vi.fn(),
 }));
 
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ ...testState.auth,
-  user: { id: '11111111-1111-4111-8111-111111111111' }, session: null }) }));
+  user: { id: testState.actor }, session: null }) }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: { rpc: (...args: unknown[]) => testState.rpc(...args) },
+}));
+
+vi.mock("./DealerPayrollTab", () => ({
+  default: ({ clubIds }: {clubIds: string[]}) => <div>Monthly {clubIds.join(',')}</div>,
 }));
 
 const clubs = [{ id: "club-1", name: "HSOP" }];
@@ -42,6 +48,54 @@ describe("DealerPtWageTab policy control", () => {
       }
       return Promise.resolve({ data: {}, error: null });
     });
+  });
+
+  it('waits for selection and clears PT policy when access to B disappears', async () => {
+    const both = [...clubs, { id: 'club-2', name: 'Test B' }];
+    const tab = (ids: string[], rows = both) => <DealerPtWageTab clubIds={ids} clubs={rows} />;
+    const view = render(tab(['club-1','club-2'], clubs));
+    expect(testState.rpc).not.toHaveBeenCalled();
+    view.rerender(tab(['club-1','club-2']));
+    expect(testState.rpc).not.toHaveBeenCalled();
+    Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:vi.fn()});
+    try {
+      fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
+      fireEvent.click(await screen.findByRole('option', { name: 'Test B' }));
+      await waitFor(() => expect(testState.rpc).toHaveBeenCalledWith('get_club_pt_wages', { p_club_id: 'club-2' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Bật tích lũy liên tục' }));
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      view.rerender(tab(['club-1']));
+      expect(screen.getByRole('combobox')).not.toHaveTextContent('Test B');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(testState.rpc).not.toHaveBeenCalledWith('get_club_pt_wages', { p_club_id: 'club-1' });
+    } finally { Reflect.deleteProperty(HTMLElement.prototype,'scrollIntoView'); }
+  });
+
+  it('keeps B across payroll tabs and clears the selection on account change', async () => {
+    const rows = [...clubs, { id: 'club-2', name: 'Test B' }];
+    const tab = () => <DealerPayrollTabV2 clubs={rows} clubIds={rows.map(c => c.id)} />;
+    const view = render(tab());
+    expect(testState.rpc).not.toHaveBeenCalled();
+    const actor = testState.actor;
+    Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:vi.fn()});
+    try {
+      fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
+      fireEvent.click(await screen.findByRole('option', { name: 'Test B' }));
+      await screen.findByText('Chưa có dealer part-time đang hoạt động');
+      fireEvent.mouseDown(screen.getByRole('tab', { name: /Full-time/ }), {button:0});
+      expect(await screen.findByText('Monthly club-2')).toBeInTheDocument();
+      fireEvent.mouseDown(screen.getByRole('tab', { name: /Part-time/ }), {button:0});
+      await screen.findByText('Chưa có dealer part-time đang hoạt động');
+      expect(testState.rpc.mock.calls.filter(([name]) => name === 'get_club_pt_wages')
+        .map(([,args]) => args.p_club_id)).toEqual(['club-2','club-2']);
+      testState.actor = 'another';
+      view.rerender(tab());
+      expect(screen.queryByRole('tab')).toBeNull();
+      expect(screen.getByRole('combobox')).not.toHaveTextContent('Test B');
+    } finally {
+      testState.actor = actor;
+      Reflect.deleteProperty(HTMLElement.prototype,'scrollIntoView');
+    }
   });
 
   it('withholds finalization and legacy payment from users without club authority', async () => {
