@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { FEATURES } from "@/lib/featureFlags";
 
@@ -7,12 +7,16 @@ export const personalBookingReads = FEATURES.bookingPersonalReads && FEATURES.ch
 
 export function useBookingSeen(
   list: RefObject<HTMLElement>, actor: string | undefined, club: string | undefined,
-  chat: string | undefined, messages: readonly unknown[],
+  chat: string | undefined, messages: readonly unknown[], onDenied?: () => void,
 ) {
   // The reader owns the queue. Pagination and realtime only change which DOM nodes we watch.
   const syncNodes = useRef<() => void>();
 
-  useEffect(() => {
+  const deny = useRef(onDenied);
+  useLayoutEffect(() => { deny.current = onDenied; }, [onDenied]);
+
+  // Retire the previous reader during commit, before a late response can affect a different chat.
+  useLayoutEffect(() => {
     if (!personalBookingReads || !actor || !club || !chat ||
         typeof IntersectionObserver === "undefined") return;
     const confirmed = new Set<string>();
@@ -39,6 +43,7 @@ export function useBookingSeen(
           active = false;
           waiting.clear();
           observe();
+          deny.current?.();
           return;
         }
         if (result.error || result.data !== true) throw new Error("seen_unverified");

@@ -2,6 +2,11 @@ import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {beforeEach,expect,it,vi} from 'vitest';
 import {BookingSupport} from './BookingSupport';
 
+import {useBookingSeen} from '@/hooks/useBookingSeen';
+vi.mock('@/hooks/useBookingSeen',async original=>{
+  const actual=await original<typeof import('@/hooks/useBookingSeen')>();
+  return {...actual,useBookingSeen:vi.fn(actual.useBookingSeen)};
+});
 const rpc=vi.hoisted(()=>vi.fn());
 vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc}}));
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
@@ -305,4 +310,22 @@ it.each(['complete','denied','repeated'])('checks intermediate support pages aft
    expect(screen.getByRole('alert')).toBeVisible();
  }
  expect(rpc.mock.calls.some(([name])=>name==='booking_support_act_v1')).toBe(false);
+});
+
+it('discards the customer queue on read denial and verifies club scope again on retry',async()=>{
+  render(<BookingSupport actor="agent"/>);
+  fireEvent.click(await screen.findByText('Lotus'));
+  fireEvent.click(await screen.findByText('Lan'));
+  await screen.findByText('Test guest');
+  const deny=vi.mocked(useBookingSeen).mock.calls.at(-1)?.[5];
+  expect(deny).toBeTypeOf('function');
+  act(()=>deny());
+  expect(screen.queryByText('Test guest')).toBeNull();
+  expect(screen.queryByText('Lan')).toBeNull();
+  expect(screen.queryByText('bookingSupport.claim')).toBeNull();
+  rpc.mockResolvedValueOnce({data:[]});
+  fireEvent.click(screen.getByText('chatInbox.retry'));
+  await waitFor(()=>expect(rpc.mock.calls.filter(([name])=>name==='booking_support_clubs_v1')).toHaveLength(2));
+  expect(screen.queryByText('Lotus')).toBeNull();
+  expect(rpc.mock.calls.some(([n])=>n==='booking_support_act_v1')).toBe(false);
 });

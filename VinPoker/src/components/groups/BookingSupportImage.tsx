@@ -7,7 +7,7 @@ import { useBookingSeen } from "@/hooks/useBookingSeen";
 import { supabase } from "@/integrations/supabase/client";
 import { CHAT_ATTACHMENT_BUCKET, privateChatAttachmentPath, privateChatAttachmentReference } from "@/lib/chatAttachment";
 
-type Scope = { actor: string; club: string; chat: string; message: string; incoming: boolean };
+type Scope = { actor: string; club: string; chat: string; message: string; incoming: boolean; onDenied?: () => void };
 
 export function BookingSupportImage(props: Scope) {
   return <ScopedImage key={JSON.stringify([props.actor,props.club,props.chat,props.message])} {...props}/>;
@@ -44,13 +44,16 @@ function ScopedImage(props: Scope) {
   </Dialog>;
 }
 
-function AuthorizedImage({actor, club, chat, message, incoming}: Scope) {
+function AuthorizedImage({actor, club, chat, message, incoming, onDenied}: Scope) {
   const { t } = useTranslation();
   const [image, setImage] = useState<{url:string; ids:string[]}>();
   const [failed, setFailed] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const [decoded, setDecoded] = useState(false);
-  useBookingSeen(container,actor,club,decoded && incoming && image ? chat : undefined,image?.ids ?? []);
+  useBookingSeen(container,actor,club,decoded && incoming && image ? chat : undefined,image?.ids ?? [],()=>{
+    setImage(undefined);setDecoded(false);setFailed(true);
+    onDenied?.();
+  });
 
   useEffect(() => {
     if (failed) return;
@@ -78,10 +81,11 @@ function AuthorizedImage({actor, club, chat, message, incoming}: Scope) {
       deadline = window.setTimeout(fail, 10000);
       try {
         if (!navigator.onLine || document.visibilityState !== "visible") return fail();
-        const {data, error} = await supabase.rpc("booking_support_image_v1" as never, {
+        const {data, error, status} = await supabase.rpc("booking_support_image_v1" as never, {
           p_actor:actor, p_club:club, p_chat:chat, p_message:message,
         } as never).abortSignal(signal);
         if (signal.aborted) return;
+        if (status===403 || error?.code==="42501") {fail();onDenied?.();return}
         if (error || typeof data !== "string") return fail();
         const path = privateChatAttachmentPath(privateChatAttachmentReference(data),{kind:"booking",id:chat});
         if (!path || (initialPath && initialPath !== path)) return fail();
