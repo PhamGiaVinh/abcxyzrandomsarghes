@@ -4010,3 +4010,9 @@ Tiếp theo b16b68dbc, cùng môi trường Windows và phiên bản công cụ 
 - Chạy VINPOKER_APPROVAL_TEST=1 với VINPOKER_OWNER_BUILD của b7d5e9901 và node tests/assistant/run-local.mjs --archived-owner-http. PostgreSQL 17.11, PostgREST 14.1 trên loopback, cashier-live-catalog-44958496021, 196 migration, hai lịch vô hiệu. Auth và Telegram mô phỏng, dữ liệu giả.
 - Trình duyệt 390, 820, 1440 px đọc bốn việc qua RPC thật, mở nguồn và chặn chủ CLB khác. Ở 1440 px đổi đích gửi rồi tải lại còn ba việc, lô gửi riêng biến mất và chiến dịch cần xem trước lại. Trang chỉ đọc. Chưa thử gửi thật, thiết bị thật, UAT hoặc production.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-d7f7868f4.sha256 gồm ba ảnh vp-owner-route-gjrhiI/approvals-*.png và archived-owner-http-20261230120235.log. SHA-256 của chỉ mục 1EAD4F4D9080052910E87E7F69FFD8B8E5D080E1796BE39733BD70B37F91CBE7.
+
+### VP-AI-07 · 30/12/2026 · eef6ca30d3a41646648e1e378ed185a99d8367a2
+
+- CSKH kiểm hai biên 06:00 theo múi giờ CLB như V2 và chỉ nhận bản tạo từ 07:00 ngày kế tiếp. Năm ca lỗi tái hiện trước sửa. Vitest digest đạt 393/394 lần đầu sau sửa, ca còn lại phụ thuộc lịch sử gọi mock. Sau khi tách lịch sử, chạy lại tệp thay đổi đạt 205/205, kế thừa 189 ca ở 18 tệp. tsc -p tsconfig.owner-digest.json trả 0.
+- Vite 5.4.19 build player và ops 1798607414486, giới hạn bộ nhớ nên tắt sourcemap và reportCompressedSize cục bộ. Chạy --archived-owner-http như đợt 06 trên build mới, PG17/PostgREST với 196 migration trong vp-ai-00-S97xzK. Đạt 390/820/1440 px, gồm lịch sử, danh sách việc, nguồn và xóa báo cáo khi bị từ chối. Auth và Telegram mô phỏng.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-eef6ca30d.sha256 gồm ảnh vp-owner-route-yQ63Sf và log archived-owner-http-20261230121118.log, period-*.log cho build, typecheck và Vitest. SHA-256 chỉ mục 99F8A3D00B29B3CFFB2CA8946484E0C8563C3B76319B79F2FCAE5D4CF4586BE3. Còn đối soát ba nguồn, thiết bị thực, UAT. Không thao tác production.
