@@ -137,7 +137,7 @@ export function createOwnerRuntime(
       const paid = orderSubset(job.paidOrders);
       const botOrders = orderSubset(job.botOrders);
       // Both counts refer to registrations created on the same business day.
-      // The delivery projection contains no reconciled financial contribution.
+      // The share measures registrations only, independently of F&B receipts.
       const registrationShare = job.orders == null || job.botOrders == null
         ? "Chưa đủ dữ liệu"
         : !withinOrders(job.botOrders) ? "Cần đối soát"
@@ -192,7 +192,7 @@ export function createOwnerRuntime(
         return "Telegram đã nhận phản hồi cho " + total + " tài khoản · Chỉ CSKH " + supportOnly +
           " · Chỉ tra cứu " + lookupOnly + " · Cả hai " + both;
       };
-      const contribution = foodRevenueLine(job.foodRevenue);
+      const contribution = foodRevenueLine(job.foodRevenue, job.foodMargins);
       // A prior-day booking can belong to today's tournament. Never divide by today's orders.
       const cohort = job.tourCohort;
       const tourLine = () => {
@@ -651,9 +651,10 @@ export function costLine(
 }
 
 type FoodAmounts = { sales: number; reversals: number; priorPeriodReversals: number };
+type FoodMargin = { cost: number; difference: number };
 function foodRevenueLine(revenue?: {
   bot: number; assisted: number; breakdown?: { bot: FoodAmounts; assisted: FoodAmounts };
-}) {
+}, margins?: { bot: FoodMargin; assisted: FoodMargin }) {
   const missing = "Đóng góp tài chính · Chưa có số đối soát trong bản tin";
   if (!revenue || !Number.isSafeInteger(revenue.bot) || !Number.isSafeInteger(revenue.assisted)) return missing;
   const money = (v: number) => (v < 0 ? "−" : "") + Math.abs(v).toLocaleString("vi-VN") + " ₫";
@@ -672,9 +673,17 @@ function foodRevenueLine(revenue?: {
   const line = (row: FoodAmounts, net: number) =>
     " · Thu " + money(row.sales) + " · Hủy " + money(row.reversals) +
     " · Trong đó thu kỳ trước " + money(row.priorPeriodReversals) + " · Còn " + money(net);
+  const verified = (row: FoodMargin, net: number) => row && Number.isSafeInteger(row.cost) &&
+    Number.isSafeInteger(row.difference) && BigInt(net) - BigInt(row.cost) === BigInt(row.difference);
+  const marginLine = (row: FoodMargin) =>
+    " · Giá vốn sau hoàn " + money(row.cost) + " · Chênh lệch " + money(row.difference);
+  const costs = margins && verified(margins.bot, bot) && verified(margins.assisted, assisted)
+    ? "\nBot tạo" + marginLine(margins.bot) + "\nNhân viên tạo có AI hỗ trợ" + marginLine(margins.assisted) +
+      "\nChưa trừ chi phí AI và vận hành"
+    : "\nChưa đối chiếu được giá vốn F&B";
   return "Doanh thu F&B theo nguồn tạo đơn\nBot tạo" + line(breakdown.bot, bot) +
     "\nNhân viên tạo có AI hỗ trợ" + line(breakdown.assisted, assisted) +
-    (breakdown.bot.reversals || breakdown.assisted.reversals ? "\nHủy đơn chưa xác nhận đã hoàn tiền" : "");
+    (breakdown.bot.reversals || breakdown.assisted.reversals ? "\nHủy đơn chưa xác nhận đã hoàn tiền" : "") + costs;
 }
 
 export function effortLine(

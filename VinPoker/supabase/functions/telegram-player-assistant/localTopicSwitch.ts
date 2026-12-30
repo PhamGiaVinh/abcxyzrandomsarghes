@@ -597,6 +597,9 @@ if (Deno.args[0] === "service") {
       "\nNhân viên tạo có AI hỗ trợ" + emptyFood) ||
       text.includes("Chưa có số đối soát trong bản tin")) throw Error("missing verified F&B totals");
     console.log("PASS owner message includes both verified zero F&B groups");
+    if (!text.includes("Chưa đối chiếu được giá vốn F&B") || text.includes("Giá vốn sau hoàn"))
+      throw Error("unavailable V2 food costs shown as verified");
+    console.log("PASS missing inventory evidence never becomes a zero margin in the private digest");
     if (!text.includes("Qua bot · Giải bắt đầu trong ngày · 0 khách · 0 đăng ký · 0 khách đã đến"))
       throw Error("missing verified empty tournament cohort");
     console.log("PASS same-revision tournament cohort in private Owner digest");

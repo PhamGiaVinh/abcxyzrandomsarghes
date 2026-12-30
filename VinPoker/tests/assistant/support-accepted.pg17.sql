@@ -355,6 +355,25 @@ BEGIN
    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  END;
  RESET ROLE;
+ DECLARE revenue jsonb:=public.assistant_owner_food_revenue(snap); actor_name text;
+ BEGIN
+   FOREACH actor_name IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+     IF has_function_privilege(actor_name,'public.assistant_owner_food_margin(uuid,date,integer,jsonb)','EXECUTE')
+       OR has_function_privilege(actor_name,'public.assistant_claim_before_food_margin(uuid,bigint)','EXECUTE')
+       OR has_function_privilege(actor_name,'public.assistant_owner_claim(uuid,bigint)','EXECUTE')<>(actor_name='service_role')
+     THEN RAISE EXCEPTION 'unexpected owner margin grant'; END IF;
+   END LOOP;
+   IF public.assistant_owner_food_margin(a,d,1,revenue) IS DISTINCT FROM
+     '{"bot":{"cost":-10000,"difference":-60000},"assisted":{"cost":0,"difference":0}}'::jsonb
+     OR public.assistant_owner_food_margin(b,d,1,revenue) IS NOT NULL
+     OR public.assistant_owner_food_margin(a,d,2,revenue) IS NOT NULL
+     OR public.assistant_owner_food_margin(a,d,1,jsonb_set(revenue,'{bot}','0')) IS NOT NULL
+   THEN RAISE EXCEPTION 'wrong delivery scope, aggregate or receipts'; END IF;
+   UPDATE public.assistant_daily_optins SET digest_v2_enabled=false WHERE club_id=a;
+   IF NOT FOUND OR public.assistant_owner_food_margin(a,d,1,revenue) IS NOT NULL
+   THEN RAISE EXCEPTION 'margin despite V2 opt-out'; END IF;
+   RAISE SQLSTATE 'Z0071';
+ EXCEPTION WHEN SQLSTATE 'Z0071' THEN NULL; END;
  IF (SELECT public.assistant_owner_tour_cohort(operating_sources,digest_v2#>'{content_payload,metrics}')
      FROM public.assistant_owner_support_days WHERE club_id=a AND business_day=d AND revision=1)
     IS DISTINCT FROM '{"guests":2,"registrations":3,"attended":1}'::jsonb

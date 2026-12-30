@@ -499,6 +499,44 @@ Deno.test("Owner keeps tournament start cohorts separate from daily orders and w
   }
 });
 
+Deno.test("Owner shows signed costs and differences only with both reconciled sources", async () => {
+  const breakdown = {
+    bot: { sales: 0, reversals: 70000, priorPeriodReversals: 70000 },
+    assisted: { sales: 30000, reversals: 0, priorPeriodReversals: 0 },
+  };
+  const bot = { cost: -10000, difference: -60000 };
+  const assisted = { cost: 19000, difference: 11000 };
+  for (const margins of [
+    { bot, assisted }, undefined, null, { bot }, { assisted }, { bot: null, assisted },
+    { bot: { ...bot, cost: "−10000" }, assisted }, { bot: { ...bot, cost: 10000 }, assisted },
+    { bot, assisted: { ...assisted, difference: 11001 } },
+    { bot, assisted: { cost: 19000.5, difference: 10999.5 } },
+    { bot, assisted: { cost: 1e16, difference: 30000 - 1e16 } },
+  ]) {
+    const f = fixture("ok", { foodRevenue: { bot: -70000, assisted: 30000, breakdown }, foodMargins: margins });
+    f.enable();
+    if (await f.runtime.dispatch() !== "accepted" || f.sends.length !== 1) throw Error("delivery");
+    const text = f.sends[0];
+    if (!text.includes("Còn −70.000 ₫") || !text.includes("Còn 30.000 ₫") ||
+      !text.endsWith("&supportRevision=1#support-day") || text.length > 4096) throw Error("lost receipts");
+    if (margins?.bot === bot && margins.assisted === assisted) {
+      for (const part of [
+        "Bot tạo · Giá vốn sau hoàn −10.000 ₫ · Chênh lệch −60.000 ₫",
+        "Nhân viên tạo có AI hỗ trợ · Giá vốn sau hoàn 19.000 ₫ · Chênh lệch 11.000 ₫",
+        "Chưa trừ chi phí AI và vận hành",
+      ]) if (!text.includes(part)) throw Error("missing signed food margin");
+    } else if (!text.includes("Chưa đối chiếu được giá vốn F&B") || text.includes("Chênh lệch")) {
+      throw Error("unverified margin");
+    }
+  }
+  for (const revenue of [undefined, {bot:-70000,assisted:30000}, {bot:-70000,assisted:30000,breakdown:null}]) {
+    const f=fixture("ok",{foodRevenue:revenue,foodMargins:{bot,assisted}});
+    f.enable();
+    await f.runtime.dispatch();
+    if (f.sends[0].includes("Giá vốn sau hoàn")) throw Error("margin without receipts");
+  }
+});
+
 Deno.test("Owner distinguishes cancelled sales from no receipts and isolates prior-period deductions", async () => {
   const bot = { sales:0, reversals:15000, priorPeriodReversals:15000 };
   const assisted = { sales:30000, reversals:30000, priorPeriodReversals:0 };
