@@ -48,46 +48,83 @@ async function request(name:Rpc,args:Record<string,unknown>={}){
   }finally{clearTimeout(timer)}
 }
 
-type SupportProps={actor?:string;onAccess?:(available:boolean)=>void;visible?:boolean};
+type SupportProps={tabActive?:boolean;actor?:string;onAccess?:(available:boolean)=>void;visible?:boolean};
 export function BookingSupport(props:SupportProps){
   return <SupportInbox key={props.actor} {...props}/>;
 }
 
-function SupportInbox({actor,onAccess,visible=true}:SupportProps){
+function SupportInbox({actor,onAccess,tabActive=true,visible=true}:SupportProps){
   const [attempt,reload]=useState(0);
   const {t}=useTranslation();
   const [list,setList]=useState<z.infer<typeof clubs>>([]);
   const [club,setClub]=useState('');
   const [error,setError]=useState(false);
-  useEffect(()=>{
-    let active=true;
-    setError(false);
-    request('booking_support_clubs_v1').then(value=>{
-      if(!active)return;
-      const rows=clubs.parse(value);
-      setList(rows);
-      onAccess?.(rows.length>0);
-      if(rows.length===1)setClub(rows[0].id);
-    }).catch(()=>{if(active){setError(true);onAccess?.(false)}});
-    return ()=>{active=false};
-  },[attempt,onAccess]);
-  if(error)return <div hidden={!visible}>
+  const [verified,setVerified]=useState(false);
+  const requireChoice=useRef(false);
+  useLayoutEffect(()=>{
+    if(!tabActive){setVerified(false);return}
+    let version=0;
+    const check=async()=>{
+      const current=++version;
+      setVerified(false);
+      if(onAccess&&document.hidden)return;
+      setError(false);
+      try{
+        if(!navigator.onLine)throw new TemporarySupportError();
+        const rows=clubs.parse(await request('booking_support_clubs_v1'));
+        if(version!==current)return;
+        // Once a club was selected or a choice offered, never switch clubs implicitly.
+        const auto=rows.length===1&&!requireChoice.current;
+        if(rows.length)requireChoice.current=true;
+        setClub(previous=>rows.some(row=>row.id===previous)?previous:auto?rows[0].id:'');
+        setList(rows);
+        setVerified(true);
+        onAccess?.(rows.length>0);
+      }catch(cause){
+        if(version!==current)return;
+        if(!(cause instanceof TemporarySupportError)){setClub('');setList([])}
+        setError(true);
+        onAccess?.(false);
+      }
+    };
+    void check();
+    // Embedded inbox discovery stays available even with no active queue.
+    // Standalone queues already listen for reconnects inside ClubQueue.
+    if(onAccess){
+      window.addEventListener('online',check);
+      window.addEventListener('offline',check);
+      document.addEventListener('visibilitychange',check);
+    }
+    return ()=>{
+      version++;
+      window.removeEventListener('online',check);
+      window.removeEventListener('offline',check);
+      document.removeEventListener('visibilitychange',check);
+    };
+  },[attempt,onAccess,tabActive]);
+  const ready=verified&&tabActive&&visible&&!error;
+  return <>
+  {tabActive&&visible&&!verified&&!error&&<p role="status">{t('bookingSupport.loading')}</p>}
+  {error&&<div hidden={onAccess?!tabActive:!visible}>
     <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
-      <p className="text-sm text-foreground">{t('bookingSupport.unavailable')}</p>
+      <p className="text-sm text-foreground">{t('bookingSupport.accessError')}</p>
       <Button className="min-h-11" variant="outline" onClick={()=>reload(n=>n+1)}>{t('chatInbox.retry')}</Button>
     </div>
-  </div>;
-  if(!list.length)return null;
-  return <section hidden={!visible} className="mb-5 space-y-3 rounded-xl border bg-card p-3">
-    {!onAccess&&<h2 className="flex items-center gap-2 font-semibold"><Inbox className="size-5 text-primary"/>{t('bookingSupport.title')}</h2>}
-    {list.length===1?<p className="text-sm font-semibold text-muted-foreground [overflow-wrap:anywhere]">{list[0].name}</p>:
-    <div className="flex flex-wrap gap-2">{list.map(c=><Button className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]" type="button" key={c.id} aria-pressed={club===c.id}
-      variant={club===c.id?'default':'outline'} onClick={()=>setClub(c.id)}>{c.name}</Button>)}</div>}
-    {club&&<ClubQueue visible={visible} actor={actor} key={club} club={club} onDenied={()=>{setClub('');setList([]);setError(true)}}/>}
-  </section>;
+  </div>}
+  {list.length>0&&<section hidden={!ready} className="mb-5 space-y-3 rounded-xl border bg-card p-3">
+    {ready&&<>
+      {!onAccess&&<h2 className="flex items-center gap-2 font-semibold"><Inbox className="size-5 text-primary"/>{t('bookingSupport.title')}</h2>}
+      {!club&&<p className="text-sm font-medium text-foreground">{t('bookingSupport.chooseClub')}</p>}
+      {list.length===1&&club?<p className="text-sm font-semibold text-muted-foreground [overflow-wrap:anywhere]">{list[0].name}</p>:
+      <div className="flex flex-wrap gap-2">{list.map(c=><Button className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]" type="button" key={c.id} aria-pressed={club===c.id}
+        variant={club===c.id?'default':'outline'} onClick={()=>setClub(c.id)}>{c.name}</Button>)}</div>}
+    </>}
+    {club&&<ClubQueue embedded={!!onAccess} visible={ready} actor={actor} key={club} club={club} onDenied={()=>{setClub('');setList([]);setError(true);onAccess?.(false)}}/>}
+  </section>}
+  </>;
 }
 
-function ClubQueue({club,actor,visible,onDenied}:{club:string;actor?:string;visible:boolean;onDenied:()=>void}){
+function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club:string;actor?:string;visible:boolean;onDenied:()=>void}){
   const {t,i18n}=useTranslation();
   const dateFormat=useMemo(()=>new Intl.DateTimeFormat(i18n?.language,{dateStyle:'short',timeStyle:'medium'}),[i18n?.language]);
   const [filter,setFilter]=useState<'mine'|'new'|'working'|'waiting'|'history'|'unread'>();
@@ -219,12 +256,14 @@ function ClubQueue({club,actor,visible,onDenied}:{club:string;actor?:string;visi
     };
     check();
     const timer=window.setInterval(check,15000);
-    window.addEventListener('online',check);window.addEventListener('offline',check);
-    document.addEventListener('visibilitychange',check);
+    if(!embedded){
+      window.addEventListener('online',check);window.addEventListener('offline',check);
+      document.addEventListener('visibilitychange',check);
+    }
     return ()=>{mounted.current=false;epoch.current++;clearInterval(timer);
       window.removeEventListener('online',check);window.removeEventListener('offline',check);
       document.removeEventListener('visibilitychange',check)};
-  },[refresh,visible]);
+  },[refresh,visible,embedded]);
   function open(chat:string){
     if(locked.current)return;
     if(selected&&body.trim()&&item?.mine){

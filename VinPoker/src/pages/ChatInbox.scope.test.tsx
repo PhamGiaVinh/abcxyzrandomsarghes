@@ -83,6 +83,8 @@ it('leaves a player with no work access directly in their personal bookings',asy
   h.support.mockReset().mockResolvedValue({data:[]});
   const mounted=render(view());
   try{
+    expect(h.support).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Open booking tab'));
     await screen.findByText('PRIVATE BOOKING');
     expect(screen.queryByText('inboxSpaces.reception')).toBeNull();
     expect(screen.queryByText('bookingSupport.title')).toBeNull();
@@ -96,6 +98,7 @@ it('shows an empty personal list when all chats belong to reception',async()=>{
   h.read.mockImplementation(table=>table==='booking_chats'?{data:[{...booking,player_id:'friend-a'}],error:null}:packet(table));
   const mounted=render(view());
   try{
+    fireEvent.click(screen.getByText('Open booking tab'));
     fireEvent.click(await screen.findByRole('button',{name:'inboxSpaces.myBookings'}));
     expect(screen.getByText('chatInbox.noBookings')).toBeVisible();
     expect(mounted.container.querySelectorAll('a[href^="/chat/"]')).toHaveLength(0);
@@ -306,4 +309,69 @@ it('offers a separate workspace only to an actor with current club access',async
   await act(async()=>old.resolve({data:[booking],error:null}));
   expect(mounted.container.querySelector('a[href^="/chat/tour-a"]')).toBeNull();
  });
+it('keeps retry visible alongside personal bookings after a failed club lookup',async()=>{
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{bookingSupport:true});
+  const id='00000000-0000-4000-8000-000000000001';
+  h.support.mockReset().mockResolvedValueOnce({status:503,error:{message:'offline'}})
+    .mockImplementation(async name=>name==='booking_support_clubs_v1'
+      ?{data:[{id,name:'Lotus',owner:false}]}:{data:{club:id,owner:false,agents:[],items:[]}});
+  const mounted=render(view());
+  try{
+    fireEvent.click(screen.getByText('Open booking tab'));
+    await screen.findByText('PRIVATE BOOKING');
+    expect(screen.queryByText('Lotus')).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'chatInbox.retry'}));
+    await screen.findByText('bookingSupport.empty');
+    expect(screen.queryByText('PRIVATE BOOKING')).toBeNull();
+    expect(h.support.mock.calls.map(([name])=>name)).toEqual(['booking_support_clubs_v1','booking_support_clubs_v1','booking_support_queue_v1']);
+    expect(h.write).not.toHaveBeenCalled();
+  }finally{mounted.unmount();Object.assign(FEATURES,flags)}
+});
+it('rechecks newly delegated support access on return and drops removed clubs',async()=>{
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{bookingSupport:true});
+  const id='00000000-0000-4000-8000-000000000001',other='00000000-0000-4000-8000-000000000002';
+  let clubs:{id:string;name:string;owner:boolean}[]=[];
+  h.support.mockReset().mockImplementation(async (name,args)=>name==='booking_support_clubs_v1'
+    ?{data:clubs}:{data:{club:args.p_club,owner:false,agents:[],items:[]}});
+  const mounted=render(view());
+  const hidden=vi.spyOn(document,'hidden','get');
+  try{
+    fireEvent.click(screen.getByText('Open booking tab'));
+    await screen.findByText('PRIVATE BOOKING');
+    clubs=[{id,name:'Lotus',owner:false},{id:other,name:'River',owner:false}];
+    fireEvent(window,new Event('online'));
+    fireEvent.click(await screen.findByText('Lotus'));
+    await screen.findByText('bookingSupport.empty');
+    hidden.mockReturnValue(true);fireEvent(document,new Event('visibilitychange'));
+    clubs=clubs.slice(1);
+    hidden.mockReturnValue(false);fireEvent(document,new Event('visibilitychange'));
+    await waitFor(()=>expect(screen.queryByText('Lotus')).toBeNull());
+    expect(await screen.findByRole('button',{name:'River'})).toHaveAttribute('aria-pressed','false');
+    expect(h.support.mock.calls.filter(([name])=>name==='booking_support_queue_v1')).toHaveLength(1);
+    fireEvent.click(screen.getByText('River'));
+    await screen.findByText('bookingSupport.empty');
+    expect(h.support.mock.calls.at(-1)?.[1]).toMatchObject({p_club:other});
+    expect(h.write).not.toHaveBeenCalled();
+  }finally{hidden.mockRestore();mounted.unmount();Object.assign(FEATURES,flags)}
+});
+it('ignores an older club grant that arrives after access has been withdrawn',async()=>{
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{bookingSupport:true});
+  const id='00000000-0000-4000-8000-000000000001';
+  let finish!:(response:unknown)=>void;
+  h.support.mockReset().mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve})).mockResolvedValue({data:[]});
+  const mounted=render(view());
+  try{
+    fireEvent.click(screen.getByText('Open booking tab'));
+    await waitFor(()=>expect(h.support).toHaveBeenCalledTimes(1));
+    fireEvent(window,new Event('online'));
+    await screen.findByText('PRIVATE BOOKING');
+    await act(async()=>{finish({data:[{id,name:'Former club',owner:false}]})});
+    expect(screen.queryByText('Former club')).toBeNull();
+    expect(screen.queryByText('bookingSupport.title')).toBeNull();
+    expect(h.support.mock.calls.map(([name])=>name)).toEqual(['booking_support_clubs_v1','booking_support_clubs_v1']);
+  }finally{mounted.unmount();Object.assign(FEATURES,flags)}
+});
 });

@@ -2439,6 +2439,8 @@
     "reception": "Reception"
   },
   "bookingSupport": {
+    "chooseClub": "Choose a club to open its support inbox",
+    "accessError": "Couldn’t verify access to club support.",
     "find": "Guest, event or agent",
     "noMatch": "No matches in this view.",
     "claimTaken": "A colleague has already claimed this request.",
