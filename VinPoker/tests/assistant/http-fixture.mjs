@@ -329,7 +329,11 @@ export async function httpFixture(
             retry: retry ? {queued,text:retryText,uncertainText,dispatch} : null,
             read: async (method, payload, denied) => {
               const replyCall = retry && ["assistant_case_messages","assistant_staff_send","assistant_case_action"].includes(method);
-              if (replyCall) {
+              if (approvals && ["assistant_tour_agenda","assistant_decide_agenda"].includes(method)) {
+                if (denied || payload.p_club!=="92000000-0000-4000-8000-000000000001" ||
+                  (method==="assistant_decide_agenda" && (payload.p_revision!==1 || !["approve","publish"].includes(payload.p_action))))
+                  throw Error("unexpected agenda scope");
+              } else if (replyCall) {
                 if (denied || payload.p_club!=="92000000-0000-4000-8000-000000000001" ||
                   (method==="assistant_case_action" && payload.p_action!=="take") ||
                   (method==="assistant_staff_send" && ![retryText,uncertainText].includes(payload.p_text))) throw Error("unexpected reply scope");
@@ -346,6 +350,12 @@ export async function httpFixture(
               return {status:result.status, data:result.status===204 ? null : await result.json()};
             },
           });
+          if (approvals && sql(`SELECT count(*) FROM public.assistant_agenda_publications p
+            JOIN public.assistant_agenda_reviews r ON r.proposal=p.proposal AND r.reviewer=p.publisher AND r.decision='approve'
+            JOIN public.assistant_agenda_versions v ON v.id=p.proposal AND v.actor<>r.reviewer AND v.revision=1
+            JOIN public.tournaments t ON t.id=(p.receipt#>>'{tournaments,0,tournament_id}')::uuid
+              AND t.club_id=v.club_id AND t.name='TEST event'
+            WHERE v.club_id='92000000-0000-4000-8000-000000000001'`).trim()!=="1") throw Error("missing Owner agenda publication");
           if (retry && queued().length!==1) throw Error("missing or duplicate browser reply");
         }
         if(phase==="offer" && sql("SELECT count(*) FROM public.assistant_support_cases WHERE bot_id IN (721,722)").trim()!=="0")

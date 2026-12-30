@@ -1,5 +1,9 @@
 {
   "ownerApproval": {
+    "creator": "작성자",
+    "reviewer": "검토자",
+    "publishedIds": "게시된 토너먼트 ID",
+    "agendaAudience": "클럽 일정에 표시됩니다.",
     "title": "현재 승인 항목",
     "open": "대기 항목 보기",
     "reload": "새로고침",

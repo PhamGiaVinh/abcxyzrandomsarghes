@@ -1,5 +1,9 @@
 {
   "ownerApproval": {
+    "creator": "Created by",
+    "reviewer": "Reviewed by",
+    "publishedIds": "Published tournament IDs",
+    "agendaAudience": "These tournaments appear on the club calendar.",
     "title": "Current approvals",
     "open": "View pending work",
     "reload": "Reload",

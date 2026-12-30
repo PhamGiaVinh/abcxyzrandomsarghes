@@ -1,5 +1,9 @@
 {
   "ownerApproval": {
+    "creator": "作成者",
+    "reviewer": "承認者",
+    "publishedIds": "公開済みの大会ID",
+    "agendaAudience": "クラブの大会カレンダーに掲載されます。",
     "title": "現在の承認事項",
     "open": "未処理の項目を表示",
     "reload": "再読み込み",

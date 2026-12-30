@@ -30,9 +30,20 @@ const version = z.object({
     tournaments:z.array(z.object({ok:z.literal(true),tournament_id:id,club_id:id})),
   }).nullable(),
 });
-type Props = {club:string; viewer:string; rows:ScheduleRow[]; disabled:boolean; onPublished:()=>void; onStaff?:(club:string)=>void};
+type InboxReview = {
+  id:string; revision:string; creator?:string; deadline?:string; source:string; stage:string;
+  onDenied:()=>void;
+  onChanged:(ids:string[])=>void;
+};
+type Props = {inbox?:InboxReview; club:string; viewer:string; rows:ScheduleRow[]; disabled:boolean; onPublished:()=>void; onStaff?:(club:string)=>void};
 type Action = "save"|"approve"|"reject"|"publish";
 type Agenda = z.infer<typeof scope> & {draft?:z.infer<typeof version>};
+
+// The two RPCs may serialize one timestamptz in different zones. Date.parse loses sub-millisecond precision.
+function sameDeadline(value:string, expected?:string) {
+  const fraction=(time:string)=>(time.match(/\.(\d+)/)?.[1]??"").replace(/0+$/,"");
+  return !!expected && Date.parse(value)===Date.parse(expected) && fraction(value)===fraction(expected);
+}
 
 function decode(data:unknown,club:string,viewer:string):Agenda {
   const meta=scope.parse(data);
@@ -49,10 +60,10 @@ function decode(data:unknown,club:string,viewer:string):Agenda {
 }
 
 export function AgendaReview(props:Props) {
-  return <Panel key={props.club+props.viewer} {...props}/>;
+  return <Panel key={props.club+props.viewer+(props.inbox?.id??"")} {...props}/>;
 }
 
-function Panel({club,viewer,rows,disabled,onPublished,onStaff}:Props) {
+function Panel({club,viewer,rows,disabled,onPublished,onStaff,inbox}:Props) {
   const {t,i18n}=useTranslation();
   const [state,setState]=useState<Agenda>();
   const [deadline,setDeadline]=useState("");
@@ -62,6 +73,8 @@ function Panel({club,viewer,rows,disabled,onPublished,onStaff}:Props) {
   const lock=useRef(false);
   const active=useRef(false);
   const pending=useRef("");
+  const pinned=useRef(inbox);
+  pinned.current=inbox;
   const refresh=useRef(onPublished);
   refresh.current=onPublished;
   function reload() {
@@ -74,10 +87,23 @@ function Panel({club,viewer,rows,disabled,onPublished,onStaff}:Props) {
     let stale=false;
     async function load(){
       try {
-        const {data,error}=await supabase.rpc("assistant_tour_agenda" as never,{p_club:club} as never);
+        const {data,error,status}=await supabase.rpc("assistant_tour_agenda" as never,{p_club:club} as never);
+        if (stale) return;
+        const expected=pinned.current;
+        if (expected && (status===403 || status===401 || error?.code==="42501")) return expected.onDenied();
         if (error) throw Error();
         const next=decode(data,club,viewer);
-        if (stale) return;
+        if (expected) {
+          const v=next.draft;
+          if (!next.owner || !v || v.id!==expected.id || String(v.revision)!==expected.revision ||
+            v.actor!==expected.creator || v.source!==expected.source || !sameDeadline(v.expires_at,expected.deadline) ||
+            v.expired || (v.reviewer && v.reviewer!==viewer)) throw Error();
+          if (v.receipt || v.decision==="reject" || (expected.stage==="review" && v.decision==="approve")) {
+            expected.onChanged(v.receipt?.tournaments.map(t=>t.tournament_id)??[]);
+            return;
+          }
+          if (expected.stage==="publish" && v.decision!=="approve") throw Error();
+        }
         setState(next);
         if (next.draft?.receipt && pending.current===next.draft.id) {
           pending.current="";
@@ -110,7 +136,9 @@ function Panel({club,viewer,rows,disabled,onPublished,onStaff}:Props) {
     try {
       const args=save ? {p_club:club,p_expected:state.revision,p_id:request,p_rows:rows,p_expires:new Date(expires).toISOString()}
         : {p_club:club,p_id:request,p_revision:state.revision,p_action:action};
-      const {data,error}=await supabase.rpc((save?"assistant_propose_agenda":"assistant_decide_agenda") as never,args as never);
+      const {data,error,status}=await supabase.rpc((save?"assistant_propose_agenda":"assistant_decide_agenda") as never,args as never);
+      if (!active.current) return;
+      if (inbox && (status===403 || status===401 || error?.code==="42501")) return inbox.onDenied();
       if (error) throw Error();
       const result=version.parse(data);
       if (result.club_id!==club || result.id!==request || result.revision!==state.revision+Number(save) ||
@@ -138,6 +166,7 @@ function Panel({club,viewer,rows,disabled,onPublished,onStaff}:Props) {
       <p role="status" className="font-medium text-primary">{t("tourAgenda."+label,{revision:state.revision})}</p>
       {draft && <>
         <p className="break-words text-xs text-muted-foreground">{t("tourAgenda.until",{time:fmt(draft.expires_at),zone:state.zone})}</p>
+        {inbox && draft.reviewer && <p className="break-all text-xs">{t("ownerApproval.reviewer")} · {draft.reviewer}</p>}
         <ol className="divide-y divide-border">
           {draft.rows.map((row,i)=><li key={i} className="space-y-1 break-words py-2">
             <div className="flex flex-wrap justify-between gap-x-3">

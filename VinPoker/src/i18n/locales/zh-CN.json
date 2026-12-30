@@ -1,5 +1,9 @@
 {
   "ownerApproval": {
+    "creator": "创建人",
+    "reviewer": "审核人",
+    "publishedIds": "已发布的赛事编号",
+    "agendaAudience": "赛事将在俱乐部日历上显示。",
     "title": "当前审批",
     "open": "查看待审批事项",
     "reload": "重新加载",

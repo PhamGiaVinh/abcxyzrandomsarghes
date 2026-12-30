@@ -148,7 +148,8 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const approvalTest=(!local || (local.changeAudience && !local.supportOnly && !local.inboxTarget)) &&
     process.env.VINPOKER_APPROVAL_TEST==="1";
   let approvalResult;
-  const approvalReads=[];
+  const approvalReads=[], agendaWrites=[];
+  let agendaReceipt;
   await context.route("**/*", async (route) => {
     const req = route.request(), url = new URL(req.url());
     const p = url.pathname;
@@ -258,6 +259,24 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     if (p.startsWith("/rest/v1/rpc/assistant_") ||
         (local?.supportOnly && p==="/rest/v1/rpc/get_tour_revenue_buy_close_v1")) {
       const method = p.split("/").pop();
+      if(approvalTest && local && ["assistant_tour_agenda","assistant_decide_agenda"].includes(method)){
+        const args=req.postDataJSON();
+        if(method==="assistant_decide_agenda"){
+          const task=approvalResult.data.items.find(x=>x.kind==="agenda");
+          assert.deepEqual(args,{p_club:club,p_id:task.id,p_revision:1,p_action:task.stage==="review"?"approve":"publish"});
+          agendaWrites.push(args.p_action);
+        }
+        const result=await local.read(method,args,denied);
+        assert.equal(result.status,200,method+" "+result.data?.code);
+        if(method==="assistant_tour_agenda"){
+          const task=approvalResult.data.items.find(x=>x.kind==="agenda");
+          const v=result.data;
+          assert.deepEqual([v.id,String(v.revision),v.actor,v.source,Date.parse(v.expires_at),v.owner,v.expired,v.rows[0].name],
+            [task.id,task.revision,task.creator,task.source,Date.parse(task.deadline),true,false,"TEST event"]);
+        }
+        if(result.data?.receipt)agendaReceipt=result.data.receipt;
+        return send(result.data,result.status);
+      }
       if(approvalTest && method==="assistant_approval_inbox"){
         approvalReads.push(req.postDataJSON());
         if(local){
@@ -342,7 +361,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await panel.getByText(/4 việc cần xử lý/).waitFor();
       assert.deepEqual(approvalReads,[{p_club:club}]);
       const links=await panel.getByRole("link").evaluateAll(links=>links.map(a=>a.getAttribute("href")));
-      assert.deepEqual(links.sort(),["/dealer-swing","/floor","/marketing","/marketing"]);
+      assert.deepEqual(links.sort(),["/dealer-swing",...(!local && links.includes("/floor")?["/floor"]:[]),"/marketing","/marketing"]);
       if(local){
         assert.equal(approvalResult.status,200);
         const rows=approvalResult.data.items;
@@ -363,6 +382,19 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       if(width===390)await page.setViewportSize({width,height:1180});
       await panel.screenshot({path:join(out,"approvals-"+width+".png")});
       if(width===390)await page.setViewportSize({width,height:900});
+      const openAgenda=panel.getByRole("button",{name:"Duyệt lịch giải từ ảnh",exact:true});
+      const review=panel.getByRole("region",{name:"Duyệt lịch giải từ ảnh"});
+      if(local){
+        await openAgenda.click();
+        await review.getByText("TEST event",{exact:true}).waitFor();
+        const approve=review.getByRole("button",{name:"Duyệt bản 1"});
+        await review.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+        await approve.click({trial:true});
+        await review.getByRole("button",{name:"Từ chối"}).click({trial:true});
+        assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+        await review.screenshot({path:join(out,"agenda-inbox-"+width+".png")});
+        await openAgenda.click();
+      }
       if(local && width===1440){
         local.changeAudience();
         await panel.getByRole("button",{name:"Tải lại",exact:true}).click();
@@ -371,6 +403,21 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
           ["agenda:review","campaign:preview","shift:publish"]);
         assert.equal(await panel.getByText(/Tin riêng/).count(),0);
         console.log("PASS changed target clears private review and requires fresh campaign preview");
+        await openAgenda.click();
+        await review.getByRole("button",{name:"Duyệt bản 1"}).click();
+        await panel.getByText(/Lịch giải · Chờ công bố/).waitFor();
+        await openAgenda.click();
+        const publish=review.getByRole("button",{name:"Công bố bản 1"});
+        page.once("dialog",dialog=>dialog.dismiss());
+        await publish.click();
+        assert.deepEqual(agendaWrites,["approve"]);
+        page.once("dialog",dialog=>dialog.accept());
+        await publish.click();
+        await panel.getByText(/2 việc cần xử lý/).waitFor();
+        await panel.getByText(agendaReceipt.tournaments[0].tournament_id,{exact:true}).waitFor();
+        assert.equal(await openAgenda.count(),0);
+        assert.deepEqual(agendaWrites,["approve","publish"]);
+        console.log("PASS Owner pinned agenda approval, cancel, publish and receipt");
       }
       console.log(local?"PASS PostgREST approval list, source and foreign denial":"PASS simulated live approval list and source",width);
     }

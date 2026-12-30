@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
+import { AgendaReview, agendaEnabled } from "@/components/floor/AgendaReview";
 
 const uuid=z.string().uuid();
 const instant=z.string().datetime({offset:true});
@@ -20,9 +21,15 @@ export default function OwnerApprovals(props:Props) {
 
 function Inbox({club,viewer,name,onDenied}:Props) {
   const {t,i18n}=useTranslation();
+  const [selected,setSelected]=useState("");
+  const [receipt,setReceipt]=useState<string[]>([]);
+  function reload(ids:string[]=[]){
+    setSelected("");setReceipt(ids);setFailure(false);setResult(undefined);setAttempt(n=>n+1);
+  }
   const [attempt,setAttempt]=useState(0);
   const [result,setResult]=useState<z.infer<typeof response>>();
   const [failure,setFailure]=useState(false);
+  function denied(){setResult(undefined);setFailure(true);setSelected("");setReceipt([]);onDenied();}
   const loading=attempt>0 && !failure && !result;
   useEffect(()=>{
     if (!attempt) return;
@@ -61,7 +68,7 @@ function Inbox({club,viewer,name,onDenied}:Props) {
       }catch{clear();}
     }
     void load();
-    const hide=()=>{if(document.hidden){active=false;setAttempt(0);setResult(undefined);setFailure(false);}};
+    const hide=()=>{if(document.hidden){active=false;setSelected("");setReceipt([]);setAttempt(0);setResult(undefined);setFailure(false);}};
     document.addEventListener("visibilitychange",hide);
     return ()=>{active=false;window.clearTimeout(timer);document.removeEventListener("visibilitychange",hide);};
   },[club,viewer,attempt,onDenied]);
@@ -70,13 +77,17 @@ function Inbox({club,viewer,name,onDenied}:Props) {
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="min-w-0 break-words font-semibold">{t("ownerApproval.title")} · {name}</h2>
       <button className="min-h-11 rounded-lg border border-primary/40 px-3 text-primary disabled:opacity-60"
-        type="button" disabled={loading} onClick={()=>{setFailure(false);setResult(undefined);setAttempt(n=>n+1);}}>
+        type="button" disabled={loading} onClick={()=>reload()}>
         {t(loading?"ownerApproval.loading":attempt?"ownerApproval.reload":"ownerApproval.open")}
       </button>
     </div>
     {failure && <p role="alert">{t("ownerApproval.unavailable")}</p>}
     {result && <>
       <p role="status">{result.items.length?t("ownerApproval.total",{n:result.items.length}):t("ownerApproval.empty")} · {time(result.as_of)}</p>
+      {receipt.length>0 && <div className="break-all rounded-lg border border-white/10 p-3">
+        <p>{t("ownerApproval.publishedIds")}</p>
+        {receipt.map(id=><code key={id} className="block text-xs">{id}</code>)}
+      </div>}
       {!!result.items.length && <p className="text-muted-foreground">{t("ownerApproval.checkClub")}</p>}
       <ul className="divide-y divide-white/10">{result.items.map(row=>
         <li key={row.kind+row.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
@@ -89,12 +100,24 @@ function Inbox({club,viewer,name,onDenied}:Props) {
               <summary className="cursor-pointer py-2 text-muted-foreground">{t("ownerApproval.source")}</summary>
               <p className="break-all">{row.source} · {row.revision}</p>
               <code className="block break-all text-xs">{row.id}</code>
+              {row.creator && <p className="break-all">{t("ownerApproval.creator")} · {row.creator}</p>}
               {row.post_id && row.post_id!==row.id && <code className="block break-all text-xs">{row.post_id}</code>}
             </details>
           </div>
-          <a className="inline-flex min-h-11 items-center text-primary underline" href={routes[row.kind]}>
+          {row.kind==="agenda" && agendaEnabled(club) ? <>
+            <button type="button" aria-expanded={selected===row.id}
+              className="min-h-11 text-primary underline" onClick={()=>setSelected(selected===row.id?"":row.id)}>
+              {t("tourAgenda.title")}
+            </button>
+            {selected===row.id && <div className="w-full min-w-0 [overflow-wrap:anywhere]">
+              <p className="pb-2 text-xs text-muted-foreground">{t("ownerApproval.agendaAudience")}</p>
+              <AgendaReview club={club} viewer={viewer} rows={[]} disabled={false}
+                inbox={{id:row.id,revision:row.revision,creator:row.creator,deadline:row.deadline,
+                  source:row.source,stage:row.stage,onDenied:denied,onChanged:reload}} onPublished={reload}/>
+            </div>}
+          </> : <a className="inline-flex min-h-11 items-center text-primary underline" href={routes[row.kind]}>
             {t("ownerApproval.go")} · {t("ownerApproval."+row.kind)}
-          </a>
+          </a>}
         </li>)}</ul>
     </>}
   </section>;

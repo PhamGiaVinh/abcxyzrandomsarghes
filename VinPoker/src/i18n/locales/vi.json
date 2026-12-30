@@ -1,5 +1,9 @@
 {
   "ownerApproval": {
+    "creator": "Người lập",
+    "reviewer": "Người duyệt",
+    "publishedIds": "Mã giải đã công bố",
+    "agendaAudience": "Đối tượng nhận · Lịch giải của CLB",
     "title": "Phê duyệt hiện tại",
     "open": "Xem việc cần duyệt",
     "reload": "Tải lại",
