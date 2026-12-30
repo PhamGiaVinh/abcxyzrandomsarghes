@@ -13,37 +13,38 @@ BEGIN
  SELECT ((d+1)+time '06:00') AT TIME ZONE timezone INTO STRICT hi FROM public.club_settings WHERE club_id=a;
  -- Historical TEST receipts only. Real creation and re-entry run separately in archived-floor.
  DECLARE
-   tour uuid:=gen_random_uuid(); guest uuid:=gen_random_uuid(); manual uuid:=gen_random_uuid();
+   tour uuid:=gen_random_uuid(); guest uuid:=gen_random_uuid(); newcomer uuid:=gen_random_uuid(); extra_link uuid:=gen_random_uuid(); manual uuid:=gen_random_uuid();
    owner_a uuid:='91000000-0000-4000-8000-000000000001';
    link uuid:=gen_random_uuid(); till uuid:=gen_random_uuid(); first_entry uuid:=gen_random_uuid();
    reg uuid; stamp timestamptz; price jsonb; closed jsonb; final_report jsonb; expense uuid;
  BEGIN
-   INSERT INTO auth.users(id) VALUES(guest),(manual);
+   INSERT INTO auth.users(id) VALUES(guest),(manual),(newcomer);
    INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,live_status)
      VALUES(tour,a,'TEST prior fee receipts',hi-interval '5 hours',100000,'playing');
    INSERT INTO public.assistant_links(id,club_id,actor,bot,chat,created_at,confirmed_at,revoked_at)
-     VALUES(link,a,guest,721,967,hi-interval '9 hours',hi-interval '8 hours',hi-interval '1 hour');
+     VALUES(link,a,guest,721,967,hi-interval '27 hours',hi-interval '26 hours',hi-interval '1 hour'),
+       (extra_link,a,newcomer,721,968,hi-interval '9 hours',hi-interval '8 hours',hi-interval '1 hour');
    INSERT INTO public.cashier_till_shifts(id,club_id,opening_cash,opened_by,opened_at,closed_by,
      closed_at,counted_cash,expected_cash,variance_cash)
-     VALUES(till,a,0,owner_a,hi-interval '8 hours',owner_a,hi-interval '1 hour',351000,351000,0);
-   FOR n IN 1..3 LOOP
+     VALUES(till,a,0,owner_a,hi-interval '26 hours',owner_a,hi-interval '1 hour',468000,468000,0);
+   FOR n IN 0..3 LOOP
      reg:=gen_random_uuid();
-     stamp:=hi-(7-n)*interval '1 hour';
+     stamp:=hi-CASE WHEN n=0 THEN interval '25 hours' ELSE (7-n)*interval '1 hour' END;
      price:='{"buy_in":100000,"rake":12000,"service_fee":5000,"platform_fee":0,"total_pay":117000}';
      IF n=2 THEN price:=price||jsonb_build_object('reentry',true,'source_entry_id',first_entry); END IF;
      INSERT INTO public.tournament_registrations(id,tournament_id,club_id,player_id,buy_in,total_pay,
        reference_code,status,created_at,committed_at,confirmed_at,cashier_paid_at,price_snapshot,source_entry_id)
-     VALUES(reg,tour,a,CASE WHEN n=3 THEN manual ELSE guest END,100000,117000,
+     VALUES(reg,tour,a,CASE WHEN n=3 THEN manual WHEN n=1 THEN newcomer ELSE guest END,100000,117000,
        'TESTFEE'||n,'confirmed',stamp,stamp,stamp+interval '2 minutes',stamp+interval '2 minutes',
        price,CASE WHEN n=2 THEN first_entry END);
-     IF n=1 THEN
+     IF n=0 THEN
        INSERT INTO public.tournament_entries(id,tournament_id,player_id,entry_no,status,registration_id)
          VALUES(first_entry,tour,guest,1,'busted',reg);
      END IF;
      IF n<>3 THEN
        INSERT INTO public.assistant_registration_quotes(binding,tournament_id,request_id,terms,
          expires_at,registration_id,confirmed_at)
-       VALUES(link,tour,n,jsonb_build_object('price',price),stamp+interval '3 minutes',reg,stamp+interval '1 second');
+       VALUES(CASE WHEN n=1 THEN extra_link ELSE link END,tour,n+1,jsonb_build_object('price',price),stamp+interval '3 minutes',reg,stamp+interval '1 second');
      END IF;
      INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,shift_id,
        direction,method,purpose,amount,applied_amount,actor_id,idempotency_key,created_at)
@@ -59,8 +60,8 @@ BEGIN
        VALUES(tour,a,waiting_player,100000,117000,'TESTWAIT','pending',stamp,stamp,stamp,price);
        snap:=public.assistant_digest_operating_projection(a,hi-interval '24 hours',hi);
        IF (snap#>'{sources,finance}' @> jsonb_build_array(jsonb_build_object('tour',tour,
-         'buys',4,'waiting',1,'rake',48000,'service',20000,'bot',NULL))) IS NOT TRUE
-         OR snap#>>'{metrics,rake_paid_vnd,value}' IS DISTINCT FROM '36000'
+         'buys',5,'waiting',1,'rake',60000,'service',25000,'bot',NULL))) IS NOT TRUE
+         OR snap#>>'{metrics,rake_paid_vnd,value}' IS DISTINCT FROM '48000'
        THEN RAISE EXCEPTION 'waiting seat included in matched cohort'; END IF;
        RAISE SQLSTATE 'Z0003';
      END;
@@ -74,8 +75,8 @@ BEGIN
    final_report:=public.get_tour_revenue_buy_close_v1(tour);
    IF closed->>'status' IS DISTINCT FROM 'closed'
      OR final_report->>'registrationClosedAt' IS DISTINCT FROM closed->>'registrationClosedAt'
-     OR (final_report @> '{"status":"final","canExport":true,"snapshot":{"paidBuys":3,"uniquePlayers":2,
-       "rake":36000,"serviceFee":15000,"collected":351000,"unavailableBuys":0,"provisional":false}}') IS NOT TRUE
+     OR (final_report @> '{"status":"final","canExport":true,"snapshot":{"paidBuys":4,"uniquePlayers":3,
+       "rake":48000,"serviceFee":20000,"collected":468000,"unavailableBuys":0,"provisional":false}}') IS NOT TRUE
    THEN RAISE EXCEPTION 'all-channel fee snapshot mismatch'; END IF;
    IF public.close_tournament_buy_v1(tour) IS DISTINCT FROM (closed||'{"status":"already_closed"}'::jsonb)
      OR public.get_tour_revenue_buy_close_v1(tour) IS DISTINCT FROM final_report

@@ -147,6 +147,19 @@ export const registrationSchema = z.object({
     (k === "movements" || r[k].every((id) => cohort.has(id)))
   );
 });
+export function dailyTourGroups(bot:string[], sources:unknown) {
+  const parsed=z.record(z.string().uuid(),z.string().uuid()).safeParse(sources);
+  if (!parsed.success || Object.keys(parsed.data).length!==bot.length || new Set(bot).size!==bot.length) return;
+  const groups=new Map<string,string[]>();
+  for (const id of bot) {
+    const tour=parsed.data[id];
+    if (!tour) return;
+    if (!groups.has(tour)) groups.set(tour,[]);
+    groups.get(tour)!.push(id);
+  }
+  return groups;
+}
+
 export function RegistrationSources({value}:{value:z.infer<typeof registrationSchema>}) {
   return <>{regKeys.map(key => <details key={key} className="border-t border-white/10">
     <summary className="cursor-pointer py-3">

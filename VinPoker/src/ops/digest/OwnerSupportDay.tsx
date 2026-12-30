@@ -769,7 +769,7 @@ const schema = z.object({
   ) &&
   new Set([...r.sources.waiting, ...r.sources.assigned]).size === r.backlog
 );
-export type SupportDaySource = Pick<z.infer<typeof schema>, "day" | "timezone" | "revision" | "generatedAt" | "crmSource">;
+export type SupportDaySource = Pick<z.infer<typeof schema>, "day" | "timezone" | "revision" | "generatedAt" | "crmSource" | "registrations">;
 function duration(seconds: number) {
   if (seconds < 60) return seconds + " giây";
   const hours = Math.floor(seconds / 3600);

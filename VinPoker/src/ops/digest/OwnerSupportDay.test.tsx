@@ -73,28 +73,39 @@ it.each(["negative","missing","wrong","denied"])("loads morning effort only from
   } else if(mode==="denied") await screen.findByText(/Quyền xem báo cáo đã thay đổi/);
   else await morning.findByText(mode==="missing"?"Chưa có số đo của bản tin này.":"Chưa xác minh được số đo.");
 });
-it.each(["ok","waiting","origin","double","manual","wrongSum","unknown"])("compares finance with operating fees · %s",async mode=>{
+it.each(["ok","waiting","origin","double","manual","wrongSum","unknown","different","missingMap"])("compares finance with operating fees · %s",async mode=>{
   render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,registrations:1,
     attendance:0,entries:0,staffCount:0,rakeAmount:24000,fnbAmount:null,
     snapshot:{...digest.snapshot!,revision:1,asOf:data.generatedAt,serviceFee:10000}}} />);
-  rpc.mockResolvedValueOnce({data:{...data,crmSource}});
-  load();
-  const open=await screen.findByText("Xem đăng ký, chấm công và F&B");
   const tour=crypto.randomUUID();
   const row=()=>({id:crypto.randomUUID(),tour,entries:[],fees:{rake:12000,service:5000,receipts:[crypto.randomUUID()]}});
   const first=row(),second=row(),waiting=mode==="waiting";
+  const daily=mode==="different"?id:first.id;
+  rpc.mockResolvedValueOnce({data:{...data,crmSource,registrations:{...data.registrations,created:[daily],bot:[daily],
+    botTours:mode==="missingMap"?{}:{[daily]:tour}}}});
+  load();
+  const open=await screen.findByText("Xem đăng ký, chấm công và F&B");
   rpc.mockResolvedValueOnce({data:{artifact:digest.digestId,guests:[[first,second]],food:null,staff:[],
     finance:[{tour,buys:waiting?3:2,waiting:waiting?1:0,refunds:1,unavailable:0,rake:waiting?36000:24000,
       service:waiting?15000:10000,originReview:mode==="origin"?1:0,
       bot:waiting||mode==="origin"?null:{ids:mode==="double"?[first.id,first.id]:mode==="manual"?[]:
         [mode==="unknown"?id:first.id],rake:mode==="manual"?0:mode==="wrongSum"?24000:12000,service:mode==="manual"?0:5000}}]}});
   fireEvent.click(open);
-  if(mode==="ok") await screen.findByText("Bot tạo 1 đăng ký · Rake 12.000 ₫ · Phí dịch vụ 5.000 ₫");
+  if(["ok","different","missingMap"].includes(mode)) {
+    await screen.findByText("Bot tạo 1 đăng ký · Rake 12.000 ₫ · Phí dịch vụ 5.000 ₫");
+    if(mode==="ok") expect(screen.getByText("Trùng mã với đơn bot trong ngày · 1/1")).toBeTruthy();
+    if(mode==="missingMap") expect(screen.queryByText(/Trùng mã với đơn bot/)).toBeNull();
+    if(mode==="different") {
+      expect(screen.getByText("Trùng mã với đơn bot trong ngày · 0/1")).toBeTruthy();
+      expect(screen.getByText("Chỉ có trong nhóm phí · "+first.id)).toBeTruthy();
+      expect(screen.getByText("Chỉ có trong nhóm đơn ngày · "+id)).toBeTruthy();
+    }
+  }
   else if(mode==="manual") await screen.findByText("Không có đăng ký do bot tạo trong nhóm đã khớp.");
   else if(waiting) await screen.findByText(/1 lượt đã thu đang chờ ghế/);
   else if(mode==="origin") await screen.findByText(/1 đăng ký cần kiểm tra xác nhận/);
   else await screen.findByText("Chưa đối chiếu được chứng từ vận hành của bản này.");
-  if(mode!=="ok") expect(screen.queryByText(/Bot tạo 1 đăng ký/)).toBeNull();
+  if(!["ok","different","missingMap"].includes(mode)) expect(screen.queryByText(/Bot tạo 1 đăng ký/)).toBeNull();
 });
 it.each(["ok","missing","repeat","entry","receipt","shift","food","wrong","denied"])("verifies operating receipts · %s",async mode=>{
   const missing=mode==="missing";

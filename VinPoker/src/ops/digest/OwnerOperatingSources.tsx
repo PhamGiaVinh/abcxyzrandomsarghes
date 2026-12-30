@@ -1,4 +1,6 @@
 import { useState } from "react";
+import type { SupportDaySource } from "./OwnerSupportDay";
+import { dailyTourGroups } from "./OwnerSupportDayOrders";
 import { z } from "zod";
 import type { OwnerDailyDigestReport } from "./ownerDailyDigestReadAdapter";
 
@@ -63,7 +65,26 @@ function verify(raw:unknown,data:OwnerDailyDigestReport) {
 
 const vnd=(n:number)=>n.toLocaleString("vi-VN")+" ₫";
 
-export default function OperatingSources({data,onDenied}:{data:OwnerDailyDigestReport;onDenied:()=>void}) {
+function CompareBookings({fees,daily}:{fees:string[];daily:string[]}) {
+  const orders=new Set(daily), billed=new Set(fees);
+  const onlyFees=fees.filter(id=>!orders.has(id));
+  const onlyDay=daily.filter(id=>!billed.has(id));
+  if (!fees.length && !daily.length) return null;
+  return <div className="my-2 border-l-2 border-emerald-300/30 pl-3">
+    {fees.length>0 && <p>Trùng mã với đơn bot trong ngày · {fees.length-onlyFees.length}/{fees.length}</p>}
+    {(onlyFees.length>0 || onlyDay.length>0) && <details>
+      <summary className="cursor-pointer py-2">Xem mã khác nhau · {onlyFees.length+onlyDay.length}</summary>
+      <p>Phí theo ngày bắt đầu giải. Đơn theo ngày đăng ký. Một mã chỉ xuất hiện ở một bên có thể do khác ngày hoặc trạng thái thanh toán.</p>
+      {onlyFees.map(id=><p key={id}>Chỉ có trong nhóm phí · {id}</p>)}
+      {onlyDay.map(id=><p key={id}>Chỉ có trong nhóm đơn ngày · {id}</p>)}
+    </details>}
+  </div>;
+}
+
+export default function OperatingSources({data,onDenied,registrations}:{
+  data:OwnerDailyDigestReport;onDenied:()=>void;registrations:SupportDaySource["registrations"];
+}) {
+  const groups=registrations && dailyTourGroups(registrations.bot,registrations.botTours);
   const [state,setState]=useState<z.infer<typeof evidence>|"loading"|"failed"|null>(null);
   async function load() {
     setState("loading");
@@ -98,6 +119,7 @@ export default function OperatingSources({data,onDenied}:{data:OwnerDailyDigestR
             <p className="font-semibold">Bot tạo {f.bot.ids.length} đăng ký · Rake {vnd(f.bot.rake)} · Phí dịch vụ {vnd(f.bot.service)}</p>
             {f.bot.ids.map(key=><p key={key}>Đăng ký qua bot · {key}</p>)}
           </>:<p>Không có đăng ký do bot tạo trong nhóm đã khớp.</p>}
+          {f.bot && groups && <CompareBookings fees={f.bot.ids} daily={groups.get(f.tour)??[]} />}
         </li>)}</ul>
       </details>:null}
       <details>

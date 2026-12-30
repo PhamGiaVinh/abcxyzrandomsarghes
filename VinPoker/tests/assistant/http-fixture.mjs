@@ -281,7 +281,7 @@ export async function httpFixture(
               AND m.tournament_id=r.tournament_id AND m.applied_amount=117000 AND m.purpose='buyin'
             LEFT JOIN public.assistant_registration_quotes q ON q.registration_id=r.id
             WHERE r.club_id='92000000-0000-4000-8000-000000000001'
-              AND r.reference_code IN ('TESTFEE1','TESTFEE2','TESTFEE3')`)) : null;
+              AND r.reference_code IN ('TESTFEE0','TESTFEE1','TESTFEE2','TESTFEE3')`)) : null;
           if(approvals) sql(String.raw`\i tests/assistant/approval-browser.pg17.sql`);
           await checkRoute(process.env.VINPOKER_OWNER_BUILD, {
             changeAudience:approvals ? ()=>sql("UPDATE public.club_channel_integrations SET target_ref='TEST_B' WHERE club_id='92000000-0000-4000-8000-000000000001' AND channel='telegram' AND target_ref='TEST_A'") : null,

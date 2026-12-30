@@ -150,7 +150,7 @@ export default function OwnerDigestSources({club,report,digest,onDenied}:{
     </dl>
     {data && snapshot && source && source.revision===snapshot.revision && snapshot.timezone===report.timezone &&
       sameInstant(snapshot.asOf,source.readAt) && <>
-        <OperatingSources key={data.digestId} data={data} onDenied={onDenied} />
+        <OperatingSources key={data.digestId} data={data} registrations={report.registrations} onDenied={onDenied} />
         {data.outstandingPayoutAmount!==null && <PayoutSources key={"p"+data.digestId} data={data} onDenied={onDenied} />}
         {data.provisionalPayrollAmount!==null && <PayrollSources key={"w"+data.digestId} data={data} onDenied={onDenied} />}
       </>}

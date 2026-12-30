@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { dailyTourGroups } from "./OwnerSupportDayOrders";
 import { z } from "zod";
 import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABELS, type ExpenseCategory } from "@/lib/clubExpenses/types";
 import { loadFinalTourRevenue, TourRevenueAccessDenied, type FinalTourRevenue } from "../finance/tourRevenueRead";
@@ -283,15 +284,8 @@ function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}:
 
 export default function BotTours({ bot, sources, ...scope }: Scope & { bot: string[]; sources: unknown }) {
   if (!bot.length) return null;
-  const parsed = z.record(z.string().uuid(), z.string().uuid()).safeParse(sources);
-  if (!parsed.success || Object.keys(parsed.data).length !== bot.length ||
-      bot.some(id => !parsed.data[id])) return <p>Chưa có liên kết đăng ký với giải.</p>;
-  const groups = new Map<string, string[]>();
-  for (const id of bot) {
-    const tour = parsed.data[id];
-    if (!groups.has(tour)) groups.set(tour, []);
-    groups.get(tour)!.push(id);
-  }
+  const groups=dailyTourGroups(bot,sources);
+  if (!groups) return <p>Chưa có liên kết đăng ký với giải.</p>;
   return <section className="space-y-2 break-words">
     <h4 className="font-semibold">Đối chiếu giải có đăng ký qua bot</h4>
     <p>Phí qua bot được đối soát tại thời điểm tra cứu, chưa trừ chi phí. Bản chốt toàn giải gồm mọi kênh và có thể bao gồm nhiều ngày. Hai số này có thể trùng nhau, không cộng gộp.</p>
