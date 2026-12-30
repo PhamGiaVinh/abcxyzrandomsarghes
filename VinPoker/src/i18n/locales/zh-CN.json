@@ -1,5 +1,10 @@
 {
   "ownerApproval": {
+    "shiftView": "查看排班",
+    "shiftReload": "重新加载提案",
+    "shiftAudience": "俱乐部排班表。发布时不会向荷官发送消息",
+    "shiftConfirm": "发布 {{day}} 的第 {{revision}} 版排班表，共 {{n}} 个班次？",
+    "shiftRun": "已发布排班表编号",
     "creator": "创建人",
     "reviewer": "审核人",
     "publishedIds": "已发布的赛事编号",

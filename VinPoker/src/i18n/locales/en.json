@@ -1,5 +1,10 @@
 {
   "ownerApproval": {
+    "shiftView": "View shifts",
+    "shiftReload": "Reload proposal",
+    "shiftAudience": "Club roster. Publishing does not message dealers",
+    "shiftConfirm": "Publish revision {{revision}} for {{day}} with {{n}} shifts?",
+    "shiftRun": "Published roster ID",
     "creator": "Created by",
     "reviewer": "Reviewed by",
     "publishedIds": "Published tournament IDs",

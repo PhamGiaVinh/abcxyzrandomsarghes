@@ -40,7 +40,7 @@ BEGIN
   'name','TEST event','start_time',to_char(starts AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'),
   'buy_in',0,'starting_stack',20000,'game_type','nlh')),now()+interval '1 hour');
  PERFORM set_config('request.jwt.claim.sub',manager::text,true);
- PERFORM public.assistant_review_shifts(a,d,request,1,'approved');
+ -- The Owner browser will review and publish this pending roster.
  PERFORM public.assistant_campaign_preview(a,post,now()+interval '2 hours');
  review_id:=(public.assistant_campaign_preview(a,direct,now()+interval '3 hours')->>'id')::uuid;
  PERFORM public.assistant_campaign_decide(a,review_id,true);

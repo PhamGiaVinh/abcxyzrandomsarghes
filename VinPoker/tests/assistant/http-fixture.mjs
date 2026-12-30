@@ -329,7 +329,12 @@ export async function httpFixture(
             retry: retry ? {queued,text:retryText,uncertainText,dispatch} : null,
             read: async (method, payload, denied) => {
               const replyCall = retry && ["assistant_case_messages","assistant_staff_send","assistant_case_action"].includes(method);
-              if (approvals && ["assistant_tour_agenda","assistant_decide_agenda"].includes(method)) {
+              if (approvals && ["assistant_shift_review_state","assistant_review_shifts","assistant_publish_shifts"].includes(method)) {
+                const scope=method==="assistant_publish_shifts"?payload.p_club_id:payload.p_club;
+                if (denied || scope!=="92000000-0000-4000-8000-000000000001" ||
+                  (method!=="assistant_shift_review_state" && payload.p_revision!==1) ||
+                  (method==="assistant_review_shifts" && payload.p_decision!=="approved"))throw Error("unexpected roster scope");
+              } else if (approvals && ["assistant_tour_agenda","assistant_decide_agenda"].includes(method)) {
                 if (denied || payload.p_club!=="92000000-0000-4000-8000-000000000001" ||
                   (method==="assistant_decide_agenda" && (payload.p_revision!==1 || !["approve","publish"].includes(payload.p_action))))
                   throw Error("unexpected agenda scope");
@@ -356,6 +361,17 @@ export async function httpFixture(
             JOIN public.tournaments t ON t.id=(p.receipt#>>'{tournaments,0,tournament_id}')::uuid
               AND t.club_id=v.club_id AND t.name='TEST event'
             WHERE v.club_id='92000000-0000-4000-8000-000000000001'`).trim()!=="1") throw Error("missing Owner agenda publication");
+          if (approvals && sql(`SELECT count(*) FROM public.assistant_shift_publications p
+            JOIN public.assistant_shift_reviews v ON v.proposal_id=p.proposal_id AND v.reviewer=p.publisher AND v.decision='approved'
+            JOIN public.assistant_shift_proposals s ON s.id=v.proposal_id AND s.actor<>v.reviewer AND s.revision=1
+            JOIN public.dealer_schedule_runs r ON r.id=p.run_id AND r.club_id=s.club_id AND r.work_date=s.work_date
+              AND r.generated_by=p.publisher AND r.status='published'
+            JOIN public.dealer_shift_assignments a ON a.run_id=r.id AND a.club_id=s.club_id AND a.work_date=s.work_date
+              AND a.dealer_id=(s.roster#>>'{0,id}')::uuid AND a.status='published'
+              AND a.scheduled_start_at=(s.roster#>>'{0,starts}')::timestamptz AND a.scheduled_end_at=(s.roster#>>'{0,ends}')::timestamptz
+            JOIN public.dealer_shift_events e ON e.assignment_id=a.id AND e.club_id=s.club_id
+              AND e.dealer_id=a.dealer_id AND e.event_type='shift_published'
+            WHERE s.club_id='92000000-0000-4000-8000-000000000001'`).trim()!=="1") throw Error("missing or duplicate Owner shift");
           if (retry && queued().length!==1) throw Error("missing or duplicate browser reply");
         }
         if(phase==="offer" && sql("SELECT count(*) FROM public.assistant_support_cases WHERE bot_id IN (721,722)").trim()!=="0")

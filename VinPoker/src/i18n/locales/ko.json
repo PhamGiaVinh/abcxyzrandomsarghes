@@ -1,5 +1,10 @@
 {
   "ownerApproval": {
+    "shiftView": "근무표 보기",
+    "shiftReload": "제안 다시 불러오기",
+    "shiftAudience": "클럽 근무표입니다. 게시해도 딜러에게 메시지가 전송되지 않습니다",
+    "shiftConfirm": "{{day}} 근무표 {{revision}}판(근무 {{n}}건)을 게시할까요?",
+    "shiftRun": "게시된 근무표 ID",
     "creator": "작성자",
     "reviewer": "검토자",
     "publishedIds": "게시된 토너먼트 ID",

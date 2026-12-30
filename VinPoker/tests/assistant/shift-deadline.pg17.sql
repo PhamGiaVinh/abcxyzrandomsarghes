@@ -15,6 +15,9 @@ BEGIN
    RAISE EXCEPTION 'expired proposal accepted';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  s:=public.assistant_shift_review_state(v.club_id,v.work_date);
+ IF s->'review' IS DISTINCT FROM '{"proposal_id":null,"reviewer":null,"decision":null,"reviewed_at":null}'::jsonb
+ OR s->'publication' IS DISTINCT FROM '{"proposal_id":null,"publisher":null,"run_id":null,"published_at":null}'::jsonb
+ THEN RAISE EXCEPTION 'unexpected absent shift record shape %, %',jsonb_typeof(s->'review'),jsonb_typeof(s->'publication'); END IF;
  IF (s->>'expires_at')::timestamptz IS DISTINCT FROM past OR s->>'expired' IS DISTINCT FROM 'true'
   OR s->>'can_review' IS DISTINCT FROM 'false' OR s->>'can_publish' IS DISTINCT FROM 'false'
  THEN RAISE EXCEPTION 'wrong cutoff'; END IF;

@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { AgendaReview, agendaEnabled } from "@/components/floor/AgendaReview";
 
+import OwnerShiftReview from "./OwnerShiftReview";
+
 const uuid=z.string().uuid();
 const instant=z.string().datetime({offset:true});
 const item=z.object({
@@ -11,6 +13,7 @@ const item=z.object({
   deadline:instant.optional(),send_at:instant.optional(),post_id:uuid.optional(),
   work_day:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 }).strict();
+export type ApprovalRow=z.infer<typeof item>;
 const response=z.object({club_id:uuid,viewer:uuid,as_of:instant,items:z.array(item)}).strict();
 const routes={shift:"/dealer-swing",agenda:"/floor",campaign:"/marketing",private:"/marketing"};
 type Props={club:string;viewer:string;name:string;onDenied:()=>void};
@@ -23,13 +26,15 @@ function Inbox({club,viewer,name,onDenied}:Props) {
   const {t,i18n}=useTranslation();
   const [selected,setSelected]=useState("");
   const [receipt,setReceipt]=useState<string[]>([]);
-  function reload(ids:string[]=[]){
+  const [shiftRun,setShiftRun]=useState("");
+  function reload(ids:string[]=[],run=""){
+    setShiftRun(run);
     setSelected("");setReceipt(ids);setFailure(false);setResult(undefined);setAttempt(n=>n+1);
   }
   const [attempt,setAttempt]=useState(0);
   const [result,setResult]=useState<z.infer<typeof response>>();
   const [failure,setFailure]=useState(false);
-  function denied(){setResult(undefined);setFailure(true);setSelected("");setReceipt([]);onDenied();}
+  function denied(){setResult(undefined);setFailure(true);setSelected("");setReceipt([]);setShiftRun("");onDenied();}
   const loading=attempt>0 && !failure && !result;
   useEffect(()=>{
     if (!attempt) return;
@@ -68,7 +73,7 @@ function Inbox({club,viewer,name,onDenied}:Props) {
       }catch{clear();}
     }
     void load();
-    const hide=()=>{if(document.hidden){active=false;setSelected("");setReceipt([]);setAttempt(0);setResult(undefined);setFailure(false);}};
+    const hide=()=>{if(document.hidden){active=false;setSelected("");setReceipt([]);setShiftRun("");setAttempt(0);setResult(undefined);setFailure(false);}};
     document.addEventListener("visibilitychange",hide);
     return ()=>{active=false;window.clearTimeout(timer);document.removeEventListener("visibilitychange",hide);};
   },[club,viewer,attempt,onDenied]);
@@ -84,6 +89,7 @@ function Inbox({club,viewer,name,onDenied}:Props) {
     {failure && <p role="alert">{t("ownerApproval.unavailable")}</p>}
     {result && <>
       <p role="status">{result.items.length?t("ownerApproval.total",{n:result.items.length}):t("ownerApproval.empty")} · {time(result.as_of)}</p>
+      {shiftRun && <p className="break-all">{t("ownerApproval.shiftRun")} · <code>{shiftRun}</code></p>}
       {receipt.length>0 && <div className="break-all rounded-lg border border-white/10 p-3">
         <p>{t("ownerApproval.publishedIds")}</p>
         {receipt.map(id=><code key={id} className="block text-xs">{id}</code>)}
@@ -104,7 +110,14 @@ function Inbox({club,viewer,name,onDenied}:Props) {
               {row.post_id && row.post_id!==row.id && <code className="block break-all text-xs">{row.post_id}</code>}
             </details>
           </div>
-          {row.kind==="agenda" && agendaEnabled(club) ? <>
+          {row.kind==="shift" ? <>
+            <button type="button" aria-expanded={selected==="shift"+row.id}
+              className="min-h-11 text-primary underline" onClick={()=>setSelected(selected==="shift"+row.id?"":"shift"+row.id)}>
+              {t("ownerApproval.shiftView")}
+            </button>
+            {selected==="shift"+row.id && <OwnerShiftReview club={club} viewer={viewer} row={row}
+              onDenied={denied} onChanged={run=>reload([],run)}/>}
+          </> : row.kind==="agenda" && agendaEnabled(club) ? <>
             <button type="button" aria-expanded={selected===row.id}
               className="min-h-11 text-primary underline" onClick={()=>setSelected(selected===row.id?"":row.id)}>
               {t("tourAgenda.title")}

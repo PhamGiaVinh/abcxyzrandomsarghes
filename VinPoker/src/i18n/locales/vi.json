@@ -1,5 +1,10 @@
 {
   "ownerApproval": {
+    "shiftView": "Xem phân ca",
+    "shiftReload": "Tải lại đề xuất",
+    "shiftAudience": "Lịch làm việc của CLB. Công bố không gửi tin nhắn cho dealer",
+    "shiftConfirm": "Công bố bản {{revision}} ngày {{day}} gồm {{n}} ca?",
+    "shiftRun": "Mã lịch đã công bố",
     "creator": "Người lập",
     "reviewer": "Người duyệt",
     "publishedIds": "Mã giải đã công bố",

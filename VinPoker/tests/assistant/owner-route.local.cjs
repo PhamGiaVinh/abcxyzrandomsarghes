@@ -148,7 +148,8 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const approvalTest=(!local || (local.changeAudience && !local.supportOnly && !local.inboxTarget)) &&
     process.env.VINPOKER_APPROVAL_TEST==="1";
   let approvalResult;
-  const approvalReads=[], agendaWrites=[];
+  const approvalReads=[], agendaWrites=[], shiftWrites=[];
+  let shiftReceipt;
   let agendaReceipt;
   await context.route("**/*", async (route) => {
     const req = route.request(), url = new URL(req.url());
@@ -259,6 +260,22 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     if (p.startsWith("/rest/v1/rpc/assistant_") ||
         (local?.supportOnly && p==="/rest/v1/rpc/get_tour_revenue_buy_close_v1")) {
       const method = p.split("/").pop();
+      if(approvalTest && local && ["assistant_shift_review_state","assistant_review_shifts","assistant_publish_shifts"].includes(method)){
+        const args=req.postDataJSON();
+        const task=approvalResult.data.items.find(x=>x.kind==="shift");
+        const read=method==="assistant_shift_review_state";
+        const expected=read?{p_club:club,p_day:task.work_day}:task.stage==="review"?
+          {p_club:club,p_day:task.work_day,p_id:task.id,p_revision:1,p_decision:"approved"}:
+          {p_club_id:club,p_work_date:task.work_day,p_id:task.id,p_revision:1};
+        if(JSON.stringify(Object.keys(args).sort())!==JSON.stringify(Object.keys(expected).sort()) ||
+          Object.keys(expected).some(k=>args[k]!==expected[k]))return send({code:"wrong_shift"},400);
+        if(!read)shiftWrites.push(method);
+        const result=await local.read(method,args,denied);
+        if(result.status!==200)console.log("shift fixture",method,result.status,result.data?.code);
+        if(read && result.data?.publication)shiftReceipt=result.data.publication;
+        if(!read && result.status===200)return send({message:"TEST response lost after commit"},503);
+        return send(result.data,result.status);
+      }
       if(approvalTest && local && ["assistant_tour_agenda","assistant_decide_agenda"].includes(method)){
         const args=req.postDataJSON();
         if(method==="assistant_decide_agenda"){
@@ -361,12 +378,12 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await panel.getByText(/4 việc cần xử lý/).waitFor();
       assert.deepEqual(approvalReads,[{p_club:club}]);
       const links=await panel.getByRole("link").evaluateAll(links=>links.map(a=>a.getAttribute("href")));
-      assert.deepEqual(links.sort(),["/dealer-swing",...(!local && links.includes("/floor")?["/floor"]:[]),"/marketing","/marketing"]);
+      assert.deepEqual(links.sort(),[...(!local && links.includes("/floor")?["/floor"]:[]),"/marketing","/marketing"]);
       if(local){
         assert.equal(approvalResult.status,200);
         const rows=approvalResult.data.items;
         assert.deepEqual(rows.map(r=>r.kind+":"+r.stage).sort(),
-          ["agenda:review","campaign:review","private:review","shift:publish"]);
+          ["agenda:review","campaign:review","private:review","shift:review"]);
         assert.ok(!JSON.stringify(rows).includes("TEST private"));
         const foreign=await local.read("assistant_approval_inbox",{p_club:club},true);
         assert.equal(foreign.status,403);
@@ -382,9 +399,22 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       if(width===390)await page.setViewportSize({width,height:1180});
       await panel.screenshot({path:join(out,"approvals-"+width+".png")});
       if(width===390)await page.setViewportSize({width,height:900});
+      const openShift=panel.getByRole("button",{name:"Xem phân ca",exact:true});
+      const roster=panel.getByRole("region",{name:"Xem phân ca"});
+      const reloadShift=roster.getByRole("button",{name:"Tải lại đề xuất"});
+      const approveShift=roster.getByRole("button",{name:"Duyệt bản 1"});
       const openAgenda=panel.getByRole("button",{name:"Duyệt lịch giải từ ảnh",exact:true});
       const review=panel.getByRole("region",{name:"Duyệt lịch giải từ ảnh"});
       if(local){
+        await openShift.click();
+        await roster.getByText(/TEST dealer/).waitFor();
+        await roster.getByText(/21:00.*03:00/).waitFor();
+        await roster.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+        await approveShift.click({trial:true});
+        await roster.getByRole("button",{name:"Từ chối"}).click({trial:true});
+        assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+        await roster.screenshot({path:join(out,"shift-inbox-"+width+".png")});
+        await openShift.click();
         await openAgenda.click();
         await review.getByText("TEST event",{exact:true}).waitFor();
         const approve=review.getByRole("button",{name:"Duyệt bản 1"});
@@ -400,7 +430,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         await panel.getByRole("button",{name:"Tải lại",exact:true}).click();
         await panel.getByText(/3 việc cần xử lý/).waitFor();
         assert.deepEqual(approvalResult.data.items.map(r=>r.kind+":"+r.stage).sort(),
-          ["agenda:review","campaign:preview","shift:publish"]);
+          ["agenda:review","campaign:preview","shift:review"]);
         assert.equal(await panel.getByText(/Tin riêng/).count(),0);
         console.log("PASS changed target clears private review and requires fresh campaign preview");
         await openAgenda.click();
@@ -418,6 +448,26 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         assert.equal(await openAgenda.count(),0);
         assert.deepEqual(agendaWrites,["approve","publish"]);
         console.log("PASS Owner pinned agenda approval, cancel, publish and receipt");
+        await openShift.click();
+        await approveShift.click();
+        await roster.getByRole("alert").waitFor();
+        await reloadShift.click();
+        await panel.getByText(/Phân ca · Chờ công bố/).waitFor();
+        await openShift.click();
+        const publishShift=roster.getByRole("button",{name:"Công bố bản 1"});
+        page.once("dialog",dialog=>dialog.dismiss());
+        await publishShift.click();
+        assert.deepEqual(shiftWrites,["assistant_review_shifts"]);
+        page.once("dialog",dialog=>dialog.accept());
+        await publishShift.click();
+        await roster.getByRole("alert").waitFor();
+        await reloadShift.click();
+        await panel.getByText(/1 việc cần xử lý/).waitFor();
+        await panel.getByText(shiftReceipt.run_id,{exact:true}).waitFor();
+        assert.deepEqual(shiftWrites,["assistant_review_shifts","assistant_publish_shifts"]);
+        assert.equal(await openShift.count(),0);
+        await panel.screenshot({path:join(out,"shift-receipt.png")});
+        console.log("PASS Owner overnight roster, lost approval and publication, cancel and exact receipt");
       }
       console.log(local?"PASS PostgREST approval list, source and foreign denial":"PASS simulated live approval list and source",width);
     }

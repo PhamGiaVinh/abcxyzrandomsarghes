@@ -1,5 +1,10 @@
 {
   "ownerApproval": {
+    "shiftView": "シフトを表示",
+    "shiftReload": "提案を再読み込み",
+    "shiftAudience": "クラブの勤務表。公開してもディーラーにメッセージは送信されません",
+    "shiftConfirm": "{{day}} の第{{revision}}版（{{n}}シフト）を公開しますか？",
+    "shiftRun": "公開済み勤務表ID",
     "creator": "作成者",
     "reviewer": "承認者",
     "publishedIds": "公開済みの大会ID",

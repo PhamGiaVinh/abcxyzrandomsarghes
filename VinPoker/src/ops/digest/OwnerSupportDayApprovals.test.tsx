@@ -15,6 +15,82 @@ const data={viewer,club_id:club,as_of,items};
 const open=()=>fireEvent.click(screen.getByRole("button",{name:/Xem việc cần duyệt/}));
 afterEach(()=>{vi.unstubAllEnvs();vi.restoreAllMocks();});
 beforeEach(()=>{rpc.mockReset();props.onDenied.mockReset();});
+const shift={...items[0],stage:"review",work_day:"2031-01-01"};
+const state={club_id:club,work_date:shift.work_day,id:shift.id,actor:creator,solver:shift.source,
+  revision:2,zone:"UTC",created_at:as_of,expires_at:shift.deadline,expired:false,
+  can_review:true,can_publish:false,review:null,publication:null,
+  roster:[{id:crypto.randomUUID(),full_name:"TEST Dealer",label:"Night",role:"Dealer",
+    starts:shift.deadline,ends:"2031-01-01T21:00:00Z"}]};
+const approvedShift={...state,can_review:false,can_publish:true,
+  review:{proposal_id:shift.id,decision:"approved",reviewer:viewer}};
+const publishedShift={...approvedShift,can_publish:false,publication:{
+  proposal_id:shift.id,run_id:crypto.randomUUID(),publisher:viewer,published_at:as_of}};
+const shiftInbox=(stage:string)=>({data:{...data,items:[{...shift,stage}]}});
+async function openShift(value:unknown,stage="review"){
+  rpc.mockResolvedValueOnce(shiftInbox(stage)).mockResolvedValueOnce(value);
+  render(<OwnerApprovals {...props}/>);open();
+  const show=await screen.findByRole("button",{name:"Xem phân ca"});
+  await act(async()=>{fireEvent.click(show);});
+}
+const emptyReview={proposal_id:null,decision:null,reviewer:null,reviewed_at:null};
+const emptyPublication={proposal_id:null,run_id:null,publisher:null,published_at:null};
+it("reads the empty PostgreSQL records returned before review",async()=>{
+  await openShift({data:{...state,review:emptyReview,publication:emptyPublication}});
+  expect(screen.getByRole("button",{name:"Duyệt bản 2"})).toBeEnabled();
+});
+it.each([{review:{...emptyReview,reviewer:viewer}},{publication:{...emptyPublication,run_id:crypto.randomUUID()}},
+  {club_id:crypto.randomUUID()},{id:crypto.randomUUID()},{revision:3},{work_date:"2031-01-02"},
+  {actor:viewer},{solver:"changed"},{expired:true},{can_review:false},{expires_at:"2031-01-01T13:00:01Z"}])(
+  "hides an unverified roster %#",async change=>{
+    await openShift({data:{...state,...change}});
+    await screen.findByRole("alert");
+    expect(screen.queryByText(/TEST Dealer/)).toBeNull();
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+it("does not show publication if another reviewer approved",async()=>{
+  await openShift({data:{...approvedShift,review:{...approvedShift.review,reviewer:creator}}},"publish");
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("button",{name:/Công bố bản/})).toBeNull();
+});
+it("closes a denied shift and clears the inbox",async()=>{
+  await openShift({data:state});
+  rpc.mockResolvedValueOnce({status:403});
+  fireEvent.click(await screen.findByRole("button",{name:"Từ chối"}));
+  await waitFor(()=>expect(props.onDenied).toHaveBeenCalledOnce());
+  expect(screen.queryByText(/TEST Dealer/)).toBeNull();
+});
+it("recovers approval and lost publication without resending",async()=>{
+  await openShift({data:state});
+  const button=await screen.findByRole("button",{name:"Duyệt bản 2"});
+  rpc.mockRejectedValueOnce(Error("offline")).mockResolvedValueOnce({data:approvedShift})
+    .mockResolvedValueOnce(shiftInbox("publish")).mockResolvedValueOnce({data:approvedShift});
+  fireEvent.click(button);fireEvent.click(button);
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button",{name:"Tải lại đề xuất"}));
+  await screen.findByText(/Phân ca · Chờ công bố/);
+  fireEvent.click(screen.getByRole("button",{name:"Xem phân ca"}));
+  const publish=await screen.findByRole("button",{name:"Công bố bản 2"});
+  vi.spyOn(window,"confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  fireEvent.click(publish);expect(rpc).toHaveBeenCalledTimes(6);
+  rpc.mockRejectedValueOnce(Error("offline")).mockResolvedValueOnce({data:publishedShift})
+    .mockResolvedValueOnce({data:{...data,items:[]}});
+  fireEvent.click(publish);fireEvent.click(publish);
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button",{name:"Tải lại đề xuất"}));
+  await screen.findByText(publishedShift.publication.run_id);
+  expect(rpc.mock.calls.map(c=>c[0]).filter(k=>k==="assistant_publish_shifts" || k==="assistant_review_shifts"))
+    .toEqual(["assistant_review_shifts","assistant_publish_shifts"]);
+});
+it("reloads after a verified rejection without publishing",async()=>{
+  await openShift({data:state});
+  const rejected={...approvedShift,can_publish:false,review:{...approvedShift.review,decision:"rejected"}};
+  rpc.mockResolvedValueOnce({data:rejected}).mockResolvedValueOnce({data:rejected})
+    .mockResolvedValueOnce({data:{...data,items:[]}});
+  fireEvent.click(await screen.findByRole("button",{name:"Từ chối"}));
+  await screen.findByText(/Không có việc chờ duyệt/);
+  expect(rpc).toHaveBeenNthCalledWith(3,"assistant_review_shifts",{
+    p_club:club,p_day:shift.work_day,p_id:shift.id,p_revision:2,p_decision:"rejected"});
+});
 const task={...items[1],source:"parse-tournament-schedule"};
 const inbox={...data,items:[task]};
 const draft={club_id:club,viewer,owner:true,zone:"Asia/Ho_Chi_Minh",id:task.id,revision:2,
@@ -93,7 +169,7 @@ it("reads live work on demand and clears the old scope on switch",async()=>{
  expect(rpc).not.toHaveBeenCalled();open();
  await screen.findByText(items[0].id);
  expect(rpc).toHaveBeenCalledWith("assistant_approval_inbox",{p_club:club});
- expect(screen.getAllByRole("link").map(a=>a.getAttribute("href"))).toEqual(["/dealer-swing","/floor","/marketing","/marketing"]);
+ expect(screen.getAllByRole("link").map(a=>a.getAttribute("href"))).toEqual(["/floor","/marketing","/marketing"]);
  view.rerender(<OwnerApprovals {...props} club={crypto.randomUUID()}/>);
  expect(screen.queryByText(items[0].id)).toBeNull();
 });
@@ -114,9 +190,14 @@ it("does not mistake an empty list for a failed load",async()=>{
  rpc.mockResolvedValue({data:{...data,items:[]}});render(<OwnerApprovals {...props}/>);open();
  await screen.findByText(/Không có việc chờ duyệt/);
 });
-it("drops an expired snapshot instead of leaving old links visible",async()=>{
- rpc.mockResolvedValue({data:{...data,items:[{...items[0],deadline:"2031-01-01T12:00:00.400+00:00"}]}});
+it("drops the open roster and action buttons when its deadline passes",async()=>{
+ const deadline="2031-01-01T12:00:00.400+00:00";
+ rpc.mockResolvedValueOnce({data:{...data,items:[{...shift,deadline}]}})
+   .mockResolvedValueOnce({data:{...state,expires_at:deadline,roster:[{...state.roster[0],starts:deadline}]}});
  render(<OwnerApprovals {...props}/>);open();
- await screen.findByRole("link");await screen.findByRole("alert");
- expect(screen.queryByRole("link")).toBeNull();
+ fireEvent.click(await screen.findByRole("button",{name:"Xem phân ca"}));
+ await screen.findByText(/TEST Dealer/);await screen.findByRole("alert");
+ expect(screen.queryByRole("button",{name:"Xem phân ca"})).toBeNull();
+ expect(screen.queryByText(/TEST Dealer/)).toBeNull();
+ expect(screen.queryByRole("button",{name:"Duyệt bản 2"})).toBeNull();
 });
