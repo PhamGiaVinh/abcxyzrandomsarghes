@@ -1,3 +1,4 @@
+import { ModerationReader } from "@/components/groups/ModerationReader";
 import type { ThreadIndex } from "@/lib/chatInboxSummary";
 import { FEATURES } from '@/lib/featureFlags';
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -248,6 +249,7 @@ const ScopedChatInbox = () => {
         </div>
       </div>
 
+      {FEATURES.chatModeration && (isAdmin || isClubAdmin) && <ModerationReader actor={user.id}/>}
       {unreadError && (
         <div role="status" className="rounded-lg border border-destructive/40 bg-card p-3 text-sm space-y-2">
           <p>{unreadError}</p>

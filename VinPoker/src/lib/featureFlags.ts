@@ -67,6 +67,9 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  chatReports: false, // Requires 4854 and approved activation
+  chatModeration: false, // Requires 4855
+  chatModeratorControl: false, // Requires 4856
   chatInboxSummary: false, // Requires 4841 and owner-approved rollout. Shared booking marker until 4842.
   spectatorLotusTable: import.meta.env.VITE_SPECTATOR_LOTUS_TABLE !== "false",
   /**

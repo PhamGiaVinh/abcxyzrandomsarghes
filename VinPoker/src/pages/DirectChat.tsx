@@ -1,3 +1,4 @@
+import { ReportMessage } from "@/components/groups/ReportMessage";
 import {messageOrder, olderFilter} from "@/lib/chatOrder";
 import { ThreadFind } from "@/components/groups/ThreadFind";
 import { useThreadScreen, threadFrame, threadHeader, threadField, threadSend } from "@/hooks/useThreadScreen";
@@ -531,6 +532,7 @@ const DirectChatScope = () => {
                   {new Date(m.created_at).toLocaleTimeString(timeLocale, { hour: "2-digit", minute: "2-digit" })}
                 </div>
               </div>
+              <ReportMessage actor={user.id} sender={m.sender_id} space="dm" thread={chatId ?? undefined} message={m.id}/>
             </div>
           );
         })}
