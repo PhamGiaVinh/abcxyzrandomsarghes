@@ -10351,6 +10351,18 @@
       "domain": "booking-read-receipts"
     },
     {
+      "version": "20270129004845",
+      "filename": "20270129004845_dealer_dispatch_notices_v1.sql",
+      "sha256": "12446e49c608111281691099d5111dd55d04985da6d20a0d5682365de442013d",
+      "domain": "dealer-dispatch-notices"
+    },
+    {
+      "version": "20270129004847",
+      "filename": "20270129004847_dealer_duty_time_v1.sql",
+      "sha256": "2ddaf8a5926a30905e744b946bb406f6f3bc7635688dda5c5bd1af03dd595bd5",
+      "domain": "dealer-duty-time"
+    },
+    {
       "version": "20270129004848",
       "filename": "20270129004848_task_recipient_v2.sql",
       "sha256": "a850208fcbfcc28be2bfdaa45f715e33744789c6e0e7c98927796505fb1f5640",
