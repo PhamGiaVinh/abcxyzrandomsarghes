@@ -10499,6 +10499,12 @@
       "filename": "20270129004861_accounting_draft_v1.sql",
       "sha256": "cd1932650281d638fb6d9ea595a7ffcc6a4521903b5caf5b1d4ea91377799015",
       "domain": "payroll-drafts"
+    },
+    {
+      "version": "20270129004862",
+      "filename": "20270129004862_push_notice_id_v1.sql",
+      "sha256": "77bd638cb3ce85c55ad6d6bdcfdaa04850a1a24c895346ec3097b95500cb75c7",
+      "domain": "push-resume"
     }
   ],
   "floorActiveAllowlist": [
