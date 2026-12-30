@@ -1,3 +1,4 @@
+import { ClubMembershipPicker } from "@/components/ClubMembershipPicker";
 import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, useSearchParams } from "react-router-dom";
 import { IdCard } from "lucide-react";
@@ -15,7 +16,7 @@ import { Button } from "@/components/ui/button";
 export default function StaffAppShell() {
   const { t } = useTranslation();
   const { user, isAdmin, isClubOwner, loading: authLoading } = useAuth();
-  const { loading, source, error, refetch, isFetching, memberships } = useStaffLink();
+  const { loading, source, error, refetch, isFetching, memberships, staff, selectionLost, setSelectedStaffId } = useStaffLink(true);
   const [searchParams] = useSearchParams();
   const mockPreview = !FEATURES.staffApp && searchParams.get("preview") === "mock";
   const allowPreview = isAdmin || isClubOwner || mockPreview;
@@ -28,6 +29,11 @@ export default function StaffAppShell() {
     <p className="text-sm text-muted-foreground">{t("staffTime.profileHint")}</p>
     <Button disabled={isFetching} onClick={()=>{void refetch();}}>{t("staffTime.profileRetry")}</Button>
   </div>;
+
+  if (!staff && memberships.length) return (
+    <ClubMembershipPicker changed={selectionLost} select={setSelectedStaffId}
+      clubs={memberships.map(m => ({ id: m.staffId, name: m.clubName, clubId: m.clubId }))} />
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
@@ -56,7 +62,7 @@ export default function StaffAppShell() {
             {t("staffTime.preview")}
           </div>
         )}
-        <Outlet />
+        <Outlet key={JSON.stringify([user?.id, staff?.clubId, staff?.staffId])} />
       </main>
 
       <StaffBottomNav />
