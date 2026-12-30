@@ -1313,6 +1313,7 @@
     "max10": "图片最大 10MB",
     "defaultPlayer": "玩家"
   },
+  "inboxSummary": {"groups":"群聊","totals":"{{conversations}} 个会话 · {{count}} 条未读消息","attachment":"附件"},
   "chatInbox": {
     "titleAdmin": "预订对话",
     "titleUser": "我的消息",
@@ -1338,7 +1339,7 @@
     "archived": "已归档",
     "noMessages": "暂无消息",
     "photo": "📷 图片",
-    "searchUsers": "按昵称搜索用户以开始聊天...",
+    "searchUsers": "搜索显示名称",
     "searching": "搜索中...",
     "searchFail": "无法加载搜索结果，请重试。",
     "noResultsFor": "未找到匹配 \"{{q}}\" 的用户",

@@ -1298,6 +1298,7 @@
     "max10": "最大10MBの画像",
     "defaultPlayer": "プレイヤー"
   },
+  "inboxSummary": {"groups":"グループ","totals":"未読 {{count}} 件 · {{conversations}} チャット","attachment":"添付ファイル"},
   "chatInbox": {
     "titleAdmin": "スタック予約ボックス",
     "titleUser": "私のメッセージ",
@@ -1323,7 +1324,7 @@
     "archived": "アーカイブ済み",
     "noMessages": "まだメッセージはありません",
     "photo": "📷 画像",
-    "searchUsers": "表示名でユーザーを検索して会話を始める...",
+    "searchUsers": "表示名で検索",
     "searching": "検索中...",
     "searchFail": "検索結果を読み込めませんでした。もう一度お試しください。",
     "noResultsFor": "「{{q}}」に一致する人が見つかりません",

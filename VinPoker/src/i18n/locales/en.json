@@ -1446,6 +1446,7 @@
     "max10": "Max image size is 10MB",
     "defaultPlayer": "Player"
   },
+  "inboxSummary": {"groups":"Groups","totals":"Unread messages · {{count}} in {{conversations}} chats","attachment":"Attachment"},
   "chatInbox": {
     "titleAdmin": "Booking Conversations",
     "titleUser": "My Messages",
@@ -1473,7 +1474,7 @@
     "archived": "Archived",
     "noMessages": "No messages yet",
     "photo": "📷 Photo",
-    "searchUsers": "Search users by display name to start a chat...",
+    "searchUsers": "Search by display name",
     "searching": "Searching...",
     "searchFail": "Search results could not be loaded. Please try again.",
     "noResultsFor": "No one matches \"{{q}}\"",

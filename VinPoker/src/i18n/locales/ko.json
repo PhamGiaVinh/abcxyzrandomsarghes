@@ -1244,6 +1244,7 @@
     "max10": "최대 이미지 크기는 10MB입니다",
     "defaultPlayer": "플레이어"
   },
+  "inboxSummary": {"groups":"그룹","totals":"읽지 않은 메시지 {{count}}개 · 대화 {{conversations}}개","attachment":"첨부 파일"},
   "chatInbox": {
     "titleAdmin": "예약 대화",
     "titleUser": "내 메시지",
@@ -1269,7 +1270,7 @@
     "archived": "보관됨",
     "noMessages": "아직 메시지가 없습니다",
     "photo": "📷 사진",
-    "searchUsers": "채팅을 시작하려면 표시 이름으로 사용자를 검색하세요...",
+    "searchUsers": "표시 이름으로 검색",
     "searching": "검색 중...",
     "searchFail": "검색 결과를 불러오지 못했습니다. 다시 시도해 주세요.",
     "noResultsFor": "\"{{q}}\"에 대한 결과가 없습니다.",
