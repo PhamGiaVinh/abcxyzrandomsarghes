@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h=vi.hoisted(()=>({
+  metadata:null as unknown, update:vi.fn() as (payload:unknown)=>void,status:vi.fn() as (status:string)=>void,
   insert:vi.fn() as (payload:unknown)=>void,
   tour:'b1150000-0000-4000-8000-000000000001',club:'b1150000-0000-4000-8000-000000000002',
   player:'b1150000-0000-4000-8000-000000000003',chat:'b1150000-0000-4000-8000-000000000004',
@@ -40,6 +41,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{
       if(table==='chat_messages' && filters.id)return Promise.resolve(h.receipt(filters));
       if(table==='chat_messages' && h.personal)return Promise.resolve(h.history(filters));
       if(table==='tournaments')return h.tourReply??Promise.resolve({data:{id:h.tour,club_id:h.club,name:'TEST Booking',club:{id:h.club,name:'TEST Club',owner_id:'owner'}},error:null});
+      if(table==='booking_chats' && h.metadata)return Promise.resolve(h.metadata);
       if(table==='booking_chats')return Promise.resolve({data:h.chatMissing?null:{id:h.chat,tournament_id:h.chatTour||h.tour,club_id:h.club,player_id:h.player,status:'open',payment_confirmed:true,archived_at:h.archivedAt},error:null});
       if(table==='tournament_registrations')return Promise.resolve({data:h.registrationError?null:h.registrations,error:h.registrationError?{message:'network unavailable'}:null});
       if(table==='profiles')return Promise.resolve({data:null,error:null});
@@ -55,9 +57,10 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{
   },channel:()=>{const channel={
     on:(_type:string,filter:{event:string;table:string},cb:typeof h.insert)=>{
       if(filter.event==='INSERT' && filter.table==='chat_messages') h.insert=cb;
+      if(filter.event==='UPDATE' && filter.table==='booking_chats') h.update=cb;
       return channel;
     },
-    subscribe:()=>channel,
+    subscribe:(fn:typeof h.status)=>{h.status=fn;return channel;},
   };return channel;},removeChannel:vi.fn(),
   storage:{from:(bucket:string)=>({upload:(...args:unknown[])=>h.upload(bucket,...args),getPublicUrl:()=>({data:{publicUrl:'http://127.0.0.1/TEST-only-image.png'}})})},
   rpc:(...args:unknown[])=>{const result=Promise.resolve(h.rpc(...args));return Object.assign(result,{abortSignal:()=>result});},
@@ -67,7 +70,7 @@ const reg=(id:string,reference:string)=>({id,reference_code:reference,player_id:
 beforeEach(()=>{Object.assign(FEATURES,{bookingPrivateUploads:true});language.code='vi';HTMLElement.prototype.scrollTo=vi.fn();h.nav.mockClear();h.write.mockClear();h.read.mockClear();h.chatTour='';h.registrationError=false;h.tourReply=null;h.closeReply=null;
   h.archivedAt=null;h.compress.mockReset();h.compress.mockImplementation(async(file:File)=>file);h.upload.mockReset();h.upload.mockResolvedValue({error:null});
   h.mutationFilters.mockClear();h.messageReply=null;
-  h.personal=false;h.history.mockReset();h.receptionist=true;h.chatMissing=false;h.rpc.mockReset();
+  h.metadata=null;h.personal=false;h.history.mockReset();h.receptionist=true;h.chatMissing=false;h.rpc.mockReset();
   h.auth={user:{id:'owner'},session:{access_token:'TEST-booking-session'},loading:false,isAdmin:false};
   h.registrations=[reg('b1150000-0000-4000-8000-000000000011','TEST-BULLET-1'),reg('b1150000-0000-4000-8000-000000000012','TEST-BULLET-2')];});
 afterEach(()=>{cleanup();Object.assign(FEATURES,{bookingPrivateUploads:false});});
@@ -374,6 +377,111 @@ describe('BookingChat canonical registration routing',()=>{
     expect(h.rpc).toHaveBeenCalledWith('ensure_booking_chat_v1',{p_tournament_id:h.tour});
     expect(h.write.mock.calls.some(([table,operation])=>operation==='insert'&&['booking_chats','chat_messages'].includes(table))).toBe(false);
   });
+});
+
+describe('booking reconnect identity',()=>{
+ const row={id:'b1150000-0000-4000-8000-000000000087',chat_id:h.chat,kind:'text',sender_id:h.player,created_at:'2026-10-18T00:00:00Z',content:'Booking question'};
+ const current={id:h.chat,club_id:h.club,player_id:h.player,tournament_id:h.tour,status:'open',archived_at:null};
+ beforeEach(()=>{h.personal=true;h.history.mockReturnValue({data:[row]});});
+ afterEach(()=>vi.useRealTimers());
+
+ it.each(['id','player_id','club_id','tournament_id','status','missing'])('checks %s before loading any recovery page',async field=>{
+  render(<BookingChat/>);
+  await screen.findByText(row.content);
+  h.history.mockClear();
+  h.metadata={data:field==='missing'?null:{...current,[field]:'different'}};
+  await act(async()=>{fireEvent(window,new Event('online'));});
+  expect(h.history).not.toHaveBeenCalled();
+  expect(screen.queryByText(row.content)).toBeNull();
+  expect(screen.getByText('bookingSupport.unavailable')).toBeVisible();
+  expect(h.write).not.toHaveBeenCalled();
+ });
+
+ it('applies a missed close for the exact conversation and preserves readable history',async()=>{
+  render(<BookingChat/>);
+  await screen.findByText(row.content);
+  h.metadata={data:{...current,status:'closed'}};
+  await act(async()=>{fireEvent(window,new Event('online'));});
+  expect(h.read).toHaveBeenCalledWith('booking_chats',{id:h.chat,club_id:h.club,tournament_id:h.tour,player_id:h.player});
+  expect(screen.getByText('bookingChat.closed')).toBeVisible();
+  expect(screen.getByRole('textbox')).toBeDisabled();
+  expect(screen.getByText(row.content)).toBeVisible();
+  expect(h.write).not.toHaveBeenCalled();
+ });
+
+ it('does not reopen after a newer realtime close while the recovery snapshot is pending',async()=>{
+  render(<BookingChat/>);
+  await screen.findByText(row.content);
+  let resolve!:(value:unknown)=>void;
+  h.metadata=new Promise(done=>{resolve=done});
+  await act(async()=>{fireEvent(window,new Event('online'));});
+  await act(async()=>{h.update({new:{...current,status:'closed'}});});
+  await act(async()=>resolve({data:current}));
+  expect(screen.getByRole('textbox')).toBeDisabled();
+  expect(h.write).not.toHaveBeenCalled();
+ });
+
+ it('reads a missed message while realtime is down and stops the fallback on rejoin',async()=>{
+  render(<BookingChat/>);
+  await screen.findByText(row.content);
+  const next={...row,id:'b1150000-0000-4000-8000-000000000088',content:'Reply on another device'};
+  vi.useFakeTimers();
+  h.history.mockClear().mockReturnValue({data:[next,row]});
+  act(()=>h.status('CHANNEL_ERROR'));
+  await act(async()=>vi.advanceTimersByTimeAsync(30000));
+  expect(screen.getByText(next.content)).toBeVisible();
+  await act(async()=>h.status('SUBSCRIBED'));
+  await act(async()=>vi.advanceTimersByTimeAsync(90000));
+  expect(h.history).toHaveBeenCalledTimes(2);
+  expect(screen.getAllByText(next.content)).toHaveLength(1);
+  expect(h.write).not.toHaveBeenCalled();
+ });
+
+ it('drops a delayed upload after losing access during reconnect',async()=>{
+  let finish!:(value:unknown)=>void;
+  h.upload.mockImplementation(()=>new Promise(done=>{finish=done}));
+  const view=render(<BookingChat/>);
+  await screen.findByText(row.content);
+  fireEvent.change(view.container.querySelector('input[type=file]')!,{target:{files:[new File(['TEST'],'test.png',{type:'image/png'})]}});
+  await waitFor(()=>expect(h.upload).toHaveBeenCalledOnce());
+  h.metadata={data:null};
+  await act(async()=>{fireEvent(window,new Event('online'));});
+  expect(screen.getByText('bookingSupport.unavailable')).toBeVisible();
+  await act(async()=>finish({error:null}));
+  expect(h.write).not.toHaveBeenCalled();
+ });
+
+ it('expires a stuck identity check and ignores the old reply after a new read',async()=>{
+  render(<BookingChat/>);
+  await screen.findByText(row.content);
+  let resolve!:(value:unknown)=>void;
+  h.metadata=new Promise(done=>{resolve=done});
+  vi.useFakeTimers();
+  await act(async()=>{fireEvent(window,new Event('online'));});
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'do not publish'}});
+  fireEvent.keyDown(screen.getByRole('textbox'),{key:'Enter'});
+  await act(async()=>vi.advanceTimersByTimeAsync(15000));
+  expect(screen.queryByText(row.content)).toBeNull();
+  expect(screen.getByText('bookingSupport.unavailable')).toBeVisible();
+  h.metadata=null;
+  await act(async()=>{fireEvent.click(screen.getByRole('button'));});
+  expect(screen.getByText(row.content)).toBeVisible();
+  await act(async()=>resolve({data:{...current,status:'closed'}}));
+  expect(screen.getByRole('textbox')).toBeEnabled();
+  expect(h.write).not.toHaveBeenCalled();
+ });
+
+ it('leaves the legacy reader unchanged',async()=>{
+  h.personal=false;
+  render(<BookingChat/>);
+  await screen.findByRole('textbox');
+  h.read.mockClear();h.write.mockClear();
+  vi.useFakeTimers();
+  act(()=>h.status('TIMED_OUT'));
+  await act(async()=>vi.advanceTimersByTimeAsync(60000));
+  expect(h.read).not.toHaveBeenCalled();
+  expect(h.write).not.toHaveBeenCalled();
+ });
 });
 
 it('recovers missed booking pages on reconnect, keeping prior messages in database order',async()=>{
