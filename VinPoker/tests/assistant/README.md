@@ -4441,3 +4441,11 @@ Tra VP-AI-07, Storage và sổ tới 14b4614af. Migration 069 chỉ thêm chứn
 - Vitest 10 ca mới phát hiện thiếu chứng từ trên web, sau sửa 368/368 đạt. Typecheck assistant-owner, thứ tự SQL 2/2, Vite TEST 1798649467289. PostgreSQL 17 từ schema lưu trữ, PostgREST 14.1, Auth và Telegram mô phỏng. Dữ liệu dòng hàng và bản lưu kho dựng giả, không gọi thanh toán. Hai mã món khác nhau cho phần đã giao và phần hoàn.
 - Đơn trước kỳ giá vốn 40.000 ₫ hoàn 10.000 ₫ theo chứng từ hủy, đơn quầy 2 × 3.999,9 ₫ ghi nhận 8.000 ₫, tổng sau hoàn −2.000 ₫. Món tặng riêng 7.000 ₫. Thử thiếu dòng kho ở giao dịch cô lập. Chromium 390/820/1440, ảnh vp-owner-route-EYlJNS/food-costs-*.png. Thử rollback và kiểm tra nghiệp vụ gốc trước và sau 226 migration với 69 bảng AI khóa.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-2d362cfa7.sha256, SHA-256 91C0688A51CC536A548B660677B4DF5E1B68BCBE1DD4DF3BCB2DBCF387B58D62. Chưa UAT, chưa chạy trên môi trường đích.
+
+### VP-AI-07 · Chênh lệch F&B theo nguồn tạo đơn · 1ef62d2d7
+
+Tra VP-AI-07, Storage và sổ tới 2d362cfa7. Migration 070 đối chiếu trên server khi ghi bản chốt mới. Khớp CRM, chứng từ vận hành và giá vốn theo mã đơn, mã bản Digest V2, kỳ thu và kỳ hủy. Món tặng và đơn quầy độc lập nằm ngoài hai nhóm. Không cộng số này với doanh thu CLB hay coi là lợi nhuận hoặc biên đóng góp của giải. Rollback bỏ chức năng ghi mới và giữ lịch sử.
+
+- Vitest phát hiện thiếu phần hiển thị ở 10 ca mới. Sau sửa 378/378 đạt, typecheck assistant-owner, thứ tự SQL 2/2 và Vite TEST 1798649996733. Sau sửa xuống dòng tiền tệ chạy lại 10 ca bị ảnh hưởng, typecheck và Chromium với Vite TEST 1798650250422. PostgreSQL 17 từ schema lưu trữ, PostgREST 14.1, Auth và Telegram mô phỏng. Kiểm hai nguồn có giá trị khác 0 bằng SQL và Vitest. Thử thiếu chứng từ, sai nguồn, trùng dòng, sai bản và sai số hoàn.
+- Chromium 390/820/1440 trên đơn bot kỳ trước hủy 70.000 ₫ và hoàn giá vốn 10.000 ₫. Chênh lệch −60.000 ₫. Nhóm nhân viên có AI hỗ trợ không có đơn trong ca trình duyệt. Ảnh vp-owner-route-OFnrpm/food-margin-*.png. Kiểm rollback, luồng gốc trước và sau 227 migration với 69 bảng AI khóa.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-1ef62d2d7.sha256, SHA-256 3AF0E4D528032D37ADA4DE03218B8CC282431ED7C10703A01603A12F7938E059. Chưa UAT, chưa chạy trên môi trường đích.
