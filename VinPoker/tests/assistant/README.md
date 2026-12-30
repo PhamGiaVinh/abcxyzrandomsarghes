@@ -4473,3 +4473,11 @@ Tra VP-AI-07, Storage và sổ tới 9f317cf32. Migration 072 chỉ bổ sung kh
 - OwnerSupportDay 387/387, sau chỉnh kiểu kiểm lại 9/9 ca mới và typecheck. Deno 73/73 và check localTopicSwitch. Thứ tự SQL 2/2. Kiểm nghiệp vụ gốc trước và sau 229 migration với 69 bảng AI khóa.
 - PostgreSQL 17 và PostgREST 14.1 cô lập, Auth và Telegram mô phỏng. Web TEST 1798651510045 trên Chromium 390/820/1440 hiển thị 1/2 tài khoản, một đăng ký lại. Loại trùng thời điểm phản hồi hoặc rút đồng ý. Ca Telegram ban đầu sai cú pháp fixture, đã sửa. Sau một lần thử lại khởi động PostgREST, xác nhận 1/2 tài khoản có hai lượt lần đầu ở hai giải, CLB còn lại không có phản hồi. Hai tiến trình và chạy lại chỉ gửi một lần mỗi CLB, giữ biên nhận qua rollback. Chưa UAT hay production.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-83ac434a3.sha256, SHA-256 22CA410E86EF5130C47769DAAEB43D4F547A19DBDAFC008036491A85280C6A7A. Ảnh trong vp-owner-route-qFJp4B cùng thư mục.
+
+### VP-AI-07 · Hạn phản hồi trong bản tin dài · 10e7f68b7
+
+Tra VP-AI-07, Storage và sổ đến 83ac434a3. Bản rút gọn trước đây có thể thiếu số chờ phản hồi đầu và quá hạn lúc 06:00 khi có cả chi tiết F&B. Giữ nhóm hạn của các bộ phận cùng KPI chính. Khi thiếu chỗ, ưu tiên việc cần xử lý trước thống kê chi tiết đăng ký, phòng, xe và tra cứu. Giữ liên kết đúng ngày và phiên bản. Bản đủ vẫn giữ thứ tự cũ.
+
+- Deno cached-only, grammY mô phỏng. Tái hiện mất cảnh báo 72/73, sau sửa đạt 73/73. Ca dài có sáu bộ phận, giá vốn và chiến dịch cùng ca cũ thiếu nguồn. Kiểm một tin tối đa 4096 ký tự, không lặp nhóm cảnh báo, đủ liên kết.
+- Chạy lại --archived-owner-margin do thay mã gửi. PostgreSQL 17 và PostgREST 14.1 cô lập với hai CLB giả, Telegram mô phỏng. Mỗi CLB một lần gửi qua hai tiến trình và thử lại, số F&B và đăng ký vẫn đúng, biên nhận còn sau rollback. Ca vượt giới hạn kiểm riêng ở Deno. Không thay web, SQL, cờ hoặc quyền. Chưa triển khai telegram-player-assistant, chưa UAT hay production.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-10e7f68b7.sha256, SHA-256 D06C19D5D5E810E50CA54956A5F898DE294E13C9C5DD74556624B4B7B37C252F.
