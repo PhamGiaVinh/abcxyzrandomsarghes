@@ -2513,7 +2513,7 @@
     "evidence": "証跡番号",
     "unavailable": "無効な担当者"
   },
-  "inboxSummary": {"groups":"グループ","totals":"未読 {{count}} 件 · {{conversations}} チャット","attachment":"添付ファイル"},
+  "inboxSummary": {"offline":"オフラインです。再接続すると受信トレイが同期されます。","unavailable":"未読件数を確認できませんでした。もう一度お試しください。","groups":"グループ","totals":"未読 {{count}} 件 · {{conversations}} チャット","attachment":"添付ファイル"},
   "chatInbox": {
     "titleAdmin": "スタック予約ボックス",
     "titleUser": "私のメッセージ",

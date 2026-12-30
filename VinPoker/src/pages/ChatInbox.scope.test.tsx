@@ -102,7 +102,12 @@ describe('ChatInbox private account incarnation',()=>{
    await waitFor(()=>expect(screen.getAllByText(/Preview/)).toHaveLength(2));
    expect(h.read).not.toHaveBeenCalledWith('direct_messages');
    expect(h.read).not.toHaveBeenCalledWith('chat_messages');
-   Object.assign(h.unread,{spaces:{dm:{},booking:{},group:{}}});
+   Object.assign(h.unread,{spaces:undefined,error:'Offline'});
+   mounted.rerender(view());
+   expect(screen.queryByText('chatInbox.noDM')).toBeNull();
+   expect(screen.queryByText('chatInbox.noBookings')).toBeNull();
+   expect(screen.queryByText(/Preview/)).toBeNull();
+   Object.assign(h.unread,{error:null,spaces:{dm:{},booking:{},group:{}}});
    mounted.rerender(view());
    expect(screen.queryByText('PRIVATE FRIEND')).toBeNull();
    expect(screen.queryByText(/Preview/)).toBeNull();

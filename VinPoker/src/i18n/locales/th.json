@@ -2513,7 +2513,7 @@
     "evidence": "เลขอ้างอิง",
     "unavailable": "พนักงานไม่ใช้งาน"
   },
-  "inboxSummary": {"groups":"กลุ่ม","totals":"ยังไม่ได้อ่าน {{count}} ข้อความใน {{conversations}} แชท","attachment":"ไฟล์แนบ"},
+  "inboxSummary": {"offline":"ออฟไลน์อยู่ กล่องข้อความจะซิงค์เมื่อเชื่อมต่ออีกครั้ง","unavailable":"ตรวจสอบจำนวนข้อความที่ยังไม่ได้อ่านไม่ได้ โปรดลองอีกครั้ง","groups":"กลุ่ม","totals":"ยังไม่ได้อ่าน {{count}} ข้อความใน {{conversations}} แชท","attachment":"ไฟล์แนบ"},
   "chatInbox": {
     "titleAdmin": "กล่องจดหมายการจองสแต็ค",
     "titleUser": "ข้อความของฉัน",

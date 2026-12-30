@@ -2528,7 +2528,7 @@
     "evidence": "凭证编号",
     "unavailable": "人员已停用"
   },
-  "inboxSummary": {"groups":"群聊","totals":"{{conversations}} 个会话 · {{count}} 条未读消息","attachment":"附件"},
+  "inboxSummary": {"offline":"当前离线。重新联网后将同步收件箱。","unavailable":"无法确认未读消息数，请重试。","groups":"群聊","totals":"{{conversations}} 个会话 · {{count}} 条未读消息","attachment":"附件"},
   "chatInbox": {
     "titleAdmin": "预订对话",
     "titleUser": "我的消息",

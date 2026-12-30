@@ -313,7 +313,7 @@ const ScopedChatInbox = () => {
         </TabsContent>
 
         <TabsContent value="groups" className="mt-3">
-          <GroupList marks={marks} threads={spaces?.group} />
+          {!(FEATURES.chatInboxSummary && unreadError) && <GroupList marks={marks} threads={spaces?.group} />}
         </TabsContent>
 
         <TabsContent value="bookings" forceMount={FEATURES.bookingSupport && bookingsVisited ? true : undefined} className="mt-3 space-y-4 data-[state=inactive]:hidden">
@@ -355,7 +355,7 @@ const ScopedChatInbox = () => {
               <p className="text-sm text-destructive">{error}</p>
               <button onClick={() => { void load(); }} className="mt-3 text-xs underline text-primary">{t("chatInbox.retry")}</button>
             </Card>
-          ) : scopedBookings.length === 0 ? (
+          ) : FEATURES.chatInboxSummary && !spaces ? null : scopedBookings.length === 0 ? (
             <Card className="p-10 text-center gradient-card">
               <MessageCircle className="w-10 h-10 mx-auto text-muted-foreground mb-2" />
               <p className="text-sm text-muted-foreground">{t("chatInbox.noBookings")}</p>
@@ -536,7 +536,7 @@ const DirectMessagesTab = ({ userId, threads, marks }: { userId: string; marks: 
       {busy && chats.length === 0 ? (
         <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin text-primary" /></div>
       ) : chats.length === 0 ? (
-        !readError && <Card className="p-8 text-center">
+        !readError && (!FEATURES.chatInboxSummary || threads) && <Card className="p-8 text-center">
           <MessageCircle className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
           <p className="text-sm text-muted-foreground">{t("chatInbox.noDM")}</p>
         </Card>

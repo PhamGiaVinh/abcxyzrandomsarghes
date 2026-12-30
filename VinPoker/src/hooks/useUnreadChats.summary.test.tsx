@@ -147,3 +147,38 @@ it.each([
   expect(hook.result.current.conversations).toBe(2);
   await waitFor(()=>expect(h.read).toHaveBeenCalledTimes(2));
 });
+
+it("retires previews immediately offline and ignores a late result even after another device reads",async()=>{
+  h.read.mockResolvedValueOnce({data:{actor:h.actor,threads:[{...threads[1],latest}]}});
+  const hook=renderHook(()=>useUnreadChats(true));
+  await waitFor(()=>expect(hook.result.current.spaces?.group[id].latest?.content).toBe("quiet"));
+  let finish!:(v:unknown)=>void;
+  h.read.mockReturnValueOnce(new Promise(resolve=>{finish=resolve}));
+  act(()=>h.events.get("chat_group_members")!({eventType:"UPDATE"}));
+  await waitFor(()=>expect(h.read).toHaveBeenCalledTimes(2));
+  act(()=>window.dispatchEvent(new Event("offline")));
+  expect(hook.result.current.spaces).toBeUndefined();
+  expect(hook.result.current.error).toBeTruthy();
+  await act(async()=>{h.status("SUBSCRIBED");await hook.result.current.refresh()});
+  expect(h.read).toHaveBeenCalledTimes(2);
+  h.read.mockResolvedValueOnce({data:{actor:h.actor,threads:[]}});
+  act(()=>window.dispatchEvent(new Event("online")));
+  await waitFor(()=>expect(hook.result.current.conversations).toBe(0));
+  await act(async()=>finish({data:{actor:h.actor,threads}}));
+  expect(hook.result.current.count).toBe(0);
+  expect(hook.result.current.error).toBeNull();
+  expect(h.sound).not.toHaveBeenCalled();
+});
+
+it("waits for connectivity when mounted offline", async()=>{
+  const net=vi.spyOn(navigator,"onLine","get").mockReturnValue(false);
+  try {
+    const hook=renderHook(()=>useUnreadChats(true));
+    await waitFor(()=>expect(hook.result.current.error).toBeTruthy());
+    expect(h.read).not.toHaveBeenCalled();
+    net.mockReturnValue(true);
+    // A suspended phone may miss the online event.
+    act(()=>document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(()=>expect(hook.result.current.count).toBe(1204));
+  } finally {net.mockRestore()}
+});
