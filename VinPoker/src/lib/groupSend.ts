@@ -2,7 +2,7 @@ import { directTextHash, readDirectTextIntent, retainDirectTextIntent, settleDir
 import type { Tables } from "@/integrations/supabase/types";
 
 type Message = Tables<"chat_group_messages"> & { reply_to_id?: string | null };
-export type GroupPayload = Omit<Tables<"chat_group_messages">, "deleted_at" | "created_at">;
+export type GroupPayload = Omit<Message, "deleted_at" | "created_at">;
 export type PendingGroup = DirectTextIntent;
 const lane = (group: string) => "group:" + group;
 const digest = (m: GroupPayload) => directTextHash(JSON.stringify([
@@ -16,7 +16,7 @@ export function pendingGroup(actor: string, group: string) {
   return pending;
 }
 
-export async function prepareGroup(payload: GroupPayload & Pick<Message, "reply_to_id">): Promise<PendingGroup> {
+export async function prepareGroup(payload: GroupPayload): Promise<PendingGroup> {
   return { version: 1, actorId: payload.sender_id, chatId: lane(payload.group_id),
     ...(payload.reply_to_id ? {replyTo: payload.reply_to_id} : {}),
     messageId: payload.id, contentHash: await digest(payload) };

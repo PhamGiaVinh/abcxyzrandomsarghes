@@ -1,4 +1,31 @@
 {
+  "directBlock": {
+    "block": "屏蔽私信",
+    "unblock": "取消屏蔽",
+    "paused": "已屏蔽私信",
+    "note": "双方将无法互发私信，聊天记录会保留。",
+    "resume": "如果对方也允许，双方可以恢复私信。",
+    "confirm": "确认",
+    "cancel": "取消",
+    "retry": "无法确认状态，重新检查",
+    "loading": "正在检查…",
+    "unavailable": "当前无法在此对话中发送消息。"
+  },
+  "reminders": {
+    "mark": "仅为自己标为未读",
+    "clear": "移除标记",
+    "only": "只看已标记",
+    "empty": "暂无标记",
+    "error": "无法同步标记。"
+  },
+  "groupPin": {
+    "title": "群置顶消息",
+    "pin": "置顶消息",
+    "replace": "替换置顶消息",
+    "remove": "取消置顶",
+    "retry": "无法确认置顶消息，点击重试",
+    "changed": "置顶消息已更改，请确认后重试。"
+  },
   "ownerDigest": {
     "dateLabel": "报告日期",
     "latest": "最新报告",

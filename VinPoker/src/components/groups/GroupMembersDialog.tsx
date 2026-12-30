@@ -1,3 +1,4 @@
+import { ThreadSound } from "@/components/groups/ThreadSound";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -83,6 +84,7 @@ export const GroupMembersDialog = ({ open, onOpenChange, groupId, createdBy, onL
         <DialogHeader>
           <DialogTitle>{t("groupChat.members.title", { n: members.length })}</DialogTitle>
         </DialogHeader>
+        {user && <ThreadSound actor={user.id} space="group" id={groupId} />}
         <Button variant="outline" size="sm" onClick={() => setOpenAdd(true)}>
           <UserPlus className="w-3.5 h-3.5 mr-1" /> {t("groupChat.members.addBtn")}
         </Button>

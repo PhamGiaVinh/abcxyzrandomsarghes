@@ -1,3 +1,4 @@
+import { ReminderFilter, ReminderRow, type useInboxReminders } from "@/components/InboxReminders";
 import type { ThreadIndex } from "@/lib/chatInboxSummary";
 import { FEATURES } from "@/lib/featureFlags";
 import { useInboxReadLane } from "@/hooks/useInboxReadLane";
@@ -29,7 +30,7 @@ interface Group {
 }
 interface LastMsg { group_id: string; content: string; created_at: string; sender_id: string }
 
-export const GroupList = ({ threads }: { threads?: ThreadIndex }) => {
+export const GroupList = ({ threads, marks }: { marks?: ReturnType<typeof useInboxReminders>; threads?: ThreadIndex }) => {
   const { t } = useTranslation();
   const { user } = useAuth();
   const [groups, setGroups] = useState<Group[]>([]);
@@ -97,14 +98,15 @@ export const GroupList = ({ threads }: { threads?: ThreadIndex }) => {
   return (
     <div className="space-y-3">
       <div className="flex gap-2">
-        <Button size="sm" className="flex-1" onClick={() => setOpenCreate(true)}>
+        <Button size="sm" className="min-h-11 h-auto flex-1 min-w-0 whitespace-normal px-2 py-2 [overflow-wrap:anywhere]" onClick={() => setOpenCreate(true)}>
           <Plus className="w-3.5 h-3.5 mr-1" /> {t("groupChat.list.create")}
         </Button>
-        <Button size="sm" variant="outline" className="flex-1" onClick={() => setOpenDiscover(true)}>
+        <Button size="sm" variant="outline" className="min-h-11 h-auto flex-1 min-w-0 whitespace-normal px-2 py-2 [overflow-wrap:anywhere]" onClick={() => setOpenDiscover(true)}>
           <Compass className="w-3.5 h-3.5 mr-1" /> {t("groupChat.list.discover")}
         </Button>
       </div>
 
+      <ReminderFilter marks={marks} space="group" items={sorted} />
       {failed ? <Button onClick={() => void load()}>{t("chatInbox.retry")}</Button> : (busy && !groups.length) || (FEATURES.chatInboxSummary && !threads) ? (
         <div className="space-y-2">
           {[0, 1, 2].map((i) => <Skeleton key={i} className="h-16 w-full" />)}
@@ -117,11 +119,12 @@ export const GroupList = ({ threads }: { threads?: ThreadIndex }) => {
         </Card>
       ) : (
         <div className="space-y-2">
-          {sorted.map((g) => {
+          {sorted.filter(g => !marks || marks.visible("group", g.id)).map((g) => {
             const lm = threads?.[g.id]?.latest ?? lastMsgs[g.id];
             const u = threads?.[g.id]?.unread ?? unread[g.id] ?? 0;
             return (
-              <Link key={g.id} to={`/group/${g.id}`}>
+              <ReminderRow key={g.id} marks={marks} space="group" id={g.id} label={g.name}>
+              <Link to={`/group/${g.id}`}>
                 <Card className="p-3 hover:border-primary/40 transition-colors flex items-center gap-3 bg-card/40 border-border/40">
                   <Avatar className="h-12 w-12">
                     <AvatarImage src={g.avatar_url ?? undefined} />
@@ -141,6 +144,7 @@ export const GroupList = ({ threads }: { threads?: ThreadIndex }) => {
                   )}
                 </Card>
               </Link>
+              </ReminderRow>
             );
           })}
         </div>

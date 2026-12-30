@@ -74,6 +74,9 @@ export const FEATURES = {
   chatThreadSound: false, // Browser only. Requires chatInboxSummary.
   bookingPrivateUploads: false, // Enable only after 4832, private bucket and participant verification.
   bookingSendRecovery: false, // Verify participant receipt reads and private booking uploads before rollout.
+  directBlock: false, // Requires DM enforcement 4857.
+  chatGroupPin: false, // Requires approved group pin migration 4844.
+  chatReminders: false, // Pending 4849 and owner approval
   chatReplies: false, // Requires reviewed 4843 and verified message policies.
   bookingSupportImages: false, // Private support reads require 4832, 4833 and 4840.
   bookingPersonalReads: false, // Requires 4842 and chatInboxSummary
