@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { FinanceCards, ReportFreshness } from "./FinanceCards";
@@ -49,4 +50,40 @@ it("keeps the three report designs on the live drill-down controls", () => {
     expect(button).toHaveAttribute("aria-expanded", "true");
     expect(document.getElementById(button.getAttribute("aria-controls")!)).toBeVisible();
   });
+});
+
+it.each(["vi","en","zh-CN","ja","ko","th"])("places a localized breakdown next to its control in %s", async language => {
+  await i18n.changeLanguage(language);
+  try {
+    render(<FinanceCards summary={summary} recordedCost={700} scope="A:1"/>);
+    const [income, cost, result] = screen.getAllByRole("button");
+    expect(income).toHaveAccessibleDescription(/2\.000\s₫/);
+    expect(cost).toHaveAccessibleDescription(/700\s₫/);
+    expect(result).toHaveAccessibleDescription(/1\.300\s₫/);
+    fireEvent.click(income);
+    const detail = screen.getByRole("region", {name:i18n.t("liveFinance.income")});
+    expect(income.nextElementSibling).toBe(detail);
+    expect(detail).toHaveTextContent(i18n.t("opsReport.staking"));
+    expect(detail).toHaveTextContent(i18n.t("opsReport.payout"));
+    fireEvent.click(cost);
+    expect(detail).not.toBeVisible();
+    const next = screen.getByRole("region", {name:i18n.t("liveFinance.expense")});
+    expect(cost.nextElementSibling).toBe(next);
+    expect(next).toHaveTextContent(i18n.t("opsReport.food"));
+    expect(next).toHaveTextContent(i18n.t("opsReport.comp"));
+    fireEvent.click(cost);
+    expect(screen.queryByRole("region")).toBeNull();
+  } finally {
+    cleanup();
+    await i18n.changeLanguage("vi");
+  }
+});
+
+it("does not display a margin or chart for an unverifiable balance", () => {
+  render(<FinanceCards summary={{...summary,net:NaN}} recordedCost={null} scope="A"/>);
+  const result=screen.getByRole("button",{name:"Còn lại sau chi phí"});
+  expect(result).toHaveAccessibleDescription(/Chưa xác minh/);
+  expect(result).not.toHaveTextContent(/NaN|%/);
+  fireEvent.click(result);
+  expect(screen.getByRole("region").querySelector("[aria-hidden]")).toBeNull();
 });
