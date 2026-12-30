@@ -102,6 +102,23 @@ it('shows an empty personal list when all chats belong to reception',async()=>{
     expect(h.write).not.toHaveBeenCalled();
   }finally{mounted.unmount();Object.assign(FEATURES,flags)}
 });
+it('offers a separate workspace only to an actor with current club access',async()=>{
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{clubTasks:true,workChat:true});
+  h.support.mockReset().mockResolvedValue({data:[
+    {id:'00000000-0000-4000-8000-000000000001',name:'A'},
+    {id:'00000000-0000-4000-8000-000000000002',name:'B'}]});
+  try{
+    const mounted=render(view());
+    await screen.findByText('inboxSpaces.work');
+    expect(mounted.container.querySelector('details')).toBeNull();
+    h.support.mockResolvedValue({data:[]});
+    await act(async()=>{fireEvent(window,new Event('online'))});
+    await waitFor(()=>expect(screen.queryByText('inboxSpaces.work')).toBeNull());
+    expect(h.support.mock.calls.every(([n])=>n==='club_task_clubs_v1')).toBe(true);
+    mounted.unmount();
+  }finally{Object.assign(FEATURES,flags)}
+});
  const archivedAt='2026-10-18T00:00:00Z';
  const archivedRead=(table:string)=>table==='booking_chats'?{data:[{...booking,archived_at:archivedAt}],error:null}:packet(table);
  it('shows an unarchive failure without exposing backend text or pretending the row moved',async()=>{

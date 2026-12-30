@@ -67,6 +67,9 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  dealerDispatchNotices: false, // Requires workChat and approved migration 4845.
+  workChat: false, // Pending 4835
+  clubTasks: false, // Requires 4834, 4835 and 4848 plus owner approval
   chatThreadSound: false, // Browser only. Requires chatInboxSummary.
   bookingPrivateUploads: false, // Enable only after 4832, private bucket and participant verification.
   bookingSendRecovery: false, // Verify participant receipt reads and private booking uploads before rollout.

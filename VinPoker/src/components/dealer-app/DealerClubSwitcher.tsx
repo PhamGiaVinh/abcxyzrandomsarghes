@@ -23,11 +23,11 @@ export function DealerClubSwitcher() {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="inline-flex items-center gap-1 max-w-[40vw] px-2 h-8 rounded-lg bg-card border border-border text-foreground text-[12px] font-bold hover:border-primary/40 transition-colors"
-          aria-label={t("dealer.club.switch", "Đổi CLB")}
+          className="inline-flex min-w-0 items-center gap-1 max-w-[40vw] px-2 h-10 rounded-lg bg-card border border-border text-foreground text-[12px] font-bold hover:border-primary/40 transition-colors"
+          aria-label={[t("dealer.club.switch", "Đổi CLB"), dealer?.clubName].filter(Boolean).join(" · ")}
         >
           <Building2 className="w-3.5 h-3.5 text-primary shrink-0" />
-          <span className="truncate">{dealer?.clubName || t("dealer.club.switch", "Đổi CLB")}</span>
+          <span className="truncate">{dealer?.clubName?.replace(/^VBacker\s+(?=\S)/i, "") || t("dealer.club.switch", "Đổi CLB")}</span>
           <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
         </button>
       </DropdownMenuTrigger>
