@@ -1,6 +1,6 @@
 import { isThreadShortcut } from "@/lib/threadKeyboard";
 import { bookingImageMatches } from "@/lib/bookingMedia";
-import {threadFrame,useThreadViewport} from '@/hooks/useThreadScreen';
+import {threadFrame,useThreadViewport,useThreadDraft} from '@/hooks/useThreadScreen';
 import {bookingWindow,checkBookingPage,compareBookingRows} from '@/lib/bookingHistory';
 import { isQuiet } from "@/lib/threadSound";
 import { ThreadSound } from "@/components/groups/ThreadSound";
@@ -48,24 +48,6 @@ const BookingChat = () => {
   return <BookingReader key={JSON.stringify([user.id,sessionReadEpoch(session),isAdmin,tournamentId,params.getAll('asReceptionist')])}/>;
 };
 
-// Booking identity is resolved asynchronously. Never key a draft by the route alone.
-const bookingDrafts = new WeakMap<object, Map<string, string>>();
-
-function useBookingDraft(session: { access_token?: string } | null | undefined, key: string | null) {
-  const [edited, setEdited] = useState<{ key: string | null; text: string }>();
-  const text = edited?.key === key ? edited.text : (session && key && bookingDrafts.get(session)?.get(key)) || "";
-  function setText(value: string) {
-    setEdited({ key, text: value });
-    if (!session || !key) return;
-    const cache = bookingDrafts.get(session) ?? new Map<string, string>();
-    cache.delete(key);
-    if (value) cache.set(key, value);
-    if (cache.size > 30) cache.delete(cache.keys().next().value!);
-    bookingDrafts.set(session, cache);
-  }
-  return [text, setText] as const;
-}
-
 function BookingReader() {
   const {t}=useTranslation();
   const [denied,setDenied]=useState(false);
@@ -110,7 +92,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
     ? JSON.stringify([sessionReadEpoch(session), user.id, isAdmin, !!asReceptionistChatId,
         club.id, tournament.id, chat.id, chat.player_id])
     : null;
-  const [text, setText] = useBookingDraft(session, draftKey);
+  const {text, setText, draftReply, discardDraft} = useThreadDraft(session, draftKey);
   const draftRef=useRef(text);draftRef.current=text;
   const chatRef=useRef(chat);chatRef.current=chat;
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
@@ -170,10 +152,10 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   const [page, setPage] = useState<"idle" | "busy" | "failed">("idle");
   const historyPaging = { more, busy: page === "busy", failed: page === "failed", load: () => loadOlder() };
   const reply = useThreadReply(messages, replyInput, scrollRef,
-    sending || uploading || !!pending || chat?.status === "closed", pending?.replyTo, { paging: historyPaging });
+    sending || uploading || !!pending || chat?.status === "closed", pending?.replyTo, { ...draftReply, paging: historyPaging });
   const imageReady=useBookingSeen(scrollRef, user?.id, chat?.club_id,
     !loading && !setupError && chat?.status === 'open' ? chat.id : undefined, messages, ()=>{
-      if(session && draftKey)bookingDrafts.get(session)?.delete(draftKey);
+      discardDraft();
       onDenied();
     }, checkingChat);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -353,7 +335,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
         if(error || !state || state.id!==chatId || state.club_id!==chat.club_id ||
           state.tournament_id!==chat.tournament_id || state.player_id!==chat.player_id ||
           (state.status!=="open" && state.status!=="closed")) {
-          if((!error || error.code==="42501") && session && draftKey)bookingDrafts.get(session)?.delete(draftKey);
+          if(!error || error.code==="42501")discardDraft();
           fail();
           return;
         }

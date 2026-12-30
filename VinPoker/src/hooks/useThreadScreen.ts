@@ -1,25 +1,45 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 
-const drafts = new WeakMap<object, Map<string, string>>();
+type Draft = { text: string; replyTo: string | null };
+const drafts = new WeakMap<object, Map<string, Draft>>();
+const empty: Draft = {text: "", replyTo: null};
+
+export function useThreadDraft(session: object | null | undefined, key: string | null) {
+  // Store only the chosen ID with unsent text. Resolve its preview from the
+  // currently authorized history, never from a cached message or attachment.
+  const [edit, setEdit] = useState<{key: string | null; value: Draft}>();
+  const value = edit?.key === key ? edit.value : (session && key && drafts.get(session)?.get(key)) || empty;
+  function patch(change: Partial<Draft>) {
+    setEdit(previous => ({key, value: {...(previous?.key === key ? previous.value : value), ...change}}));
+  }
+  useLayoutEffect(() => {
+    if (!session || !key || !edit || edit.key !== key) return;
+    const cache = drafts.get(session) ?? new Map<string, Draft>();
+    cache.delete(key);
+    if (edit.value.text) cache.set(key, edit.value);
+    if (cache.size > 30) cache.delete(cache.keys().next().value!);
+    drafts.set(session, cache);
+  }, [session, key, edit]);
+
+  return {
+    text: value.text,
+    setText: (text: string) => patch({text}),
+    draftReply: {selectedId: value.replyTo, onSelect: (replyTo: string | null) => patch({replyTo})},
+    discardDraft: () => {
+      if (session && key) drafts.get(session)?.delete(key);
+      setEdit({key, value: empty});
+    },
+  };
+}
 
 // Both routes remount the thread on identity, session or conversation changes.
 export function useThreadScreen(session: {access_token?: string} | null | undefined,
   actor: string | undefined, space: "dm" | "group", id: string | undefined, ready: boolean) {
-  const key = JSON.stringify([sessionReadEpoch(session), actor, space, id]);
-  const [text, setText] = useState(() => session && drafts.get(session)?.get(key) || "");
+  const key = actor && id ? JSON.stringify([sessionReadEpoch(session), actor, space, id]) : null;
+  const draft = useThreadDraft(session, key);
   const root = useThreadViewport(ready);
-
-  useLayoutEffect(() => {
-    if (!session || !actor || !id) return;
-    const cache = drafts.get(session) ?? new Map<string, string>();
-    cache.delete(key);
-    if (text) cache.set(key, text);
-    if (cache.size > 30) cache.delete(cache.keys().next().value!);
-    drafts.set(session, cache);
-  }, [session, actor, id, key, text]);
-
-  return {root, text, setText};
+  return {root, ...draft};
 }
 
 export function useThreadViewport(ready: boolean) {

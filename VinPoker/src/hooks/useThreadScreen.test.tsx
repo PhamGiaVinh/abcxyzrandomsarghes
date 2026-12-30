@@ -1,6 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { threadFrame, useThreadViewport } from "./useThreadScreen";
+import { threadFrame, useThreadScreen, useThreadViewport } from "./useThreadScreen";
 
 function Chat({ready = true}: {ready?: boolean}) {
   const root = useThreadViewport(ready);
@@ -64,4 +64,28 @@ it("does not treat pinch zoom as a keyboard, and restores the frame on cleanup",
   expect(frame).not.toHaveAttribute("data-thread-occluded");
   expect(frame.style.getPropertyValue("--thread-height")).toBe("");
   expect(frame.style.getPropertyValue("--thread-top")).toBe("");
+});
+
+it("isolates a reply draft by session, actor, space and conversation and drops it on revocation", () => {
+  const session = {access_token: "fixture"};
+  const open = (auth = session, actor = "a", space: "dm" | "group" = "group", id = "one") =>
+    renderHook(() => useThreadScreen(auth, actor, space, id, false));
+  const first = open();
+  act(() => {
+    first.result.current.setText("answer");
+    first.result.current.draftReply.onSelect("source");
+  });
+  first.unmount();
+  for (const other of [open({...session}), open(session,"b"), open(session,"a","dm"), open(session,"a","group","two")]) {
+    expect(other.result.current.text).toBe("");
+    expect(other.result.current.draftReply.selectedId).toBeNull();
+    other.unmount();
+  }
+  const returned = open();
+  expect(returned.result.current.draftReply.selectedId).toBe("source");
+  act(() => returned.result.current.discardDraft());
+  returned.unmount();
+  const next = open();
+  expect(next.result.current.text).toBe("");
+  expect(next.result.current.draftReply.selectedId).toBeNull();
 });
