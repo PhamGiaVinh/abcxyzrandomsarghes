@@ -1003,7 +1003,7 @@ it.each(["split","combined","both","different","missingRoot","unpaidRoot"])("com
   expect(screen.getByText("Đã trả · 90.000 ₫")).toBeTruthy();
 });
 
-it.each(["valid","sameDay","differentClub","differentTour","differentDay","differentRevision","differentId","differentChange","unscoped","missing"])(
+it.each(["chain","valid","loop","gap","truncated","extra","empty","current","sameDay","differentClub","differentTour","differentDay","differentRevision","differentId","differentChange","unscoped","missing"])(
   "checks the prior expense separately from daily totals · %s", async mode=>{
     render(panel());
     const tour=crypto.randomUUID(), prior=crypto.randomUUID();
@@ -1016,18 +1016,28 @@ it.each(["valid","sameDay","differentClub","differentTour","differentDay","diffe
     rpc.mockResolvedValueOnce({data:journal});
     fireEvent.click(screen.getByText("Xem sổ chi theo giải trong ngày"));
     const button=await screen.findByText("Tra chứng từ trước kỳ");
-    const original={...scope,correction:row.id,id:prior,category:"supplies",paid:true,amount:85000,
+    const original={adjusts:null,...scope,correction:row.id,id:prior,category:"supplies",paid:true,amount:85000,
       at:new Date(Date.parse(data.start)-1).toISOString()};
     const changes:Record<string,object>={sameDay:{at:data.start},differentClub:{club:"b"},
       differentTour:{tour:crypto.randomUUID()},differentDay:{day:"2025-01-01"},differentRevision:{revision:2},
       differentId:{id:crypto.randomUUID()},differentChange:{correction:crypto.randomUUID()},unscoped:{note:"private"}};
-    rpc.mockResolvedValueOnce({data:mode==="missing"?null:{...original,...changes[mode]}});
+    const root={...original,id:crypto.randomUUID(),correction:prior,amount:92000,paid:false,
+      at:new Date(Date.parse(data.start)-86400000).toISOString()};
+    const middle={...original,adjusts:root.id};
+    const variants:Record<string,unknown>={
+      chain:[middle,root],loop:[middle,{...root,adjusts:prior},{...original,correction:root.id}],gap:[middle,{...root,correction:row.id}],
+      truncated:[middle],extra:[original,root],empty:[],current:[middle,{...root,at:data.start}],missing:null,
+    };
+    rpc.mockResolvedValueOnce({data:mode in variants?variants[mode]:[{...original,...changes[mode]}]});
     fireEvent.click(button);
-    expect(await screen.findByText(mode==="valid"?"Vật tư · Đã trả · 85.000 ₫":"Chưa xác minh được chứng từ trước kỳ.")).toBeTruthy();
-    expect(rpc).toHaveBeenLastCalledWith("assistant_tour_prior_expense",{p_club:"a",p_day:day,p_revision:1,p_tour:tour,p_correction:row.id});
+    expect(await screen.findByText(mode==="valid"||mode==="chain"?"Vật tư · Đã trả · 85.000 ₫":"Chưa xác minh được chứng từ trước kỳ.")).toBeTruthy();
+    expect(rpc).toHaveBeenLastCalledWith("assistant_tour_expense_chain",{p_club:"a",p_day:day,p_revision:1,p_tour:tour,p_correction:row.id});
     expect(screen.getByText("Đã trả · -3.000 ₫")).toBeTruthy();
     expect(screen.queryByRole("region",{name:"Đối chiếu sổ chi và lương dealer"})).toBeNull();
-    if(mode!=="valid") expect(document.body.textContent).not.toContain("85.000");
+    if(mode==="chain") {
+      expect(screen.getByText("Vật tư · Chưa trả · 92.000 ₫")).toBeTruthy();
+      expect(screen.getByText("Chứng từ gốc · "+root.id)).toBeTruthy();
+    } else if(mode!=="valid") expect(document.body.textContent).not.toContain("85.000");
   });
 
 it.each([

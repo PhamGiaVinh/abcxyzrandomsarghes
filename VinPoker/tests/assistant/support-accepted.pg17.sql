@@ -151,8 +151,11 @@ BEGIN
      p_payment_status=>'paid',p_payment_source=>'cash',p_tournament_id=>tour);
    -- Only the adjustment belongs to this business day. Preserve the old
    -- receipt reference without importing its amount or private note.
+   expense:=(public.record_club_expense(a,'supplies',92000,hi-interval '49 hours',
+     'TEST private root','unpaid',NULL,tour,p_idempotency_key=>'test-root-supplies')->>'expense_id')::uuid;
+   IF expense IS NULL THEN RAISE EXCEPTION 'missing original expense'; END IF;
    expense:=(public.record_club_expense(a,'supplies',85000,hi-interval '25 hours',
-     'TEST private prior','paid','cash',tour,p_idempotency_key=>'test-prior-supplies')->>'expense_id')::uuid;
+     'TEST private prior','paid','cash',tour,p_adjusts_id=>expense,p_idempotency_key=>'test-prior-supplies')->>'expense_id')::uuid;
    PERFORM public.record_club_expense(a,'supplies',-3000,hi-interval '30 minutes',
      p_payment_status=>'paid',p_payment_source=>'cash',p_tournament_id=>tour,p_adjusts_id=>expense);
    PERFORM public.record_club_expense(a,'supplies',12000,hi-interval '1 second',p_tournament_id=>tour);
@@ -260,6 +263,27 @@ BEGIN
  DECLARE tour uuid; journal jsonb;
  BEGIN
    SELECT value::uuid INTO STRICT tour FROM (SELECT DISTINCT value FROM jsonb_each_text(snap#>'{registrations,botTours}')) t;
+   IF has_function_privilege('anon','public.assistant_tour_expense_chain(uuid,date,integer,uuid,uuid)','EXECUTE')
+     OR has_function_privilege('service_role','public.assistant_tour_expense_chain(uuid,date,integer,uuid,uuid)','EXECUTE')
+   THEN RAISE EXCEPTION 'expense history grants'; END IF;
+   -- A backdated entry points back into this day. Do not expose a partial history.
+   DECLARE root_id uuid; prior_id uuid; change_id uuid;
+   BEGIN
+     root_id:=(public.record_club_expense(a,'supplies',18000,hi-interval '2 hours',
+       p_payment_status=>'paid',p_payment_source=>'cash',p_tournament_id=>tour)->>'expense_id')::uuid;
+     prior_id:=(public.record_club_expense(a,'supplies',-2500,hi-interval '25 hours',
+       p_payment_status=>'paid',p_payment_source=>'cash',p_tournament_id=>tour,p_adjusts_id=>root_id)->>'expense_id')::uuid;
+     change_id:=(public.record_club_expense(a,'supplies',-500,hi-interval '1 hour',
+       p_payment_status=>'paid',p_payment_source=>'cash',p_tournament_id=>tour,p_adjusts_id=>prior_id)->>'expense_id')::uuid;
+     IF root_id IS NULL OR prior_id IS NULL OR change_id IS NULL OR
+       (public.assistant_tour_prior_expense(a,d,1,tour,change_id)->>'id')::uuid IS DISTINCT FROM prior_id
+     THEN RAISE EXCEPTION 'backdated correction setup'; END IF;
+     BEGIN
+       PERFORM public.assistant_tour_expense_chain(a,d,1,tour,change_id);
+       RAISE EXCEPTION 'partial chain accepted';
+     EXCEPTION WHEN no_data_found THEN NULL; END;
+     RAISE SQLSTATE 'Z0074';
+   EXCEPTION WHEN SQLSTATE 'Z0074' THEN NULL; END;
    journal:=public.assistant_tour_table_hours(a,d,1,tour);
    IF journal->'openUs' IS DISTINCT FROM '3300000000'::jsonb OR journal->'coveredUs' IS DISTINCT FROM '3300000000'::jsonb
      OR jsonb_array_length(journal->'sessions') IS DISTINCT FROM 2 OR journal->'pending' IS DISTINCT FROM '[]'::jsonb

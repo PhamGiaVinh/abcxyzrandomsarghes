@@ -190,7 +190,7 @@ function correctionIssues(rows: ExpenseRows) {
       if (path.has(current.id)) { reason="Chuỗi điều chỉnh khép vòng"; break; }
       path.add(current.id);
       const parent=byId.get(current.adjusts);
-      if (!parent) { reason="Không thấy chứng từ được điều chỉnh trong ngày · "+current.adjusts; break; }
+      if (!parent) { reason="Không thấy chứng từ được điều chỉnh trong ngày"; break; }
       if (!parent.paid) {
         reason="Chứng từ được điều chỉnh chưa trả · "+parent.id;
         if (parent.adjusts) reason+=" · Điều chỉnh cho "+parent.adjusts;
@@ -206,26 +206,32 @@ function correctionIssues(rows: ExpenseRows) {
 
 const priorExpense=z.object({
   club:z.string(),day:z.string().date(),revision:z.number().int(),tour:z.string().uuid(),
-  correction:z.string().uuid(),id:z.string().uuid(),category,paid:z.boolean(),
+  adjusts:z.string().uuid().nullable(),correction:z.string().uuid(),id:z.string().uuid(),category,paid:z.boolean(),
   at:z.string().datetime({offset:true}),amount:signed.refine(n=>n!==0),
 }).strict();
 
 function PriorExpense({journal,row,start,zone,onDenied}:ExpenseReviewProps & {row:ExpenseRows[number]}) {
-  const [prior,setPrior]=useState<z.infer<typeof priorExpense>|"loading"|"failed"|null>(null);
+  const [prior,setPrior]=useState<z.infer<typeof priorExpense>[]|"loading"|"failed"|null>(null);
   async function read() {
     setPrior("loading");
     try {
       const {supabase}=await import("@/integrations/supabase/client");
-      const {data,error,status}=await supabase.rpc("assistant_tour_prior_expense" as never,{
+      const {data,error,status}=await supabase.rpc("assistant_tour_expense_chain" as never,{
         p_club:journal.club,p_day:journal.day,p_revision:journal.revision,p_tour:journal.tour,p_correction:row.id,
       } as never);
       if(status===401 || status===403 || error?.code==="42501") return onDenied();
       if(error) throw error;
-      const r=priorExpense.parse(data);
-      if(r.club!==journal.club || r.day!==journal.day || r.revision!==journal.revision ||
-        r.tour!==journal.tour || r.correction!==row.id || r.id!==row.adjusts ||
-        !(Date.parse(r.at)<Date.parse(start))) throw Error("Prior receipt mismatch");
-      setPrior(r);
+      const chain=z.array(priorExpense).min(1).parse(data);
+      const seen=new Set(journal.rows.map(x=>x.id));
+      for(const [i,r] of chain.entries()) {
+        const child=i===0?row:chain[i-1];
+        if(r.club!==journal.club || r.day!==journal.day || r.revision!==journal.revision ||
+          r.tour!==journal.tour || r.correction!==child.id || r.id!==child.adjusts ||
+          seen.has(r.id) || !(Date.parse(r.at)<Date.parse(start))) throw Error("Prior receipt mismatch");
+        seen.add(r.id);
+      }
+      if(chain[chain.length-1].adjusts!==null) throw Error("Incomplete expense chain");
+      setPrior(chain);
     } catch { setPrior("failed"); }
   }
   return <>
@@ -234,9 +240,15 @@ function PriorExpense({journal,row,start,zone,onDenied}:ExpenseReviewProps & {ro
     </button>
     {prior==="failed" && <p role="status">Chưa xác minh được chứng từ trước kỳ.</p>}
     {prior && typeof prior==="object" && <div className="border-l-2 border-white/30 pl-3">
-      <p>{EXPENSE_CATEGORY_LABELS[prior.category]} · {prior.paid?"Đã trả":"Chưa trả"} · {prior.amount.toLocaleString("vi-VN")} ₫</p>
-      <p>Phát sinh lúc <ClubTime at={prior.at} zone={zone} /></p>
-      <p>Chỉ để đối chiếu. Khoản này không tính vào tổng ngày đang xem.</p>
+      <p>Chỉ để đối chiếu. Các khoản trước kỳ không tính vào tổng ngày đang xem.</p>
+      <ol className="divide-y divide-white/10">
+        {prior.map(x=><li key={x.id} className="py-2">
+          <p>{x.adjusts?"Điều chỉnh trước kỳ":"Chứng từ gốc"} · {x.id}</p>
+          <p>{EXPENSE_CATEGORY_LABELS[x.category]} · {x.paid?"Đã trả":"Chưa trả"} · {x.amount.toLocaleString("vi-VN")} ₫</p>
+          <p>Phát sinh lúc <ClubTime at={x.at} zone={zone} /></p>
+          {x.category!==row.category && <p className="text-amber-200">Khác loại chi với điều chỉnh đang xem.</p>}
+        </li>)}
+      </ol>
     </div>}
   </>;
 }
@@ -299,7 +311,7 @@ function ExpenseReview(props:ExpenseReviewProps) {
     {pending.length>0 && <section aria-label="Điều chỉnh cần kiểm tra" className="rounded-lg border border-amber-200/30 p-3">
       <h4 className="font-semibold text-amber-200">Cần kiểm tra {pending.length} điều chỉnh đã trả</h4>
       <p>Sổ chi vẫn giữ các khoản này. Hãy tra chứng từ liên quan trước khi so với lương dealer.</p>
-      <ul className="max-h-72 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
+      <ul className={"divide-y divide-white/10 [overflow-wrap:anywhere]"+(pending.length>1?" max-h-72 overflow-auto":"")}>
         {pending.map(x=><li key={x.id} className="py-2">
           <p className="font-medium">{issues.get(x.id)}</p>
           <p>{EXPENSE_CATEGORY_LABELS[x.category]} · {x.amount.toLocaleString("vi-VN")} ₫ · <ClubTime at={x.at} zone={zone} /></p>
