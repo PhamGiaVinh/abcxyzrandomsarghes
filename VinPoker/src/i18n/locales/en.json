@@ -1901,6 +1901,7 @@
     "bulletins": "Bulletins",
     "discussions": "Discussions",
     "groupMessage": "Group message",
+    "pushUnavailable": "This notification is unavailable for the current account.",
     "latestLimit": "Showing the latest 100 notifications in this view.",
     "loadError": "Unable to verify notifications. Displayed data may be outdated.",
     "retry": "Retry",

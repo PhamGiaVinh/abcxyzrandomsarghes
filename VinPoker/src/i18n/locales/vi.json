@@ -1899,6 +1899,7 @@
     "bulletins": "Bản tin",
     "discussions": "Thảo luận",
     "groupMessage": "Tin nhắn nhóm",
+    "pushUnavailable": "Thông báo này không còn khả dụng cho tài khoản hiện tại.",
     "latestLimit": "Hiển thị 100 thông báo gần nhất trong mục này.",
     "loadError": "Không xác minh được thông báo. Dữ liệu đang hiển thị có thể đã cũ.",
     "retry": "Thử lại",

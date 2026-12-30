@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   user: { id: "user-a" } as { id: string } | null,
   read: vi.fn(),
+  resolve: vi.fn(),
   filters: vi.fn(),
   write: vi.fn(),
   signals: [] as AbortSignal[],
@@ -17,6 +18,7 @@ vi.mock("@/lib/notifySound", () => ({
   playInfoSound: vi.fn(), playAlertSound: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {
+  rpc: (name:string,args:unknown) => ({abortSignal: () => state.resolve(name,args)}),
   from: () => {
     let count = false;
     let mutation = false;
@@ -76,6 +78,7 @@ describe("notification read scope", () => {
   beforeEach(() => {
     state.user = { id: "user-a" };
     state.read.mockReset();
+    state.resolve.mockReset();
     state.filters.mockReset();
     state.write.mockReset();
     state.write.mockResolvedValue({ error: null });
@@ -85,6 +88,37 @@ describe("notification read scope", () => {
     state.read.mockImplementation((userId: string, count: boolean) => count
       ? { count: 1, error: null }
       : { data: [{ id: `notification-${userId}`, user_id: userId, title: userId, is_read: false }], error: null });
+  });
+
+  it("resolves only the recipient's selected push without marking it read or fetching recent history", async () => {
+    const job = "10000000-0000-4000-8000-000000000001";
+    const id = "20000000-0000-4000-8000-000000000002";
+    state.resolve.mockResolvedValue({data:id,error:null});
+    state.read.mockImplementation((actor: string, count: boolean) => count
+      ? {count:101,error:null} : {data:[{id,user_id:actor,is_read:false}],error:null});
+    const hook = renderHook(() => useNotifications(1, undefined, "all", job));
+    await waitFor(() => expect(hook.result.current.items[0]?.id).toBe(id));
+    expect(state.resolve).toHaveBeenCalledWith("push_notice_id_v1",{p_job:job});
+    expect(state.filters).toHaveBeenCalledWith("id",id,false);
+    expect(state.write).not.toHaveBeenCalled();
+    state.resolve.mockResolvedValue({data:null,error:null});
+    await act(async () => {await hook.result.current.refresh();});
+    expect(hook.result.current.items).toEqual([]);
+    expect(state.read).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops a pending push on account change and never falls back to another user's feed", async () => {
+    const pending = deferred<{data:string;error:null}>();
+    state.resolve.mockReturnValueOnce(pending.promise).mockResolvedValue({data:null,error:null});
+    const hook=renderHook(() => useNotifications(1,undefined,"all","10000000-0000-4000-8000-000000000001"));
+    await waitFor(() => expect(state.resolve).toHaveBeenCalledTimes(1));
+    state.user={id:"user-b"};
+    hook.rerender();
+    await act(async () => {pending.resolve({data:"20000000-0000-4000-8000-000000000002",error:null});});
+    await waitFor(() => expect(hook.result.current.loading).toBe(false));
+    expect(hook.result.current.items).toEqual([]);
+    expect(state.read).not.toHaveBeenCalled();
+    expect(state.write).not.toHaveBeenCalled();
   });
 
   it("filters before the page limit, retains the global count and drops late feed results", async () => {
