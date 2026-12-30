@@ -13,7 +13,6 @@ import { usePayrollStatementTelegramDelivery } from "@/hooks/usePayrollStatement
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -138,7 +137,6 @@ function mergeSavedPayrollRows(
 
 // ── Column config (single source of truth for table + export + PDF) ──────────
 
-type HideBelow = "md" | "lg" | "xl";
 
 type ColumnKey =
   | "full_name"
@@ -164,7 +162,6 @@ type ColumnKey =
 interface ColumnDef {
   key: ColumnKey;
   label: string;
-  hideBelow?: HideBelow;
   export: boolean;
 }
 
@@ -176,19 +173,31 @@ const COLUMNS: readonly ColumnDef[] = [
   { key: "regular_hours",   label: "Giờ chuẩn",  export: true },
   { key: "ot_hours",        label: "OT",         export: true },
   { key: "base_pay",        label: "Lương CB",   export: true },
-  { key: "regular_pay",     label: "Thường",     hideBelow: "md", export: true },
+  { key: "regular_pay",     label: "Thường",     export: true },
   { key: "ot_pay",          label: "OT pay",     export: true },
   { key: "gross_pay",       label: "Gộp",        export: true },
-  { key: "tips",            label: "Tips",       hideBelow: "lg", export: true },
-  { key: "bhxh",            label: "BHXH",       hideBelow: "lg", export: true },
-  { key: "bhyt",            label: "BHYT",       hideBelow: "lg", export: true },
-  { key: "bhtn",            label: "BHTN",       hideBelow: "lg", export: true },
-  { key: "pit",             label: "PIT",        hideBelow: "xl", export: true },
-  { key: "net_after_tax",   label: "Sau thuế",   hideBelow: "lg", export: true },
+  { key: "tips",            label: "Tips",       export: true },
+  { key: "bhxh",            label: "BHXH",       export: true },
+  { key: "bhyt",            label: "BHYT",       export: true },
+  { key: "bhtn",            label: "BHTN",       export: true },
+  { key: "pit",             label: "PIT",        export: true },
+  { key: "net_after_tax",   label: "Sau thuế",   export: true },
   { key: "adjustments",     label: "Điều chỉnh", export: true },
   { key: "net_pay",         label: "Thực lãnh",  export: true },
   { key: "actions",         label: "",           export: false },
 ] as const;
+
+// Put take-home pay next to the name on screen. Preserve the workbook order.
+const DISPLAY_COLUMNS = [
+  ...COLUMNS.filter(col => col.key === "full_name" || col.key === "net_pay"),
+  ...COLUMNS.filter(col => col.key !== "full_name" && col.key !== "net_pay"),
+];
+
+function columnClass(key: ColumnKey) {
+  if (key === "full_name") return "sticky left-0 z-10 w-[min(36vw,12rem)] min-w-[min(36vw,12rem)] max-w-[min(36vw,12rem)] bg-card px-2 text-left [overflow-wrap:anywhere] border-r";
+  if (key === "total_shifts" || key === "employment_type") return "text-center min-w-24";
+  return "text-right whitespace-nowrap";
+}
 
 // ── Filter types & pure helpers (file level) ─────────────────────────────────
 
@@ -240,12 +249,6 @@ function getExportValue(key: ColumnKey): (r: DealerPayrollRow) => string | numbe
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-function formatVNDShort(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n % 1_000_000 === 0 ? 0 : 1)}tr`;
-  if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
-  return n.toLocaleString("vi-VN");
-}
 
 function formatHours(h: number): string {
   if (h === 0) return "—";
@@ -964,8 +967,8 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
     switch (col.key) {
       case "full_name":
         return (
-          <div className="font-medium text-white text-sm">
-            <div className="flex items-center gap-1">
+          <div className="font-medium text-foreground text-sm">
+            <div className="flex flex-wrap items-center gap-1">
               {r.full_name}
               {isFullTime && (
                 <FtPayrollStatementBadge controller={ftStatementController} dealerId={r.dealer_id} />
@@ -974,7 +977,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                 <button
                   className="text-[10px] text-muted-foreground hover:text-success ml-1"
                   onClick={() => openAdjustDialog(r.dealer_id)}
-                  title="Thêm điều chỉnh"
+                  title={t("payDetail.add")}
                 >
                   <Plus className="w-3 h-3" />
                 </button>
@@ -995,7 +998,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                       <button
                         className="text-muted-foreground hover:text-destructive ml-0.5"
                         onClick={() => handleDeleteAdjustment(a.id)}
-                        title="Xóa"
+                        title={t("payDetail.remove")}
                       >
                         <Trash2 className="w-2.5 h-2.5" />
                       </button>
@@ -1025,16 +1028,16 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
             </div>
             {(r.shifts.length > 0 || !!savedPeriodId) && (
               <details className="mt-1 text-left text-xs">
-                <summary className="cursor-pointer text-muted-foreground">Nguồn ca làm</summary>
+                <summary className="cursor-pointer text-muted-foreground">{t("payDetail.source")}</summary>
                 {savedPeriodId && (
-                  <p className="text-muted-foreground">Danh sách dưới đây lấy từ dữ liệu ca hiện tại. Phiếu đã lưu chưa có bản chụp từng ca để đối chiếu.</p>
+                  <p className="text-muted-foreground">{t("payDetail.warning")}</p>
                 )}
                 <ul className="space-y-2">
                   {r.shifts.map((shift) => (
                     <li key={shift.attendance_id}>
-                      <div>{formatPayrollShiftTime(shift.check_in_time)} → {shift.check_out_time ? formatPayrollShiftTime(shift.check_out_time) : "Chưa checkout"}</div>
-                      <div>{shift.is_overnight && "Qua đêm · "}{shift.regular_minutes} phút thường · {shift.overtime_minutes} phút OT</div>
-                      <div className="break-all text-muted-foreground">Mã ca {shift.attendance_id}</div>
+                      <div>{formatPayrollShiftTime(shift.check_in_time)} → {shift.check_out_time ? formatPayrollShiftTime(shift.check_out_time) : t("payDetail.pending")}</div>
+                      <div>{shift.is_overnight && t("payDetail.overnight") + " · "}{t("payDetail.minutes", {regular: shift.regular_minutes, ot: shift.overtime_minutes})}</div>
+                      <div className="break-all text-muted-foreground">{t("payDetail.shift", {id: shift.attendance_id})}</div>
                     </li>
                   ))}
                 </ul>
@@ -1053,12 +1056,12 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
           <div className={`${baseRight} text-foreground`}>
             <div>
               {isFullTime
-                ? r.base_salary_vnd > 0 ? formatVNDShort(r.base_salary_vnd) : "—"
-                : r.hourly_rate_vnd ? `${(r.hourly_rate_vnd / 1000).toFixed(0)}K/h` : "—"}
+                ? r.base_salary_vnd > 0 ? formatVND(r.base_salary_vnd) : "—"
+                : r.hourly_rate_vnd ? formatVND(r.hourly_rate_vnd) : "—"}
             </div>
             {isProrated && (
               <div className="text-[10px] text-warning leading-tight">
-                {formatVNDShort(r.monthly_salary_vnd)}×{r.total_shifts}/{r.standard_shifts_per_month}
+                {formatVND(r.monthly_salary_vnd)}×{r.total_shifts}/{r.standard_shifts_per_month}
               </div>
             )}
           </div>
@@ -1099,7 +1102,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
               onClick={() => openLegacyPreview(r)}
               disabled={exporting === r.dealer_id}
               className="p-1 rounded text-muted-foreground hover:text-success disabled:opacity-50"
-              title="Xem tạm tính"
+              title={t("payDetail.preview")}
             >
               {exporting === r.dealer_id ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1111,7 +1114,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
               <button
                 onClick={() => openAdjustDialog(r.dealer_id)}
                 className="p-1 rounded text-muted-foreground hover:text-success"
-                title="Điều chỉnh"
+                title={t("payDetail.adjustments")}
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
@@ -1122,18 +1125,71 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
     }
   };
 
-  const renderRow = (r: DealerPayrollRow) => (
-    <TableRow key={r.dealer_id} className="hover:bg-muted/50">
-      {COLUMNS.map((col) => {
-        const cellClass = col.hideBelow ? `hidden ${col.hideBelow}:table-cell` : "";
-        return (
-          <TableCell key={col.key} className={cellClass}>
-            {renderCell(col, r)}
-          </TableCell>
-        );
-      })}
-    </TableRow>
-  );
+  function renderSection(rows: DealerPayrollRow[], type: "FT" | "PT") {
+    if (!rows.length) return null;
+    const full = type === "FT";
+    const title = t(full ? "payDetail.full" : "payDetail.part");
+    const sum = (field: keyof DealerPayrollRow) => rows.reduce((total, row) => total + (row[field] as number), 0);
+    const optionalAmount = (amount: number) => amount ? formatVND(amount) : "—";
+    // Use the recorded amounts directly, including net pay after adjustments.
+    const subtotal: Record<ColumnKey, ReactNode> = {
+      full_name: t("payDetail.subtotal", { type }),
+      employment_type: null,
+      total_shifts: sum("total_shifts"),
+      total_hours: formatHours(sum("total_hours")),
+      regular_hours: formatHours(sum("regular_hours")),
+      ot_hours: formatHours(sum("ot_hours")),
+      base_pay: null,
+      regular_pay: formatVND(sum("regular_pay_vnd")),
+      ot_pay: optionalAmount(sum("ot_pay_vnd")),
+      gross_pay: formatVND(sum("gross_pay_vnd")),
+      tips: optionalAmount(sum("tips_amount_vnd")),
+      bhxh: full ? optionalAmount(sum("bhxh_deduction_vnd")) : "—",
+      bhyt: full ? optionalAmount(sum("bhyt_deduction_vnd")) : "—",
+      bhtn: full ? optionalAmount(sum("bhtn_deduction_vnd")) : "—",
+      pit: optionalAmount(sum("pit_deduction_vnd")),
+      net_after_tax: formatVND(sum("net_pay_after_tax_vnd")),
+      adjustments: optionalAmount(sum("total_adjustments_vnd")),
+      net_pay: formatVND(sum("net_pay_vnd")),
+      actions: null,
+    };
+    return (
+      <section className="mb-5 min-w-0">
+        <h3 className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
+          <span className="rounded-full border px-2 py-0.5 text-xs">{type}</span>{title} ({rows.length})
+        </h3>
+        <Table aria-label={title}>
+          <TableHeader>
+            <TableRow>
+              {DISPLAY_COLUMNS.map(({key}) => (
+                <TableHead scope="col" key={key} className={columnClass(key) + " py-3 text-xs text-foreground"}>
+                  {t(key === "base_pay" && !full ? "payDetail.hourly" : `payDetail.${key}`)}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map(row => (
+              <TableRow key={row.dealer_id}>
+                {DISPLAY_COLUMNS.map(col => (
+                  <TableCell key={col.key} className={columnClass(col.key)}>
+                    {renderCell(col, row)}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+            <TableRow className="border-t-2 border-primary/40 bg-muted/50">
+              {DISPLAY_COLUMNS.map(({key}) => (
+                <TableCell key={key} className={columnClass(key) + " text-xs font-bold tabular-nums"}>
+                  {subtotal[key]}
+                </TableCell>
+              ))}
+            </TableRow>
+          </TableBody>
+        </Table>
+      </section>
+    );
+  }
 
   // ── Main render ────────────────────────────────────────────────────────────
 
@@ -1469,163 +1525,60 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
 
       {/* Payroll tables */}
       {!loading && !error && displayRows.length > 0 && (
-        <ScrollArea className="flex-1">
-          {/* FT Section */}
-          {filteredFt.length > 0 && (
-            <div className="mb-4">
-              <div className="flex items-center gap-2 mb-2">
-                <Badge className="bg-success text-white text-[10px]">Full-time</Badge>
-                <span className="text-xs text-muted-foreground">{filteredFt.length} dealer</span>
-              </div>
-              <Table>
-                <TableHeader>
-                  <TableRow className="border-border">
-                    {COLUMNS.map((col) => (
-                      <TableHead
-                        key={col.key}
-                        className={`text-muted-foreground text-xs ${col.key === "full_name" ? "" : "text-right"} ${col.key === "employment_type" ? "w-12 text-center" : ""} ${col.key === "total_shifts" ? "w-10 text-center" : ""} ${col.hideBelow ? `hidden ${col.hideBelow}:table-cell` : ""}`}
-                      >
-                        {col.label}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredFt.map(renderRow)}
-                  <TableRow className="border-t-2 border-success/30 bg-success/5">
-                    <TableCell className="font-bold text-success text-xs" colSpan={3}>FT subtotal</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold">{formatHours(filteredFt.reduce((s, d) => s + d.total_hours, 0))}</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold">{formatHours(filteredFt.reduce((s, d) => s + d.regular_hours, 0))}</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-destructive">
-                      {(() => { const total = filteredFt.reduce((s, d) => s + d.ot_hours, 0); return total > 0 ? formatHours(total) : "—"; })()}
-                    </TableCell>
-                    <TableCell />
-                    <TableCell className="text-right font-mono text-xs font-semibold">{formatVND(filteredFt.reduce((s, d) => s + d.regular_pay_vnd, 0))}</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-destructive">
-                      {(() => { const t = filteredFt.reduce((s, d) => s + d.ot_pay_vnd, 0); return t > 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-success">{formatVND(filteredFt.reduce((s, d) => s + d.gross_pay_vnd, 0))}</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold">
-                      {(() => { const t = filteredFt.reduce((s, d) => s + d.tips_amount_vnd, 0); return t > 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-muted-foreground">
-                      {(() => { const t = filteredFt.reduce((s, d) => s + d.bhxh_deduction_vnd, 0); return t > 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-muted-foreground">
-                      {(() => { const t = filteredFt.reduce((s, d) => s + d.bhyt_deduction_vnd, 0); return t > 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-muted-foreground">
-                      {(() => { const t = filteredFt.reduce((s, d) => s + d.bhtn_deduction_vnd, 0); return t > 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-muted-foreground">
-                      {(() => { const t = filteredFt.reduce((s, d) => s + d.pit_deduction_vnd, 0); return t > 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs font-bold text-success">{formatVND(filteredFt.reduce((s, d) => s + d.net_pay_after_tax_vnd, 0))}</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold">
-                      {(() => { const t = filteredFt.reduce((s, d) => s + d.total_adjustments_vnd, 0); return t !== 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
-            </div>
+        <div className="w-full min-w-0">
+          {(filteredFt.length > 0 || filteredPt.length > 0) && (
+            <p className="mb-2 text-xs text-muted-foreground">{t("payDetail.scroll")}</p>
           )}
-
-          {/* PT Section */}
-          {filteredPt.length > 0 && (
-            <div className="mb-4">
-              <div className="flex items-center gap-2 mb-2">
-                <Badge className="bg-warning text-white text-[10px]">Part-time</Badge>
-                <span className="text-xs text-muted-foreground">{filteredPt.length} dealer</span>
-              </div>
-              <Table>
-                <TableHeader>
-                  <TableRow className="border-border">
-                    {COLUMNS.map((col) => (
-                      <TableHead
-                        key={col.key}
-                        className={`text-muted-foreground text-xs ${col.key === "full_name" ? "" : "text-right"} ${col.key === "employment_type" ? "w-12 text-center" : ""} ${col.key === "total_shifts" ? "w-10 text-center" : ""} ${col.hideBelow ? `hidden ${col.hideBelow}:table-cell` : ""}`}
-                      >
-                        {col.label}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredPt.map(renderRow)}
-                  <TableRow className="border-t-2 border-warning/30 bg-warning/5">
-                    <TableCell className="font-bold text-warning text-xs" colSpan={3}>PT subtotal</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold">{formatHours(filteredPt.reduce((s, d) => s + d.total_hours, 0))}</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold">{formatHours(filteredPt.reduce((s, d) => s + d.regular_hours, 0))}</TableCell>
-                    <TableCell />
-                    <TableCell />
-                    <TableCell className="text-right font-mono text-xs font-semibold">{formatVND(filteredPt.reduce((s, d) => s + d.regular_pay_vnd, 0))}</TableCell>
-                    <TableCell />
-                    <TableCell className="text-right font-mono text-xs font-semibold text-success">{formatVND(filteredPt.reduce((s, d) => s + d.gross_pay_vnd, 0))}</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold">
-                      {(() => { const t = filteredPt.reduce((s, d) => s + d.tips_amount_vnd, 0); return t > 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs text-muted-foreground">—</TableCell>
-                    <TableCell className="text-right font-mono text-xs text-muted-foreground">—</TableCell>
-                    <TableCell className="text-right font-mono text-xs text-muted-foreground">—</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-muted-foreground">
-                      {(() => { const t = filteredPt.reduce((s, d) => s + d.pit_deduction_vnd, 0); return t > 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs font-bold text-success">{formatVND(filteredPt.reduce((s, d) => s + d.net_pay_after_tax_vnd, 0))}</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold">
-                      {(() => { const t = filteredPt.reduce((s, d) => s + d.total_adjustments_vnd, 0); return t !== 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
-            </div>
-          )}
+          {renderSection(filteredFt, "FT")}
+          {renderSection(filteredPt, "PT")}
 
           {/* Grand Total */}
           <div className="mt-2 p-4 rounded-lg bg-card border border-success/30">
-            <div className="grid grid-cols-4 md:grid-cols-10 gap-3 text-center">
+            <h3 className="mb-3 text-sm font-semibold">{t("payDetail.period")}</h3>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3 [overflow-wrap:anywhere] tabular-nums">
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Dealer</div>
-                <div className="text-lg font-bold text-white">{displayRows.length}</div>
+                <div className="text-xs text-muted-foreground">{t("paySummary.dealers")}</div>
+                <div className="text-lg font-bold text-foreground">{displayRows.length}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Ca</div>
-                <div className="text-lg font-bold text-white">{totals.totalShifts}</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.total_shifts")}</div>
+                <div className="text-lg font-bold text-foreground">{totals.totalShifts}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Tổng giờ</div>
-                <div className="text-lg font-bold text-white">{formatHours(totals.totalHours)}</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.total_hours")}</div>
+                <div className="text-lg font-bold text-foreground">{formatHours(totals.totalHours)}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Lương cơ bản</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.base_pay")}</div>
                 <div className="text-base font-semibold text-foreground">{formatVND(totals.totalBase)}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">OT</div>
-                <div className="text-base font-semibold text-destructive">{totals.totalOt > 0 ? formatVND(totals.totalOt) : "—"}</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.ot_pay")}</div>
+                <div className="text-base font-semibold text-foreground">{totals.totalOt > 0 ? formatVND(totals.totalOt) : "—"}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Gộp</div>
-                <div className="text-base font-semibold text-success">{formatVND(totals.totalGross)}</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.gross_pay")}</div>
+                <div className="text-base font-semibold text-foreground">{formatVND(totals.totalGross)}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Tips</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.tips")}</div>
                 <div className="text-base font-semibold text-foreground">{totals.totalTips > 0 ? formatVND(totals.totalTips) : "—"}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">BHXH</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.bhxh")}</div>
                 <div className="text-base font-semibold text-foreground">{totals.totalBhxh > 0 ? formatVND(totals.totalBhxh) : "—"}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Sau thuế</div>
-                <div className="text-base font-semibold text-success">{formatVND(totals.totalNetAfterTax)}</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.net_after_tax")}</div>
+                <div className="text-base font-semibold text-foreground">{formatVND(totals.totalNetAfterTax)}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Thực lãnh</div>
-                <div className="text-lg font-bold text-success">{formatVND(totals.totalNet)}</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.net_pay")}</div>
+                <div className="text-lg font-bold text-foreground">{formatVND(totals.totalNet)}</div>
               </div>
             </div>
           </div>
-        </ScrollArea>
+        </div>
       )}
 
       {/* Approval footer */}
