@@ -92,13 +92,17 @@ BEGIN
    THEN RAISE EXCEPTION 'expense receipt replay'; END IF;
    PERFORM public.record_club_expense(a,'marketing',-5000,hi-interval '3 hours',
      p_payment_status=>'paid',p_payment_source=>'cash',p_tournament_id=>tour,p_adjusts_id=>expense);
-   PERFORM public.record_club_expense(a,'salary_topup',71000,hi-interval '2 hours',
+   PERFORM public.record_club_expense(a,'marketing',71000,hi-interval '2 hours',
+     p_payment_status=>'paid',p_payment_source=>'cash',p_tournament_id=>tour);
+   PERFORM public.record_club_expense(a,'salary_topup',41000,hi-interval '90 minutes',
+     p_payment_status=>'paid',p_payment_source=>'cash',p_tournament_id=>tour);
+   PERFORM public.record_club_expense(a,'salary_topup',30000,hi-interval '60 minutes',
      p_payment_status=>'paid',p_payment_source=>'cash',p_tournament_id=>tour);
    PERFORM public.record_club_expense(a,'supplies',12000,hi-interval '1 second',p_tournament_id=>tour);
    PERFORM public.record_club_expense(a,'rent',900000,hi-interval '1 hour');
    PERFORM public.record_club_expense(a,'marketing',51000,hi,p_tournament_id=>tour);
    IF (SELECT count(*) FROM public.get_club_expenses(a,hi-interval '24 hours',hi+interval '1 second') s,
-       LATERAL jsonb_array_elements(s->'rows'))<>6 THEN RAISE EXCEPTION 'expense setup'; END IF;
+       LATERAL jsonb_array_elements(s->'rows'))<>8 THEN RAISE EXCEPTION 'expense setup'; END IF;
    RESET ROLE;
    -- Synthetic historical payments only. The saved sum differs from the display rate.
    DECLARE tbl uuid; sess uuid:=gen_random_uuid(); dealer uuid:=gen_random_uuid();
@@ -206,9 +210,10 @@ BEGIN
      RAISE SQLSTATE 'Z0001';
    EXCEPTION WHEN SQLSTATE 'Z0001' THEN NULL;
    END;
-   IF journal->>'paid' IS DISTINCT FROM '142000' OR journal->>'unpaid' IS DISTINCT FROM '12000'
-     OR jsonb_array_length(journal->'rows')<>4 OR journal::text LIKE '%TEST private%'
-     OR journal#>>'{rows,2,category}' IS DISTINCT FROM 'salary_topup'
+   IF journal->>'paid' IS DISTINCT FROM '213000' OR journal->>'unpaid' IS DISTINCT FROM '12000'
+     OR jsonb_array_length(journal->'rows')<>6 OR journal::text LIKE '%TEST private%'
+     OR journal#>>'{rows,3,category}' IS DISTINCT FROM 'salary_topup'
+     OR journal#>>'{rows,4,category}' IS DISTINCT FROM 'salary_topup'
      OR journal#>>'{rows,1,adjusts}' IS DISTINCT FROM journal#>>'{rows,0,id}'
    THEN RAISE EXCEPTION 'expense attribution'; END IF;
    BEGIN PERFORM public.assistant_tour_expenses(a,d,2,tour); RAISE EXCEPTION 'unknown revision';

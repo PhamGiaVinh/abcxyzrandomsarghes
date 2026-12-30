@@ -189,16 +189,22 @@ function ExpenseReview({journal,zone}:{journal:z.infer<typeof expenses>;zone:str
     }
   }
   const adjusted=new Map<string,bigint>();
+  const supplements=journal.rows.filter(row=>row.paid && row.category==="salary_topup");
+  const linked=new Set<string>();
   for (const row of journal.rows) {
     if (!row.paid || row.adjusts) continue;
     groups.get(row.amount)?.items.push(row);
+    if (row.category==="salary_topup") linked.add(row.id);
     // Unique IDs and one parent per correction make rooted chains disjoint.
     // Ignore corrections whose original is outside the reporting day.
     const chain=adjustments.get(row.id);
     if (!chain) continue;
     let net=BigInt(row.amount);
     for (const change of chain) {
-      if (change.paid) net+=BigInt(change.amount);
+      if (change.paid) {
+        net+=BigInt(change.amount);
+        if (row.category==="salary_topup") linked.add(change.id);
+      }
       for (const child of adjustments.get(change.id)??[]) chain.push(child);
     }
     adjusted.set(row.id,net);
@@ -206,10 +212,30 @@ function ExpenseReview({journal,zone}:{journal:z.infer<typeof expenses>;zone:str
       groups.get(Number(net))?.items.push(row);
   }
   const matches=[...groups].filter(([,g])=>g.items.length);
-  if (!matches.length) return null;
+  // Compare entire batches only. Every paid correction must belong to a paid
+  // supplement in this journal, and that chain must not cross categories.
+  const batch=journal.ptPaid!==null && (journal.ptReceipts.length>1 ||
+    supplements.filter(x=>!x.adjusts).length>1) && linked.size===supplements.length &&
+    supplements.every(x=>linked.has(x.id)) &&
+    supplements.reduce((sum,x)=>sum+BigInt(x.amount),BigInt(0))===BigInt(journal.ptPaid);
+  if (!matches.length && !batch) return null;
   return <section aria-label="Đối chiếu sổ chi và lương dealer" className="rounded-lg border border-amber-200/30 p-3">
     <h4 className="font-semibold text-amber-200">Cần đối chiếu khoản đã trả cùng số tiền</h4>
     <p>So phiếu lương cùng giải với số tiền gốc và số đã điều chỉnh trong ngày. Chỉ tính các khoản đã trả. Chưa có mã chung để xác nhận trùng. Không cộng hai nguồn hoặc tự loại khoản chi.</p>
+    {batch && <details>
+      <summary className="cursor-pointer py-3">Tổng bổ sung lương bằng tổng lương dealer · {journal.ptPaid?.toLocaleString("vi-VN")} ₫</summary>
+      <p>So toàn bộ khoản bổ sung lương đã trả sau điều chỉnh với các phiếu lương dealer bán thời gian của giải trong ngày. Một khoản có thể xuất hiện cả ở phần so từng chứng từ.</p>
+      <ul className="max-h-72 overflow-auto [overflow-wrap:anywhere]">
+        {supplements.map(x=><li key={"expense:"+x.id} className="py-2">
+          <p>{x.adjusts?"Điều chỉnh bổ sung lương":"Bổ sung lương"} · {x.amount.toLocaleString("vi-VN")} ₫ · {x.id}</p>
+          <ClubTime at={x.at} zone={zone} />
+        </li>)}
+        {journal.ptReceipts.map(w=><li key={"wage:"+w.id} className="py-2">
+          <p>Phiếu dealer · {w.amount.toLocaleString("vi-VN")} ₫ · {w.id}</p>
+          <ClubTime at={w.at} zone={zone} />
+        </li>)}
+      </ul>
+    </details>}
     {matches.map(([amount,{items,wages}])=><details key={amount}>
       <summary className="cursor-pointer py-3">{amount.toLocaleString("vi-VN")} ₫ · {items.length} chứng từ chi · {wages.length} phiếu lương</summary>
       <ul className="max-h-72 overflow-auto [overflow-wrap:anywhere]">

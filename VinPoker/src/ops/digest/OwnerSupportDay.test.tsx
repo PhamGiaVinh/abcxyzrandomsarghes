@@ -759,6 +759,36 @@ it.each(["initial","reentry","wrongKind","late","missing","review"])("checks con
   else await screen.findByText(/Chưa xác minh được phí qua bot/);
 });
 
+it.each(["split","combined","both","different","missingRoot","unpaidRoot"])("compares paid salary supplements with the PT batch · %s", async mode => {
+  render(panel());
+  const tour=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
+  load();
+  fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+  const root={id:crypto.randomUUID(),category:"salary_topup",amount:mode==="combined"?76000:46000,paid:true,at:data.start};
+  const next={...root,id:crypto.randomUUID(),amount:30000};
+  const correction={...root,id:crypto.randomUUID(),amount:-5000,adjusts:root.id};
+  const unpaid={...root,id:crypto.randomUUID(),amount:20000,paid:false};
+  const other={...root,id:crypto.randomUUID(),amount:19000,category:"marketing"};
+  const rows:(typeof root & {adjusts?:string})[]=[correction,root,unpaid,other,...(mode==="combined"?[]:[next])];
+  if(mode==="missingRoot") rows.push({...correction,id:crypto.randomUUID(),adjusts:crypto.randomUUID()});
+  if(mode==="unpaidRoot") rows.push({...correction,id:crypto.randomUUID(),adjusts:unpaid.id});
+  const amounts=mode==="split"?[71000]:[20000,mode==="different"?51001:51000];
+  const ptReceipts=amounts.map(amount=>({id:crypto.randomUUID(),sessions:[crypto.randomUUID()],at:data.start,amount}));
+  rpc.mockResolvedValueOnce({data:{club:"a",day,revision:1,tour,asOf:data.generatedAt,rows,ptReceipts,
+    paid:rows.reduce((n,x)=>x.paid?n+x.amount:n,0),unpaid:20000,ptPaid:amounts.reduce((n,x)=>n+x,0)}});
+  fireEvent.click(screen.getByText("Xem sổ chi theo giải trong ngày"));
+  await screen.findByText("Chưa trả · 20.000 ₫");
+  const region=screen.queryByRole("region",{name:"Đối chiếu sổ chi và lương dealer"});
+  if (["different","missingRoot","unpaidRoot"].includes(mode)) return expect(region).toBeNull();
+  expect(region).toBeTruthy();
+  expect(within(region!).getByText("Tổng bổ sung lương bằng tổng lương dealer · 71.000 ₫")).toBeTruthy();
+  for (const row of [...rows.filter(x=>x.paid&&x.category==="salary_topup"),...ptReceipts])
+    expect(region?.textContent?.split(row.id)).toHaveLength(2);
+  for (const row of [unpaid,other]) expect(region?.textContent).not.toContain(row.id);
+  expect(screen.getByText("Đã trả · 90.000 ₫")).toBeTruthy();
+});
+
 it("matches paid corrections across a chain once, keeping original and unpaid amounts separate", async () => {
   render(panel());
   const tour=crypto.randomUUID();
