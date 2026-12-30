@@ -1,5 +1,14 @@
 {
   "ownerApproval": {
+    "viewCampaign": "Xem chiến dịch",
+    "viewPrivate": "Xem tin riêng",
+    "approveCampaign": "Duyệt và xếp lịch",
+    "approvePrivate": "Duyệt gửi tin riêng",
+    "recheckDecision": "Kiểm tra lại quyết định",
+    "audience": "Bot {{bot}} · {{n}}/{{total}} tài khoản còn đồng ý. Kiểm tra lại trước mỗi lần gửi.",
+    "rejected": "Đã từ chối chiến dịch",
+    "privateRecorded": "Đã duyệt tin riêng, chưa xác nhận gửi",
+    "scheduled": "Đã duyệt lịch đăng, chưa xác nhận gửi",
     "shiftView": "Xem phân ca",
     "shiftReload": "Tải lại đề xuất",
     "shiftAudience": "Lịch làm việc của CLB. Công bố không gửi tin nhắn cho dealer",

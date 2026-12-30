@@ -1,5 +1,14 @@
 {
   "ownerApproval": {
+    "viewCampaign": "查看推广活动",
+    "viewPrivate": "查看私信",
+    "approveCampaign": "批准并定时发布",
+    "approvePrivate": "批准发送私信",
+    "recheckDecision": "重新核对决定",
+    "audience": "机器人 {{bot}} · 仍然同意接收的账号 {{n}}/{{total}}。每次发送前会重新确认。",
+    "rejected": "已拒绝推广活动",
+    "privateRecorded": "已批准私信，尚未确认发送",
+    "scheduled": "已批准定时发布，尚未确认发送",
     "shiftView": "查看排班",
     "shiftReload": "重新加载提案",
     "shiftAudience": "俱乐部排班表。发布时不会向荷官发送消息",

@@ -1,5 +1,14 @@
 {
   "ownerApproval": {
+    "viewCampaign": "View campaign",
+    "viewPrivate": "View private message",
+    "approveCampaign": "Approve and schedule",
+    "approvePrivate": "Approve private messages",
+    "recheckDecision": "Check decision again",
+    "audience": "Bot {{bot}} · {{n}}/{{total}} accounts still opted in. Consent is checked again before each send.",
+    "rejected": "Campaign rejected",
+    "privateRecorded": "Private messages approved, delivery unconfirmed",
+    "scheduled": "Schedule approved, delivery unconfirmed",
     "shiftView": "View shifts",
     "shiftReload": "Reload proposal",
     "shiftAudience": "Club roster. Publishing does not message dealers",

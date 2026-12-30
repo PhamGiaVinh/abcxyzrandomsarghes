@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { AgendaReview, agendaEnabled } from "@/components/floor/AgendaReview";
 
+import OwnerMarketingReview,{ownerPrivateBot} from "./OwnerMarketingReview";
 import OwnerShiftReview from "./OwnerShiftReview";
 
 const uuid=z.string().uuid();
@@ -27,14 +28,18 @@ function Inbox({club,viewer,name,onDenied}:Props) {
   const [selected,setSelected]=useState("");
   const [receipt,setReceipt]=useState<string[]>([]);
   const [shiftRun,setShiftRun]=useState("");
-  function reload(ids:string[]=[],run=""){
+  const bot=ownerPrivateBot(club);
+  type Decision={id:string;approved:boolean;private:boolean;at:string};
+  const [decision,setDecision]=useState<Decision>();
+  function reload(ids:string[]=[],run="",record?:Decision){
+    setDecision(record);
     setShiftRun(run);
     setSelected("");setReceipt(ids);setFailure(false);setResult(undefined);setAttempt(n=>n+1);
   }
   const [attempt,setAttempt]=useState(0);
   const [result,setResult]=useState<z.infer<typeof response>>();
   const [failure,setFailure]=useState(false);
-  function denied(){setResult(undefined);setFailure(true);setSelected("");setReceipt([]);setShiftRun("");onDenied();}
+  function denied(){setResult(undefined);setFailure(true);setSelected("");setReceipt([]);setShiftRun("");setDecision(undefined);onDenied();}
   const loading=attempt>0 && !failure && !result;
   useEffect(()=>{
     if (!attempt) return;
@@ -73,7 +78,7 @@ function Inbox({club,viewer,name,onDenied}:Props) {
       }catch{clear();}
     }
     void load();
-    const hide=()=>{if(document.hidden){active=false;setSelected("");setReceipt([]);setShiftRun("");setAttempt(0);setResult(undefined);setFailure(false);}};
+    const hide=()=>{if(document.hidden){active=false;setSelected("");setReceipt([]);setShiftRun("");setDecision(undefined);setAttempt(0);setResult(undefined);setFailure(false);}};
     document.addEventListener("visibilitychange",hide);
     return ()=>{active=false;window.clearTimeout(timer);document.removeEventListener("visibilitychange",hide);};
   },[club,viewer,attempt,onDenied]);
@@ -89,6 +94,10 @@ function Inbox({club,viewer,name,onDenied}:Props) {
     {failure && <p role="alert">{t("ownerApproval.unavailable")}</p>}
     {result && <>
       <p role="status">{result.items.length?t("ownerApproval.total",{n:result.items.length}):t("ownerApproval.empty")} · {time(result.as_of)}</p>
+      {decision && <div role="status" className="break-words rounded-lg border p-3">
+        <p>{t(!decision.approved?"ownerApproval.rejected":decision.private?"ownerApproval.privateRecorded":"ownerApproval.scheduled")} · {time(decision.at)}</p>
+        <code className="break-all text-xs">{decision.id}</code>
+      </div>}
       {shiftRun && <p className="break-all">{t("ownerApproval.shiftRun")} · <code>{shiftRun}</code></p>}
       {receipt.length>0 && <div className="break-all rounded-lg border border-white/10 p-3">
         <p>{t("ownerApproval.publishedIds")}</p>
@@ -110,7 +119,14 @@ function Inbox({club,viewer,name,onDenied}:Props) {
               {row.post_id && row.post_id!==row.id && <code className="block break-all text-xs">{row.post_id}</code>}
             </details>
           </div>
-          {row.kind==="shift" ? <>
+          {row.stage==="review" && row.send_at && (row.kind==="campaign" || (row.kind==="private" && bot)) ? <>
+            <button type="button" aria-expanded={selected===row.kind+row.id}
+              className="min-h-11 text-primary underline" onClick={()=>setSelected(selected===row.kind+row.id?"":row.kind+row.id)}>
+              {t(row.kind==="private"?"ownerApproval.viewPrivate":"ownerApproval.viewCampaign")}
+            </button>
+            {selected===row.kind+row.id && <OwnerMarketingReview club={club} viewer={viewer} row={row} bot={bot}
+              onDenied={denied} onDecision={record=>reload([],"",record)}/>}
+          </> : row.kind==="shift" ? <>
             <button type="button" aria-expanded={selected==="shift"+row.id}
               className="min-h-11 text-primary underline" onClick={()=>setSelected(selected==="shift"+row.id?"":"shift"+row.id)}>
               {t("ownerApproval.shiftView")}

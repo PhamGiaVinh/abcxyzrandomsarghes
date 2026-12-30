@@ -324,12 +324,17 @@ export async function httpFixture(
               AND r.reference_code IN ('TESTFEE0','TESTFEE1','TESTFEE2','TESTFEE3')`)) : null;
           if(approvals) sql(String.raw`\i tests/assistant/approval-browser.pg17.sql`);
           await checkRoute(process.env.VINPOKER_OWNER_BUILD, {
+            renewMarketing:approvals?()=>sql(String.raw`\i tests/assistant/approval-marketing.pg17.sql`):null,
             changeAudience:approvals ? ()=>sql("UPDATE public.club_channel_integrations SET target_ref='TEST_B' WHERE club_id='92000000-0000-4000-8000-000000000001' AND channel='telegram' AND target_ref='TEST_A'") : null,
             destination, ...receipt, archivedOwner, supportDay, feeReceipts,
             retry: retry ? {queued,text:retryText,uncertainText,dispatch} : null,
             read: async (method, payload, denied) => {
               const replyCall = retry && ["assistant_case_messages","assistant_staff_send","assistant_case_action"].includes(method);
-              if (approvals && ["assistant_shift_review_state","assistant_review_shifts","assistant_publish_shifts"].includes(method)) {
+              if (approvals && ["assistant_marketing_review_detail","assistant_campaign_decide","assistant_private_approve"].includes(method)) {
+                if(payload.p_club!=="92000000-0000-4000-8000-000000000001" ||
+                  (method!=="assistant_marketing_review_detail" && denied) ||
+                  (method==="assistant_campaign_decide" && payload.p_accept!==true))throw Error("unexpected marketing scope");
+              } else if (approvals && ["assistant_shift_review_state","assistant_review_shifts","assistant_publish_shifts"].includes(method)) {
                 const scope=method==="assistant_publish_shifts"?payload.p_club_id:payload.p_club;
                 if (denied || scope!=="92000000-0000-4000-8000-000000000001" ||
                   (method!=="assistant_shift_review_state" && payload.p_revision!==1) ||
@@ -372,6 +377,15 @@ export async function httpFixture(
             JOIN public.dealer_shift_events e ON e.assignment_id=a.id AND e.club_id=s.club_id
               AND e.dealer_id=a.dealer_id AND e.event_type='shift_published'
             WHERE s.club_id='92000000-0000-4000-8000-000000000001'`).trim()!=="1") throw Error("missing or duplicate Owner shift");
+          if (approvals && sql(`SELECT count(*) FROM public.marketing_posts m JOIN public.assistant_campaign_reviews r
+            ON r.post_id=m.id AND r.club_id=m.club_id AND r.approved_at=m.approved_at AND r.reviewer=m.approved_by
+            WHERE m.club_id='92000000-0000-4000-8000-000000000001' AND m.status='scheduled'
+              AND m.created_by<>r.reviewer AND m.scheduled_at=r.send_at AND r.snapshot#>>'{targets,telegram}'='TEST_B'
+              AND ((m.body='TEST draft' AND NOT EXISTS(SELECT FROM public.assistant_private_batches WHERE post_id=m.id))
+                OR (m.body='TEST private B' AND EXISTS(SELECT FROM public.assistant_private_batches b
+                  JOIN public.assistant_private_recipients x ON x.batch=b.id AND x.state='queued' AND x.attempt IS NULL
+                  WHERE b.review=r.id AND b.club_id=m.club_id AND b.owner_id=r.reviewer AND b.approved_at IS NOT NULL)))`).trim()!=="2")
+            throw Error("wrong scheduled channel or pending private batch");
           if (retry && queued().length!==1) throw Error("missing or duplicate browser reply");
         }
         if(phase==="offer" && sql("SELECT count(*) FROM public.assistant_support_cases WHERE bot_id IN (721,722)").trim()!=="0")

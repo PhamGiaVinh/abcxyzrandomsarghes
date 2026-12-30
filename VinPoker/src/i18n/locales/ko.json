@@ -1,5 +1,14 @@
 {
   "ownerApproval": {
+    "viewCampaign": "캠페인 보기",
+    "viewPrivate": "개인 메시지 보기",
+    "approveCampaign": "승인 및 예약",
+    "approvePrivate": "개인 메시지 발송 승인",
+    "recheckDecision": "결정 다시 확인",
+    "audience": "봇 {{bot}} · 수신 동의 계정 {{n}}/{{total}}개. 발송 전에 동의를 다시 확인합니다.",
+    "rejected": "캠페인 거부됨",
+    "privateRecorded": "개인 메시지 승인됨, 발송 미확인",
+    "scheduled": "예약 승인됨, 발송 미확인",
     "shiftView": "근무표 보기",
     "shiftReload": "제안 다시 불러오기",
     "shiftAudience": "클럽 근무표입니다. 게시해도 딜러에게 메시지가 전송되지 않습니다",

@@ -150,6 +150,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   let approvalResult;
   const approvalReads=[], agendaWrites=[], shiftWrites=[];
   let shiftReceipt;
+  const decisions=[], marketing=new Map();
   let agendaReceipt;
   await context.route("**/*", async (route) => {
     const req = route.request(), url = new URL(req.url());
@@ -260,6 +261,19 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     if (p.startsWith("/rest/v1/rpc/assistant_") ||
         (local?.supportOnly && p==="/rest/v1/rpc/get_tour_revenue_buy_close_v1")) {
       const method = p.split("/").pop();
+      if(approvalTest && local && ["assistant_marketing_review_detail","assistant_campaign_decide","assistant_private_approve"].includes(method)){
+        const args=req.postDataJSON(), read=method==="assistant_marketing_review_detail";
+        if(!read){
+          const expected=method==="assistant_private_approve"?marketing.get("private")?.id:marketing.get("campaign")?.review;
+          if(!expected || expected!==(args.p_batch??args.p_review))return send({code:"wrong_review"},400);
+          decisions.push(method);
+        }
+        const result=await local.read(method,args,denied);
+        if(result.status!==200)console.log("marketing fixture",method,result.status,result.data?.code);
+        if(read && result.data?.status==="pending")marketing.set(args.p_kind,result.data);
+        if(!read && result.status===200)return send({message:"TEST lost acknowledgement"},503);
+        return send(result.data,result.status);
+      }
       if(approvalTest && local && ["assistant_shift_review_state","assistant_review_shifts","assistant_publish_shifts"].includes(method)){
         const args=req.postDataJSON();
         const task=approvalResult.data.items.find(x=>x.kind==="shift");
@@ -378,7 +392,8 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await panel.getByText(/4 việc cần xử lý/).waitFor();
       assert.deepEqual(approvalReads,[{p_club:club}]);
       const links=await panel.getByRole("link").evaluateAll(links=>links.map(a=>a.getAttribute("href")));
-      assert.deepEqual(links.sort(),[...(!local && links.includes("/floor")?["/floor"]:[]),"/marketing","/marketing"]);
+      if(local)assert.deepEqual(links,[]);
+      else assert.ok(links.every(href=>["/marketing","/floor"].includes(href)));
       if(local){
         assert.equal(approvalResult.status,200);
         const rows=approvalResult.data.items;
@@ -393,12 +408,39 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await panel.getByText(local?approvalResult.data.items[0].id:registrations[0],{exact:true}).waitFor();
       assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
       await page.getByText("Đăng nhập thành công!",{exact:true}).waitFor({state:"hidden"});
-      const last=panel.getByRole("link").last();
+      const last=panel.getByRole("button",{name:"Xem phân ca",exact:true});
       await last.focus();
       await last.click({trial:true});
       if(width===390)await page.setViewportSize({width,height:1180});
       await panel.screenshot({path:join(out,"approvals-"+width+".png")});
       if(width===390)await page.setViewportSize({width,height:900});
+      const openCampaign=panel.getByRole("button",{name:"Xem chiến dịch"});
+      const openPrivate=panel.getByRole("button",{name:"Xem tin riêng"});
+      const campaign=panel.getByRole("region",{name:"Xem chiến dịch"});
+      const direct=panel.getByRole("region",{name:"Xem tin riêng"});
+      if(local){
+        await openCampaign.click();
+        await campaign.getByText("TEST draft",{exact:true}).waitFor();
+        await campaign.getByText(/TEST_A/).waitFor();
+        await campaign.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+        await campaign.getByRole("button",{name:"Duyệt và xếp lịch"}).click({trial:true});
+        assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+        await campaign.screenshot({path:join(out,"campaign-"+width+".png")});
+        await openCampaign.click();
+        await openPrivate.click();
+        await direct.getByText("TEST private",{exact:true}).waitFor();
+        await direct.getByText(/987.*1\/1/).waitFor();
+        await direct.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+        await direct.getByRole("button",{name:"Duyệt gửi tin riêng"}).click({trial:true});
+        assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+        await direct.screenshot({path:join(out,"private-"+width+".png")});
+        await openPrivate.click();
+        assert.deepEqual(decisions,[]);
+        const foreign=await local.read("assistant_marketing_review_detail",{
+          p_club:club,p_kind:"private",p_id:marketing.get("private").id,p_review:null},true);
+        assert.equal(foreign.status,403);
+        assert.equal(foreign.data.code,"42501");
+      }
       const openShift=panel.getByRole("button",{name:"Xem phân ca",exact:true});
       const roster=panel.getByRole("region",{name:"Xem phân ca"});
       const reloadShift=roster.getByRole("button",{name:"Tải lại đề xuất"});
@@ -468,6 +510,34 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         assert.equal(await openShift.count(),0);
         await panel.screenshot({path:join(out,"shift-receipt.png")});
         console.log("PASS Owner overnight roster, lost approval and publication, cancel and exact receipt");
+        local.renewMarketing();
+        await panel.getByRole("button",{name:"Tải lại",exact:true}).click();
+        await panel.getByText(/2 việc cần xử lý/).waitFor();
+        await openCampaign.click();
+        await campaign.getByText(/TEST_B/).waitFor();
+        const schedule=campaign.getByRole("button",{name:"Duyệt và xếp lịch"});
+        page.once("dialog",d=>d.dismiss());await schedule.click();
+        assert.deepEqual(decisions,[]);
+        page.once("dialog",d=>d.accept());await schedule.click();
+        await campaign.getByRole("alert").waitFor();
+        await campaign.getByRole("button",{name:"Kiểm tra lại quyết định"}).click();
+        await panel.getByText(/Đã duyệt lịch đăng/).waitFor();
+        await panel.getByText(marketing.get("campaign").review,{exact:true}).waitFor();
+        assert.deepEqual(decisions,["assistant_campaign_decide"]);
+        await openPrivate.click();
+        await direct.getByText("TEST private B",{exact:true}).waitFor();
+        const approvePrivate=direct.getByRole("button",{name:"Duyệt gửi tin riêng"});
+        page.once("dialog",d=>d.dismiss());await approvePrivate.click();
+        assert.deepEqual(decisions,["assistant_campaign_decide"]);
+        page.once("dialog",d=>d.accept());await approvePrivate.click();
+        await direct.getByRole("alert").waitFor();
+        await direct.getByRole("button",{name:"Kiểm tra lại quyết định"}).click();
+        await panel.getByText(/Đã duyệt tin riêng/).waitFor();
+        await panel.getByText(marketing.get("private").id,{exact:true}).waitFor();
+        await panel.getByText(/Không có việc chờ duyệt/).waitFor();
+        assert.deepEqual(decisions,["assistant_campaign_decide","assistant_private_approve"]);
+        await panel.screenshot({path:join(out,"marketing-receipt.png")});
+        console.log("PASS separate campaign and private approvals, cancellation, lost acknowledgements and receipts");
       }
       console.log(local?"PASS PostgREST approval list, source and foreign denial":"PASS simulated live approval list and source",width);
     }

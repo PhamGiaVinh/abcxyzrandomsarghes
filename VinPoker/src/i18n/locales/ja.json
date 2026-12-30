@@ -1,5 +1,14 @@
 {
   "ownerApproval": {
+    "viewCampaign": "キャンペーンを表示",
+    "viewPrivate": "個別メッセージを表示",
+    "approveCampaign": "承認して予約",
+    "approvePrivate": "個別送信を承認",
+    "recheckDecision": "決定を再確認",
+    "audience": "Bot {{bot}} · 同意が有効なアカウント {{n}}/{{total}} 件。送信前に再確認します。",
+    "rejected": "キャンペーンを却下しました",
+    "privateRecorded": "個別送信を承認済み、送信未確認",
+    "scheduled": "予約承認済み、送信未確認",
     "shiftView": "シフトを表示",
     "shiftReload": "提案を再読み込み",
     "shiftAudience": "クラブの勤務表。公開してもディーラーにメッセージは送信されません",

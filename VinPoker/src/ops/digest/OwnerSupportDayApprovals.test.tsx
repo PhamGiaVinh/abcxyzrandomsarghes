@@ -169,7 +169,7 @@ it("reads live work on demand and clears the old scope on switch",async()=>{
  expect(rpc).not.toHaveBeenCalled();open();
  await screen.findByText(items[0].id);
  expect(rpc).toHaveBeenCalledWith("assistant_approval_inbox",{p_club:club});
- expect(screen.getAllByRole("link").map(a=>a.getAttribute("href"))).toEqual(["/floor","/marketing","/marketing"]);
+ expect(screen.getAllByRole("link").map(a=>a.getAttribute("href"))).toEqual(["/floor","/marketing"]);
  view.rerender(<OwnerApprovals {...props} club={crypto.randomUUID()}/>);
  expect(screen.queryByText(items[0].id)).toBeNull();
 });
