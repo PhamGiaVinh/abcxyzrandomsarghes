@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h=vi.hoisted(()=>({
+  insert:vi.fn() as (payload:unknown)=>void,
   tour:'b1150000-0000-4000-8000-000000000001',club:'b1150000-0000-4000-8000-000000000002',
   player:'b1150000-0000-4000-8000-000000000003',chat:'b1150000-0000-4000-8000-000000000004',
   auth:{user:{id:'owner'},session:{access_token:'TEST-booking-session'},loading:false,isAdmin:false},
@@ -50,7 +51,13 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{
       then:(resolve:(value:unknown)=>unknown,reject?:(error:unknown)=>unknown)=>
         (mutation?Promise.resolve(table==='chat_messages'?(h.messageReply??{data:[],error:null}):{data:[],error:null}):answer()).then(resolve,reject)};
     return q;
-  },channel:()=>{const channel={on:()=>channel,subscribe:()=>channel};return channel;},removeChannel:vi.fn(),
+  },channel:()=>{const channel={
+    on:(_type:string,filter:{event:string;table:string},cb:typeof h.insert)=>{
+      if(filter.event==='INSERT' && filter.table==='chat_messages') h.insert=cb;
+      return channel;
+    },
+    subscribe:()=>channel,
+  };return channel;},removeChannel:vi.fn(),
   storage:{from:(bucket:string)=>({upload:(...args:unknown[])=>h.upload(bucket,...args),getPublicUrl:()=>({data:{publicUrl:'http://127.0.0.1/TEST-only-image.png'}})})},
   rpc:(...args:unknown[])=>{const result=Promise.resolve(h.rpc(...args));return Object.assign(result,{abortSignal:()=>result});},
 }}));
@@ -359,4 +366,61 @@ it('updates a visible booking failure in place on a language change',async()=>{
  expect(screen.getByRole('alert')).toHaveTextContent('Could not verify this conversation');
  expect(h.read).toHaveBeenCalledTimes(reads);
  expect(h.write).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('keeps the booking reader in place on inserts, personal reads %s', async personal => {
+  h.personal = personal;
+  h.history.mockReturnValue({data:[]});
+  const view = render(<BookingChat/>);
+  await screen.findByPlaceholderText('bookingChat.typeMsg');
+  const area = view.container.querySelector<HTMLElement>('[data-thread-history]')!;
+  Object.defineProperties(area, {scrollHeight:{value:2000, writable:true}, clientHeight:{value:300}});
+  area.scrollTop = 130;
+  fireEvent.scroll(area);
+  const scroll = vi.spyOn(area, 'scrollTo');
+  scroll.mockClear();
+  const message = {
+    id:'b1150000-0000-4000-8000-000000000071', chat_id:h.chat, sender_id:h.player,
+    kind:'text', content:'New booking question', created_at:'2026-10-18T00:00:00Z',
+  };
+  const emit = (row:typeof message) => act(async () => { h.insert({new:row}); });
+  await emit({...message, chat_id:'unrelated'});
+  expect(screen.queryByText(message.content)).toBeNull();
+  await emit(message);
+  await emit(message);
+  expect(screen.getAllByText(message.content)).toHaveLength(1);
+  expect(scroll).not.toHaveBeenCalled();
+  expect(area.scrollTop).toBe(130);
+  fireEvent.click(screen.getByRole('button',{name:'bookingSupport.more'}));
+  expect(area.scrollTop).toBe(2000);
+  expect(screen.queryByText('bookingSupport.more')).toBeNull();
+  Object.defineProperty(area, 'scrollHeight', {value:2200});
+  await emit({...message, id:'b1150000-0000-4000-8000-000000000072', content:'Another question'});
+  expect(area.scrollTop).toBe(2200);
+  expect(screen.queryByText('bookingSupport.more')).toBeNull();
+});
+
+it('can fold booking details while retaining identity, safety, draft and the same thread', async () => {
+  const desk = (await import('../i18n/locales/vi.json')).default.bookingDesk;
+  const view = render(<BookingChat/>);
+  const draft = await screen.findByPlaceholderText('bookingChat.typeMsg');
+  fireEvent.change(draft, {target:{value:'TEST draft'}});
+  const toggle = screen.getByRole('button',{expanded:true, name:new RegExp(desk.entries)});
+  const area = view.container.querySelector('[data-thread-history]');
+  const writes = h.write.mock.calls.length;
+  const reads = h.read.mock.calls.length;
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded','false');
+  expect(document.getElementById(toggle.getAttribute('aria-controls')!)).not.toBeVisible();
+  expect(screen.getByText('TEST Booking')).toBeVisible();
+  expect(screen.getByText(desk.safety)).toBeVisible();
+  expect(screen.getByText(desk.legacy)).toBeVisible();
+  expect(draft).toHaveValue('TEST draft');
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded','true');
+  expect(document.getElementById("booking-entries")).toBeVisible();
+  expect(document.getElementById("booking-entries")).toHaveTextContent("TEST-BULLET-1");
+  expect(view.container.querySelector('[data-thread-history]')).toBe(area);
+  expect(h.write).toHaveBeenCalledTimes(writes);
+  expect(h.read).toHaveBeenCalledTimes(reads);
 });
