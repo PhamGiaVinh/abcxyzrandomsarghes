@@ -1,4 +1,4 @@
--- Stop automatic rotation first. Leave superseded history intact.
+-- Stop automatic rotation first. Keep the canonical 274 close behavior and history intact.
 BEGIN;
 SET LOCAL lock_timeout='5s';
 
@@ -49,7 +49,4 @@ BEGIN
  END IF;
  EXECUTE patched;
 END $migration$;
-
-DROP TRIGGER trg_retire_closed_session_predictions_v1 ON public.table_sessions;
-DROP FUNCTION floor_private.retire_closed_session_predictions_v1();
 COMMIT;
