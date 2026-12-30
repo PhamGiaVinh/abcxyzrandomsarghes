@@ -1,8 +1,9 @@
-import type { NotificationFeed } from "@/lib/notificationFeed";
+import { pushJobFromHash, type NotificationFeed } from "@/lib/notificationFeed";
 import { NotificationIcon, NotificationSource } from "@/components/notifications/NotificationSource";
 import { useState } from "react";
 import { FEATURES } from "@/lib/featureFlags";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "@/hooks/useAuth";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useNotifications, routeForNotification, timeAgo } from "@/hooks/useNotifications";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -11,9 +12,16 @@ import { cn } from "@/lib/utils";
 
 export default function Notifications() {
   const { hash } = useLocation();
-  const job = FEATURES.pushNoticeResume
-    ? /^#push=([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.exec(hash)?.[1] : undefined;
-  return <NotificationView key={job ?? "feed"} job={job} />;
+  const job = FEATURES.pushNoticeResume ? pushJobFromHash(hash) : undefined;
+  return job ? <PushEntry key={job} job={job}/> : <NotificationView />;
+}
+
+function PushEntry({job}: {job: string}) {
+  const {user, loading} = useAuth();
+  const {t} = useTranslation();
+  if (loading) return <p role="status">{t("common.loading")}</p>;
+  if (!user) return <Navigate replace to="/auth" state={{pushHash:"#push=" + job}} />;
+  return <NotificationView key={user.id} job={job} />;
 }
 
 function NotificationView({job}: {job?: string}) {
