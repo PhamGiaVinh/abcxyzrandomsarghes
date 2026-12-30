@@ -1879,6 +1879,20 @@
     "enable": "Unmute this chat in this browser",
     "failed": "Could not save sound settings."
   },
+  "moderator": {
+    "title": "Moderation access",
+    "note": "This applies across the platform. Moderators see IDs and reasons for direct and group message reports. Content, files and reporters stay hidden.",
+    "on": "Granted",
+    "off": "Not granted",
+    "loading": "Checking access…",
+    "saving": "Saving…",
+    "changed": "Access changed. Check again before confirming.",
+    "unknown": "Could not confirm current access. Reload to check.",
+    "saved": "Changes saved.",
+    "revoke": "Revoke access",
+    "grant": "Grant access",
+    "reload": "Reload"
+  },
   "moderation": {
     "title": "Message moderation",
     "note": "Only identifiers and reasons are shown. Content, files and reporter identities are hidden.",
