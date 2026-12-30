@@ -67,7 +67,7 @@ function ScopedControl({ clubId, dealerId, dealerName, actorId, onFinalized, can
       if (!alive.current) return;
       setStatement(row); setReady(true); setError(null);
     } catch {
-      if (alive.current) setError('Chưa xác minh được phiếu PT. Hãy tải lại trước khi chốt.');
+      if (alive.current) setError('ptStatement.readFailed');
     }
   }
 
@@ -124,10 +124,10 @@ function ScopedControl({ clubId, dealerId, dealerName, actorId, onFinalized, can
     } catch (cause) {
       const code = typeof cause === 'object' && cause !== null && 'message' in cause ? cause.message : null;
       if (alive.current) setError(code === 'PT_LEGACY_MONTHLY_OVERLAP_REQUIRES_REVIEW'
-        ? 'Khoảng công này đã nằm trong bảng lương tháng. Cần đối soát bảng lương cũ trước khi chốt PT để tránh trả trùng.'
+        ? 'ptStatement.overlap'
         : code === 'PT_FINALIZED_STATEMENT_PENDING_PAYMENT'
-          ? 'Dealer đã có phiếu PT chốt chưa chi. Cần kiểm tra phiếu hiện có trước khi chốt thêm.'
-          : 'Chưa xác nhận chốt thành công. Mã yêu cầu được giữ lại; thử lại sẽ kiểm tra đúng yêu cầu này.');
+          ? 'ptStatement.existing'
+          : 'ptStatement.unconfirmed');
     } finally {
       inFlight.current = false;
       if (alive.current) setBusy(false);
@@ -146,12 +146,12 @@ function ScopedControl({ clubId, dealerId, dealerName, actorId, onFinalized, can
       setStatement(row);
       if (!row.payment_id) {
         if (canPay) setReviewed(row);
-        else setError(t('ptReview.noPay'));
+        else setError('ptReview.noPay');
         return;
       }
       clearPtStatementPayment(sessionStorage, paymentPending);
       setPaymentPending(null); setReviewed(null); onFinalized();
-    } catch { if (alive.current) setError(t('ptReview.unknown')); }
+    } catch { if (alive.current) setError('ptReview.unknown'); }
     finally { inFlight.current = false; if (alive.current) setBusy(false); }
   }
 
@@ -168,33 +168,35 @@ function ScopedControl({ clubId, dealerId, dealerName, actorId, onFinalized, can
       clearPtStatementPayment(sessionStorage, intent);
       setStatement(paid); setPaymentPending(null); setReviewed(null); onFinalized();
     } catch {
-      if (alive.current) { setReviewed(null); setError('Chưa xác minh được khoản chi. Giữ nguyên yêu cầu và đối chiếu trước khi chi thêm.'); }
+      if (alive.current) { setReviewed(null); setError('ptStatement.paymentUnknown'); }
     } finally {
       inFlight.current = false; if (alive.current) setBusy(false);
     }
   }
 
   const active = statement && !['voided', 'replaced'].includes(statement.state);
-  return <div className="mt-3 space-y-2 border-t border-border pt-3">
-    {active && <div role="status" className="space-y-1 text-xs"><p>Phiếu đã chốt: {formatVND(statement.net_amount_vnd)} · {statement.payment_id ? 'Đã ghi nhận chi' : 'Chưa chi'}</p>
-      <p>Đã chi: {formatVND(statement.payment_id ? statement.net_amount_vnd : 0)} · Còn phải trả: {formatVND(statement.payment_id ? 0 : statement.net_amount_vnd)}</p>
-      {statement.payment_id && <p className="break-all">Mã chứng từ: {statement.payment_id}</p>}
+  return <div className="mt-3 min-w-0 space-y-2 border-t border-border pt-3 [overflow-wrap:anywhere] [&>button]:h-auto [&>button]:min-h-11 [&>button]:max-w-full [&>button]:whitespace-normal">
+    {active && <div role="status" className="space-y-1 rounded-xl border border-border bg-background/60 p-3 text-sm tabular-nums">
+      <p className="font-semibold">{t('ptStatement.finalized')} {formatVND(statement.net_amount_vnd)} · {statement.payment_id ? t('ptStatement.recorded') : t('ptStatement.unpaid')}</p>
+      <p>{t('ptStatement.paid')} {formatVND(statement.payment_id ? statement.net_amount_vnd : 0)}</p>
+      <p>{t('ptStatement.due')} {formatVND(statement.payment_id ? 0 : statement.net_amount_vnd)}</p>
+      {statement.payment_id && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{t('ptStatement.receipt')} {statement.payment_id}</p>}
     </div>}
-    {active && statement.payment_id && canFinalize && !paymentPending && <Button size="sm" variant="outline" disabled={busy || !ready} onClick={() => { setNextPeriod(true); setConfirm(true); }}>Chốt kỳ PT tiếp theo</Button>}
+    {active && statement.payment_id && canFinalize && !paymentPending && <Button size="sm" variant="outline" disabled={busy || !ready} onClick={() => { setNextPeriod(true); setConfirm(true); }}>{t('ptStatement.next')}</Button>}
     {active && canPay && !statement.payment_id && statement.net_amount_vnd > 0 && !paymentPending && <Button size="sm" disabled={busy || !ready} onClick={() => { setReference(""); setMethod("cash"); setReviewed(statement); }}>{t('ptReview.pay')}</Button>}
     {paymentPending && <Button size="sm" variant="outline" disabled={busy || !ready} onClick={() => void checkPayment()}>{t('ptReview.check')}</Button>}
-    {error && !confirm && !payConfirm && <p role="alert" className="text-xs text-destructive">{error}</p>}
-    {!ready && <Button size="sm" variant="outline" disabled={busy} onClick={() => void refresh()}>Tải lại phiếu PT</Button>}
-    {statement && !active && <p role="status" className="text-xs">Phiếu đã hủy hoặc thay thế. Cần kiểm tra lịch sử trước khi tạo phiếu mới.</p>}
-    {ready && !statement && canFinalize && !paymentPending && <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirm(true)}>Chốt phiếu PT</Button>}
-    {ready && !statement && !canFinalize && <p className="text-xs text-muted-foreground">Cần Owner chốt phiếu PT trước khi ghi nhận chi.</p>}
+    {error && !confirm && !payConfirm && <p role="alert" className="text-xs text-destructive">{t(error)}</p>}
+    {!ready && <Button size="sm" variant="outline" disabled={busy} onClick={() => void refresh()}>{t('ptStatement.reload')}</Button>}
+    {statement && !active && <p role="status" className="text-xs">{t('ptStatement.inactive')}</p>}
+    {ready && !statement && canFinalize && !paymentPending && <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirm(true)}>{t('ptStatement.finalize')}</Button>}
+    {ready && !statement && !canFinalize && <p className="text-xs text-muted-foreground">{t('ptStatement.owner')}</p>}
     <Dialog open={confirm} onOpenChange={open => { if (!busy) setConfirm(open); }}>
-      <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>Chốt phiếu PT cho {dealerName}</DialogTitle>
-          <DialogDescription>Máy chủ chốt số tiền theo giờ thực tế và giữ khoảng thời gian đó cho phiếu. Thao tác này chưa chi tiền.</DialogDescription></DialogHeader>
-        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-        <DialogFooter><Button variant="outline" disabled={busy} onClick={() => setConfirm(false)}>Hủy</Button>
-          <Button disabled={busy} onClick={() => void finalize()}>{busy ? 'Đang xác minh…' : 'Xác nhận chốt phiếu'}</Button></DialogFooter>
+      <DialogContent className="max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-2xl p-4 [overflow-wrap:anywhere] sm:p-5">
+        <DialogHeader className="text-left"><DialogTitle className="pr-6 leading-snug">{t('ptStatement.title', {name: dealerName})}</DialogTitle>
+          <DialogDescription>{t('ptStatement.description')}</DialogDescription></DialogHeader>
+        {error && <p role="alert" className="text-xs text-destructive">{t(error)}</p>}
+        <DialogFooter className="gap-2 [&>button]:h-auto [&>button]:min-h-11 [&>button]:whitespace-normal"><Button variant="outline" disabled={busy} onClick={() => setConfirm(false)}>{t('ptReview.cancel')}</Button>
+          <Button disabled={busy} onClick={() => void finalize()}>{busy ? t('ptReview.checking') : t('ptStatement.confirm')}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
     <Dialog open={canPay && payConfirm} onOpenChange={open => { if (!busy) setReviewed(open ? statement : null); }}>
@@ -217,7 +219,7 @@ function ScopedControl({ clubId, dealerId, dealerName, actorId, onFinalized, can
         </div>}
         <label className="space-y-1 text-sm">{t("ptReview.reference")}<input aria-label={t("ptReview.reference")} value={reference} maxLength={200} disabled={busy || !!paymentPending}
           onChange={event => setReference(event.target.value)} className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-base" /></label>
-        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+        {error && <p role="alert" className="text-xs text-destructive">{t(error)}</p>}
         <DialogFooter className="gap-2 [&>button]:h-auto [&>button]:min-h-11 [&>button]:whitespace-normal"><Button variant="outline" disabled={busy} onClick={() => setReviewed(null)}>{t("ptReview.cancel")}</Button>
           <Button disabled={busy || !ready} onClick={() => void pay()}>{busy ? t('ptReview.checking') : paymentPending ? t('ptReview.retry') : t('ptReview.confirm')}</Button></DialogFooter>
       </DialogContent>

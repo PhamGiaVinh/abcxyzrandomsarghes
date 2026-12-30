@@ -135,6 +135,9 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
   const globalPolicySequenceRef = useRef(0);
   const activeClubIdRef = useRef(activeClubId);
   const [nowMs, setNowMs] = useState<number>(Date.now());
+  // This counter only tracks direct balance payments from this mounted tab.
+  // Statement payments are reconciled from their own server receipts below.
+  const showSessionPaid = !readOnly && !finalizeStatements;
   const [paidSession, setPaidSession] = useState(0);
 
   // pay dialog
@@ -381,7 +384,7 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
       </div>
 
       {/* Summary */}
-      {!loading && !error && snapshotClubRef.current === activeClubId && <div className="grid gap-2 sm:grid-cols-3">
+      {!loading && !error && snapshotClubRef.current === activeClubId && <div className={showSessionPaid ? "grid gap-2 sm:grid-cols-3" : "grid gap-2 sm:grid-cols-2"}>
         <div className="bg-card text-card-foreground border border-border rounded-lg px-3 py-2 flex flex-wrap gap-x-3 items-center justify-between sm:block min-w-0 [overflow-wrap:anywhere]">
           <div className="text-xs text-foreground/80 font-medium">{t("ptWage.working")}</div>
           <div className="text-lg tabular-nums font-semibold text-foreground">{workingCount}/{dealers.length}</div>
@@ -390,10 +393,10 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
           <div className="text-xs text-foreground/80 font-medium">{t("ptWage.total")}</div>
           <div className="text-lg tabular-nums font-semibold text-primary font-mono">{formatVND(totalUnpaid)}</div>
         </div>
-        <div className="bg-card text-card-foreground border border-border rounded-lg px-3 py-2 flex flex-wrap gap-x-3 items-center justify-between sm:block min-w-0 [overflow-wrap:anywhere]">
+        {showSessionPaid && <div className="bg-card text-card-foreground border border-border rounded-lg px-3 py-2 flex flex-wrap gap-x-3 items-center justify-between sm:block min-w-0 [overflow-wrap:anywhere]">
           <div className="text-xs text-foreground/80 font-medium">{t("ptWage.session")}</div>
           <div className="text-lg tabular-nums font-semibold text-foreground font-mono">{formatVND(paidSession)}</div>
-        </div>
+        </div>}
       </div>}
 
       {loading && <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-20 w-full rounded-lg" />)}</div>}
@@ -450,11 +453,11 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
                       <span>{t(accrual.mode === "continuous_standby" ? "ptWage.pool"
                         : d.current_shift_cap_reached ? "ptWage.cap" : "ptWage.checkIn")}</span>
                     </div>
-                    <div className="mt-1">
+                    {(d.last_payment || !finalizeStatements) && <div className="mt-1">
                       {d.last_payment
                         ? <>{t("ptWage.latest")} · {new Date(d.last_payment.paid_at).toLocaleDateString(i18n.resolvedLanguage)} · <span className="font-mono">{formatVND(d.last_payment.amount_vnd)}</span></>
                         : t("ptWage.none")}
-                    </div>
+                    </div>}
                   </div>
                   {!readOnly && !finalizeStatements && (
                     <Button

@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PtStatementControl } from './PtStatementControl';
@@ -14,6 +15,49 @@ const key = () => `vinpoker:pt-statement:v1:${state.actor}:${club}:${dealer}`;
 beforeEach(() => { sessionStorage.clear(); state.actor = '11111111-1111-4111-8111-111111111111'; state.rpc.mockReset(); });
 
 describe('authorized actor pays the finalized PT statement', () => {
+  it('keeps the reviewed bank transfer intact when changing language', async () => {
+    const frozen = receipt('55555555-5555-4555-8555-555555555555');
+    state.rpc.mockResolvedValue({ data: frozen, error: null });
+    const view = render(<PtStatementControl {...props()} showSource />);
+    try {
+      fireEvent.click(await screen.findByText('Phát lương và tất toán'));
+      fireEvent.change(screen.getByRole('combobox'), {target: {value: 'bank'}});
+      fireEvent.change(screen.getByRole('textbox'), {target: {value: 'TEST-PT'}});
+      const calls = state.rpc.mock.calls.length;
+      for (const [lang, due] of Object.entries({
+        en: 'Still due', 'zh-CN': '待付', ja: '未払い', ko: '미지급액', th: 'ค้างจ่าย', vi: 'Còn phải trả',
+      })) {
+        await act(async () => { await i18n.changeLanguage(lang); });
+        expect(screen.getByRole('status', {hidden: true})).toHaveTextContent(due);
+        expect(screen.getByRole('status', {hidden: true})).toHaveTextContent('102.478');
+        expect(screen.getByRole('combobox')).toHaveValue('bank');
+        expect(screen.getByRole('textbox')).toHaveValue('TEST-PT');
+        expect(screen.getByRole('note')).toHaveTextContent(i18n.t('ptReview.transfer'));
+        expect(state.rpc).toHaveBeenCalledTimes(calls);
+      }
+    } finally {
+      view.unmount();
+      await i18n.changeLanguage('vi');
+    }
+  });
+
+  it('translates an unresolved read without resubmitting or clearing the stored request', async () => {
+    const request = '55555555-5555-4555-8555-555555555555';
+    sessionStorage.setItem(key(), request);
+    state.rpc.mockRejectedValue(Error('unavailable'));
+    const view = render(<PtStatementControl {...props()} />);
+    try {
+      await screen.findByRole('alert');
+      await act(async () => { await i18n.changeLanguage('en'); });
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not verify');
+      expect(sessionStorage.getItem(key())).toBe(request);
+      expect(state.rpc).toHaveBeenCalledTimes(1);
+    } finally {
+      view.unmount();
+      await i18n.changeLanguage('vi');
+    }
+  });
+
   it('lets the delegate pay a frozen statement and reconciles a lost response without calling the legacy balance API', async () => {
     const frozen = receipt('55555555-5555-4555-8555-555555555555');
     let paid: string | null = null;
