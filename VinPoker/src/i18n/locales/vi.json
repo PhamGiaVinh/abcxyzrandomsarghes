@@ -525,6 +525,9 @@
     "unavailable": "Không thể lưu bộ lọc trên thiết bị này."
   },
   "liveFinance": {
+    "beforeCost": "Trước khoản này",
+    "afterCost": "Sau khoản này",
+    "noBreakdown": "Chưa thể đối chiếu đủ các khoản chi. Chỉ hiển thị số tổng hợp.",
     "income": "Doanh thu ghi nhận",
     "expense": "Chi phí ghi nhận",
     "net": "Còn lại sau chi phí",

@@ -39,17 +39,15 @@ function ScopedCards({ summary, recordedCost, scope }: Props) {
       skin: "vb-report-gold" },
   ];
   const hasFood = summary.fnbAvailable !== false;
+  const costs: CostRow[] = [
+    [t("liveFinance.payroll"), cost.payrollNet], [t("opsReport.food"), hasFood ? cost.fnbCogs : null],
+    [t("opsReport.comp"), hasFood ? cost.compCogs : null], [t("liveFinance.operations"), cost.clubExpenses ?? null],
+  ];
+  const steps = open === 2 ? costSteps(revenue.total, recordedCost, net, costs) : null;
   const rows: [string, number | null][] = open === 0 ? [
     ["Rake", revenue.rake], [t("liveFinance.service"), revenue.serviceFee],
     [t("opsReport.staking"), revenue.stakingFees], [t("opsReport.payout"), revenue.payoutFees], ["F&B", hasFood ? revenue.fnb : null],
-  ] : open === 1 ? [
-    [t("liveFinance.payroll"), cost.payrollNet], [t("opsReport.food"), hasFood ? cost.fnbCogs : null],
-    [t("opsReport.comp"), hasFood ? cost.compCogs : null], [t("liveFinance.operations"), cost.clubExpenses ?? null],
-  ] : [[income, revenue.total], [expense, recordedCost], [result, net]];
-  const bridge = open === 2 && recordedCost !== null && [revenue.total, recordedCost, net].every(Number.isSafeInteger)
-    && revenue.total - recordedCost === net;
-  const low = Math.min(0, revenue.total, net);
-  const scale = Math.max(0, revenue.total, net) - low;
+  ] : open === 1 ? costs : [[income, revenue.total], [expense, recordedCost], [result, net]];
   return <div className="grid grid-cols-1 gap-3 sm:grid-cols-6">
     {cards.map(({ label, amount, hint, skin }, i) =>
       <Fragment key={skin}>
@@ -66,20 +64,72 @@ function ScopedCards({ summary, recordedCost, scope }: Props) {
         </button>
         <section id={`${id}-rows-${i}`} aria-label={label} hidden={open !== i}
           className="vb-report-detail min-w-0 rounded-xl border border-[#bd975d]/40 bg-[#201519] p-4 text-sm text-[#ffefd9] sm:order-last sm:col-span-6">
-          {open === i && <dl className="space-y-3 [overflow-wrap:anywhere]">{rows.map(([name, value], row) => {
-            const start = row === 1 ? revenue.total : 0;
-            const end = row === 0 ? revenue.total : net;
-            return <div key={name}>
-              <div className="flex flex-wrap justify-between gap-x-3"><dt>{name}</dt>
-                <dd className="font-semibold tabular-nums">{value === null || !Number.isSafeInteger(value) ? t("liveFinance.unknown") : formatVND(value)}</dd></div>
-              {bridge && scale > 0 && <div aria-hidden className="mt-1 h-2 rounded bg-white/10">
-                <div className={`h-full rounded ${row === 1 ? "bg-[#ef817d]" : "bg-[#efd197]"}`}
-                  style={{ marginLeft: (Math.min(start, end) - low) / scale * 100 + "%", width: Math.abs(end-start) / scale * 100 + "%" }}/>
-              </div>}
-            </div>;
-          })}</dl>}
+          {open === i && (steps ? <CostWaterfall income={revenue.total} result={net} steps={steps}/> : <>
+            {i === 2 && <p role="status" className="mb-3 text-xs text-[#ffda94]">{t("liveFinance.noBreakdown")}</p>}
+            <dl className="space-y-3 [overflow-wrap:anywhere]">{rows.map(([name, value]) =>
+              <div key={name} className="flex flex-wrap justify-between gap-x-3"><dt>{name}</dt>
+                <dd className="font-semibold tabular-nums">{value === null || !Number.isSafeInteger(value) ? t("liveFinance.unknown") : formatVND(value)}</dd></div>)}</dl>
+          </>)}
         </section>
       </Fragment>)}
+  </div>;
+}
+
+type CostRow = [string, number | null];
+
+function costSteps(income: number, expense: number | null, result: number, costs: CostRow[]) {
+  if (expense === null || ![income, expense, result].every(Number.isSafeInteger)
+    || income - expense !== result) return null;
+  let balance = income;
+  const steps = [];
+  for (const [label, amount] of costs) {
+    if (amount === null || !Number.isSafeInteger(amount)) return null;
+    const after = balance - amount;
+    if (!Number.isSafeInteger(after)) return null;
+    steps.push({ label, change: -amount || 0, before: balance, after });
+    balance = after;
+  }
+  return balance === result ? steps : null;
+}
+
+function CostWaterfall({ income, result, steps }: {
+  income: number; result: number; steps: NonNullable<ReturnType<typeof costSteps>>;
+}) {
+  const { t } = useTranslation();
+  const points = [0, income, ...steps.map(step => step.after)];
+  const low = Math.min(...points);
+  const span = Math.max(...points) - low || 1;
+  const x = (v: number) => ((v - low) / span * 100) + "%";
+  function bar(before: number, after: number, tone: string) {
+    return <span aria-hidden className="relative mt-1.5 block h-2 rounded-sm bg-white/10">
+      <span data-finance-bar="" className={"absolute inset-y-0 rounded-sm " + tone}
+        style={{left:x(Math.min(before, after)),width:Math.abs(after-before)/span*100+"%"}}/>
+      {low < 0 && <span className="absolute -inset-y-0.5 w-px bg-white/80" style={{left:x(0)}}/>}
+    </span>;
+  }
+  function total(label: string, value: number) {
+    return <div className="py-2 font-semibold">
+      <div className="flex flex-wrap justify-between gap-x-3"><span>{label}</span><span>{formatVND(value)}</span></div>
+      {bar(0,value,"bg-[#efd197]")}
+    </div>;
+  }
+  return <div className="min-w-0 tabular-nums [overflow-wrap:anywhere]">
+    {total(t("liveFinance.income"),income)}
+    {steps.map(({label,change,before,after})=>
+      <details key={label} className="group border-b border-white/10">
+        <summary className="min-h-11 cursor-pointer list-none py-2 focus-visible:outline focus-visible:outline-amber-300 [&::-webkit-details-marker]:hidden">
+          <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <span><ChevronDown aria-hidden className="me-1 inline size-4 group-open:rotate-180"/>{label}</span>
+            <span className={change < 0 ? "text-[#ffaca6]" : "text-[#ffdf9b]"}>{change>0?"+":""}{formatVND(change)}</span>
+          </span>
+          {bar(before,after,change < 0 ? "bg-[#ef817d]" : "bg-[#efd197]")}
+        </summary>
+        <dl className="mb-2 grid gap-1 rounded-lg bg-black/25 p-3 text-xs sm:grid-cols-2">
+          <div><dt className="text-[#d4bbb1]">{t("liveFinance.beforeCost")}</dt><dd>{formatVND(before)}</dd></div>
+          <div><dt className="text-[#d4bbb1]">{t("liveFinance.afterCost")}</dt><dd>{formatVND(after)}</dd></div>
+        </dl>
+      </details>)}
+    {total(t("liveFinance.net"),result)}
   </div>;
 }
 

@@ -525,6 +525,9 @@
     "unavailable": "无法在此设备上保存筛选。"
   },
   "liveFinance": {
+    "beforeCost": "计入前",
+    "afterCost": "计入后",
+    "noBreakdown": "费用明细无法核对，仅显示汇总数据。",
     "income": "已入账收入",
     "expense": "已入账成本",
     "net": "扣除成本后",

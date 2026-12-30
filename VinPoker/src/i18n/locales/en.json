@@ -525,6 +525,9 @@
     "unavailable": "Cannot save filters on this device."
   },
   "liveFinance": {
+    "beforeCost": "Before this item",
+    "afterCost": "After this item",
+    "noBreakdown": "Cost items could not be reconciled. Only summary figures are shown.",
     "income": "Recorded revenue",
     "expense": "Recorded costs",
     "net": "After costs",

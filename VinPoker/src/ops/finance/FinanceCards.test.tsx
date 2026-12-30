@@ -87,3 +87,41 @@ it("does not display a margin or chart for an unverifiable balance", () => {
   fireEvent.click(result);
   expect(screen.getByRole("region").querySelector("[aria-hidden]")).toBeNull();
 });
+
+const full = {...summary,cost:{payrollNet:1500,fnbCogs:300,compCogs:500,clubExpenses:-100},net:-200};
+const flow = (s:typeof full & {fnbAvailable?:boolean}=full,total:number|null=2200) => {
+  const view=render(<FinanceCards summary={s} recordedCost={total} scope="A:1"/>);
+  fireEvent.click(screen.getByRole("button",{name:i18n.t("liveFinance.net")}));
+  return view;
+};
+
+it("shows each reconciled change, including a loss and a cost reversal, on the same scale",()=>{
+  flow();
+  const region=screen.getByRole("region");
+  expect(region.querySelectorAll("details")).toHaveLength(4);
+  const steps=Array.from(region.querySelectorAll("details"));
+  expect(steps[0].querySelector("summary")).toHaveTextContent(/-1\.500\s₫/);
+  expect(steps[2]).toHaveTextContent(/200\s₫.*-300\s₫/);
+  expect(steps[3].querySelector("summary")).toHaveTextContent(/\+100\s₫/);
+  expect(steps[3]).toHaveTextContent(/-300\s₫.*-200\s₫/);
+  expect(region.querySelectorAll("[data-finance-bar]")).toHaveLength(6);
+  expect(region).not.toHaveTextContent("NaN");
+});
+
+it.each([
+  [{...full,fnbAvailable:false},2200],
+  [{...full,net:-201},2200],
+  [{...full,cost:{...full.cost,clubExpenses:-99}},2200],
+  [full,null],
+  [{...full,net:0,revenue:{...full.revenue,total:Number.MAX_SAFE_INTEGER},cost:{payrollNet:0,fnbCogs:-1,compCogs:1,clubExpenses:Number.MAX_SAFE_INTEGER}},Number.MAX_SAFE_INTEGER],
+] as const)("does not invent a cost split when it cannot reconcile %#",(data,total)=>{
+  flow(data,total);
+  expect(screen.getByRole("status")).toHaveTextContent(i18n.t("liveFinance.noBreakdown"));
+  expect(screen.getByRole("region").querySelector("details")).toBeNull();
+});
+
+it("preserves verified zero amounts without dividing by zero",()=>{
+  flow({...full,revenue:{...full.revenue,total:0},cost:{payrollNet:0,fnbCogs:0,compCogs:0,clubExpenses:0},net:0},0);
+  expect(screen.getByRole("region").querySelectorAll("details")).toHaveLength(4);
+  expect(screen.getByRole("region").innerHTML).not.toMatch(/NaN|Infinity/);
+});
