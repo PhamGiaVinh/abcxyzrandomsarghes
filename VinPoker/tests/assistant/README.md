@@ -4152,3 +4152,11 @@ Owner xem số tài khoản nhận phản hồi, đơn, yêu cầu giải quyế
 - Vitest OwnerSupportDay 270/270, tsc tsconfig.assistant-owner.json và Vite 1798624370507 đạt. Không còn cảnh báo trùng khóa.
 - PostgreSQL 17, PostgREST 14.1 và trình duyệt cục bộ 390/820/1440 px qua --archived-owner-http, Auth và Telegram mô phỏng. Đúng 14 tài khoản, 12 yêu cầu chuyển người, tồn 3 phiếu, truy 2 đơn ngày khác. PostgREST lần đầu thoát 3 trước kiểm HTTP, chạy lại cô lập đạt. Kế thừa kiểm tắt AI 2419732b8 vì không đổi DB. Chưa UAT hay production.
 - D:/wt/vp-ai-deno-cache/continue-1230/ gồm keybrief-route-20261230165426.log, vp-owner-route-BQtefh/morning-390.png và evidence-5540b8d48.sha256 (4163 tệp, SHA-256 chỉ mục A3B7A2CDE39BF62FE1DB0FA12FADC1E9065A7B866DD1ABD5D3E01283458B6CEB).
+
+### VP-AI-07 · Đối chiếu khoản chi và lương PT · 18ecb620f
+
+Sổ chi trong ngày của giải có đăng ký qua bot nhóm chứng từ gốc đã trả cùng số tiền với phiếu lương PT, kèm điều chỉnh trực tiếp trong ngày. Dữ liệu tra cứu theo thời điểm mở sổ. Hai nguồn chưa có khóa chung, không tự ghép cặp, bù trừ hay tính biên đóng góp. Chưa phát hiện khoản chia nhỏ, khác ngày hoặc chỉ khớp sau điều chỉnh.
+
+- Ca mới thất bại trước khi thêm giao diện, sau đó Vitest OwnerSupportDay 271/271, tsc tsconfig.assistant-owner.json và Vite 1798624837721 đạt. Có trường hợp hai chứng từ và hai phiếu lương cùng số tiền, điều chỉnh âm, khoản chưa trả và tải lại.
+- PostgreSQL 17 và PostgREST 14.1 cục bộ, Auth và Telegram mô phỏng. --archived-owner-http kiểm 390/820/1440 px, 96.000 ₫ đã trả gồm khoản bổ sung 71.000 ₫, 12.000 ₫ chưa trả, phiếu lương riêng 71.000 ₫ qua hai phiên bàn. Xác minh mã, không tràn ngang và CLB khác bị từ chối. Chỉ đổi giao diện và fixture, kế thừa AI-off 2419732b8. Chưa UAT hoặc production.
+- D:/wt/vp-ai-deno-cache/continue-1230/ gồm overlap-route-20261230170129.log, vp-owner-route-cc0qxH/expense-review-390.png và evidence-18ecb620f.sha256 (1063 tệp, SHA-256 chỉ mục DF8BC85B9DF01799FBDBED0422EC5D2D65E8931EF15EBAC487F10FE326EC9895).
