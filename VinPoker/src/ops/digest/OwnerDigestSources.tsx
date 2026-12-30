@@ -22,6 +22,9 @@ const base={tour:z.string().uuid(),due:money};
 const payout=z.object({
   artifact:z.string().uuid(), total:money, rows:z.array(z.discriminatedUnion("basis",[
     z.object({...base,basis:z.literal("ordinary"),run:z.string().uuid()}).strict(),
+    z.object({...base,basis:z.literal("individual"),event:z.string().uuid(),awards:z.array(z.object({
+      receipt:z.string().uuid(),at:z.string().datetime({offset:true}),amount:money,payment:z.string().uuid().nullable(),
+    }).strict()).min(1)}).strict(),
     z.object({...base,basis:z.literal("global"),event:z.string().uuid(),receipt:z.string().uuid(),
       overlay:money,closed:z.string().datetime({offset:true})}).strict(),
   ])).min(1),
@@ -39,9 +42,15 @@ function PayoutSources({data,onDenied}:{data:OwnerDailyDigestReport;onDenied:()=
       if(response.status===401 || response.status===403 || response.error?.code==="42501") return onDenied();
       if(response.error) throw response.error;
       const r=payout.parse(response.data);
+      const awards=r.rows.flatMap(x=>x.basis==="individual"?x.awards:[]);
+      const payments=awards.flatMap(a=>a.payment?[a.payment]:[]);
       if(r.artifact!==data.digestId || r.total!==data.outstandingPayoutAmount ||
         new Set(r.rows.map(x=>x.tour)).size!==r.rows.length ||
-        new Set(r.rows.map(x=>x.basis==="global"?x.event:x.run)).size!==r.rows.length ||
+        new Set(r.rows.map(x=>x.basis==="ordinary"?x.run:x.event)).size!==r.rows.length ||
+        new Set(awards.map(a=>a.receipt)).size!==awards.length || new Set(payments).size!==payments.length ||
+        awards.some(a=>Date.parse(a.at)>Date.parse(data.snapshot!.asOf)) ||
+        r.rows.some(x=>x.basis==="individual" &&
+          x.awards.reduce((s,a)=>a.payment?s:s+BigInt(a.amount),BigInt(0))!==BigInt(x.due)) ||
         r.rows.some(x=>x.basis==="global" && Date.parse(x.closed)>Date.parse(data.snapshot!.asOf)) ||
         r.rows.reduce((s,x)=>s+BigInt(x.due),BigInt(0))!==BigInt(r.total)) throw Error("Payout source mismatch");
       setState(r);
@@ -58,7 +67,18 @@ function PayoutSources({data,onDenied}:{data:OwnerDailyDigestReport;onDenied:()=
       <ul className="max-h-80 overflow-auto">{state.rows.map(x=><li key={x.tour} className="mt-2 border-t border-white/10 pt-2">
         <p>Giải · {x.tour}</p>
         <p>Payout còn lại · {x.due.toLocaleString("vi-VN")} ₫</p>
-        {x.basis==="ordinary"?<p>Bản chia thưởng · {x.run}</p>:<>
+        {x.basis==="ordinary"?<p>Bản chia thưởng · {x.run}</p>:x.basis==="individual"?<>
+          <p>Sự kiện nhiều ngày · {x.event}</p>
+          <p>Chỉ gồm khoản đã chốt cho từng người. Chưa chốt toàn giải.</p>
+          <details>
+            <summary className="cursor-pointer py-3">Xem {x.awards.length} biên nhận cá nhân</summary>
+            {x.awards.map(a=><div key={a.receipt} className="py-2">
+              <p>Chốt cá nhân · {a.receipt}</p>
+              <p>{a.amount.toLocaleString("vi-VN")} ₫ · {a.at}</p>
+              {a.payment?<p>Chứng từ đã chi · {a.payment}</p>:<p>{a.amount?"Chưa chi":"Không phát sinh chi"}</p>}
+            </div>)}
+          </details>
+        </>:<>
           <p>Sự kiện nhiều ngày · {x.event}</p>
           <p>Bù quỹ ghi nhận khi chốt · {x.overlay.toLocaleString("vi-VN")} ₫</p>
           <p>Biên nhận chốt · {x.receipt}</p>

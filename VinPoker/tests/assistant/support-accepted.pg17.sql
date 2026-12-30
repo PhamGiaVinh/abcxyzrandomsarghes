@@ -1,5 +1,6 @@
 -- Only after the two-club archived owner fixture and the current day's delivery.
 BEGIN;
+\i tests/assistant/individual-payout.pg17.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002'; d date; hi timestamptz; snap jsonb;

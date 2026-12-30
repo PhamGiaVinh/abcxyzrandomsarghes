@@ -421,6 +421,14 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         assert.ok(await scope.getByText(/^Ca · /).count()>=2);
         assert.equal(await scope.evaluate(el=>el.scrollWidth>el.clientWidth),false);
         await scope.screenshot({path:join(out,"operating-"+width+".png")});
+        await scope.getByText("Xem payout theo giải",{exact:true}).click();
+        await scope.getByText("Còn phải trả · 650.000 ₫",{exact:true}).waitFor();
+        await scope.getByText("Payout còn lại · 250.000 ₫",{exact:true}).waitFor();
+        await scope.getByText("Xem 1 biên nhận cá nhân",{exact:true}).click();
+        const award=scope.getByText(/^Chốt cá nhân · /);
+        await award.waitFor();
+        await award.locator("xpath=ancestor::li[1]").screenshot({path:join(out,"individual-"+width+".png")});
+        console.log("PASS early individual award and ordinary payout in one frozen revision",width);
         await scope.locator("summary").first().click();
         console.log("PASS all-channel sources, four Cashier receipts across two business days, reentry, attendance and shifts",width);
       }

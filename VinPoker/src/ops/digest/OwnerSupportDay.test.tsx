@@ -151,6 +151,27 @@ it.each(["ok","paid","missing","wrong","duplicate","noReceipt","paidDue","range"
   } else if(mode==="denied") await waitFor(()=>expect(screen.queryByText("Xem lương dealer theo kỳ")).toBeNull());
   else await screen.findByText("Chưa xác minh được nguồn lương của bản này.");
 });
+it.each(["ok","paid","repeat","future","wrongTotal","sameEvent"])("checks individual award receipts · %s",async mode=>{
+  const event=crypto.randomUUID(),receipt=crypto.randomUUID(),payment=crypto.randomUUID();
+  const award={receipt,amount:250000,at:mode==="future"?"2027-01-01T00:00:00Z":data.start,payment:mode==="paid"?payment:null};
+  const due=mode==="paid"?0:mode==="repeat"?500000:mode==="wrongTotal"?200000:250000;
+  render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,
+    outstandingPayoutAmount:400000+due,snapshot:{...digest.snapshot!,revision:1,asOf:data.generatedAt}}} />);
+  rpc.mockResolvedValueOnce({data:{...data,crmSource}});
+  load();
+  const open=await screen.findByText("Xem payout theo giải");
+  rpc.mockResolvedValueOnce({data:{artifact:digest.digestId,total:400000+due,rows:[
+    {basis:"individual",tour:id,event,due,awards:mode==="repeat"?[award,award]:[award]},
+    {basis:"global",tour:crypto.randomUUID(),event:mode==="sameEvent"?event:crypto.randomUUID(),
+      receipt:crypto.randomUUID(),closed:data.start,overlay:0,due:400000},
+  ]}});
+  fireEvent.click(open);
+  if(mode==="ok"||mode==="paid"){
+    await screen.findByText("Chốt cá nhân · "+receipt);
+    expect(!!screen.queryByText("Chứng từ đã chi · "+payment)).toBe(mode==="paid");
+  } else await screen.findByText("Chưa xác minh được nguồn payout của bản này.");
+});
+
 it.each(["ok","wrongArtifact","sum","duplicate","future","denied"] )("checks payout sources · %s",async mode=>{
   render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,
     outstandingPayoutAmount:1150000,snapshot:{...digest.snapshot!,revision:1,asOf:data.generatedAt}}} />);
