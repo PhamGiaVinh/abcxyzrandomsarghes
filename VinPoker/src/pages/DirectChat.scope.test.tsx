@@ -168,6 +168,30 @@ describe('DirectChat scope and read failures',()=>{
   await act(async()=>pending.resolve({data:[row(9)]}));
   expect(screen.queryByText('Resume 9')).toBeNull();
  });
+ it('follows a reply from message 501 to the first tied message using the chat history cursor',async()=>{
+  const previous=FEATURES.chatReplies;
+  Object.assign(FEATURES,{chatReplies:true});
+  try{
+  const normal=h.read.getMockImplementation()!;
+  const history=Array.from({length:501},(_,n)=>({reply_to_id:n===500?'00000000-0000-4000-8000-000000000001':null,chat_id:'chat-a',id:'00000000-0000-4000-8000-'+String(n+1).padStart(12,'0'),sender_id:'person-a',kind:'text',content:n===82?'Đổi lịch trực':'Test '+(n+1),created_at:'2026-10-18T00:00:00Z'}));
+  h.read.mockImplementation((table,filters)=>{
+    if(table!=='direct_messages')return normal(table,filters);
+    const rows=filters.order==='created_at:false;id:false;'?[...history].reverse():history;
+    const cursor=filters.or?.split('id.lt.')[1]?.split(')')[0];
+    return {data:rows.filter(m=>!cursor||m.id<cursor).slice(0,+filters.limit),error:null};
+  });
+  render(<MemoryRouter><DirectChat/></MemoryRouter>);
+  await screen.findByText('Test 501');
+  expect(screen.queryByText('Test 1')).toBeNull();
+  expect(h.write).not.toHaveBeenCalled();
+
+  Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:vi.fn()});
+
+  fireEvent.click(screen.getByRole('button',{name:/chatReply.original/}));
+  await waitFor(()=>expect(document.activeElement?.getAttribute('data-find-id')).toBe(history[0].id),{timeout:3500});
+  expect(h.write).not.toHaveBeenCalled();
+  }finally{Object.assign(FEATURES,{chatReplies:previous})}
+ },6000);
  it('searches across tied pages until the first matching message, without sending the term or writing a receipt',async()=>{
   const normal=h.read.getMockImplementation()!;
   const history=Array.from({length:501},(_,n)=>({chat_id:'chat-a',id:'00000000-0000-4000-8000-'+String(n+1).padStart(12,'0'),sender_id:'person-a',kind:'text',content:n===82?'Đổi lịch trực':'Test '+(n+1),created_at:'2026-10-18T00:00:00Z'}));
