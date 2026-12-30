@@ -3886,3 +3886,9 @@ VP-AI-02 lookup returned no live references. Evidence under D:/wt/vp-ai-deno-cac
 - service-receipt-20261230091556.log đạt --service-http (vp-ai-00-c9mhp8), đối chiếu thanh toán, chờ ghế, chuyển ghế, từ chối nút và tin trả lời sau khi hủy liên kết.
 - journey-shared-receipt-20261230091621.log đạt --journey-http (vp-ai-00-xbmKp4), hết xe vẫn giữ phòng, tra đúng kết quả một phần, thao tác cũ sau khởi động lại không làm đổi tồn.
 - Chưa thử kênh thật, UAT hoặc production. Không đổi trạng thái T001–T500.
+
+### VP-AI-07 · Tổng đơn bot tạo trong bản tin sáng · 8b8a13fc710bca2a3a8fbe8a1c6054e963c1d3a0
+
+- Tính theo cùng CLB, ngày vận hành và phiên bản snapshot. Cộng số ID đăng ký qua bot (registrations.bot), số mã phòng xác nhận (khóa bookings.rooms), lượt xe xác nhận (bookings.rides) và đơn món ăn (food.created). Giữ đơn đã tạo rồi hủy. Không cộng hành trình cha, số đêm, các mốc thanh toán hoặc giao hàng. Không dùng tổng này làm doanh thu hay số khách.
+- D:/wt/vp-ai-deno-cache/vp-followup-150/ chứa owner-orders-20261230092006.log tái hiện thiếu tổng, owner-orders-20261230092020.log tái hiện mất số chiến dịch khi gần giới hạn tin nhắn. owner-orders-20261230092110.log đạt 68/68 kiểm thử Deno sau khi tách nhóm chi tiết. Kiểm tra số 0, thiếu nhóm, sai định dạng, vượt phạm vi, báo cáo dài và giữ tỷ lệ cùng mẫu số. Lint 3 tệp và deno check --frozen --no-remote localOwnerHttp.ts ownerMain.ts đạt.
+- owner-orders-http-20261230092119.log đạt node tests/assistant/run-local.mjs --booking-owner-http, PG17 và PostgREST loopback tại Temp/vp-ai-00-7lCiW4. Bản tin mô phỏng có đúng một tổng 8 đơn (3 đăng ký bot trong 6 lượt, 1 phòng hai đêm, 1 xe, 3 F&B gồm 1 hủy). Telegram mô phỏng. Chưa thử kênh thật, UAT hoặc production. Không đổi trạng thái T001–T500.
