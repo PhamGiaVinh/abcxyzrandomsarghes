@@ -2549,6 +2549,11 @@
     "retry": "Try opening again"
   },
   "workChat": {
+    "findRoom": "Find people or teams",
+    "onlyUnread": "Unread",
+    "noMatch": "No conversations match.",
+    "reset": "Clear filters",
+    "draft": "Draft",
     "sending": "Sending…",
     "retryHint": "Delivery unconfirmed. Tap send to retry with the same message ID.",
     "title": "Messages",

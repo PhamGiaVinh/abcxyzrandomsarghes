@@ -2545,6 +2545,11 @@
     "retry": "Thử mở tệp riêng"
   },
   "workChat": {
+    "findRoom": "Tìm người hoặc bộ phận",
+    "onlyUnread": "Chưa đọc",
+    "noMatch": "Không có cuộc trò chuyện phù hợp.",
+    "reset": "Xóa bộ lọc",
+    "draft": "Bản nháp",
     "sending": "Đang gửi…",
     "retryHint": "Chưa xác nhận được tin. Nhấn gửi lại để thử với cùng mã tin.",
     "title": "Tin nhắn",

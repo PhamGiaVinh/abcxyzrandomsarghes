@@ -2309,6 +2309,11 @@
     "retry": "다시 열기"
   },
   "workChat": {
+    "findRoom": "동료 또는 부서 검색",
+    "onlyUnread": "읽지 않음",
+    "noMatch": "조건에 맞는 대화가 없습니다.",
+    "reset": "필터 초기화",
+    "draft": "임시 저장",
     "sending": "보내는 중…",
     "retryHint": "전송이 확인되지 않았습니다. 보내기를 눌러 같은 메시지 ID로 다시 시도하세요.",
     "title": "메시지",

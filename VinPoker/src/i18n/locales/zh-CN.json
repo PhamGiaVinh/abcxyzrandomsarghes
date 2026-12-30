@@ -2378,6 +2378,11 @@
     "retry": "重新打开"
   },
   "workChat": {
+    "findRoom": "搜索同事或部门",
+    "onlyUnread": "未读",
+    "noMatch": "没有符合条件的会话。",
+    "reset": "清除筛选",
+    "draft": "草稿",
     "sending": "发送中…",
     "retryHint": "尚未确认发送结果。点击发送，使用原消息编号重试。",
     "title": "消息",
