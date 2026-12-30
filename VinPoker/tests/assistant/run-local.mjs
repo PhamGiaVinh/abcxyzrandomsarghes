@@ -177,6 +177,8 @@ try {
       if (!reminderMode && !ownerMargin && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const priorExpense = next.pop();
+      if (priorExpense !== "20270130000073_assistant_tour_prior_expense.sql") throw Error("Unexpected prior expense migration");
       const conversions = next.pop();
       if (conversions !== "20270130000072_assistant_campaign_registrations.sql") throw Error("Unexpected campaign registrations migration");
       const digestCosts = next.pop();
@@ -422,7 +424,11 @@ try {
       sql("\\i supabase/pending-migrations/" + digestCosts,db);
       const beforeConversions = claimDefinition();
       sql("\\i supabase/pending-migrations/" + conversions,db);
+      sql("\\i supabase/pending-migrations/" + priorExpense,db);
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + priorExpense,db);
+        if(sql("SELECT to_regprocedure('public.assistant_tour_prior_expense(uuid,date,integer,uuid,uuid)') IS NULL",db).trim()!=="t")
+          throw Error("Prior expense rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + conversions,db);
         if(claimDefinition()!==beforeConversions || sql("SELECT to_regprocedure('public.assistant_capture_campaign_registrations()') IS NULL",db).trim()!=="t")
           throw Error("Campaign registration rollback drift");

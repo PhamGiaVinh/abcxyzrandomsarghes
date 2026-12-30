@@ -204,7 +204,47 @@ function correctionIssues(rows: ExpenseRows) {
   return checked;
 }
 
-function ExpenseReview({journal,zone}:{journal:z.infer<typeof expenses>;zone:string}) {
+const priorExpense=z.object({
+  club:z.string(),day:z.string().date(),revision:z.number().int(),tour:z.string().uuid(),
+  correction:z.string().uuid(),id:z.string().uuid(),category,paid:z.boolean(),
+  at:z.string().datetime({offset:true}),amount:signed.refine(n=>n!==0),
+}).strict();
+
+function PriorExpense({journal,row,start,zone,onDenied}:ExpenseReviewProps & {row:ExpenseRows[number]}) {
+  const [prior,setPrior]=useState<z.infer<typeof priorExpense>|"loading"|"failed"|null>(null);
+  async function read() {
+    setPrior("loading");
+    try {
+      const {supabase}=await import("@/integrations/supabase/client");
+      const {data,error,status}=await supabase.rpc("assistant_tour_prior_expense" as never,{
+        p_club:journal.club,p_day:journal.day,p_revision:journal.revision,p_tour:journal.tour,p_correction:row.id,
+      } as never);
+      if(status===401 || status===403 || error?.code==="42501") return onDenied();
+      if(error) throw error;
+      const r=priorExpense.parse(data);
+      if(r.club!==journal.club || r.day!==journal.day || r.revision!==journal.revision ||
+        r.tour!==journal.tour || r.correction!==row.id || r.id!==row.adjusts ||
+        !(Date.parse(r.at)<Date.parse(start))) throw Error("Prior receipt mismatch");
+      setPrior(r);
+    } catch { setPrior("failed"); }
+  }
+  return <>
+    <button type="button" className="py-3 underline" disabled={prior==="loading"} onClick={read}>
+      {prior==="loading"?"Đang tra chứng từ…":"Tra chứng từ trước kỳ"}
+    </button>
+    {prior==="failed" && <p role="status">Chưa xác minh được chứng từ trước kỳ.</p>}
+    {prior && typeof prior==="object" && <div className="border-l-2 border-white/30 pl-3">
+      <p>{EXPENSE_CATEGORY_LABELS[prior.category]} · {prior.paid?"Đã trả":"Chưa trả"} · {prior.amount.toLocaleString("vi-VN")} ₫</p>
+      <p>Phát sinh lúc <ClubTime at={prior.at} zone={zone} /></p>
+      <p>Chỉ để đối chiếu. Khoản này không tính vào tổng ngày đang xem.</p>
+    </div>}
+  </>;
+}
+
+type ExpenseReviewProps={journal:z.infer<typeof expenses>;zone:string;start:string;onDenied:()=>void};
+function ExpenseReview(props:ExpenseReviewProps) {
+  const {journal,zone}=props;
+  const inDay=new Set(journal.rows.map(x=>x.id));
   const issues=correctionIssues(journal.rows);
   const pending=journal.rows.filter(x=>issues.get(x.id));
   // Amounts are search keys only. Neither source carries a shared payment ID.
@@ -265,6 +305,7 @@ function ExpenseReview({journal,zone}:{journal:z.infer<typeof expenses>;zone:str
           <p>{EXPENSE_CATEGORY_LABELS[x.category]} · {x.amount.toLocaleString("vi-VN")} ₫ · <ClubTime at={x.at} zone={zone} /></p>
           <p>Điều chỉnh · {x.id}</p>
           <p>Chứng từ liên quan · {x.adjusts}</p>
+          {x.adjusts && !inDay.has(x.adjusts) && <PriorExpense {...props} row={x} />}
         </li>)}
       </ul>
     </section>}
@@ -428,7 +469,7 @@ function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}:
     {result && typeof result==="object" && <div className="space-y-2">
       <p>Ngày nghiệp vụ {day} · Tra cứu lúc <ClubTime at={result.asOf} zone={zone} /> ({zone})</p>
       <p>Chỉ gồm chứng từ ghi riêng cho giải, loại chi chung và chi theo series. Chưa phân bổ chi phí cho AI.</p>
-      <ExpenseReview journal={result} zone={zone} />
+      <ExpenseReview journal={result} zone={zone} start={start} onDenied={onDenied} />
       {result.rows.length===0 ? <p>Chưa có chứng từ chi riêng cho giải trong ngày.</p> : <>
         <p>Đã trả · {result.paid?.toLocaleString("vi-VN")} ₫</p>
         <p>Chưa trả · {result.unpaid?.toLocaleString("vi-VN")} ₫</p>

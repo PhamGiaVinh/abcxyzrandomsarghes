@@ -1003,6 +1003,33 @@ it.each(["split","combined","both","different","missingRoot","unpaidRoot"])("com
   expect(screen.getByText("Đã trả · 90.000 ₫")).toBeTruthy();
 });
 
+it.each(["valid","sameDay","differentClub","differentTour","differentDay","differentRevision","differentId","differentChange","unscoped","missing"])(
+  "checks the prior expense separately from daily totals · %s", async mode=>{
+    render(panel());
+    const tour=crypto.randomUUID(), prior=crypto.randomUUID();
+    rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
+    load();
+    fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+    const row={id:crypto.randomUUID(),category:"supplies",amount:-3000,paid:true,at:data.start,adjusts:prior};
+    const scope={club:"a",day,revision:1,tour};
+    const journal={...scope,asOf:data.generatedAt,paid:-3000,unpaid:0,ptPaid:null,ptReceipts:[],rows:[row]};
+    rpc.mockResolvedValueOnce({data:journal});
+    fireEvent.click(screen.getByText("Xem sổ chi theo giải trong ngày"));
+    const button=await screen.findByText("Tra chứng từ trước kỳ");
+    const original={...scope,correction:row.id,id:prior,category:"supplies",paid:true,amount:85000,
+      at:new Date(Date.parse(data.start)-1).toISOString()};
+    const changes:Record<string,object>={sameDay:{at:data.start},differentClub:{club:"b"},
+      differentTour:{tour:crypto.randomUUID()},differentDay:{day:"2025-01-01"},differentRevision:{revision:2},
+      differentId:{id:crypto.randomUUID()},differentChange:{correction:crypto.randomUUID()},unscoped:{note:"private"}};
+    rpc.mockResolvedValueOnce({data:mode==="missing"?null:{...original,...changes[mode]}});
+    fireEvent.click(button);
+    expect(await screen.findByText(mode==="valid"?"Vật tư · Đã trả · 85.000 ₫":"Chưa xác minh được chứng từ trước kỳ.")).toBeTruthy();
+    expect(rpc).toHaveBeenLastCalledWith("assistant_tour_prior_expense",{p_club:"a",p_day:day,p_revision:1,p_tour:tour,p_correction:row.id});
+    expect(screen.getByText("Đã trả · -3.000 ₫")).toBeTruthy();
+    expect(screen.queryByRole("region",{name:"Đối chiếu sổ chi và lương dealer"})).toBeNull();
+    if(mode!=="valid") expect(document.body.textContent).not.toContain("85.000");
+  });
+
 it.each([
   ["outside","Không thấy chứng từ được điều chỉnh trong ngày"],
   ["unpaid","Chứng từ được điều chỉnh chưa trả"],

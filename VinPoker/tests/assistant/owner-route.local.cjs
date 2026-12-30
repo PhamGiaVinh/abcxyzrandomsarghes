@@ -889,6 +889,27 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await hours.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
       await hours.screenshot({path:join(out,"table-hours-"+width+".png")});
       console.log("PASS two sessions match PT evidence, three assignments and foreign denied",width);
+      const priorMethod="assistant_tour_prior_expense";
+      const priorArgs={...args,p_correction:correction.id};
+      await pending.getByRole("button",{name:"Tra chứng từ trước kỳ"}).click();
+      await pending.getByText("Vật tư · Đã trả · 85.000 ₫",{exact:true}).waitFor();
+      await pending.getByText(/Khoản này không tính vào tổng ngày đang xem/).waitFor();
+      await group.getByText("Đã trả · 210.000 ₫",{exact:true}).waitFor();
+      assert.deepEqual(calls[5],[priorMethod,priorArgs]);
+      const priorReceipt=responses[5].data;
+      assert.equal(priorReceipt.id,correction.adjusts);
+      assert.equal(priorReceipt.correction,correction.id);
+      assert.equal(priorReceipt.amount,85000);
+      assert.ok(!JSON.stringify(priorReceipt).includes("TEST private"));
+      assert.equal((await local.read(priorMethod,priorArgs,true)).status,403);
+      for (const bad of [journal.data.rows[0].id,journal.data.rows[1].id,correction.adjusts]) {
+        const missing=await local.read(priorMethod,{...args,p_correction:bad},false);
+        assert.equal(missing.data.code,"P0002");
+      }
+      assert.equal(await pending.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+      await pending.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+      await pending.screenshot({path:join(out,"expense-reference-"+width+".png")});
+      console.log("PASS prior expense verified separately, same-day, unrelated and foreign denied",width);
       assert.equal(await group.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
       await page.getByText("Đăng nhập thành công!",{exact:true}).waitFor({state:"hidden"});
       await page.setViewportSize({width,height:Math.max(900,Math.ceil((await group.boundingBox()).height)+300)});

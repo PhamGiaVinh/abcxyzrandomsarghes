@@ -354,7 +354,7 @@ export async function httpFixture(
                 if (denied || payload.p_club!=="92000000-0000-4000-8000-000000000001" ||
                   (method==="assistant_case_action" && payload.p_action!=="take") ||
                   (method==="assistant_staff_send" && ![retryText,uncertainText].includes(payload.p_text))) throw Error("unexpected reply scope");
-              } else if (archivedOwner && ["assistant_tour_expense_groups","assistant_tour_table_hours"].includes(method)) {
+              } else if (archivedOwner && ["assistant_tour_expense_groups","assistant_tour_table_hours","assistant_tour_prior_expense"].includes(method)) {
                 if (!feeReceipts?.length || payload.p_tour!==feeReceipts[0].tour) throw Error("unexpected expense scope");
               } else if (archivedOwner && method==="get_tour_revenue_buy_close_v1") {
                 if (!feeReceipts?.length || payload.p_tournament_id!==feeReceipts[0].tour) throw Error("unexpected tour scope");
