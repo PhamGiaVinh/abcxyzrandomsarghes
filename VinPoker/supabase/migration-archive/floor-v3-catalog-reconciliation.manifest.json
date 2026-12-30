@@ -10309,6 +10309,12 @@
       "domain": "tracker-voice-explicit-muck"
     },
     {
+      "version": "20270129004831",
+      "filename": "20270129004831_flight_entry_summary_v1.sql",
+      "sha256": "0412c04d5ded1b1c56368e0f9e405556435a86dc686f78c2ad55e5a3cc5f42c2",
+      "domain": "flight-entry-summary"
+    },
+    {
       "version": "20270129004832",
       "filename": "20270129004832_booking_media_v1.sql",
       "sha256": "f3de29e2f44fd2860a3ea3f9fb6a419a2223cf64e60c2a968223660126a20ac5",
@@ -10367,6 +10373,12 @@
       "filename": "20270129004845_dealer_dispatch_notices_v1.sql",
       "sha256": "12446e49c608111281691099d5111dd55d04985da6d20a0d5682365de442013d",
       "domain": "dealer-dispatch-notices"
+    },
+    {
+      "version": "20270129004846",
+      "filename": "20270129004846_flight_entry_detail_v1.sql",
+      "sha256": "8219e87d2d7a4e3ca7f62b35b1900bcd8c6f475123d487c4664363e3668a070f",
+      "domain": "flight-entry-detail"
     },
     {
       "version": "20270129004847",
