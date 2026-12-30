@@ -23,7 +23,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Send, X, ImagePlus, ArchiveRestore, ChevronsUpDown } from "lucide-react";
+import { ArrowLeft, Loader2, Send, X, ImagePlus, ArchiveRestore, ChevronDown } from "lucide-react";
 import { playNotifySound } from "@/lib/notifySound";
 import { compressImage } from "@/lib/compressImage";
 import { sessionReadEpoch } from '@/lib/sessionReadEpoch';
@@ -77,7 +77,15 @@ const ScopedBookingChat = () => {
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const infoRef=useRef<HTMLDivElement>(null);
-  const entriesRef=useRef<HTMLDivElement>(null);
+  const entriesRef = useRef<HTMLDivElement>(null);
+  const [folded, setFolded] = useState(false);
+  const compact = folded && !registrationError && !chatActionError && !chatActionPending;
+  useLayoutEffect(() => {
+    const info = infoRef.current;
+    const entries = entriesRef.current;
+    if (!info || !entries) return;
+    info.scrollTop = compact ? 0 : info.scrollTop + entries.getBoundingClientRect().top - info.getBoundingClientRect().top - 8;
+  }, [compact]);
   const frame=useThreadViewport(!authLoading&&!loading&&!setupError&&!!chat&&!!club&&!!tournament);
   const replyInput = useRef<HTMLInputElement>(null);
   const recovery = FEATURES.bookingSendRecovery;
@@ -330,9 +338,8 @@ const ScopedBookingChat = () => {
   useLayoutEffect(()=>{
     const area=scrollRef.current;
     if (!area || loading) return;
-    if (!personalBookingReads) {
-      area.scrollTo({top:area.scrollHeight,behavior:"smooth"});
-    } else if (anchor.current !== null) {
+    // Read-receipt mode must not change the reader’s scroll position.
+    if (anchor.current !== null) {
       area.scrollTop=area.scrollHeight-anchor.current;
       anchor.current=null;
     } else if (pinned.current) area.scrollTop=area.scrollHeight;
@@ -521,80 +528,78 @@ const ScopedBookingChat = () => {
       <button onClick={() => nav(-1)} className="flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="w-4 h-4" /> {t("bookingChat.back")}
       </button>
-      <button type="button" className="ml-auto min-h-11 min-w-0 px-2 text-sm font-medium text-primary" aria-controls="booking-entries"
-        onClick={()=>{
-          const info=infoRef.current,entries=entriesRef.current;
-          if(!info||!entries)return;
-          if(info.scrollTop>0){
-            info.scrollTop=0;
-          }else{
-            entries.focus({preventScroll:true});
-            info.scrollTop=entries.getBoundingClientRect().top-info.getBoundingClientRect().top-8;
-          }
-        }}>
-        {t("bookingDesk.entries")}{registrations?.length?" · "+registrations.length:""}<ChevronsUpDown className="ml-1 inline size-4" aria-hidden="true"/>
+      <button type="button" className="ml-auto min-h-11 min-w-0 px-2 text-sm font-medium text-primary" aria-controls="booking-details"
+        aria-expanded={!compact}
+        disabled={registrationError || !!chatActionError || chatActionPending}
+        onClick={() => setFolded(!folded)}>
+        {t("bookingDesk.entries")}{registrations?.length ? " · " + registrations.length : ""}
+        <ChevronDown className={compact ? "ml-1 inline size-4" : "ml-1 inline size-4 rotate-180"} aria-hidden="true"/>
       </button>
       <div><ThreadSound actor={user.id} space="booking" id={chat.id} /></div>
       <ThreadFind key={chat.id} history={scrollRef} paging={{ more, busy: page === "busy", failed: page === "failed", load: loadOlder }} messages={messages}/>
       </div>
 
-      <Card ref={infoRef} tabIndex={0} role="region" aria-label={t("bookingDesk.entries")} className="min-h-0 max-h-[42%] shrink-0 overflow-y-auto overscroll-contain p-3 gradient-card border-primary/30 mb-2 [overflow-wrap:anywhere]">
+      <Card ref={infoRef} tabIndex={0} role="region" aria-label={t("bookingDesk.entries")} className={`min-h-0 max-h-[42%] shrink-0 overflow-y-auto overscroll-contain gradient-card border-primary/30 mb-2 [overflow-wrap:anywhere] ${compact ? "px-3 py-2" : "p-3"}`}>
         <div className="text-xs text-muted-foreground">
           {isReceptionist ? t("bookingChat.receptionist", { club: club?.name }) : t("bookingChat.stackBooking", { club: club?.name })}
         </div>
-        <div className="font-display text-lg">{tournament?.name}</div>
+        <div className={compact ? "truncate font-display text-sm" : "font-display text-lg"} title={tournament?.name}>{tournament?.name}</div>
         {isReceptionist && (
           <div className="text-xs text-muted-foreground mt-0.5">{profiles[chat.player_id]?.display_name&&t("bookingChat.playerLabel")} <span className="text-foreground font-medium">{playerName}</span>{playerPhone && ` · ${playerPhone}`}</div>
         )}
         <div className="text-xs text-muted-foreground mt-0.5">
           {t("bookingChat.status")} <span className={chat?.status === "closed" ? "text-muted-foreground" : "text-primary"}>{chat?.status === "closed" ? t("bookingChat.closed") : t("bookingChat.active")}</span>
         </div>
-        {isReceptionist && club.owner_id === user?.id && chat && tournament && <ClubPlayerPortrait
-          client={supabase} name={playerName}
-          target={{ kind: "booking", tour: tournament.id, chat: chat.id, player: chat.player_id }} />}
-        <div className="mt-2 space-y-2 text-xs">
+        <div className={compact ? "mt-1 text-xs" : "mt-2 space-y-2 text-xs"}>
           <p>{t('bookingDesk.safety')}</p>
           {chat?.payment_confirmed&&<p className="text-muted-foreground">{t('bookingDesk.legacy')}</p>}
-          <div ref={entriesRef} id="booking-entries" tabIndex={-1} className="space-y-2 focus-visible:ring-1 focus-visible:ring-primary">
-          {registrationError?<p role="alert">{t('bookingDesk.failed')}</p>
-            :registrations===null?<p role="status">{t('bookingDesk.loading')}</p>
-            :registrations.length===0?<p>{t('bookingDesk.empty')}</p>
-            :<ul className="space-y-2">{registrations.map(reg=><li key={reg.id} className="flex flex-wrap items-center gap-2">
-              <span className="break-all">{reg.reference_code} · {['pending','confirmed','rejected','cancelled'].includes(reg.status)?t('bookingDesk.'+reg.status):reg.status}</span>
-              {isReceptionist&&['pending','confirmed'].includes(reg.status)&&<Link className="min-w-0 text-primary underline [overflow-wrap:anywhere]" to={bookingCashierUrl(club.id,tournament.id,reg.id)}>{t('bookingDesk.cashier')}<span className="sr-only"> · {reg.reference_code}</span></Link>}
-            </li>)}</ul>}
-          {registrationError&&<Button size="sm" variant="outline" onClick={()=>setRevision(n=>n+1)}>{t('bookingDesk.reloadEntries')}</Button>}
-          {!isReceptionist&&<Link className="inline-block text-primary underline" to={`/tournament/${tournament.id}`}>{t('bookingDesk.tournament')}</Link>}
-          </div>
         </div>
-        {chatActionError&&<div role="alert" className="text-sm space-y-2"><p>{t(chatActionError)}</p><Button variant="outline" size="sm" onClick={()=>setRevision(n=>n+1)}>{t('bookingDesk.check')}</Button></div>}
-        {chat?.archived_at && (
-          <div className="mt-2 flex items-center justify-between gap-2 text-xs bg-muted/40 border border-dashed rounded-md px-2 py-1.5">
-            <span className="text-muted-foreground">{t("bookingChat.archivedNote")}</span>
-            {(isReceptionist || isAdmin) && (
+        <div id="booking-details" hidden={compact}>
+          {isReceptionist && club.owner_id === user?.id && chat && tournament && <ClubPlayerPortrait
+            client={supabase} name={playerName}
+            target={{ kind: "booking", tour: tournament.id, chat: chat.id, player: chat.player_id }} />}
+          <div className="mt-2 text-xs">
+            <div ref={entriesRef} id="booking-entries" className="space-y-2">
+            {registrationError?<p role="alert">{t('bookingDesk.failed')}</p>
+              :registrations===null?<p role="status">{t('bookingDesk.loading')}</p>
+              :registrations.length===0?<p>{t('bookingDesk.empty')}</p>
+              :<ul className="space-y-2">{registrations.map(reg=><li key={reg.id} className="flex flex-wrap items-center gap-2">
+                <span className="break-all">{reg.reference_code} · {['pending','confirmed','rejected','cancelled'].includes(reg.status)?t('bookingDesk.'+reg.status):reg.status}</span>
+                {isReceptionist&&['pending','confirmed'].includes(reg.status)&&<Link className="min-w-0 text-primary underline [overflow-wrap:anywhere]" to={bookingCashierUrl(club.id,tournament.id,reg.id)}>{t('bookingDesk.cashier')}<span className="sr-only"> · {reg.reference_code}</span></Link>}
+              </li>)}</ul>}
+            {registrationError&&<Button size="sm" variant="outline" onClick={()=>setRevision(n=>n+1)}>{t('bookingDesk.reloadEntries')}</Button>}
+            {!isReceptionist&&<Link className="inline-block text-primary underline" to={`/tournament/${tournament.id}`}>{t('bookingDesk.tournament')}</Link>}
+            </div>
+          </div>
+          {chatActionError&&<div role="alert" className="text-sm space-y-2"><p>{t(chatActionError)}</p><Button variant="outline" size="sm" onClick={()=>setRevision(n=>n+1)}>{t('bookingDesk.check')}</Button></div>}
+          {chat?.archived_at && (
+            <div className="mt-2 flex items-center justify-between gap-2 text-xs bg-muted/40 border border-dashed rounded-md px-2 py-1.5">
+              <span className="text-muted-foreground">{t("bookingChat.archivedNote")}</span>
+              {(isReceptionist || isAdmin) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-[10px]"
+                  onClick={unarchiveConversation} disabled={chatActionPending||!!chatActionError}
+                >
+                  <ArchiveRestore className="w-3 h-3 mr-1" /> {t("bookingChat.unarchive")}
+                </Button>
+              )}
+            </div>
+          )}
+          {isReceptionist && chat?.status !== "closed" && (
+            <div className="mt-2 shrink-0">
               <Button
                 size="sm"
-                variant="ghost"
-                className="h-6 px-2 text-[10px]"
-                onClick={unarchiveConversation} disabled={chatActionPending||!!chatActionError}
+                variant="outline"
+                className="h-auto min-h-11 max-w-full whitespace-normal border-destructive/40 text-destructive hover:bg-destructive/10"
+                onClick={closeConversation} disabled={chatActionPending||!!chatActionError}
               >
-                <ArchiveRestore className="w-3 h-3 mr-1" /> {t("bookingChat.unarchive")}
+                <X className="w-4 h-4 mr-1" />{t('bookingDesk.close')}
               </Button>
-            )}
-          </div>
-        )}
-        {isReceptionist && chat?.status !== "closed" && (
-          <div className="mt-2 shrink-0">
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-auto min-h-11 max-w-full whitespace-normal border-destructive/40 text-destructive hover:bg-destructive/10"
-              onClick={closeConversation} disabled={chatActionPending||!!chatActionError}
-            >
-              <X className="w-4 h-4 mr-1" />{t('bookingDesk.close')}
-            </Button>
-          </div>
-        )}
+            </div>
+          )}
+        </div>
       </Card>
 
       <div data-thread-history ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none] space-y-2 px-1" onScroll={event=>{
@@ -633,7 +638,7 @@ const ScopedBookingChat = () => {
         })}
       </div>
 
-      {newBelow&&<Button variant="outline" onClick={()=>{
+      {newBelow&&<Button className="min-h-11 h-auto shrink-0 self-center whitespace-normal rounded-full" variant="outline" onClick={()=>{
         const area=scrollRef.current;
         if(area)area.scrollTop=area.scrollHeight;
         pinned.current=true;
