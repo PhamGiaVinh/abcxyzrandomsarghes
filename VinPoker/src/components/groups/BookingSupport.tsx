@@ -1,3 +1,4 @@
+import {recipientLabels} from '@/lib/recipientLabels';
 import {bookingWindow,checkBookingPage} from '@/lib/bookingHistory';
 import {ThreadFind} from './ThreadFind';
 import {BookingSupportImage} from './BookingSupportImage';
@@ -168,7 +169,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
   const [failed,setFailed]=useState(false);
   const [changed,setChanged]=useState<false|true|'claimConflict'>(false);
   const [body,setBody]=useState('');
-  const [handoff,setHandoff]=useState<{user:string;staff:string;revision:number}>();
+  const [handoff,setHandoff]=useState<{user:string;staff:string;label:string;revision:number}>();
   const target=handoff?.user??'';
   const mounted=useRef(false),epoch=useRef(0),locked=useRef(false);
   const retry=useRef({payload:'',key:''});
@@ -195,6 +196,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
       const result=queue.parse(await request(personalBookingReads?'booking_support_queue_v2':'booking_support_queue_v1',{p_club:club}));
       if(result.club!==club||(personalBookingReads&&result.items.some(i=>i.unread===undefined)))throw new Error('support_scope');
       if(!mounted.current||stamp!==epoch.current)return;
+      result.agents=recipientLabels(result.agents);
       const active=result.items.find(i=>i.id===selected);
       const writable=new Set(result.items.filter(i=>i.mine&&(i.state==='working'||i.state==='waiting')).map(i=>i.id));
       for(const key of drafts.current.keys())if(!writable.has(key))drafts.current.delete(key);
@@ -203,7 +205,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
       // A new revision or a different staff link requires a fresh choice.
       setHandoff(choice=>choice&&active&&active.revision===choice.revision&&
         (active.mine||active.canManage)&&['working','waiting'].includes(active.state)&&
-        active.assignee!==choice.user&&result.agents.some(a=>a.enabled&&a.id===choice.staff&&a.user===choice.user)
+        active.assignee!==choice.user&&result.agents.some(a=>a.enabled&&a.id===choice.staff&&a.user===choice.user&&a.name===choice.label)
         ?choice:undefined);
       // Remove obsolete controls immediately, even when the thread read stalls.
       if(selected)setData(previous=>{
@@ -376,7 +378,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
       {personalBookingReads&&!!i.unread&&<span className="ml-auto shrink-0 rounded-full bg-[#96152a] px-2 py-1 text-xs font-semibold text-white" aria-label={t('bookingSeen.unread',{count:i.unread})}>{i.unread>99?'99+':i.unread}</span>}
       <ChevronRight className="size-4 shrink-0"/></button>)}</div>
     {data.owner&&<details><summary className="cursor-pointer py-2 font-medium">{t('bookingSupport.grants')}</summary>
-      {data.agents.map(a=><div key={a.id} className="flex items-center justify-between gap-2 py-1">{a.name}
+      {data.agents.map(a=><div key={a.id} className="flex items-center justify-between gap-2 py-1"><span className="min-w-0 [overflow-wrap:anywhere]">{a.name}</span>
         <Button disabled={busy} variant="outline" onClick={()=>void mutate('grant',a)}>{t(a.enabled?'bookingSupport.revoke':'bookingSupport.grant')}</Button></div>)}</details>}
     </>:<>
       <div className="relative flex min-h-11 items-center gap-1">
@@ -434,7 +436,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
           {['working','waiting'].includes(item.state)&&<>{button('resolve')}
             {recipients.length>0&&<select className="max-w-full rounded-lg border bg-background p-2" aria-label={t('bookingSupport.transfer')} value={target} disabled={busy} onChange={e=>{
                 const next=recipients.find(a=>a.user===e.target.value);
-                setHandoff(next?{user:next.user,staff:next.id,revision:item.revision}:undefined);
+                setHandoff(next?{user:next.user,staff:next.id,label:next.name,revision:item.revision}:undefined);
               }}>
               <option value="">{t('bookingSupport.transfer')}</option>{recipients.map(a=><option key={a.id} value={a.user}>{a.name}</option>)}
             </select>}{recipients.some(a=>a.user===target)&&button('transfer')}</>}

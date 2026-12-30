@@ -1,3 +1,4 @@
+import {recipientLabels} from '@/lib/recipientLabels';
 import {Clock3,MessageSquare,Search} from 'lucide-react';
 import {foldChatSearch} from '@/lib/chatSearch';
 import {useInboxReadLane} from "@/hooks/useInboxReadLane";
@@ -19,26 +20,6 @@ const board=z.object({club:id,owner:z.boolean(),people:z.array(z.object({
 type Board=z.infer<typeof board>;
 type Task=Board['tasks'][number];
 
-// Distinguish namesakes using the staff record already authorized for this
-// board. Never use the account ID or put a display label in a command.
-function recipientLabels(people:Board['people']){
-  const groups=new Map<string,Board['people']>();
-  for(const person of people){
-    const key=foldChatSearch(person.name.trim().replace(/\s+/g,' '));
-    const group=groups.get(key);
-    if(group)group.push(person);
-    else groups.set(key,[person]);
-  }
-  const labels=new Map<string,string>();
-  for(const group of groups.values()){
-    if(group.length<2)continue;
-    const codes=group.map(p=>p.id.replace(/-/g,'').toUpperCase());
-    let length=6;
-    while(length<32&&new Set(codes.map(code=>code.slice(-length))).size<codes.length)length+=2;
-    group.forEach((p,index)=>labels.set(p.id,p.name+' · #'+codes[index].slice(-length)));
-  }
-  return people.map(p=>labels.has(p.id)?{...p,name:labels.get(p.id)!}:p);
-}
 type Origin={room:string;seq:number};
 type Command='club_task_create_v2'|'club_task_act_v2'|'club_task_lead_v1';
 type Run=(name:Command,args:Record<string,unknown>,resetRecipient?:()=>void)=>Promise<boolean>;
