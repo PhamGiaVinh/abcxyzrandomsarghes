@@ -403,7 +403,7 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Card className="p-4 gradient-card border-primary/20">
               <div className="text-sm font-semibold mb-2">Doanh thu vs Chi phí đã ghi nhận</div>
-              <div className="h-[220px]">
+              <div className="h-[220px] overflow-clip">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={summary.trend} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
