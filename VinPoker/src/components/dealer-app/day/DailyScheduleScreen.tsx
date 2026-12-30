@@ -18,7 +18,7 @@ export function DailyScheduleScreen() {
   const today = localTodayDate();
   const tomorrow = addDays(today, 1);
   const [date, setDate] = useScheduleDate();
-  const { data: shift, isLoading, isPaused, isError, isFetching, refetch } = useTodayShift(dealer?.dealerId, date);
+  const { data: shift, isLoading, isPaused, isError, isFetching, refetch } = useTodayShift(dealer, date);
 
   if (loading) return <Skeleton className="h-64 w-full rounded-2xl" />;
   if (!isDealer) return <DealerNotLinkedScreen />;

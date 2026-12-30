@@ -11,6 +11,7 @@ import { DealerNotificationBell } from "./DealerNotificationBell";
 import { DealerComingSoon } from "./DealerComingSoon";
 import { DealerClubSwitcher } from "./DealerClubSwitcher";
 import { DealerLogin } from "./DealerLogin";
+import { Button } from "@/components/ui/button";
 import { BackButton } from "@/components/BackButton";
 
 /**
@@ -25,7 +26,7 @@ import { BackButton } from "@/components/BackButton";
 export default function DealerAppShell() {
   const { t } = useTranslation();
   const { user, isAdmin, isClubOwner, loading: authLoading } = useAuth();
-  const { loading, source, dealer, memberships } = useDealerLink();
+  const { loading, source, dealer, memberships, unavailable, retry } = useDealerLink();
 
   const compact = (memberships?.length ?? 0) > 1;
   const flagOn = FEATURES.dealerMobileApp;
@@ -36,6 +37,15 @@ export default function DealerAppShell() {
   // Telegram bot sent, or the one-tap link), instead of the shared email login.
   if (source === "live" && !user) return <DealerLogin />;
   if (!flagOn && !allowPreview) return <DealerComingSoon />;
+  if (unavailable) return (
+    <main className="mx-auto max-w-md space-y-4 px-4 py-12">
+      <BackButton to="/" label={t("dealer.exitToMain")} />
+      <p role="alert">{t("dispatch.linkFailed")}</p>
+      <Button className="min-h-11 h-auto whitespace-normal" onClick={() => void retry()}>
+        {t("dispatch.retryLink")}
+      </Button>
+    </main>
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-background">

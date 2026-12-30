@@ -53,8 +53,8 @@ export function DealerHomeScreen() {
   const { t } = useTranslation();
   const { dealer, isDealer, loading: linkLoading } = useDealerLink();
   const today = useClubDay();
-  const day = useTodayShift(dealer?.dealerId, today);
-  const week = useWeeklySchedule(dealer?.dealerId, today);
+  const day = useTodayShift(dealer, today);
+  const week = useWeeklySchedule(dealer, today);
 
   const arrival = useRef<HTMLDivElement>(null);
   useEffect(() => {

@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import { useAuth } from "@/hooks/useAuth";
 import { dealerKeys } from "@/lib/dealerApp/queryKeys";
 import { dealerDataSource } from "@/lib/dealerApp/dataSource";
@@ -8,11 +9,7 @@ import { mockDealerMemberships } from "@/lib/dealerApp/mockDealerData";
 import { useSelectedDealerId, setSelectedDealerId } from "@/lib/dealerApp/selectedClub";
 import type { DealerDataSource, DealerProfileView } from "@/types/dealerApp";
 
-// dealer_shift_* / live reads go through an untyped client (same pattern as
-// useShiftPlanner) since these joins aren't in the generated types yet.
-const db = supabase as unknown as { from: (table: string) => any };
-
-function embeddedName(clubs: any): string {
+function embeddedName(clubs: { name: string } | { name: string }[] | null): string {
   if (!clubs) return "";
   return Array.isArray(clubs) ? (clubs[0]?.name ?? "") : (clubs.name ?? "");
 }
@@ -26,6 +23,8 @@ export interface UseDealerLinkResult {
   setSelectedDealerId: (id: string) => void;
   isDealer: boolean;
   loading: boolean;
+  unavailable: boolean;
+  retry: () => Promise<void>;
   source: DealerDataSource;
 }
 
@@ -38,36 +37,39 @@ export interface UseDealerLinkResult {
  * with no DB / no login. READ ONLY — dealers / profiles only.
  */
 export function useDealerLink(): UseDealerLinkResult {
-  const { user, loading: authLoading } = useAuth();
+  const { user, session, loading: authLoading } = useAuth();
   const source = dealerDataSource();
   const selectedId = useSelectedDealerId();
 
   const q = useQuery({
-    queryKey: dealerKeys.link(user?.id),
+    queryKey: [...dealerKeys.link(user?.id), source, sessionReadEpoch(session)],
     enabled: !authLoading && (source === "mock" || !!user),
     staleTime: 60_000,
-    queryFn: async (): Promise<DealerProfileView[]> => {
+    queryFn: async ({ signal }): Promise<DealerProfileView[]> => {
       if (source === "mock") return mockDealerMemberships();
-      if (!user) return [];
+      if (authLoading || !user) return [];
 
-      const { data, error } = await db
+      const { data, error } = await supabase
         .from("dealers")
         .select("id, club_id, user_id, full_name, tier, status, shift_preference, clubs(name)")
         .eq("user_id", user.id)
         .is("deleted_at", null)
-        .order("full_name");
+        .order("full_name").abortSignal(signal);
       if (error) throw error;
-      const rows = data ?? [];
+      if (signal.aborted || !Array.isArray(data) || data.some(d => !d?.id || !d.club_id || d.user_id !== user.id)) {
+        throw new Error("dealer_membership_scope");
+      }
+      const rows = data;
       if (rows.length === 0) return [];
 
-      const { data: prof } = await db
+      const { data: prof } = await supabase
         .from("profiles")
         .select("region, avatar_url, is_verified")
         .eq("user_id", user.id)
-        .maybeSingle();
+        .abortSignal(signal).maybeSingle();
 
       return rows.map(
-        (d: any): DealerProfileView => ({
+        (d): DealerProfileView => ({
           dealerId: d.id,
           userId: d.user_id,
           clubId: d.club_id,
@@ -84,7 +86,9 @@ export function useDealerLink(): UseDealerLinkResult {
     },
   });
 
-  const memberships = q.data ?? [];
+  const unavailable = q.isError || q.isPaused;
+  const memberships = useMemo(() => authLoading || unavailable ? [] : q.data ?? [],
+    [authLoading, unavailable, q.data]);
   const dealer = memberships.find((m) => m.dealerId === selectedId) ?? memberships[0] ?? null;
 
   // Default / reconcile the selection when memberships load or change.
@@ -102,6 +106,8 @@ export function useDealerLink(): UseDealerLinkResult {
     setSelectedDealerId,
     isDealer: memberships.length > 0,
     loading: authLoading || q.isLoading,
+    unavailable,
+    retry: async () => { await q.refetch(); },
     source,
   };
 }

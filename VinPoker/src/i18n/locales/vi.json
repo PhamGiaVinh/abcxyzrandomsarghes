@@ -2522,6 +2522,8 @@
     "security": "Bảo an"
   },
   "dispatch": {
+    "linkFailed": "Chưa xác minh được CLB của bạn. Kiểm tra kết nối rồi tải lại.",
+    "retryLink": "Tải lại danh sách CLB",
     "unreadTables": "Phân công bàn chưa đọc",
     "weekShifts": "Ca chờ xác nhận tuần này",
     "alerts": "Thông báo",

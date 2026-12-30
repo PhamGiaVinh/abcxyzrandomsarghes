@@ -2355,6 +2355,8 @@
     "security": "安保"
   },
   "dispatch": {
+    "linkFailed": "无法验证你的俱乐部。请检查网络后重试。",
+    "retryLink": "重新加载俱乐部列表",
     "unreadTables": "未读的牌桌分配",
     "weekShifts": "本周待确认班次",
     "alerts": "通知",
