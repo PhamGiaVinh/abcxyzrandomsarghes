@@ -37,9 +37,17 @@ export const digestV2 = z.object({
   }).strict(),
 }).strict().refine(a => {
   const p = a.content_payload;
+  return p.calculation_version === a.calculation_version &&
+    validClubDay(p.business_date, p.effective_timezone, p.window_start_utc, p.window_end_utc) &&
+    Date.parse(p.window_end_utc) <= Date.parse(a.source_as_of) &&
+    Date.parse(a.source_as_of) <= Date.parse(a.generated_at) &&
+    Date.parse(a.generated_at) < Date.parse(a.expires_at);
+});
+
+export function validClubDay(day: string, zone: string, start: string, end: string, generatedAt?: string) {
   try {
     const local = new Intl.DateTimeFormat("en-GB", {
-      timeZone: p.effective_timezone, year:"numeric", month:"2-digit", day:"2-digit",
+      timeZone: zone, year:"numeric", month:"2-digit", day:"2-digit",
       hour:"2-digit", minute:"2-digit", second:"2-digit", hourCycle:"h23",
     });
     const atSix = (stamp: string, day: string) => {
@@ -48,12 +56,11 @@ export const digestV2 = z.object({
       return [fields.year,fields.month,fields.day].join("-") === day &&
         [fields.hour,fields.minute,fields.second].join(":") === "06:00:00" && !instant.getUTCMilliseconds();
     };
-    const next = new Date(Date.parse(p.business_date) + 86400000).toISOString().slice(0,10);
-    return p.calculation_version === a.calculation_version &&
-      atSix(p.window_start_utc, p.business_date) &&
-      atSix(p.window_end_utc, next) &&
-      Date.parse(p.window_end_utc) <= Date.parse(a.source_as_of) &&
-      Date.parse(a.source_as_of) <= Date.parse(a.generated_at) &&
-      Date.parse(a.generated_at) < Date.parse(a.expires_at);
+    const next = new Date(Date.parse(day) + 86400000).toISOString().slice(0,10);
+    if (!atSix(start, day) || !atSix(end, next)) return false;
+    if (generatedAt === undefined) return true;
+    const made = Object.fromEntries(local.formatToParts(new Date(generatedAt)).map(part => [part.type, part.value]));
+    const date = [made.year, made.month, made.day].join("-");
+    return Date.parse(generatedAt) >= Date.parse(end) && (date > next || (date === next && Number(made.hour) >= 7));
   } catch { return false; }
-});
+}

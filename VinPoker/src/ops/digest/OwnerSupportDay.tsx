@@ -1,3 +1,4 @@
+import { validClubDay } from "./ownerDigestV2";
 import { LanguageQuality, qualityMatchesSources, qualitySchema } from "./OwnerSupportDayQuality";
 import { Invitations, invitationSchema } from "./OwnerSupportDayInvitations";
 import ReplyDelivery from "./OwnerSupportDayReplyDelivery";
@@ -842,6 +843,7 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
       }
       const value = schema.parse(response.data);
       if (value.day !== day || !validFollowup(value) || (version && value.revision !== version) ||
+        !validClubDay(day, value.timezone, value.start, value.endExclusive, value.generatedAt) ||
         (correction && (!expected || value.revision !== expected + 1 || value.correctionReason !== correction))) throw Error();
       setHistorical(Boolean(version));
       setReason("");

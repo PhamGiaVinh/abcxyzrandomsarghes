@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import OwnerSupportDay from "./OwnerSupportDay";
 const rpc = vi.hoisted(() => vi.fn());
+beforeEach(() => { rpc.mockClear(); });
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
 const day = "2026-12-01";
 const id = "11111111-1111-4111-8111-111111111111";
@@ -49,6 +50,20 @@ const panel = (club = "a", date: string | null = day) => (
 );
 const load = () =>
   fireEvent.click(screen.getByRole("button", { name: "Xem báo cáo CSKH" }));
+it.each([
+  {start:"2026-12-01T05:59:59+07:00"},
+  {endExclusive:"2026-12-03T06:00:00+07:00"},
+  {timezone:"Asia/Tokyo"},
+  {timezone:"Invalid/Zone"},
+  {generatedAt:"2026-12-02T06:59:59+07:00"},
+])("rejects mismatched club hours or early generation %o", async changes => {
+  render(panel());
+  rpc.mockResolvedValueOnce({data:{...data,...changes}});
+  load();
+  expect(await screen.findByText(/Chưa xác minh được số liệu/)).toBeTruthy();
+  expect(screen.queryByText("1 giờ 1 phút")).toBeNull();
+});
+
 it("requires a date and explicit snapshot request, shows sources and drops old data on scope change", async () => {
   const view = render(panel("a", null));
   expect(screen.queryByRole("button")).toBeNull();
