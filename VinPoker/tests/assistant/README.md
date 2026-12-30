@@ -3877,3 +3877,12 @@ VP-AI-02 lookup returned no live references. Evidence under D:/wt/vp-ai-deno-cac
 - D:/wt/vp-ai-deno-cache/vp-followup-150/ chứa ticket-payment-20261230084826.log tái hiện thiếu số tiền và ticket-payment-20261230084844.log đạt 54/54 kiểm thử Deno. Bao gồm miễn phí, thiếu chứng cứ và không hiện số tiền đã thu khi chỉ hỏi ghế của vé đã xác nhận.
 - payment-seat-20261230084934.log đạt --ticket-http trên PG17 và PostgREST loopback, C:/Users/Lenovo/AppData/Local/Temp/vp-ai-00-Okcsqt. Tại bước moved, 6 ngôn ngữ x 2 cách hỏi cùng khớp 1,000,000 VND và bàn 7 ghế 6 dù biên nhận cũ ghi ghế 4. Có kiểm tra chờ ghế, chứng cứ xung đột, sai tài khoản và hoàn tiền. Chỉ thêm khai báo kiểu number cho biến đếm của bài thử sau lần chạy. deno check --frozen --no-remote localFood.ts customerMain.ts và lint 4 tệp đạt.
 - Telegram mô phỏng, dữ liệu thử. Chưa thử kênh thật, UAT hoặc production. Không đổi trạng thái T001–T500.
+
+### VP-AI-05 · Tra cứu khi tin nhắn xác nhận đã bị xóa · 773ced9d0450f6da30db0632c8063c854f361b3e
+
+- Khi Telegram báo nội dung không đổi, kết thúc xử lý. Nếu tin đã mất hoặc không thể sửa, kiểm tra cờ rồi gửi riêng lệnh tra cứu được bảo vệ cho hành trình, gói dịch vụ hoặc món ăn. Không thực hiện lại giao dịch để gửi biên nhận.
+- D:/wt/vp-ai-deno-cache/vp-followup-150/ chứa receipt-retry-20261230085157.log và food-retry-20261230091403.log tái hiện lỗi trước sửa. food-retry-20261230091439.log đạt 55/55 kiểm thử Deno. Lint, deno check --frozen --no-remote localJourney.ts localFood.ts customerMain.ts và node --check http-fixture.mjs đạt.
+- PG17 và PostgREST cục bộ, Telegram mô phỏng. food-receipt-20261230091518.log đạt --food-http (vp-ai-00-3S4LbZ), tra cứu gói và món ăn sau khi mất tin, kiểm tra tồn và đơn sau hủy phòng, đóng bàn.
+- service-receipt-20261230091556.log đạt --service-http (vp-ai-00-c9mhp8), đối chiếu thanh toán, chờ ghế, chuyển ghế, từ chối nút và tin trả lời sau khi hủy liên kết.
+- journey-shared-receipt-20261230091621.log đạt --journey-http (vp-ai-00-xbmKp4), hết xe vẫn giữ phòng, tra đúng kết quả một phần, thao tác cũ sau khởi động lại không làm đổi tồn.
+- Chưa thử kênh thật, UAT hoặc production. Không đổi trạng thái T001–T500.
