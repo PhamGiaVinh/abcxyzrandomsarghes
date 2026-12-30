@@ -167,6 +167,10 @@ function PaymentRow({ payment }: { payment: StaffSalaryPaymentView }) {
         </div>
         <div className="text-[12px] text-muted-foreground text-right">{formatShortDate(payment.paidAt)}</div>
       </div>
+      <div className="mt-2 flex flex-wrap items-baseline gap-x-2 border-t border-border pt-2 text-xs">
+        <span className="text-muted-foreground">Mã chi</span>
+        <code className="min-w-0 select-all break-all text-foreground">{payment.id}</code>
+      </div>
     </Card>
   );
 }

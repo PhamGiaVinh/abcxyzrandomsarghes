@@ -208,4 +208,31 @@ it.each([0,'0','100.25'])('preserves valid numeric leaderboard values: %s',async
  expect(screen.getByText('Valid monetary TEST')).toBeInTheDocument();expect(screen.queryByText('leaderboardPage.loadError')).not.toBeInTheDocument();
 });
 
+  it('preserves original ranks in search and labels mobile cash statistics', async () => {
+    render(<Leaderboard />);
+    await waitFor(() => expect(h.reads).toHaveLength(5));
+    const results = [0, 0, 45000000, 12500000].map(prize => ({player_id: 'one', prize}));
+    const overall = ['First', 'Second'].map((display_name, i) => ({
+      display_name, player_id: null, total_winnings: 200 - i,
+    }));
+    await act(async () => {
+      for (const r of h.reads.slice()) {
+        r.resolve({data: r.table === 'all_time_money_list' ? overall : r.table === 'player_results' ? results : []});
+      }
+    });
+    await waitFor(() => expect(h.reads).toHaveLength(6));
+    await act(async () => h.reads[5].resolve({data: [{user_id: 'one', display_name: 'First'}]}));
+    const search = screen.getByRole('textbox', {name: 'leaderboardPage.searchPlaceholder'});
+    fireEvent.change(search, {target: {value: 'Second'}});
+    expect(screen.queryByText('First')).toBeNull();
+    expect(screen.getByText('2')).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole('tab', {name: 'leaderboardPage.trustedTab'}), {button: 0});
+    expect(search).toHaveValue('');
+    expect(screen.getByRole('combobox', {name: 'leaderboardPage.order'})).toBeInTheDocument();
+    for (const [label, amount] of [['colTotal','₫57.500.000'], ['colAvg','₫28.750.000'], ['colBiggest','₫45.000.000']]) {
+      const term = screen.getAllByText('leaderboardPage.' + label).find(el => el.tagName === 'DT');
+      expect(term?.nextElementSibling).toHaveTextContent(amount);
+    }
+    expect(screen.getByRole('button', {name:'leaderboardPage.viewDetail · First'})).toBeInTheDocument();
+  });
 });

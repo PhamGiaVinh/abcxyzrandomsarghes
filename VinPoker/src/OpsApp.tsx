@@ -88,7 +88,7 @@ export default function OpsApp() {
         <Toaster theme="dark" position="top-center" />
         <BrowserRouter>
           <OpsAuthProvider>
-            <div className="ops-root min-h-[100dvh] bg-[#030604] text-[#f2ece6]">
+            <div className="ops-root min-h-[100dvh] text-[#f2ece6]">
               <Suspense fallback={<RouteLoader />}>
                 <Routes>
                 <Route path="/ops/login" element={<OpsLogin />} />

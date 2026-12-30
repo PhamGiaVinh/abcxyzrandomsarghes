@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { issuanceArgs, readIssuanceIntent, readIssuanceState, settleIssuanceIntent, validIssuanceCount, validateIssuanceReceipt, type IssuanceIntent, type IssuanceScope } from "@/lib/chipIssuanceIntent";
 import { waitForManualPlayerResponse } from "@/lib/floorManualPlayerIntent";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useTranslation } from "react-i18next";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { AlertTriangle } from "lucide-react";
@@ -18,10 +18,14 @@ async function request(name: string, args: Record<string, unknown>): Promise<unk
   return data;
 }
 export function IssuanceCard(props: Props) {
-  if (!props.actorId || !props.clubId) return <p role="alert">Chưa xác minh được tài khoản và CLB để phát chip.</p>;
+  const { t } = useTranslation();
+  if (!props.actorId || !props.clubId) return <p role="alert">{t("chipIssue.scope")}</p>;
   return <ScopedIssuanceCard key={JSON.stringify([props.actorId, props.clubId, props.tournamentId])} {...props} actorId={props.actorId} clubId={props.clubId} />;
 }
 function ScopedIssuanceCard({ actorId, clubId, tournamentId, templates, coupling, opsStarted, busy, setBusy, reload,acquireWrite }: Props & { actorId: string; clubId: string }) {
+  const { t, i18n } = useTranslation();
+  const prefix = useId();
+  const format = (value: number) => value.toLocaleString(i18n.resolvedLanguage || i18n.language);
   const [states, setStates] = useState<Record<string, { count: number; revision: number }>>({});
   const [intents, setIntents] = useState<Record<string, IssuanceIntent>>({});
   const [blocked, setBlocked] = useState(false);
@@ -46,22 +50,22 @@ function ScopedIssuanceCard({ actorId, clubId, tournamentId, templates, coupling
         if (raw !== null) { const i = readIssuanceIntent(raw, scope(id)); if (!i.resolved) saved[id] = i; }
       }
       setIntents(saved); setBlocked(false);
-    } catch { setBlocked(true); setError("Không xác minh được yêu cầu đã lưu. Chưa gửi thao tác mới."); return; }
+    } catch { setBlocked(true); setError("chipIssue.journal"); return; }
     void Promise.all(ids.map(async id => {
       const data = await request("get_chip_issuance_state_v1", { p_stack_template_id: id, p_expected_actor: actorId });
       return [id, readIssuanceState(data, scope(id))] as const;
     })).then(rows => { if (!disposed) setStates(Object.fromEntries(rows)); })
-      .catch(() => { if (!disposed) setLoadError("Không tải được số bộ từ server. Hãy đọc lại trước khi thao tác."); });
+      .catch(() => { if (!disposed) setLoadError("chipIssue.load"); });
     return () => { disposed = true; };
   }, [actorId, clubId, tournamentId, templateIds, generation]);
   function finish(i: IssuanceIntent, receipt: unknown) {
     const proof = validateIssuanceReceipt(i, receipt);
-    if (proof.status === "unknown") { setError("Chưa xác minh được kết quả. Giữ nguyên mã để đối chiếu; không tạo yêu cầu mới."); return; }
+    if (proof.status === "unknown") { setError("chipIssue.unknown"); return; }
     settleIssuanceIntent(sessionStorage, journalKey(i.templateId), i);
     setIntents(old => { const next = { ...old }; delete next[i.templateId]; return next; });
     setValues(old => { const next = { ...old }; delete next[i.templateId]; return next; });
-    if (proof.status === "rejected") setError(({ STALE_STATE: "Số bộ đã thay đổi. Hãy đọc lại trước khi xác nhận mới.", INVENTORY_NEGATIVE: "Thao tác này làm tồn chip âm. Kiểm tra phát/thu và color-up trước khi tiếp tục.", IDEMPOTENCY_CONFLICT: "Mã yêu cầu đã dùng cho dữ liệu khác. Cần đối chiếu, chưa gửi thao tác mới." } as Record<string, string>)[proof.error] ?? "Server đã từ chối yêu cầu. Hãy kiểm tra số bộ và quyền thao tác.");
-    else toast.success(proof.coupled ? "Đã xác minh phát/thu chip và kho két." : "Đã xác minh số bộ phát.");
+    if (proof.status === "rejected") setError(({ STALE_STATE: "chipIssue.stale", INVENTORY_NEGATIVE: "chipIssue.negative", IDEMPOTENCY_CONFLICT: "chipIssue.conflict" } as Record<string, string>)[proof.error] ?? "chipIssue.rejected");
+    else toast.success(t(proof.coupled ? "chipIssue.coupled" : "chipIssue.saved"));
     setGeneration(g => g + 1); reload(); // Always read current state; old receipt is not current inventory.
   }
   async function run(templateId: string, reconcile: boolean) {
@@ -69,7 +73,7 @@ function ScopedIssuanceCard({ actorId, clubId, tournamentId, templates, coupling
     const prior = intents[templateId], state = states[templateId];
     if (reconcile && !prior) return;
     const count = Number(values[templateId] ?? state?.count);
-    if (!prior && (!state || values[templateId]?.trim() === "" || !validIssuanceCount(count))) { setError("Nhập số bộ nguyên hợp lệ ≥ 0 sau khi server đã xác minh."); return; }
+    if (!prior && (!state || values[templateId]?.trim() === "" || !validIssuanceCount(count))) { setError("chipIssue.invalid"); return; }
     const i = prior ?? { ...scope(templateId), count, revision: state.revision, requestId: crypto.randomUUID() };
     const acquired=acquireWrite?.();if(acquireWrite&&!acquired)return;
     const release=acquired??(()=>setBusy(false));
@@ -83,7 +87,7 @@ function ScopedIssuanceCard({ actorId, clubId, tournamentId, templates, coupling
       const serialized = JSON.stringify(i);
       sessionStorage.setItem(journalKey(templateId), serialized);
       if (sessionStorage.getItem(journalKey(templateId)) !== serialized) throw Error("ISSUANCE_JOURNAL_WRITE_FAILED");
-    } catch { release();setBlocked(true); setError("Không lưu được yêu cầu an toàn. Chưa gửi thao tác; cần đọc lại yêu cầu đã lưu."); return; }
+    } catch { release();setBlocked(true); setError("chipIssue.storage"); return; }
     setIntents(old => ({ ...old, [templateId]: i }));
     active.current = true;activeRelease.current=release;if(!acquireWrite)setBusy(true); setError(null);
     try {
@@ -91,35 +95,62 @@ function ScopedIssuanceCard({ actorId, clubId, tournamentId, templates, coupling
       if (!alive.current) return;
       if (reconcile) {
         const envelope = result as { status?: string; result?: unknown } | null;
-        if (envelope?.status !== "committed") { setError("Chưa tìm thấy receipt đã chốt. Giữ nguyên mã; chưa kết luận thất bại."); return; }
+        if (envelope?.status !== "committed") { setError("chipIssue.missing"); return; }
         finish(i, envelope.result);
       } else finish(i, result);
-    } catch { if (alive.current) setError("Chưa biết server đã chốt hay chưa. Đối chiếu hoặc gửi lại nguyên yêu cầu; không tạo mã mới."); }
+    } catch { if (alive.current) setError("chipIssue.network"); }
     finally { active.current = false;if(activeRelease.current===release)activeRelease.current=null;release(); }
   }
-  return <Card className="border-border"><CardHeader className="pb-3"><CardTitle className="text-base text-foreground">
-    {coupling ? "3. Phát / thu stack (tự động trừ két)" : "3. Số bộ đã phát"}
-  </CardTitle></CardHeader><CardContent className="space-y-3">
-    {opsStarted && <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs text-warning">
-      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /><div>Giải đã phát sinh giao dịch chip. Sửa số bộ phát sẽ thay đổi tồn hiện tại — chỉ sửa khi thật sự phát/thu thêm.</div>
-    </div>}
-    {(error || loadError) && <p role="alert" className="text-sm text-destructive">{error || loadError}</p>}
-    <Button variant="outline" disabled={busy} onClick={() => { setError(null); setGeneration(g => g + 1); }}>Đọc lại trạng thái và yêu cầu</Button>
-    <Table className="block sm:table"><TableHeader className="hidden sm:table-header-group"><TableRow><TableHead>Mẫu stack</TableHead><TableHead>Số bộ</TableHead><TableHead>Thao tác</TableHead></TableRow></TableHeader><TableBody className="block sm:table-row-group">
-      {templates.map(t => { const pending = intents[t.id], state = states[t.id];
-        const delta = Number(values[t.id] ?? state?.count) - (state?.count ?? 0);
-        return <TableRow key={t.id} className="grid grid-cols-1 gap-3 py-3 sm:table-row"><TableCell className="block break-words p-0 font-medium sm:table-cell sm:p-4">{t.name}</TableCell><TableCell className="block p-0 sm:table-cell sm:p-4">
-          <span className="mb-1 block text-xs text-muted-foreground sm:hidden">Số bộ</span>
-          <Input aria-label={`Số bộ ${t.name}`} type="number" inputMode="numeric" min={0} step={1} value={pending ? String(pending.count) : values[t.id] ?? String(state?.count ?? t.issued_count)}
-            className="min-w-24"
-            disabled={busy || blocked || !!pending || !state} onChange={e => setValues(old => ({ ...old, [t.id]: e.target.value }))} />
-          {!state && <span role="status">Chưa xác minh trạng thái server</span>}
-          {coupling && state && !pending && Number.isSafeInteger(delta) && delta !== 0 && <p className="text-xs text-warning">{delta > 0 ? `+${delta} bộ → xuất chip khỏi két` : `${delta} bộ → thu chip về két`}</p>}
-        </TableCell><TableCell className="flex flex-wrap gap-2 p-0 sm:table-cell sm:p-4">
-          {pending && <Button className="h-auto min-h-11 whitespace-normal sm:h-10 sm:whitespace-nowrap" variant="outline" disabled={busy || blocked} onClick={() => void run(t.id, true)}>Đối chiếu {t.name}</Button>}
-          <Button className="h-auto min-h-11 whitespace-normal sm:h-10 sm:whitespace-nowrap" disabled={busy || blocked || (!pending && !state)} onClick={() => void run(t.id, false)}>{pending ? `Gửi lại nguyên yêu cầu ${t.name}` : `Lưu ${t.name}`}</Button>
-        </TableCell></TableRow>;
+  return <Card className="min-w-0 border-border [overflow-wrap:anywhere]">
+    <CardHeader className="gap-2 pb-3">
+      <CardTitle className="text-base text-foreground">{t(coupling ? "chipIssue.title" : "chipIssue.simple")}</CardTitle>
+      <p className="text-sm text-muted-foreground">{t("chipIssue.note")}</p>
+      {opsStarted && <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm">
+        <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
+        <div>{t("chipIssue.started")}</div>
+      </div>}
+      {(error || loadError) && <p role="alert" className="text-sm font-medium text-destructive">{t(error || loadError!)}</p>}
+      <Button className="h-auto min-h-11 max-w-full self-start whitespace-normal" variant="outline" disabled={busy}
+        onClick={() => { setError(null); setGeneration(g => g + 1); }}>{t("chipIssue.reload")}</Button>
+    </CardHeader>
+    <CardContent className="space-y-4">
+      {templates.map(template => {
+        const { id, name } = template;
+        const pending = intents[id], state = states[id];
+        const raw = pending ? String(pending.count) : values[id] ?? String(state?.count ?? template.issued_count);
+        const valid = raw.trim() !== "" && validIssuanceCount(Number(raw));
+        const delta = coupling && state && !pending && valid ? Number(raw) - state.count : 0;
+        const description = prefix + "-" + id;
+        return <section key={id} className="grid min-w-0 gap-3 border-t border-border pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-end">
+          <div className="min-w-0">
+            <h4 className="mb-2 font-semibold">{name}</h4>
+            <label className="block text-sm text-muted-foreground">
+              {t("chipIssue.target")}
+              <Input aria-label={t("chipIssue.label", {name})} aria-describedby={description}
+                aria-invalid={!!state && !pending && !valid} type="number" inputMode="numeric" min={0} step={1}
+                value={raw} className="mt-1 min-h-11 min-w-0 text-base font-semibold tabular-nums text-foreground"
+                disabled={busy || blocked || !!pending || !state}
+                onChange={e => setValues(old => ({ ...old, [id]: e.target.value }))} />
+            </label>
+            <div id={description} className="mt-2 space-y-1 text-sm tabular-nums" aria-live="polite">
+              <p className="text-muted-foreground">{state
+                ? t("chipIssue.current", {value: format(state.count)})
+                : t("chipIssue.unverified")}</p>
+              {pending ? <p className="font-medium">{t("chipIssue.pending")}</p>
+                : state && !valid ? <p className="text-destructive">{t("chipIssue.invalid")}</p>
+                : delta !== 0 ? <p className="font-semibold">{t(delta > 0 ? "chipIssue.issue" : "chipIssue.collect", {value: format(Math.abs(delta))})}</p>
+                : null}
+            </div>
+          </div>
+          <div className="flex min-w-0 flex-col gap-2 md:self-center">
+            {pending && <Button className="h-auto min-h-11 whitespace-normal" disabled={busy || blocked}
+              onClick={() => void run(id, true)}>{t("chipIssue.check", {name})}</Button>}
+            <Button className="h-auto min-h-11 whitespace-normal" variant={pending ? "outline" : "default"}
+              disabled={busy || blocked || (!pending && !state)}
+              onClick={() => void run(id, false)}>{t(pending ? "chipIssue.resend" : "chipIssue.save", {name})}</Button>
+          </div>
+        </section>;
       })}
-    </TableBody></Table>
-  </CardContent></Card>;
+    </CardContent>
+  </Card>;
 }

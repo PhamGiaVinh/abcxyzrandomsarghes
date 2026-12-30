@@ -38,7 +38,7 @@ export default function FnbHub() {
 
   return (
     <div className="container mx-auto max-w-3xl px-4 py-6 space-y-5">
-      <div className="flex items-center gap-3">
+      <div className="vb-masthead vb-work flex items-center gap-3">
         <div className="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
           <UtensilsCrossed className="w-6 h-6 text-primary" />
         </div>

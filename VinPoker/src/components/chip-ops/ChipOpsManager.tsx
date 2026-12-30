@@ -211,20 +211,20 @@ export function ChipOpsManager() {
 
   if (authLoading || rolesLoading) {
     return <div role="status" aria-live="polite" className="space-y-3">
-      <p className="text-sm text-muted-foreground">Đang xác minh quyền Chip Ops…</p>
+      <p className="text-sm text-muted-foreground">{t("chipSummary.verifying")}</p>
       <LoadingCard />
     </div>;
   }
   if (authError || rolesError) {
     return <Card><CardContent className="space-y-3 py-8" role="alert">
-      <p>Chưa xác minh được quyền Chip Ops. Vui lòng tải lại để thử lại.</p>
-      <Button variant="outline" onClick={() => window.location.reload()}>Thử tải lại</Button>
+      <p>{t("chipSummary.unverified")}</p>
+      <Button variant="outline" onClick={() => window.location.reload()}>{t("chipOpsRead.retry")}</Button>
     </CardContent></Card>;
   }
   if (!allowed) {
     return (
       <Card className="border-border"><CardContent className="flex items-center gap-3 py-8 text-muted-foreground">
-        <Lock className="w-5 h-5" /> Bạn không có quyền truy cập Chip Ops.
+        <Lock className="w-5 h-5" /> {t("chipSummary.denied")}
       </CardContent></Card>
     );
   }
@@ -235,7 +235,7 @@ export function ChipOpsManager() {
       <div className="flex items-center gap-2">
         <Coins className="h-5 w-5 shrink-0 text-primary" />
         <Select value={tournamentId} onValueChange={onPick}>
-          <SelectTrigger className="min-h-11 min-w-0 w-full sm:w-[340px] [&>span]:truncate"><SelectValue placeholder="Chọn giải đấu" /></SelectTrigger>
+          <SelectTrigger aria-label={t("chipInventory.event")} className="h-auto min-h-11 min-w-0 w-full text-left sm:max-w-xl [&>span]:!line-clamp-none [&>span]:whitespace-normal [&>span]:[overflow-wrap:anywhere]"><SelectValue placeholder={t("chipSummary.choose")} /></SelectTrigger>
           <SelectContent>{tours.map((t) => <SelectItem key={t.id} value={t.id}>{t.name ?? t.id}</SelectItem>)}</SelectContent>
         </Select>
       </div>
@@ -248,16 +248,16 @@ export function ChipOpsManager() {
         </CardContent></Card>
       ) : !tournamentId ? (
         <Card className="border-border"><CardContent className="py-8 text-sm text-muted-foreground">
-          Chọn một giải đấu để xem tổng quan và cài đặt chip.
+          {t("chipSummary.start")}
         </CardContent></Card>
       ) : loading || loadedScope !== scopeRef.current ? <LoadingCard /> : (
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="flex h-auto flex-wrap justify-start gap-1 [&>button]:min-h-11">
-            <TabsTrigger value="overview">Tổng quan</TabsTrigger>
-            <TabsTrigger value="setup">Setup stack</TabsTrigger>
+          <TabsList className="flex h-auto flex-wrap justify-start gap-1 [&>button]:min-h-11 [&>button]:whitespace-normal [&>button]:[overflow-wrap:anywhere]">
+            <TabsTrigger value="overview">{t("chipSummary.overview")}</TabsTrigger>
+            <TabsTrigger value="setup">{t("chipSummary.setup")}</TabsTrigger>
             <TabsTrigger value="colorup">Color-Up</TabsTrigger>
             <TabsTrigger value="bagtag">Bag &amp; Tag</TabsTrigger>
-            <TabsTrigger value="bank">Két / Audit</TabsTrigger>
+            <TabsTrigger value="bank">{t("chipSummary.bank")}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview" className="mt-4">
