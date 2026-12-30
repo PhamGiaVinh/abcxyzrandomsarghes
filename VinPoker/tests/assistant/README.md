@@ -4160,3 +4160,11 @@ Sổ chi trong ngày của giải có đăng ký qua bot nhóm chứng từ gố
 - Ca mới thất bại trước khi thêm giao diện, sau đó Vitest OwnerSupportDay 271/271, tsc tsconfig.assistant-owner.json và Vite 1798624837721 đạt. Có trường hợp hai chứng từ và hai phiếu lương cùng số tiền, điều chỉnh âm, khoản chưa trả và tải lại.
 - PostgreSQL 17 và PostgREST 14.1 cục bộ, Auth và Telegram mô phỏng. --archived-owner-http kiểm 390/820/1440 px, 96.000 ₫ đã trả gồm khoản bổ sung 71.000 ₫, 12.000 ₫ chưa trả, phiếu lương riêng 71.000 ₫ qua hai phiên bàn. Xác minh mã, không tràn ngang và CLB khác bị từ chối. Chỉ đổi giao diện và fixture, kế thừa AI-off 2419732b8. Chưa UAT hoặc production.
 - D:/wt/vp-ai-deno-cache/continue-1230/ gồm overlap-route-20261230170129.log, vp-owner-route-cc0qxH/expense-review-390.png và evidence-18ecb620f.sha256 (1063 tệp, SHA-256 chỉ mục DF8BC85B9DF01799FBDBED0422EC5D2D65E8931EF15EBAC487F10FE326EC9895).
+
+### VP-AI-07 · Đăng ký và re-entry khác ngày · 6905aa183
+
+Giao diện so mã đăng ký bot trong ngày với nhóm phí theo ngày bắt đầu giải khi nguồn CRM và V2 cùng CLB, ngày, revision, múi giờ và thời điểm đọc. Tách mã chỉ có ở từng nguồn, không suy diễn nguyên nhân từ chênh lệch. Thiếu liên kết giải thì không hiển thị tỷ lệ.
+
+- Hai ca mới đỏ trước sửa, sau sửa Vitest OwnerSupportDay 273/273, tsc tsconfig.assistant-owner.json và Vite 1798625244214 đạt. Có kiểm hai nhóm cùng số lượng nhưng khác mã.
+- --archived-owner-http với PostgreSQL 17 và PostgREST 14.1 cục bộ, Auth và Telegram mô phỏng, lịch sử TEST giả. 390/820/1440 px khớp 2/3 mã. Đơn bot ngày gồm đăng ký mới và re-entry (rake 24.000 ₫). Nhóm phí bot thêm lượt đầu hôm trước (36.000 ₫). Chốt đăng ký mọi kênh gồm cả lượt thủ công, 4 lượt của 3 khách (48.000 ₫). Chốt lặp không đổi bản ghi và CLB khác bị từ chối. Chưa kiểm chốt kết quả cuối giải nhiều ngày. Kế thừa AI-off 2419732b8 do không đổi DB, chưa UAT hoặc production.
+- D:/wt/vp-ai-deno-cache/continue-1230/ gồm multiday-route-20261230170814.log, vp-owner-route-YBAfym/multiday-390.png và evidence-6905aa183.sha256 (1066 tệp, SHA-256 chỉ mục 1973F21A98ED3DCF6B79DF51E626F65EAEC9156A9C7DBF7A7C104A9A76F809DA).
