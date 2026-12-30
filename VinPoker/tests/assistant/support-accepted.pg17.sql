@@ -80,29 +80,40 @@ BEGIN
    -- Synthetic historical payments only. The saved sum differs from the display rate.
    DECLARE tbl uuid; sess uuid:=gen_random_uuid(); dealer uuid:=gen_random_uuid();
      att uuid:=gen_random_uuid(); t0 timestamptz:=hi-interval '4 hours'; t1 timestamptz:=hi-interval '3 hours';
-     part jsonb;
+     part jsonb; other_tbl uuid; other_sess uuid:=gen_random_uuid();
+     pause_at timestamptz:=t0+interval '30 minutes'; resume_at timestamptz:=t0+interval '35 minutes';
    BEGIN
      SELECT g.id INTO STRICT tbl FROM public.game_tables g WHERE g.club_id=a AND NOT EXISTS(
        SELECT FROM public.table_sessions s WHERE s.game_table_id=g.id AND s.opened_at<t1 AND (s.closed_at IS NULL OR s.closed_at>t0))
        ORDER BY g.table_number,g.id LIMIT 1;
+     SELECT g.id INTO STRICT other_tbl FROM public.game_tables g WHERE g.club_id=a AND g.id<>tbl AND NOT EXISTS(
+       SELECT FROM public.table_sessions s WHERE s.game_table_id=g.id AND s.opened_at<t1 AND (s.closed_at IS NULL OR s.closed_at>t0))
+       ORDER BY g.table_number,g.id LIMIT 1;
      INSERT INTO public.table_sessions(id,club_id,game_table_id,session_type,tournament_id,opened_at,closed_at)
-       VALUES(sess,a,tbl,'tournament',tour,t0,t1);
+       VALUES(sess,a,tbl,'tournament',tour,t0,pause_at),(other_sess,a,other_tbl,'tournament',tour,resume_at,t1);
      INSERT INTO public.dealers(id,club_id,full_name,status) VALUES(dealer,a,'TEST private dealer','active');
      INSERT INTO public.dealer_attendance(id,dealer_id,shift_date,status,current_state,check_in_time,check_out_time)
        VALUES(att,dealer,d,'checked_out','checked_out',t0,t1);
      INSERT INTO public.dealer_assignments(attendance_id,table_id,assigned_at,released_at,status,swing_due_at,dealer_id,club_id,table_session_id)
-       VALUES(att,tbl,t0,t1,'completed',t1,dealer,a,sess);
+       VALUES(att,tbl,t0,pause_at,'completed',pause_at,dealer,a,sess),
+         (att,other_tbl,resume_at,t1,'completed',t1,dealer,a,other_sess);
      part:=jsonb_build_object('attendance_id',att,'segment_start',t0,'segment_end',t1);
      INSERT INTO public.dealer_pt_wage_payments(dealer_id,club_id,amount_vnd,minutes_paid,hourly_rate_vnd_snapshot,
        covered_from,covered_to,paid_at,paid_by,created_by,idempotency_key,voided_at,accrual_policy_snapshot)
-     SELECT dealer,a,71000+n,60,80000,t0,t1,CASE WHEN n=4 THEN hi ELSE t1+n*interval '1 minute' END,
+     SELECT dealer,a,71000+n,55,80000,t0,t1,CASE WHEN n=4 THEN hi ELSE t1+n*interval '1 minute' END,
        owner_a,owner_a,'test-pt-'||n,CASE WHEN n=1 THEN t1+interval '5 minutes' END,
        jsonb_build_object('rate_segments',CASE n
-         WHEN 2 THEN jsonb_build_array(part,part||jsonb_build_object('attendance_id',gen_random_uuid()))
+         WHEN 2 THEN jsonb_build_array(part||jsonb_build_object('segment_end',pause_at),
+           part||jsonb_build_object('attendance_id',gen_random_uuid(),'segment_start',resume_at))
          WHEN 3 THEN jsonb_build_array(part||jsonb_build_object('segment_start','invalid'))
          WHEN 5 THEN jsonb_build_array(part||jsonb_build_object('segment_end',hi))
-         ELSE jsonb_build_array(part) END)
-       FROM generate_series(0,5) n;
+         WHEN 6 THEN jsonb_build_array(part) -- includes unassigned minutes
+         WHEN 7 THEN jsonb_build_array(part||jsonb_build_object('segment_end',pause_at),
+           part||jsonb_build_object('segment_end',pause_at))
+         WHEN 8 THEN jsonb_build_array(part||jsonb_build_object('segment_end',pause_at),'{}'::jsonb)
+         ELSE jsonb_build_array(part||jsonb_build_object('segment_end',pause_at),
+           part||jsonb_build_object('segment_start',resume_at)) END)
+       FROM generate_series(0,8) n;
    END;
  END;
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at)
@@ -121,7 +132,27 @@ BEGIN
    journal:=public.assistant_tour_expenses(a,d,1,tour);
    IF journal->>'ptPaid' IS DISTINCT FROM '71000' OR jsonb_array_length(journal->'ptReceipts') IS DISTINCT FROM 1
      OR journal#>>'{ptReceipts,0,amount}' IS DISTINCT FROM '71000'
+     OR jsonb_array_length(journal#>'{ptReceipts,0,sessions}') IS DISTINCT FROM 2
    THEN RAISE EXCEPTION 'PT receipt attribution'; END IF;
+   -- A second event in the unpaid gap invalidates attribution of the entire shift.
+   DECLARE extra uuid:=gen_random_uuid(); sid uuid:=gen_random_uuid(); first_work record;
+   BEGIN
+     RESET ROLE;
+     SELECT x.* INTO STRICT first_work FROM public.dealer_assignments x
+       WHERE (journal#>'{ptReceipts,0,sessions}') ? x.table_session_id::text ORDER BY assigned_at LIMIT 1;
+     INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,live_status)
+       VALUES(extra,a,'TEST other event',first_work.released_at,100000,'playing');
+     INSERT INTO public.table_sessions(id,club_id,game_table_id,session_type,tournament_id,opened_at,closed_at)
+       VALUES(sid,a,first_work.table_id,'tournament',extra,first_work.released_at,first_work.released_at+interval '5 minutes');
+     INSERT INTO public.dealer_assignments(attendance_id,table_id,assigned_at,released_at,status,swing_due_at,dealer_id,club_id,table_session_id)
+       VALUES(first_work.attendance_id,first_work.table_id,first_work.released_at,first_work.released_at+interval '5 minutes',
+         'completed',first_work.released_at+interval '5 minutes',first_work.dealer_id,a,sid);
+     SET LOCAL ROLE authenticated;
+     IF public.assistant_tour_expenses(a,d,1,tour)->'ptReceipts' IS DISTINCT FROM '[]'::jsonb
+     THEN RAISE EXCEPTION 'shared shift attributed'; END IF;
+     RAISE SQLSTATE 'Z0002';
+   EXCEPTION WHEN SQLSTATE 'Z0002' THEN NULL;
+   END;
    -- Reject attribution after a correction. Roll back only this synthetic change.
    BEGIN
      RESET ROLE;
@@ -129,7 +160,7 @@ BEGIN
        affected_dealer_ids,effective_at,reason,before_snapshot,after_snapshot,diff)
      SELECT a,ARRAY[x.table_id],ARRAY[x.attendance_id],ARRAY[x.dealer_id],x.assigned_at,
        'TEST corrected shift','{}','{}','{}' FROM public.dealer_assignments x
-       WHERE x.table_session_id=(journal#>>'{ptReceipts,0,session}')::uuid;
+       WHERE x.table_session_id=(journal#>>'{ptReceipts,0,sessions,0}')::uuid;
      SET LOCAL ROLE authenticated;
      IF NOT (public.assistant_tour_expenses(a,d,1,tour) @> '{"ptPaid":null,"ptReceipts":[]}'::jsonb)
      THEN RAISE EXCEPTION 'corrected shift attributed'; END IF;

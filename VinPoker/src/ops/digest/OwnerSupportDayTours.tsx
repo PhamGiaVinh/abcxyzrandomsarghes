@@ -162,7 +162,7 @@ const expenses = z.object({
   asOf:z.string().datetime({offset:true}), paid:signed.nullable(), unpaid:signed.nullable(),
   ptPaid:signed.positive().nullable(),
   ptReceipts:z.array(z.object({
-    id:z.string().uuid(), session:z.string().uuid(), at:z.string().datetime({offset:true}), amount:signed.positive(),
+    id:z.string().uuid(), sessions:z.array(z.string().uuid()).min(1).refine(ids=>new Set(ids).size===ids.length), at:z.string().datetime({offset:true}), amount:signed.positive(),
   }).strict()),
   rows:z.array(z.object({
     id:z.string().uuid(), category:z.enum(EXPENSE_CATEGORIES as [ExpenseCategory,...ExpenseCategory[]]),
@@ -226,14 +226,14 @@ function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}:
       </>}
       {result.ptPaid===null ? <p>Chưa có phiếu lương dealer bán thời gian đủ căn cứ để gắn với giải.</p> : <>
         <p>Lương dealer bán thời gian đã trả · {result.ptPaid.toLocaleString("vi-VN")} ₫</p>
-        <p>Chỉ gồm phiếu trả trong ngày cho một khoảng làm việc tại một phiên bàn đã đóng của giải trong ngày. Khoản này có thể trùng sổ chi nên được trình bày riêng.</p>
+        <p>Mỗi phiếu chỉ tính một lần, kể cả khi đổi bàn. Chỉ tính ca làm riêng cho giải, đã trả trong ngày và có phiên bàn đã đóng xác nhận đủ giờ trả lương. Giữ riêng để tránh cộng trùng với sổ chi.</p>
         <details>
           <summary className="cursor-pointer py-2">Xem {result.ptReceipts.length} phiếu lương</summary>
           <ul className="max-h-64 overflow-auto break-all">
             {result.ptReceipts.map(x=><li key={x.id} className="py-2">
               <p>{x.amount.toLocaleString("vi-VN")} ₫ · <ClubTime at={x.at} zone={zone} /></p>
               <p>Phiếu lương · {x.id}</p>
-              <p>Phiên bàn · {x.session}</p>
+              {x.sessions.map(session=><p key={session}>Phiên bàn · {session}</p>)}
             </li>)}
           </ul>
         </details>

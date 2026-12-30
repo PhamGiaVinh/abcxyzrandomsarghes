@@ -437,6 +437,10 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       const journal=responses[3];
       assert.equal(journal.status,200);
       assert.equal(journal.data.rows.length,3);
+      assert.equal(journal.data.ptReceipts.length,1);
+      const sessions=journal.data.ptReceipts[0].sessions;
+      assert.equal(new Set(sessions).size,2);
+      for (const session of sessions) await group.getByText("Phiên bàn · "+session,{exact:true}).waitFor();
       assert.deepEqual(journal.data.rows.map(r=>r.amount),[30000,-5000,12000]);
       assert.equal(journal.data.rows[1].adjusts,journal.data.rows[0].id);
       assert.ok(!JSON.stringify(journal.data).includes("TEST private"));
