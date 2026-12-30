@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { FEATURES } from "@/lib/featureFlags";
 
@@ -67,7 +67,7 @@ export function useBookingSeen(
         if (!ready() || !entry.isIntersecting || entry.intersectionRect.height < Math.max(1, Math.min(48, entry.boundingClientRect.height * 0.5))) continue;
         timers.set(id, window.setTimeout(() => {
           timers.delete(id);
-          if (!ready() || watched.get(id) !== entry.target || !entry.target.isConnected) return;
+          if (!ready() || watched.get(id) !== entry.target || !entry.target.isConnected || (entry.target as HTMLElement).dataset.bookingIncoming !== id) return;
           waiting.add(id);
           if (batch === undefined) batch = window.setTimeout(() => { batch = undefined; void send(); }, 50);
         }, 300));
@@ -118,4 +118,8 @@ export function useBookingSeen(
   }, [list, actor, club, chat]);
 
   useEffect(() => { syncNodes.current?.(); }, [list, actor, club, chat, messages]);
+  // A thumbnail can finish loading without changing the message list.
+  return useCallback((image: HTMLImageElement | null) => {
+    if (image) syncNodes.current?.();
+  }, []);
 }

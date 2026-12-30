@@ -10,7 +10,6 @@ vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:h.users[h.actor],session:h.se
 vi.mock('sonner',()=>({toast:{error:h.error,success:vi.fn()}}));
 vi.mock('@/components/groups/GroupMembersDialog',()=>({GroupMembersDialog:()=>null}));
 vi.mock('@/components/groups/InviteLinkDialog',()=>({InviteLinkDialog:()=>null}));
-vi.mock('@/components/groups/MessageAttachment',()=>({MessageAttachment:()=>null}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{
  rpc:h.rpc,
  from:(table:string)=>{let action='read',values:unknown;const filters:Record<string,string>={};const q={
@@ -680,4 +679,32 @@ it('observes the incoming timestamp even when another device has already replied
   await waitFor(()=>expect(h.write).toHaveBeenCalledWith('chat_group_members','update',
     {group_id:'g-a',user_id:'a',before_last_read_at:time},{last_read_at:time}));
   expect(h.write).toHaveBeenCalledOnce();
+});
+
+it('waits for the incoming photo itself before observing a read receipt',async()=>{
+  const normal=h.read.getMockImplementation()!;
+  const time='2026-10-18T00:00:00Z';
+  h.read.mockImplementation((table,filters)=>table!=='chat_group_messages'?normal(table,filters):{data:[
+    {id:'incoming-photo',sender_id:'peer',created_at:time,group_id:'g-a',attachment_type:'image',attachment_url:'https://test.invalid/demo.jpg',content:null},
+  ]});
+  const observe=vi.fn();
+  let notify!:(rows:{isIntersecting:boolean;intersectionRatio:number}[])=>void;
+  vi.stubGlobal('IntersectionObserver',class {
+    constructor(cb:typeof notify){notify=cb}
+    observe=observe; disconnect(){}
+  });
+  try {
+    render(view());
+    const image=await waitFor(()=>{
+      const node=document.querySelector<HTMLImageElement>('[data-find-id="incoming-photo"] img');
+      expect(node).toBeTruthy();return node!;
+    });
+    expect(observe).not.toHaveBeenCalled();
+    fireEvent.load(image);
+    await waitFor(()=>expect(observe).toHaveBeenCalledWith(image));
+    notify([{isIntersecting:true,intersectionRatio:0.01}]);
+    expect(h.write).not.toHaveBeenCalled();
+    notify([{isIntersecting:true,intersectionRatio:0.8}]);
+    await waitFor(()=>expect(h.write).toHaveBeenCalledOnce());
+  }finally{vi.unstubAllGlobals()}
 });

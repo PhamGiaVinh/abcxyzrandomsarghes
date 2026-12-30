@@ -166,7 +166,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   const [more, setMore] = useState(false);
   const [newBelow, setNewBelow] = useState(false);
   const [page, setPage] = useState<"idle" | "busy" | "failed">("idle");
-  useBookingSeen(scrollRef, user?.id, chat?.club_id,
+  const imageReady=useBookingSeen(scrollRef, user?.id, chat?.club_id,
     !loading && !setupError && chat?.status === 'open' ? chat.id : undefined, messages, ()=>{
       if(session && draftKey)bookingDrafts.get(session)?.delete(draftKey);
       onDenied();
@@ -684,15 +684,16 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
           }
           const isBot = !m.sender_id;
           const mine = !isBot && m.sender_id === user.id;
+          const incomingId=personalBookingReads && (chat.player_id===user.id ? !mine : m.sender_id===chat.player_id) ? m.id : undefined;
           const name = isBot ? t("bookingChat.botName") : (profiles[m.sender_id]?.display_name ?? t("bookingChat.defaultUser"));
           return (
-            <div data-find-id={m.id} key={m.id} data-booking-incoming={personalBookingReads && (chat.player_id===user.id ? !mine : m.sender_id===chat.player_id) ? m.id : undefined} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+            <div data-find-id={m.id} key={m.id} data-booking-incoming={m.kind==="image" ? undefined : incomingId} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm ${mine ? "bg-primary text-primary-foreground" : isBot ? "bg-muted/60 border border-primary/20 text-foreground" : "bg-muted text-foreground"}`}>
                 {!mine && <div className={`text-[10px] mb-0.5 ${isBot ? "text-primary font-medium" : "opacity-70"}`}>{name}</div>}
                 {reply.quote(m)}
                 {m.kind === "image" ? (
                   bookingImageMatches(m.content, m.sender_id, chat.id) ?
-                    <PrivateChatAttachment reference={m.content} scope={{kind:"booking",id:chat?.id ?? ""}} type="image" name={t("directChat.noMsgImg")} />
+                    <PrivateChatAttachment imageRef={incomingId ? imageReady : undefined} bookingIncoming={incomingId} reference={m.content} scope={{kind:"booking",id:chat?.id ?? ""}} type="image" name={t("directChat.noMsgImg")} />
                     : <span className="text-xs">{t("bookingChat.unverifiedImage")}</span>
                 ) : (
                   <div className="whitespace-pre-wrap break-words">{m.content}</div>

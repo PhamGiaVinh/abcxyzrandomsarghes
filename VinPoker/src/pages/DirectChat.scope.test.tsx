@@ -237,6 +237,34 @@ describe('DirectChat scope and read failures',()=>{
   expect(screen.getAllByText('Test 451')).toHaveLength(1);
  });
 
+it('waits for the incoming photo itself before observing a read receipt',async()=>{
+  const normal=h.read.getMockImplementation()!;
+  const time='2026-10-18T00:00:00Z';
+  h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters):{data:[
+    {id:'incoming-photo',sender_id:'person-a',created_at:time,kind:'image',content:'https://test.invalid/demo.jpg'},
+  ]});
+  const observe=vi.fn();
+  let notify!:(rows:{isIntersecting:boolean;intersectionRatio:number}[])=>void;
+  vi.stubGlobal('IntersectionObserver',class {
+    constructor(cb:typeof notify){notify=cb}
+    observe=observe; disconnect(){}
+  });
+  try {
+    render(<MemoryRouter><DirectChat/></MemoryRouter>);
+    const image=await waitFor(()=>{
+      const node=document.querySelector<HTMLImageElement>('[data-find-id="incoming-photo"] img');
+      expect(node).toBeTruthy();return node!;
+    });
+    expect(observe).not.toHaveBeenCalled();
+    fireEvent.load(image);
+    await waitFor(()=>expect(observe).toHaveBeenCalledWith(image));
+    notify([{isIntersecting:true,intersectionRatio:0.01}]);
+    expect(h.write).not.toHaveBeenCalled();
+    notify([{isIntersecting:true,intersectionRatio:0.8}]);
+    await waitFor(()=>expect(h.write).toHaveBeenCalledOnce());
+  }finally{vi.unstubAllGlobals()}
+});
+
 it('observes the incoming timestamp even when another device has already replied',async()=>{
   const normal=h.read.getMockImplementation()!;
   const time='2026-10-18T00:00:00Z';

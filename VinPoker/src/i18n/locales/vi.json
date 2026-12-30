@@ -2226,7 +2226,7 @@
     "unarchive": "Bỏ lưu trữ",
     "unarchiveOk": "Đã bỏ lưu trữ",
     "botName": "🤖 Trợ lý CLB",
-    "defaultUser": "User",
+    "defaultUser": "Người dùng",
     "paymentDone": "Đã xác nhận thanh toán trước đó",
     "sysConfirmed": "✅ Lễ tân đã xác nhận booking. Bạn đã được thêm vào giải.",
     "sysRejected": "❌ Lễ tân đã từ chối yêu cầu đặt stack này.",
@@ -2453,6 +2453,16 @@
     "shift": "Ca chờ xác nhận",
     "empty": "Không có phân công bàn hoặc ca cần xác nhận trong tuần này.",
     "loading": "Đang tải phân công bàn…"
+  },
+  "chatFile": {
+    "imageFailed": "Không tải được ảnh.",
+    "invalid": "Tệp đính kèm không hợp lệ.",
+    "scope": "Tệp riêng không thuộc cuộc trò chuyện này.",
+    "checking": "Đang xác minh quyền đọc tệp…",
+    "login": "Đăng nhập để mở tệp riêng.",
+    "failed": "Không xác minh được quyền đọc tệp riêng.",
+    "waiting": "Đang chuẩn bị tệp riêng hoặc liên kết đã hết hạn.",
+    "retry": "Thử mở tệp riêng"
   },
   "workChat": {
     "sending": "Đang gửi…",
