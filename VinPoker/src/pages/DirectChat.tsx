@@ -1,3 +1,4 @@
+import { watchChatReceipt } from "@/lib/watchChatReceipt";
 import { useDirectBlock } from "@/components/groups/DirectBlock";
 import { MessageActions } from "@/components/groups/MessageActions";
 import {messageOrder, olderFilter} from "@/lib/chatOrder";
@@ -344,25 +345,12 @@ const DirectChatScope = () => {
     if(disconnected||sync!=="ready"||!el||!end||!chatId||!incoming||!userId||!otherId||typeof IntersectionObserver==="undefined")return;
     const column=userId<otherId?"user_a_last_read_at":"user_b_last_read_at";
     const time=incoming.created_at;
-    let active=true,visible=false,saving=false;
-    const mark=async()=>{
-      if(!end.isConnected||!active||syncing.current||!visible||saving||document.visibilityState!=="visible")return;
-      saving=true;
-      try{
-        const {error}=await supabase.from("direct_chats").update(column==="user_a_last_read_at"
-          ? {user_a_last_read_at:time} : {user_b_last_read_at:time})
-          .eq("id",chatId).or(`${column}.is.null,${column}.lt.${time}`);
-        if(error)saving=false;
-      }catch{saving=false;}
-    };
-    const observer=new IntersectionObserver(entries=>{
-      const entry=entries.at(-1);
-      visible=entry?.isIntersecting===true && (!photo || entry.intersectionRatio>=0.25);
-      if(visible)void mark();
-    },{root:el,threshold:photo ? 0.25 : 0});
-    observer.observe(end);
-    document.addEventListener("visibilitychange",mark);
-    return()=>{active=false;observer.disconnect();document.removeEventListener("visibilitychange",mark);};
+    if (!Number.isFinite(Date.parse(time))) return;
+    return watchChatReceipt(el, end, !!photo,
+      () => current.current && !syncing.current,
+      signal => supabase.from("direct_chats").update(column==="user_a_last_read_at"
+        ? {user_a_last_read_at:time} : {user_b_last_read_at:time})
+        .eq("id",chatId).or(`${column}.is.null,${column}.lt.${time}`).abortSignal(signal));
   },[busy,chatId,incoming,incomingImage,otherId,userId,sync,disconnected]);
 
   const acceptMessage = async(intent:DirectTextIntent,value:unknown)=>{

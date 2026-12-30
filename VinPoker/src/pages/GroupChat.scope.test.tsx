@@ -80,7 +80,7 @@ describe('GroupChat scoped reads',()=>{
   expect(h.read.mock.calls.filter(([table,filters])=>table==='chat_group_members'&&filters.user_id==='a'&&filters.group_id==='g-a')).toHaveLength(2);
  });
  it('holds receipts and sends until reconnection confirms membership',async()=>{
-  let notify!: (entries:{isIntersecting:boolean}[])=>void;
+  let notify!: (entries:{isIntersecting:boolean;intersectionRatio:number}[])=>void;
   vi.stubGlobal('IntersectionObserver',class {
     constructor(cb:typeof notify){notify=cb}
     observe(){}
@@ -91,7 +91,7 @@ describe('GroupChat scoped reads',()=>{
   act(()=>h.status('CHANNEL_ERROR'));
   const input=screen.getByRole('textbox');
   fireEvent.change(input,{target:{value:'draft during interruption'}});
-  await act(async()=>notify([{isIntersecting:true}]));
+  await act(async()=>notify([{isIntersecting:true,intersectionRatio:1}]));
   expect(h.write).not.toHaveBeenCalled();
   const send=screen.getByRole('button',{name:'threadActions.send'});
   expect(send).toBeDisabled();
@@ -104,7 +104,7 @@ describe('GroupChat scoped reads',()=>{
   await act(async()=>wait.resolve({data:[{user_id:'a'}],error:null}));
   expect(input).toHaveValue('draft during interruption');
   expect(send).toBeEnabled();
-  await act(async()=>notify([{isIntersecting:true}]));
+  await act(async()=>notify([{isIntersecting:true,intersectionRatio:1}]));
   expect(h.write).toHaveBeenCalledTimes(1);
   expect(h.write.mock.calls[0].slice(0,2)).toEqual(['chat_group_members','update']);
  });
@@ -490,8 +490,8 @@ it('keeps unsent text only within the same group and login, and ignores composit
 it('advances only the active member to the visible server timestamp', async () => {
   let visible!: (value:boolean)=>void;
   vi.stubGlobal('IntersectionObserver', class {
-    constructor(notify:(entries:{isIntersecting:boolean}[])=>void) {
-      visible = value=>notify([{isIntersecting:value}]);
+    constructor(notify:(entries:{isIntersecting:boolean;intersectionRatio:number}[])=>void) {
+      visible = value=>notify([{isIntersecting:value,intersectionRatio:value?1:0}]);
     }
     observe() {}
     disconnect() {}
@@ -661,7 +661,7 @@ it('observes the incoming timestamp even when another device has already replied
     {id:'reply',group_id:'g-a',sender_id:'a',content:'My reply',created_at:'2026-10-18T00:01:00Z'},
     {id:'incoming',group_id:'g-a',sender_id:'peer',content:'Peer question',created_at:time},
   ]});
-  let notify!: (entries:{isIntersecting:boolean}[])=>void;
+  let notify!: (entries:{isIntersecting:boolean;intersectionRatio:number}[])=>void;
   let target:Element|undefined;
   vi.stubGlobal('IntersectionObserver',class {
     constructor(callback:typeof notify){notify=callback;}
@@ -671,14 +671,42 @@ it('observes the incoming timestamp even when another device has already replied
   render(view());
   await screen.findByText('My reply');
   expect(target?.closest('[data-find-id]')).toHaveAttribute('data-find-id','incoming');
-  notify([{isIntersecting:false}]);
+  for (const intersectionRatio of [0,0.01,0.49]) {
+    await act(async()=>notify([{isIntersecting:true,intersectionRatio}]));
+    expect(h.write).not.toHaveBeenCalled();
+  }
+  notify([{isIntersecting:false,intersectionRatio:0}]);
   expect(h.write).not.toHaveBeenCalled();
-  notify([{isIntersecting:true},{isIntersecting:false}]);
+  notify([{isIntersecting:true,intersectionRatio:1},{isIntersecting:false,intersectionRatio:0}]);
   expect(h.write).not.toHaveBeenCalled();
-  notify([{isIntersecting:true}]);
+  notify([{isIntersecting:true,intersectionRatio:1}]);
   await waitFor(()=>expect(h.write).toHaveBeenCalledWith('chat_group_members','update',
     {group_id:'g-a',user_id:'a',before_last_read_at:time},{last_read_at:time}));
   expect(h.write).toHaveBeenCalledOnce();
+});
+
+it.each(['retry','denied','invalid','offscreen','unmounted'] as const)('handles a failed visible read receipt on %s',async mode=>{
+  let notify!: (entries:{isIntersecting:boolean;intersectionRatio:number}[])=>void;
+  vi.stubGlobal('IntersectionObserver',class {
+    constructor(cb:typeof notify){notify=cb;}
+    observe(){}
+    disconnect(){}
+  });
+  try {
+    const page=render(view());
+    await waitFor(()=>expect(notify).toBeTypeOf('function'));
+    vi.useFakeTimers();
+    h.write.mockResolvedValueOnce({status:mode==='invalid'?400:503,error:{code:mode==='denied'?'42501':'read_error'}})
+      .mockResolvedValue({error:null});
+    const show=(ratio:number)=>notify([{isIntersecting:ratio>0,intersectionRatio:ratio}]);
+    await act(async()=>show(1));
+    expect(h.write).toHaveBeenCalledOnce();
+    if(mode==='offscreen')show(0);
+    if(mode==='unmounted')page.unmount();
+    await act(async()=>vi.advanceTimersByTimeAsync(16000).then(()=>{}));
+    expect(h.write).toHaveBeenCalledTimes(mode==='retry'?2:1);
+    if(mode==='retry')expect(h.write.mock.calls[1]).toEqual(h.write.mock.calls[0]);
+  } finally {vi.useRealTimers();vi.unstubAllGlobals();}
 });
 
 it('waits for the incoming photo itself before observing a read receipt',async()=>{
