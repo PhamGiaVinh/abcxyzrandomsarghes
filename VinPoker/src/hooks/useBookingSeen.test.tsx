@@ -11,9 +11,9 @@ vi.mock("@/lib/featureFlags", () => ({FEATURES:{bookingPersonalReads:true,chatIn
 let observe: IntersectionObserverCallback;
 const messages = Array.from({length:61},(_,i)=>String(i));
 const denied=vi.fn();
-function List({chat="chat", actor="agent", rows=messages}:{chat?:string; actor?:string; rows?:string[]}) {
+function List({chat="chat", actor="agent", rows=messages,paused=false}:{paused?:boolean;chat?:string; actor?:string; rows?:string[]}) {
   const list = useRef<HTMLDivElement>(null);
-  useBookingSeen(list,actor,"club",chat,rows,denied);
+  useBookingSeen(list,actor,"club",chat,rows,denied,paused);
   return <div ref={list}>{rows.map(id=><p key={id} data-booking-incoming={id}>{id}</p>)}</div>;
 }
 function display(ids:string[],height=80) {
@@ -33,6 +33,19 @@ beforeEach(()=>{
   h.read.mockReset().mockResolvedValue({data:true,error:null});
 });
 afterEach(()=>{ cleanup();vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals(); });
+
+it("suspends receipts during booking verification without losing confirmed ids",async()=>{
+  const view=render(<List/>);
+  display(["1"]);await vi.advanceTimersByTimeAsync(400);
+  display(["2"]);await vi.advanceTimersByTimeAsync(180);
+  view.rerender(<List paused/>);
+  display(["3"]);await vi.advanceTimersByTimeAsync(500);
+  expect(h.rpc).toHaveBeenCalledOnce();
+  view.rerender(<List/>);
+  display(["1","2"]);await vi.advanceTimersByTimeAsync(400);
+  expect(h.rpc).toHaveBeenCalledTimes(2);
+  expect(h.rpc.mock.calls[1][1].p_messages).toEqual(["2"]);
+});
 
 it("acknowledges only dwelled, visible incoming ids and skips a quick scroll",async()=>{
   render(<List/>);

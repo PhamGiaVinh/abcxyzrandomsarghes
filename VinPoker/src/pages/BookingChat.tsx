@@ -100,6 +100,9 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   const [chatActionError,setChatActionError]=useState<string|null>(null);
   const [chatActionPending,setChatActionPending]=useState(false);
   const messageFlight=useRef(false);
+  const verifying=useRef(false);
+  const [checkingChat,setCheckingChat]=useState(false);
+  const chatVersion=useRef(0);
   const [messageError,setMessageError]=useState<string|null>(null);
   // Only restore when the send journal can reconcile an ambiguous prior submission.
   const draftKey = FEATURES.bookingSendRecovery && !authLoading && !loading && !setupError
@@ -172,7 +175,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
     !loading && !setupError && chat?.status === 'open' ? chat.id : undefined, messages, ()=>{
       if(session && draftKey)bookingDrafts.get(session)?.delete(draftKey);
       onDenied();
-    });
+    }, checkingChat);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const isReceptionist = !!club && !!user && (club.owner_id === user.id || isAdmin) && chat?.player_id !== user.id;
@@ -314,14 +317,50 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
     if (!chat?.id||setupError||(personalBookingReads&&loading)) return;
     const chatId=chat.id;
     let alive=true,pending:AbortController|undefined;
+    let interrupted=false;
+    let timer:number|undefined;
+    const schedule=()=>{
+      if(!alive || !interrupted || !personalBookingReads || pending || document.hidden || !navigator.onLine || timer!==undefined)return;
+      timer=window.setTimeout(()=>{timer=undefined;void recover();},30_000);
+    };
     const recover=async()=>{
       if(!personalBookingReads||!alive||document.hidden||!navigator.onLine)return;
+      window.clearTimeout(timer);
+      timer=undefined;
       pending?.abort();
       const controller=new AbortController();
       pending=controller;
-      const deadline=window.setTimeout(()=>controller.abort(),15000);
+      const version=chatVersion.current;
+      verifying.current=true;
+      setCheckingChat(true);
+      const fail=()=>{
+        if(!alive||pending!==controller)return;
+        pending=undefined;
+        controller.abort();
+        // Retire the entire reader so a late Storage callback cannot publish.
+        mounted.current=false;
+        onDenied();
+      };
+      const deadline=window.setTimeout(fail,15000);
       const current=()=>alive&&pending===controller&&!controller.signal.aborted;
       try{
+        // An empty message page alone cannot prove the actor still owns this booking.
+        const {data:state,error}=await supabase.from("booking_chats")
+          .select("id,club_id,tournament_id,player_id,status,archived_at")
+          .eq("id",chatId).eq("club_id",chat.club_id).eq("tournament_id",chat.tournament_id)
+          .eq("player_id",chat.player_id).abortSignal(controller.signal).maybeSingle();
+        if(!current())return;
+        if(error || !state || state.id!==chatId || state.club_id!==chat.club_id ||
+          state.tournament_id!==chat.tournament_id || state.player_id!==chat.player_id ||
+          (state.status!=="open" && state.status!=="closed")) {
+          if((!error || error.code==="42501") && session && draftKey)bookingDrafts.get(session)?.delete(draftKey);
+          fail();
+          return;
+        }
+        // A live update or a local close committed after this read began wins.
+        if(version===chatVersion.current) {
+          setChat(prev=>prev?.id===chatId?{...prev,status:state.status,archived_at:state.archived_at}:prev);
+        }
         const previous=lastPage.current;
         const batch=await bookingWindow<Message>(previous,async before=>{
           const msgs=await readMessages(chatId,controller.signal,before);
@@ -339,13 +378,15 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
           return incoming.length?[...existing,...incoming].sort(compareBookingRows):existing;
         });
       }catch{
-        if(alive&&pending===controller){
-          setMessages([]);lastPage.current=undefined;
-          setSetupError('bookingSupport.unavailable');
-        }
+        fail();
       }finally{
         clearTimeout(deadline);
-        if(controller===pending)pending=undefined;
+        if(controller===pending){
+          pending=undefined;
+          verifying.current=false;
+          setCheckingChat(false);
+          schedule();
+        }
       }
     };
     window.addEventListener('online',recover);
@@ -366,12 +407,29 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "booking_chats", filter: `id=eq.${chat.id}` },
         (payload) => {
           if(alive&&mounted.current&&payload.new.id===chat.id&&payload.new.tournament_id===chat.tournament_id
-            &&payload.new.club_id===chat.club_id&&payload.new.player_id===chat.player_id)
+            &&payload.new.club_id===chat.club_id&&payload.new.player_id===chat.player_id){
+            chatVersion.current++;
             setChat(prev=>prev?{...prev,...payload.new}:prev);
+          }
         })
-      .subscribe(status=>{if(status==='SUBSCRIBED')void recover()});
+      .subscribe(status=>{
+        if(!alive||!personalBookingReads)return;
+        if(status==='SUBSCRIBED'){
+          interrupted=false;
+          window.clearTimeout(timer);
+          timer=undefined;
+          void recover();
+        }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
+          interrupted=true;
+          schedule();
+        }
+      });
     return () => {
-      alive=false;pending?.abort();
+      alive=false;
+      window.clearTimeout(timer);
+      pending?.abort();
+      verifying.current=false;
+      setCheckingChat(false);
       window.removeEventListener('online',recover);
       document.removeEventListener('visibilitychange',recover);
       supabase.removeChannel(ch);
@@ -436,9 +494,9 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   }
 
   async function publish(content: string, kind: "image" | "text") {
-    if (!user || !chat || (kind === "image" && !FEATURES.bookingPrivateUploads)) return;
+    if (verifying.current || !user || !chat || (kind === "image" && !FEATURES.bookingPrivateUploads)) return;
     const contentHash = await directTextHash(content);
-    if (!mounted.current || chatRef.current?.id !== chat.id || chatRef.current.status === "closed") return;
+    if (verifying.current || !mounted.current || chatRef.current?.id !== chat.id || chatRef.current.status === "closed") return;
     const saved = readDirectTextIntent(sessionStorage, user.id, chat.id, "booking");
     if (saved && (!missing || saved.messageId !== pending?.messageId ||
       (saved.kind ?? "text") !== kind || saved.contentHash !== contentHash ||
@@ -491,7 +549,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   }
 
   const send = async () => {
-    if (locked || (recovery && text.trim().length > 2000)) return;
+    if (verifying.current || locked || (recovery && text.trim().length > 2000)) return;
     if (!text.trim() || !chat ||chat.status==='closed'||!mounted.current||messageFlight.current) return;
     const submitted=text;messageFlight.current=true;setSending(true);setMessageError(null);
     try{
@@ -511,19 +569,19 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   };
 
   const handleImageUpload = async (raw: File) => {
-    if (!FEATURES.bookingPrivateUploads || !chat || !user||chat.status==='closed'||!mounted.current||messageFlight.current) return;
+    if (verifying.current || !FEATURES.bookingPrivateUploads || !chat || !user||chat.status==='closed'||!mounted.current||messageFlight.current) return;
     if (pending || journalError) return;
     if (!raw.type.startsWith("image/")) { toast.error(t("bookingChat.imagesOnly")); return; }
     if (raw.size > 10 * 1024 * 1024) { toast.error(t("bookingChat.max10")); return; }
     messageFlight.current=true;setUploading(true);setMessageError(null);
     try{
       const file = await compressImage(raw, { maxEdge: 1600, quality: 0.8 });
-      if(!FEATURES.bookingPrivateUploads || !mounted.current || chatRef.current?.id !== chat.id || chatRef.current.status==="closed") return;
+      if(verifying.current || !FEATURES.bookingPrivateUploads || !mounted.current || chatRef.current?.id !== chat.id || chatRef.current.status==="closed") return;
       if(!["image/jpeg","image/png"].includes(file.type)) { toast.error(t("supportImage.format")); return; }
       const ext = file.type === "image/png" ? "png" : "jpg";
       const path = `${user.id}/booking/${chat.id}/${crypto.randomUUID()}.${ext}`;
       const { error: upErr } = await supabase.storage.from(CHAT_ATTACHMENT_BUCKET).upload(path, file, { upsert: false, contentType: file.type });
-      if(!FEATURES.bookingPrivateUploads || !mounted.current || chatRef.current?.id !== chat.id || chatRef.current.status==="closed") return;
+      if(verifying.current || !FEATURES.bookingPrivateUploads || !mounted.current || chatRef.current?.id !== chat.id || chatRef.current.status==="closed") return;
       if(upErr)throw upErr;
       if (recovery) return await publish(privateChatAttachmentReference(path), "image");
       const { error: msgErr } = await supabase.from("chat_messages").insert<TablesInsert<"chat_messages">>({
@@ -553,6 +611,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
       ]);
       if(!mounted.current)return;
       if(result.error||result.data?.id!==chat.id||result.data.archived_at!==null)throw new Error('unarchive_unverified');
+      chatVersion.current++;
       setChat(current=>current?{...current,archived_at:null}:current);
       writeBusy.current=false;setChatActionPending(false);
     }catch{
@@ -572,6 +631,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
       ]);
       if(!mounted.current)return;
       if(error||data?.id!==chat.id||data.status!=='closed')throw new Error('chat_close_unverified');
+      chatVersion.current++;
       setChat(current=>current?{...current,status:'closed'}:current);
       setChatActionPending(false);writeBusy.current=false;
     }catch{
@@ -716,6 +776,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
       }}>{t("bookingSupport.more")}</Button>}
 
       {chat.status !== "closed" && reply.composer}
+      {checkingChat && <p role="status" className="text-xs text-muted-foreground">{t("dmResume.loading")}</p>}
       {journalError && <p role="alert">{t("bookingRetry.storage")}</p>}
       {pending && !sending && !uploading && (
         <div className="mt-2 space-y-2 text-sm" role="status">
@@ -742,7 +803,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
           variant="outline"
           size="icon" className="size-11 shrink-0 rounded-full"
           onClick={() => fileRef.current?.click()}
-          disabled={!!pending || journalError || uploading || sending || chat?.status === "closed"}
+          disabled={checkingChat || !!pending || journalError || uploading || sending || chat?.status === "closed"}
           aria-label={t("bookingChat.photoTip")} title={t("bookingChat.photoTip")}
         >
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
@@ -751,7 +812,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
         <Input className="h-11 min-w-0 rounded-full text-base" maxLength={recovery ? 2000 : undefined} ref={replyInput} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && isThreadShortcut(e.nativeEvent)) void send(); }}
           placeholder={chat?.status === "closed" ? t("bookingChat.conversationClosed") : t("bookingChat.typeMsg")}
           disabled={locked || chat?.status === "closed" || sending ||uploading} />
-        <Button className="size-11 shrink-0 rounded-full p-0" aria-label={t('bookingDesk.send')} onClick={send} disabled={locked || sending ||uploading|| !text.trim() || chat?.status === "closed"}>
+        <Button className="size-11 shrink-0 rounded-full p-0" aria-label={t('bookingDesk.send')} onClick={send} disabled={checkingChat || locked || sending ||uploading|| !text.trim() || chat?.status === "closed"}>
           <Send className="w-4 h-4" />
         </Button>
       </div>

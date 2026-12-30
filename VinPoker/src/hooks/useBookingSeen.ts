@@ -7,10 +7,18 @@ export const personalBookingReads = FEATURES.bookingPersonalReads && FEATURES.ch
 
 export function useBookingSeen(
   list: RefObject<HTMLElement>, actor: string | undefined, club: string | undefined,
-  chat: string | undefined, messages: readonly unknown[], onDenied?: () => void,
+  chat: string | undefined, messages: readonly unknown[], onDenied?: () => void, paused = false,
 ) {
   // The reader owns the queue. Pagination and realtime only change which DOM nodes we watch.
   const syncNodes = useRef<() => void>();
+
+  // Keep confirmed IDs during a same-chat check, but restart dwell for visible bubbles.
+  const suspended = useRef(paused);
+  const resetVisibility = useRef<() => void>();
+  useLayoutEffect(() => {
+    suspended.current = paused;
+    resetVisibility.current?.();
+  }, [paused]);
 
   const deny = useRef(onDenied);
   useLayoutEffect(() => { deny.current = onDenied; }, [onDenied]);
@@ -26,7 +34,7 @@ export function useBookingSeen(
     let retry: number | undefined;
     const waiting = new Set<string>();
     const timers = new Map<string, number>();
-    const ready = () => active && navigator.onLine && document.visibilityState === "visible";
+    const ready = () => active && !suspended.current && navigator.onLine && document.visibilityState === "visible";
     const send = async () => {
       if (!ready() || !waiting.size || request || retry !== undefined) return;
       const ids = [...waiting].slice(0, 60).sort();
@@ -101,10 +109,12 @@ export function useBookingSeen(
       reconcile();
       void send();
     };
+    resetVisibility.current = observe;
     document.addEventListener("visibilitychange", observe);
     window.addEventListener("online", observe);
     return () => {
       active = false;
+      resetVisibility.current = undefined;
       syncNodes.current = undefined;
       watched.clear();
       observer.disconnect();
