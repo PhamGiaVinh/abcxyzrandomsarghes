@@ -199,14 +199,68 @@ function CreateTask({people,run,booking,origin,composerRef}:Controls&Omit<Worksp
 function LeadSettings({people,run}:Controls){
   const label=useLabels();
   const [dept,setDept]=useState('');
-  return <details><summary className="cursor-pointer">{label('leaders')}</summary>
-    <select aria-label={label('department')} className={field} value={dept} onChange={e=>setDept(e.target.value)}>
+  const [query,setQuery]=useState('');
+  const [review,setReview]=useState<Board['people'][number]>();
+  // A department can lose its last employee while an existing lead still holds a grant.
+  const staffed=new Set(people.map(p=>p.dept));
+  const departments=new Set([...staffed,...people.flatMap(p=>p.leads)]);
+  const selected=departments.has(dept)?dept:'';
+  const enabled=staffed.has(selected);
+  const needle=foldChatSearch(query.trim());
+  const candidates=people.filter(p=>(enabled||p.leads.includes(selected))
+    && (!needle||foldChatSearch(p.name).includes(needle)));
+  const current=review&&candidates.find(p=>p.id===review.id&&p.user===review.user
+    &&p.dept===review.dept&&p.name===review.name&&p.leads.includes(selected)===review.leads.includes(selected));
+  useLayoutEffect(()=>{
+    if(review&&!current)setReview(undefined);
+    if(dept&&!selected)setDept('');
+  },[review,current,dept,selected]);
+  return <details className="min-w-0 rounded-xl border px-3 py-1 [overflow-wrap:anywhere]" onToggle={e=>{
+    if(!e.currentTarget.open){setReview(undefined);setQuery('')}
+  }}>
+    <summary className="min-h-11 cursor-pointer py-3 font-medium">{label('leaders')}</summary>
+    <p className="mb-3 text-sm text-muted-foreground">{label('leadHint')}</p>
+    <select aria-label={label('department')} className={field+' min-h-11 w-full'} value={selected}
+      onChange={e=>{setDept(e.target.value);setReview(undefined);setQuery('')}}>
       <option value="">{label('department')}</option>
-      {Array.from(new Set(people.map(p=>p.dept))).map(d=><option key={d} value={d}>{label(d)}</option>)}
+      {Array.from(departments).map(d=><option key={d} value={d}>{label(d)}</option>)}
     </select>
-    {dept&&people.map(p=><div className="flex items-center justify-between py-2" key={p.id}>{p.name}
-      <Button variant="outline" onClick={()=>void run('club_task_lead_v1',{p_member:p.id,p_user:p.user,p_dept:dept,p_enabled:!p.leads.includes(dept)})}>
-        {label(p.leads.includes(dept)?'revoke':'grant')}</Button></div>)}
+    {selected&&<div className="mt-2 space-y-2 pb-2">
+      {!enabled&&<p className="text-sm text-muted-foreground">{label('emptyDepartment')}</p>}
+      <input type="search" className={field+' min-h-11 w-full'} value={query}
+        aria-label={label('findMember')} placeholder={label('findMember')}
+        onChange={e=>{setQuery(e.target.value);setReview(undefined)}}/>
+      {!candidates.length&&<p role="status" className="text-sm text-muted-foreground">{label('noMember')}</p>}
+      {candidates.map(p=>{
+        const granted=p.leads.includes(selected);
+        const action=label(granted?'revoke':'grant');
+        return <div key={p.id} className="border-t pt-2 [overflow-wrap:anywhere]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 flex-1 basis-28">
+              <bdi className="font-medium">{p.name}</bdi>
+              <p className="text-sm text-muted-foreground">{label(p.dept)}</p>
+            </div>
+            {current!==p&&<Button type="button" variant="outline"
+              aria-label={action+' · '+p.name+' · '+label(selected)}
+              className="h-auto min-h-11 max-w-full whitespace-normal"
+              onClick={()=>setReview(p)}>{action}</Button>}
+          </div>
+          {current===p&&<div className="mt-2 space-y-2 rounded-lg bg-primary/5 p-3">
+            <p role="status" className="text-sm">{label('leadScope')} · <strong>{label(selected)}</strong></p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal"
+                onClick={()=>setReview(undefined)}>{label('cancelReview')}</Button>
+              <Button type="button" variant={granted?'destructive':'default'}
+                className="h-auto min-h-11 max-w-full whitespace-normal"
+                onClick={()=>{
+                  setReview(undefined);
+                  void run('club_task_lead_v1',{p_member:p.id,p_user:p.user,p_dept:selected,p_enabled:!granted});
+                }}>{label(granted?'confirmRevoke':'confirmGrant')}</Button>
+            </div>
+          </div>}
+        </div>;
+      })}
+    </div>}
   </details>;
 }
 function taskCode(task:Task){return 'TASK-'+String(task.code).padStart(6,'0')}
