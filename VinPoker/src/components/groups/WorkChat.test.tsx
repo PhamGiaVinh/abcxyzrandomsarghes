@@ -629,3 +629,58 @@ it('cancels the reply while preserving the body and submits an ordinary work mes
   expect(h.rpc.mock.calls.filter(([name])=>name==='work_send_v1')).toEqual([['work_send_v1',{p_club:'A',p_key:key,p_body:'New message',p_request:expect.any(String)}]]);
  }finally{view.unmount();Object.assign(FEATURES,{workChatReplies:false})}
 });
+
+it('filters authorized rooms by folded name and unread without searching private previews or fetching',async()=>{
+ const rows=[
+  {key,label:'Đỗ Hồng Anh',writable:true,last:'Shift',canAssign:false,unread:2},
+  {key:'dm:b',label:'Minh Anh',writable:true,last:'Đỗ Hồng Anh',canAssign:false,unread:0},
+  {key:'dept:service',label:'service',writable:true,last:null,canAssign:false,unread:1},
+ ];
+ h.rpc.mockResolvedValue({data:rows});
+ const view=render(<WorkChat club="A" actor="one"/>);
+ await screen.findByText('Minh Anh');
+ const input=screen.getByRole('searchbox');
+ const find=(value:string)=>fireEvent.change(input,{target:{value}});
+ find('  DO hong ');
+ expect(screen.queryByText('Minh Anh')).toBeNull();
+ find('anh');
+ fireEvent.click(screen.getByRole('button',{name:'workChat.onlyUnread'}));
+ expect(screen.queryByText('Minh Anh')).toBeNull();
+ expect(screen.getByText('Shift')).toBeTruthy();
+ find('minh');
+ expect(screen.getByText('workChat.noMatch')).toBeTruthy();
+ fireEvent.click(screen.getByText('workChat.reset'));
+ expect(input).toHaveValue('');
+ expect(screen.getByText('Minh Anh')).toBeTruthy();
+ find('service');
+ expect(screen.getByText('clubTasks.service')).toBeTruthy();
+ expect(h.rpc).toHaveBeenCalledTimes(1);
+ view.rerender(<WorkChat club="B" actor="one"/>);
+ await screen.findByText('Minh Anh');
+ expect(screen.getByRole('searchbox')).toHaveValue('');
+});
+it('keeps the filtered row on Back, marks a draft without leaking its text and clears filters on access loss',async()=>{
+ const normal=h.rpc.getMockImplementation()!;
+ h.rpc.mockImplementation(async(name,args)=>name==='work_inbox_v1'?{data:[
+  {key:'dm:b',label:'Binh',writable:true,last:null,canAssign:false,unread:0},
+  {key,label:'An A',writable:true,last:null,canAssign:false,unread:1},
+ ]}:normal(name,args));
+ render(<><Navigation/><WorkChat club="A" actor="one"/></>);
+ await screen.findByText('An A');
+ fireEvent.change(screen.getByRole('searchbox'),{target:{value:'An A'}});
+ fireEvent.click(screen.getByText('An A'));
+ await screen.findByText('Only A');
+ fireEvent.change(screen.getByRole('textbox'),{target:{value:'Private unsent'}});
+ fireEvent.click(screen.getByText('System back'));
+ expect(screen.getByRole('searchbox')).toHaveValue('An A');
+ expect(screen.getByText('An A').closest('button')).toHaveFocus();
+ expect(screen.getByText('workChat.draft')).toBeTruthy();
+ expect(document.body.textContent).not.toContain('Private unsent');
+ expect(screen.getByTestId('state').textContent).not.toContain('An A');
+ h.rpc.mockResolvedValueOnce({error:{code:'42501'}});
+ await act(async()=>h.signal({new:{club_id:'A'}}));
+ fireEvent.click(await screen.findByText('clubTasks.retry'));
+ await screen.findByText('Binh');
+ expect(screen.getByRole('searchbox')).toHaveValue('');
+ expect(screen.queryByText('workChat.draft')).toBeNull();
+});

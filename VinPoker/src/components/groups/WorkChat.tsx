@@ -1,9 +1,10 @@
 import {useLocation,useNavigate} from 'react-router-dom';
 import {threadField,threadHeader,threadSend,threadFrame,useThreadViewport} from '@/hooks/useThreadScreen';
 import {useThreadReply} from './ThreadReply';
+import {foldChatSearch} from '@/lib/chatSearch';
 import {ThreadFind} from './ThreadFind';
 import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {ChevronLeft,Send,ClipboardPlus,Loader2,RotateCw} from 'lucide-react';
+import {ChevronLeft,Send,ClipboardPlus,Loader2,RotateCw,Search} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {z} from 'zod';
 import {Button} from '@/components/ui/button';
@@ -76,10 +77,16 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   },[selected]);
   const drafts=useRef(new Map<string,Draft>());
   const visible = section ? rooms.filter(r => (r.key === "notice") === (section === "notice")) : rooms;
-  useLayoutEffect(()=>{setVisit(undefined)},[section]);
+  const label=(r:Room)=>r.key==='notice'?t('workChat.notice'):r.key.startsWith('dept:')?t('clubTasks.'+r.label):r.label;
+  const [query,setQuery]=useState('');
+  const [unreadOnly,setUnreadOnly]=useState(false);
+  function resetFilters(){setQuery('');setUnreadOnly(false)}
+  const term=foldChatSearch(query.trim());
+  const filtered=visible.filter(r=>(!unreadOnly||r.unread>0)&&(!term||foldChatSearch(label(r)).includes(term)));
+  useLayoutEffect(()=>{setVisit(undefined);resetFilters()},[section]);
   const restored=useRef<string>();
   const returning=visit?.from===location.key;
-  const rowIndex=returning?visible.findIndex(room=>room.key===visit?.key):-1;
+  const rowIndex=returning?filtered.findIndex(room=>room.key===visit?.key):-1;
   useLayoutEffect(()=>{
     if(!returning){restored.current=undefined;return}
     if(!visit||rowIndex<0||restored.current===visit.token)return;
@@ -100,7 +107,6 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
     activeRoom.current=current?.key;
     return ()=>{activeRoom.current=undefined};
   },[current?.key]);
-  const label=(r:Room)=>r.key==='notice'?t('workChat.notice'):r.key.startsWith('dept:')?t('clubTasks.'+r.label):r.label;
   useEffect(()=>{
     let alive=true,queued=false;
     let reading:number|undefined;
@@ -132,7 +138,7 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
         // until a successful inbox read revalidates writable rooms.
         if(!(cause instanceof TemporaryWorkError)){
           queued=false;
-          setVisit(undefined);
+          resetFilters();setVisit(undefined);
           drafts.current.clear();positions.current.clear();delete taskDraft.current.draft;
         }
       }finally{
@@ -166,15 +172,36 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
         setVisit(v=>v?.key===current.key?undefined:v);
         return;
       }
-      setRooms([]);setVisit(undefined);setError(true);
+      resetFilters();setRooms([]);setVisit(undefined);setError(true);
     }} positions={positions.current} drafts={drafts.current} back={()=>navigate(-1)}/>;
-  return <>{beforeRooms}<div data-work-inbox ref={list} className="divide-y">{visible.map(r=><button key={r.key} onClick={e=>open(r.key,e.currentTarget)}
+  return <>{beforeRooms}
+    {!!visible.length&&section!=='notice'&&<div className="flex flex-wrap items-center gap-2 py-2">
+      <label className="flex min-h-11 min-w-0 flex-[1_1_12rem] items-center gap-2 rounded-full bg-muted px-3">
+        <Search aria-hidden className="size-4 shrink-0 text-muted-foreground"/>
+        <input type="search" value={query} maxLength={120} onChange={e=>setQuery(e.target.value)}
+          aria-label={t('workChat.findRoom')} placeholder={t('workChat.findRoom')} autoComplete="off"
+          className="min-h-11 w-full min-w-0 bg-transparent text-base placeholder:text-muted-foreground"/>
+      </label>
+      <Button variant={unreadOnly?'default':'outline'} aria-pressed={unreadOnly}
+        className="h-auto min-h-11 max-w-full whitespace-normal rounded-full" onClick={()=>setUnreadOnly(v=>!v)}>
+        {t('workChat.onlyUnread')}
+      </Button>
+    </div>}
+    {!!visible.length&&!filtered.length&&<div className="py-4 text-center text-sm text-muted-foreground">
+      <p>{t('workChat.noMatch')}</p>
+      <Button variant="link" className="h-auto min-h-11 whitespace-normal" onClick={resetFilters}>{t('workChat.reset')}</Button>
+    </div>}
+    <div data-work-inbox ref={list} className="divide-y">{filtered.map(r=>{
+    const draft=drafts.current.get(r.key);
+    return <button key={r.key} onClick={e=>open(r.key,e.currentTarget)}
     className="flex w-full items-center gap-3 py-3 text-left">
     <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/15 font-semibold text-primary">{Array.from(label(r))[0]}</span>
-    <span className="min-w-0 flex-1"><strong className="block truncate">{label(r)}</strong>
+    <span className="min-w-0 flex-1"><span className="flex flex-wrap items-baseline gap-x-2"><strong className="truncate">{label(r)}</strong>
+        {r.writable&&!draft?.state&&draft?.body.trim()&&<span className="text-xs font-medium text-primary">{t('workChat.draft')}</span>}
+      </span>
       <span className="block truncate text-sm text-muted-foreground">{r.last??t('workChat.empty')}</span></span>
     {r.unread>0&&<span className="rounded-full bg-primary px-2 text-sm text-primary-foreground">{r.unread}</span>}
-  </button>)}</div></>;
+  </button>})}</div></>;
 }
 
 function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,settled,positions}:{taskDraft:TaskDraftSlot;settled:()=>void;positions:Map<string,Position>;denied:()=>void;club:string;clubName?:string;channel:Room;title:string;tick:number;drafts:Map<string,Draft>;back:()=>void}){
