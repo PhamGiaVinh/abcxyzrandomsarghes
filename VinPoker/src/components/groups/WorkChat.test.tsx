@@ -3,8 +3,8 @@ import {it,expect,vi,beforeEach} from 'vitest';
 import {WorkChat} from './WorkChat';
 import {MemoryRouter,useLocation,useNavigate} from 'react-router-dom';
 const render=(ui:React.ReactElement)=>mount(ui,{wrapper:MemoryRouter});
-const h=vi.hoisted(()=>({rpc:vi.fn(),removeChannel:vi.fn()}));
-vi.mock('@/integrations/supabase/client',()=>({supabase:{...h,channel:()=>({on:()=>({subscribe:()=>({})})})}}));
+const h=vi.hoisted(()=>({rpc:vi.fn(),removeChannel:vi.fn(),signal:(_event:{new:{club_id:string}})=>{}}));
+vi.mock('@/integrations/supabase/client',()=>({supabase:{...h,channel:()=>({on:(_event:string,_opts:unknown,signal:typeof h.signal)=>{h.signal=signal;return {subscribe:()=>({})}}})}}));
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
 const key='dm:peer';
 const page=[{seq:1,body:'Only A',mine:false,name:'An',request:null,sent_at:'2026-12-29'}];
@@ -364,4 +364,65 @@ it('uses system back to return to the tapped row without publishing the room key
   expect(screen.queryByText('Only A')).toBeNull();
   fireEvent.click(screen.getByText('System back'));
   expect(screen.getByRole('status').textContent).toBe('/staff');
+});
+
+it('coalesces a signal burst and reads one fresh inbox after the active read',async()=>{
+ let finish!:(v:unknown)=>void;
+ h.rpc.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));
+ render(<WorkChat club="A" actor="one"/>);
+ act(()=>{
+   for(let i=0;i<60;i++)h.signal({new:{club_id:'A'}});
+   h.signal({new:{club_id:'B'}});
+ });
+ expect(h.rpc).toHaveBeenCalledTimes(1);
+ await act(async()=>{finish({data:[]})});
+ expect(screen.getByText('An A')).toBeVisible();
+ expect(h.rpc).toHaveBeenCalledTimes(2);
+});
+it('never lets queued signals supersede an inbox permission denial',async()=>{
+ await draftThread();
+ let finish!:(v:unknown)=>void;
+ h.rpc.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));
+ act(()=>{for(let i=0;i<5;i++)h.signal({new:{club_id:'A'}})});
+ await act(async()=>{finish({error:{code:'42501'}})});
+ expect(screen.queryByText('Only A')).toBeNull();
+ fireEvent.click(screen.getByText('clubTasks.retry'));
+ fireEvent.click(await screen.findByText('An A'));
+ expect(await screen.findByRole('textbox')).toHaveValue('');
+});
+it('invalidates a busy inbox on network loss and revalidates on reconnect without waiting',async()=>{
+ await draftThread();
+ let finish!:(v:unknown)=>void;
+ h.rpc.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));
+ const network=vi.spyOn(navigator,'onLine','get');
+ try{
+   act(()=>{h.signal({new:{club_id:'A'}});h.signal({new:{club_id:'A'}})});
+   network.mockReturnValue(false);
+   fireEvent(window,new Event('offline'));
+   expect(screen.queryByText('Only A')).toBeNull();
+   network.mockReturnValue(true);
+   await act(async()=>{fireEvent(window,new Event('online'))});
+   expect(screen.getByRole('textbox')).toHaveValue('handover');
+   const count=h.rpc.mock.calls.length;
+   await act(async()=>{finish({data:[]})});
+   expect(h.rpc).toHaveBeenCalledTimes(count);
+   expect(screen.getByRole('textbox')).toHaveValue('handover');
+ }finally{network.mockRestore()}
+});
+it('honors a pending read denial even after a same-thread observer refresh',async()=>{
+ let fire!:()=>void;
+ vi.stubGlobal('IntersectionObserver',class {
+   constructor(cb:(v:{isIntersecting:boolean}[])=>void){fire=()=>cb([{isIntersecting:true}])}
+   observe(){} disconnect(){}
+ });
+ try{
+   await draftThread();
+   let finish!:(v:unknown)=>void;
+   h.rpc.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));
+   act(()=>fire());
+   await act(async()=>{h.signal({new:{club_id:'A'}})});
+   await act(async()=>{finish({status:403,error:{}})});
+   expect(screen.queryByText('Only A')).toBeNull();
+   expect(screen.getByText('clubTasks.retry')).toBeVisible();
+ }finally{vi.unstubAllGlobals()}
 });
