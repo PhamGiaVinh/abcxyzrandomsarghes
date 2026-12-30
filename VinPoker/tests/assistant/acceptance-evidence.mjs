@@ -77,6 +77,20 @@ for (const faq of [
   }
 }
 assert.equal(records.size, 220);
+// Supplement the original Deno lines and earlier topic transitions without adding IDs.
+const dialog = log("dialog-", ["PASS 72 conversation outcomes, 54 context receipts, 6 locales, two clubs"]);
+const turns = new Map();
+for (const [i,line] of files.get(dialog).split(/\r?\n/).entries()) {
+  const match = /^PASS (T\d{3}) (\S+) webhook and replay$/.exec(line);
+  if (!match) continue;
+  const [,id,locale] = match;
+  const n = Number(id.slice(1));
+  assert(n >= 1 && n <= 180 && (n - 1) % 30 < 12 && !turns.has(id), id);
+  assert.equal(matrix.data[n-1]["Điều kiện TEST"].split(" ")[0], locale, id);
+  assert.equal(records.get(id)?.layer, "Deno", id);
+  turns.set(id,"L"+(i+1));
+}
+assert.equal(turns.size,72);
 
 // Eight distinct assertions per frozen Owner day. Check actual outputs independently of SQL.
 const days = [
@@ -139,7 +153,9 @@ const result = matrix.data.map((row, i) => {
   if (path.endsWith(".json")) assert(path.endsWith(ref), id);
   assert(row.UAT?.trim(), id);
   return { ...row, "Lớp bằng chứng":layer, "Tệp":path, "Vị trí":pointer,
-    "SHA256":pins[path], "Bằng chứng nhóm":shared, "SHA256 nhóm":pins[shared] ?? "" };
+    "SHA256":pins[path], "Bằng chứng nhóm":shared, "SHA256 nhóm":pins[shared] ?? "",
+    "Webhook hội thoại":turns.has(id)?dialog:"", "Dòng webhook":turns.get(id)??"",
+    "SHA256 webhook":turns.has(id)?pins[dialog]:"" };
 });
 writeFileSync(output, "\uFEFF" + Papa.unparse(result, {escapeFormulae:true}), {flag:"wx"});
 console.log("Evidence references", result.length, "shared supplements", result.filter(r=>r["Bằng chứng nhóm"]).length,

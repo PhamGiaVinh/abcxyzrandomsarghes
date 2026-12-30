@@ -47,7 +47,63 @@ function offline(id: number, start = 101, loseReceipt = false) {
   });
   return { bot, sent };
 }
-if (Deno.args[0] === "reminder") {
+if (Deno.args[0] === "conversation") {
+  const { examples } = await import("./conversationExamples.ts");
+  const phase = Deno.args[1];
+  for (const [i, [locale, price, flight, plane, play, airHint, eventHint]] of examples.entries()) {
+    const turn = async (n: number, text: string, expected: string, setup = false, reply = false) => {
+      const number = i * 30 + n;
+      const ticket = "T" + String(number).padStart(3, "0");
+      const other = n === 10 && !setup;
+      const language_code = n === 11 && !setup ? examples[(i + 1) % examples.length][0] : locale;
+      const id = 10000 + number * 10 + (setup ? 0 : 2);
+      const chat = { type: "private", id: 9000 + number };
+      const { bot, sent } = offline(other ? 712 : 711, id + 1);
+      const app = createCustomerRuntime({ ...config, bot, clubId: club(other ? 2 : 1) });
+      const update = JSON.stringify({ update_id: id, message: {
+        chat, text, message_id: id, date: Math.floor(Date.now() / 1000),
+        from: { id: chat.id, is_bot: false, language_code },
+        ...(reply ? { reply_to_message: { message_id: id - 1, from: bot.botInfo, chat, has_protected_content: true } } : {}),
+      }});
+      for (const status of ["accepted", "empty"]) {
+        const response = await app.webhook(new Request("http://127.0.0.1:56485", {
+          method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": "offline" }, body: update,
+        }));
+        if (!response.ok || await app.dispatchOne() !== status || sent.length !== 1) {
+          throw Error(ticket + " dispatch " + status + " setup=" + setup + " status=" + response.status);
+        }
+      }
+      const answer = sent[0];
+      const exact = expected.includes("UTC") || expected.includes("TEST");
+      if (answer.chat !== chat.id || !answer.text.trim() || (exact ? answer.text !== expected :
+        !answer.text.includes(expected) || /TEST|UTC/.test(answer.text))) {
+        throw Error(ticket + " response mismatch setup=" + setup);
+      }
+      if (!setup) console.log("PASS", ticket, locale, "webhook and replay");
+    };
+    if (phase === "initial") {
+      await turn(1, price, eventHint);
+      await turn(2, play, "12:00 UTC+7", true);
+      await turn(2, flight, airHint, false, true);
+      await turn(3, play, "12:00 UTC+7", true);
+      await turn(3, price, "100 TEST", false, true);
+      await turn(4, plane, "16:00 UTC+7");
+      await turn(5, play + "\n" + plane, "12:00 UTC+7\n\n16:00 UTC+7");
+      await turn(6, play, "12:00 UTC+7", true);
+      for (const n of [7, 8, 10, 11, 12]) await turn(n, price, eventHint, true);
+      await turn(7, "Flight B", "200 TEST");
+      await turn(10, "Flight B", "");
+      await turn(11, "Flight B", "");
+      await turn(12, plane, "16:00 UTC+7");
+    } else if (phase === "changed") {
+      await turn(6, price, eventHint, false, true);
+      await turn(8, "Flight B", "");
+    } else if (phase === "duplicate") {
+      await turn(9, price, eventHint, true);
+      await turn(9, "Flight B", "");
+    } else throw Error("conversation phase");
+  }
+} else if (Deno.args[0] === "reminder") {
   const {bot,sent}=offline(111);
   const app=createCustomerRuntime({...config,bot,clubId:Deno.args[1],remindersEnabled:()=>true});
   const post=async (id:number,op:string)=>{

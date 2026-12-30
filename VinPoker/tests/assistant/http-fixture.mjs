@@ -194,6 +194,15 @@ export async function httpFixture(
         },
         encoding: "utf8",
       });
+    if(topicSwitch==="conversation"){
+      const {conversationMatrix}=await import("./conversation-http.mjs");
+      await conversationMatrix(sql,phase=>{
+        const result=runWebhook("conversation",phase);
+        if(result.status!==0) throw Error((result.stderr||"conversation runtime").replaceAll(token,"[hidden]").slice(-800));
+        console.log(result.stdout.trim());
+      });
+      return;
+    }
     if(topicSwitch==="reminder"){
       const [club,reference]=sql("SELECT club_id,upper(reference_code) FROM public.tournament_registrations").trim().split("|");
       const result=runWebhook("reminder",club,reference);
