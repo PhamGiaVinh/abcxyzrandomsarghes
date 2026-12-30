@@ -4926,6 +4926,28 @@
     "blindUnavailable": "Blinds —", "ante": "Ante", "received": "Received", "main": "main pot", "side": "side pot",
     "publicCards": "{{name}}'s revealed cards", "net": "Net change", "pending": "Result under review", "replay": "Replay hand"
   },
+  "seriesMetrics": {
+    "events": "Events",
+    "fees": "Estimated event fees",
+    "feesNote": "Fee per entry × entries for each event. Check collections in the finance report.",
+    "players": "Players per event, summed",
+    "playersNote": "A player may count in several events or flights.",
+    "entries": "Entries",
+    "reentries": "Re-entries",
+    "rule": "The first entry in each flight is new. Re-entries count within that flight only.",
+    "share": "Re-entry share",
+    "coverage": "Coverage · {{n}}/{{total}} events",
+    "pair": "Includes events with both entry and re-entry counts.",
+    "contribution": "Average contribution per event",
+    "contributionNote": "Fees less estimated GTD overlays across {{n}} events, before staff and operating costs. F&B is separate by club.",
+    "observed": "GTD overlay on collections",
+    "observedNote": "Cashier confirmed · {{n}} events",
+    "estimate": "Estimated GTD overlay",
+    "estimateNote": "Based on entries × buy-in for {{n}} events",
+    "buyin": "Buy-in volume",
+    "pool": "Entered prize pool",
+    "pass": "Funds held for players, excluded from club revenue."
+  },
   "foodReport": {
     "scope": "Only F&B amounts posted to financial reports for the clubs in view are included.",
     "disconnected": "F&B reporting is not connected here",

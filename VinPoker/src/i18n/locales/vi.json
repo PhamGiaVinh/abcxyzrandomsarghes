@@ -4921,6 +4921,28 @@
     "blindUnavailable": "Blind —", "ante": "Ante", "received": "Nhận", "main": "pot chính", "side": "pot phụ",
     "publicCards": "Bài đã công khai của {{name}}", "net": "Lãi ròng", "pending": "Kết quả đang được kiểm tra", "replay": "Xem lại hand"
   },
+  "seriesMetrics": {
+    "events": "Số giải",
+    "fees": "Phí giải ước tính",
+    "feesNote": "Phí mỗi lượt × số lượt từng giải. Đối chiếu số đã thu trong báo cáo tài chính.",
+    "players": "Tổng người chơi từng giải",
+    "playersNote": "Cùng một người có thể được tính ở nhiều giải hoặc flight.",
+    "entries": "Lượt tham dự",
+    "reentries": "Lượt mua lại",
+    "rule": "Lượt đầu ở flight mới tính là lượt tham dự mới. Mua lại chỉ tính trong cùng flight.",
+    "share": "Tỷ lệ mua lại",
+    "coverage": "Đủ dữ liệu ở {{n}}/{{total}} giải",
+    "pair": "Chỉ tính các giải có đủ tổng lượt và lượt mua lại.",
+    "contribution": "Đóng góp bình quân mỗi giải",
+    "contributionNote": "Phí trừ bù GTD ước tính của {{n}} giải. Chưa trừ nhân sự và vận hành. F&B tính riêng theo CLB.",
+    "observed": "Bù GTD theo thực thu",
+    "observedNote": "Thu ngân xác nhận · {{n}} giải",
+    "estimate": "Bù GTD ước tính",
+    "estimateNote": "Dựa trên số lượt × buy-in của {{n}} giải",
+    "buyin": "Tổng buy-in",
+    "pool": "Quỹ thưởng đã nhập",
+    "pass": "Tiền giữ hộ, không tính vào doanh thu CLB."
+  },
   "foodReport": {
     "scope": "Chỉ gồm khoản F&B đã ghi vào báo cáo tài chính của các CLB trong phạm vi xem.",
     "disconnected": "Chưa nối dữ liệu tài chính F&B vào Accounting Control",

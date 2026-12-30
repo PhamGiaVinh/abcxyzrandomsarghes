@@ -4497,6 +4497,28 @@
     "blindUnavailable": "블라인드 —", "ante": "앤티", "received": "획득", "main": "메인 팟", "side": "사이드 팟",
     "publicCards": "{{name}}의 공개 카드", "net": "순변동", "pending": "결과 확인 중", "replay": "핸드 다시 보기"
   },
+  "seriesMetrics": {
+    "events": "대회 수",
+    "fees": "예상 대회 수수료",
+    "feesNote": "대회별 회당 수수료 × 참가 건수입니다. 실제 수납액은 재무 보고서에서 확인하세요.",
+    "players": "대회별 인원 합계",
+    "playersNote": "같은 플레이어가 여러 대회 또는 플라이트에 집계될 수 있습니다.",
+    "entries": "참가 건수",
+    "reentries": "재참가 건수",
+    "rule": "각 플라이트의 첫 참가는 신규입니다. 같은 플라이트 내 재참가만 집계합니다.",
+    "share": "재참가 비율",
+    "coverage": "집계 대상 {{n}}/{{total}}개 대회",
+    "pair": "참가 및 재참가 건수가 모두 있는 대회만 포함합니다.",
+    "contribution": "대회당 평균 공헌액",
+    "contributionNote": "{{n}}개 대회 수수료에서 예상 GTD 보전액을 차감한 값입니다. 인건비와 운영비 차감 전이며 식음료는 클럽별로 별도 집계합니다.",
+    "observed": "실수납 기준 GTD 보전액",
+    "observedNote": "계산원 확인 · {{n}}개 대회",
+    "estimate": "예상 GTD 보전액",
+    "estimateNote": "{{n}}개 대회의 참가 건수 × 바이인 기준",
+    "buyin": "바이인 총액",
+    "pool": "입력된 상금 풀",
+    "pass": "보관금으로 클럽 수익에서 제외됩니다."
+  },
   "foodReport": {
     "scope": "조회 범위에 있는 클럽의 재무 보고서에 반영된 식음료 금액만 포함합니다.",
     "disconnected": "식음료 재무 데이터가 아직 연결되지 않았습니다",
