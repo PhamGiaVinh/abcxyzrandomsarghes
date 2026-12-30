@@ -1,3 +1,4 @@
+import { useInboxTime } from "@/hooks/useInboxTime";
 import { ReminderFilter, ReminderRow, type useInboxReminders } from "@/components/InboxReminders";
 import type { ThreadIndex } from "@/lib/chatInboxSummary";
 import { FEATURES } from "@/lib/featureFlags";
@@ -32,6 +33,7 @@ interface LastMsg { group_id: string; content: string; created_at: string; sende
 
 export const GroupList = ({ threads, marks }: { marks?: ReturnType<typeof useInboxReminders>; threads?: ThreadIndex }) => {
   const { t } = useTranslation();
+  const stamp = useInboxTime();
   const { user } = useAuth();
   const [groups, setGroups] = useState<Group[]>([]);
   const [lastMsgs, setLastMsgs] = useState<Record<string, LastMsg>>({});
@@ -131,9 +133,10 @@ export const GroupList = ({ threads, marks }: { marks?: ReturnType<typeof useInb
                     <AvatarFallback className="bg-primary/20 text-primary"><Users className="w-5 h-5" /></AvatarFallback>
                   </Avatar>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-sm truncate">{g.name}</span>
-                      {g.is_public ? <Globe className="w-3 h-3 text-muted-foreground shrink-0" /> : <Lock className="w-3 h-3 text-muted-foreground shrink-0" />}
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="flex min-w-0 items-center gap-1"><span className="font-semibold text-sm truncate">{g.name}</span>
+                      {g.is_public ? <Globe className="w-3 h-3 text-muted-foreground shrink-0" /> : <Lock className="w-3 h-3 text-muted-foreground shrink-0" />}</span>
+                      {stamp(lm?.created_at)}
                     </div>
                     <div className="text-xs text-muted-foreground truncate mt-0.5">
                       {lm ? lm.content || t("inboxSummary.attachment") : <span className="italic">{t("groupChat.list.noMessages")}</span>}

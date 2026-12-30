@@ -1,3 +1,4 @@
+import { useInboxTime } from "@/hooks/useInboxTime";
 import {useLocation,useNavigate} from 'react-router-dom';
 import {threadField,threadHeader,threadSend,threadFrame,useThreadViewport} from '@/hooks/useThreadScreen';
 import {useThreadReply} from './ThreadReply';
@@ -12,7 +13,7 @@ import {supabase} from '@/integrations/supabase/client';
 import {FEATURES} from '@/lib/featureFlags';
 import {TaskWorkspace,type TaskDraftSlot} from './ClubTasks';
 
-const room=z.object({key:z.string(),label:z.string(),last:z.string().nullable(),writable:z.boolean(),canAssign:z.boolean(),unread:z.number().int().nonnegative()});
+const room=z.object({key:z.string(),label:z.string(),at:z.string().nullish(),last:z.string().nullable(),writable:z.boolean(),canAssign:z.boolean(),unread:z.number().int().nonnegative()});
 const seq=z.number().int().positive().safe();
 const quote=z.object({seq,body:z.string().max(320),name:z.string().nullable(),mine:z.boolean()}).strict();
 const message=z.object({seq,reply:quote.nullish(),body:z.string(),sent_at:z.string(),mine:z.boolean(),name:z.string().nullable(),request:z.string().uuid().nullable()});
@@ -54,6 +55,7 @@ export function WorkChat(props:Props){
 
 function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   const {t}=useTranslation();
+  const stamp=useInboxTime();
   const [rooms,setRooms]=useState<Room[]>([]);
   const location=useLocation(),navigate=useNavigate();
   const [visit,setVisit]=useState<{key:string;token:string;from:string;top:number}>();
@@ -198,6 +200,7 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
     <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/15 font-semibold text-primary">{Array.from(label(r))[0]}</span>
     <span className="min-w-0 flex-1"><span className="flex flex-wrap items-baseline gap-x-2"><strong className="truncate">{label(r)}</strong>
         {r.writable&&!draft?.state&&draft?.body.trim()&&<span className="text-xs font-medium text-primary">{t('workChat.draft')}</span>}
+        {stamp(r.at)}
       </span>
       <span className="block truncate text-sm text-muted-foreground">{r.last??t('workChat.empty')}</span></span>
     {r.unread>0&&<span className="rounded-full bg-primary px-2 text-sm text-primary-foreground">{r.unread}</span>}
