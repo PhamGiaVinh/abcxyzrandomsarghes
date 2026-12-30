@@ -424,7 +424,6 @@ const DirectMessagesTab = ({ userId, threads }: { userId: string; threads?: Thre
           value={searchQ}
           onChange={(e) => setSearchQ(e.target.value)}
           aria-label={t("chatInbox.searchUsers")}
-          aria-label={t("chatInbox.searchUsers")}
           placeholder={t("chatInbox.searchUsers")}
           className="pl-9 bg-card border-border"
         />
