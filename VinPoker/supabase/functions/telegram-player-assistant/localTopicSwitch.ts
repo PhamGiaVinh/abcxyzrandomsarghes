@@ -47,7 +47,71 @@ function offline(id: number, start = 101, loseReceipt = false) {
   });
   return { bot, sent };
 }
-if (Deno.args[0] === "calendar") {
+if (Deno.args[0] === "service") {
+  const { cases, scripts } = await import("./serviceExamples.ts");
+  const { createClubTransport } = await import("./clubTransport.ts");
+  const { createServerWebhook } = await import("./serverWebhook.ts");
+  const { createReplyWorker } = await import("./replyWorker.ts");
+  const phase = Deno.args[1];
+  const request = createClubTransport(config.origin, token, { channel: "customer", club: club(1), bot: 716 });
+  const prompts = ["Bạn muốn gặp lễ tân không?", "Would you like to talk to them?", "需要联系前台吗？",
+    "담당자에게 연결해 드릴까요?", "担当者におつなぎしますか？", "ต้องการติดต่อเจ้าหน้าที่ไหมคะ"];
+  for (const [i, [locale, policy, rule, room, price, menu, dish, book, seat]] of scripts.entries()) {
+    const inputs = [policy, room + "\n" + menu, menu + "\n" + policy + "\n" + menu,
+      room + "\n" + book, seat + "\n" + policy, room];
+    const answers = [[rule], [price, dish], [dish, rule], [price], [rule], []];
+    const slots = phase === "consent" ? [19,20,21,22,23,24] : phase === "public" ? [25,26,27,28,29] : [30];
+    for (const n of slots) {
+      const number = i * 30 + n, chat = { id: 30000 + number, type: "private" };
+      const ticket = "T" + String(number).padStart(3, "0");
+      const base = 30000 + number * 10;
+      const { bot, sent } = offline(716, base + 1);
+      let reads = 0;
+      const handle = createServerWebhook({ bot, clubId: club(1), secret: config.secret }, (path, init) => {
+        if (!["assistant_read_faq", "assistant_route_inbound", "assistant_pending_question", "assistant_reply_context",
+          "assistant_queue_reply", "assistant_support_decision"].includes(path.split("/").pop()!)) {
+          throw Error(ticket + " unexpected service call " + path.split("/").pop());
+        }
+        // Replay the pre-withdrawal projection only for selection. All rechecks use PostgREST.
+        if (n === 30 && path.endsWith("assistant_read_faq") && ++reads === 1) {
+          return Promise.resolve(Response.json(JSON.parse(Deno.args[2])));
+        }
+        return request(path, init);
+      });
+      const worker = createReplyWorker(bot, club(1), request);
+      const send = async (text: string, reply: boolean) => {
+        const id = base + (reply ? 2 : 0);
+        const update = JSON.stringify({ update_id: id, message: {
+          chat, text, message_id: id, date: Math.floor(Date.now() / 1000),
+          from: { id: chat.id, is_bot: false, language_code: locale },
+          ...(reply ? { reply_to_message: { message_id: base + 1, from: bot.botInfo, chat, has_protected_content: true } } : {}),
+        }});
+        for (const status of ["accepted", "empty"]) {
+          const response = await handle(new Request("http://127.0.0.1:56485", {
+            method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": "offline" }, body: update,
+          }));
+          if (n === 30 && status === "accepted" && reads !== 2) throw Error(ticket + " missing recheck");
+          if (!response.ok || await worker.dispatchOne() !== status || sent.length !== (reply ? 2 : 1) ||
+            sent.at(-1)?.chat !== chat.id) throw Error(ticket + " delivery " + status + " " + response.status);
+        }
+        return sent.at(-1)!.text;
+      };
+      if (n <= 24) {
+        const prompt = await send("TEST missing FAQ", false);
+        if (!prompt.endsWith(prompts[i])) throw Error(ticket + " offer");
+        const answer = await send(cases[i][n-18], true);
+        const expected = n >= 23 ? prompt : supportText(n % 2 ? "waiting" : "declined", locale as Parameters<typeof supportText>[1]);
+        if (answer !== expected) throw Error(ticket + " consent");
+      } else {
+        const answer = await send(inputs[n-25], false);
+        const parts = answer.split("\n\n");
+        if (n >= 28 && !parts.pop()?.endsWith(prompts[i])) throw Error(ticket + " handoff");
+        if (JSON.stringify(parts) !== JSON.stringify(answers[n-25])) throw Error(ticket + " service answer");
+      }
+      console.log("PASS", ticket, locale, "webhook and replay");
+    }
+  }
+} else if (Deno.args[0] === "calendar") {
   const { phrases } = await import("./calendarExamples.ts");
   const [, phase, zone, day, next] = Deno.args;
   const a = "Flight A · " + day + " 23:59 " + zone;

@@ -80,8 +80,9 @@ assert.equal(records.size, 220);
 // Supplement the original Deno lines and earlier topic transitions without adding IDs.
 const dialog = log("dialog-", ["PASS 72 conversation outcomes, 54 context receipts, 6 locales, two clubs"]);
 const calendar = log("calmatrix-", ["PASS 36 calendar outcomes, 6 locales, two clubs"]);
+const service = log("svcflow-", ["PASS 72 service outcomes, 108 receipts, 12 waiting cases, 6 locales"]);
 const turns = new Map();
-for (const [path,lo,hi] of [[dialog,1,12],[calendar,13,18]]) {
+for (const [path,lo,hi] of [[dialog,1,12],[calendar,13,18],[service,19,30]]) {
   for (const [i,line] of files.get(path).split(/\r?\n/).entries()) {
     const match = /^PASS (T\d{3}) (\S+) webhook and replay$/.exec(line);
     if (!match) continue;
@@ -93,7 +94,7 @@ for (const [path,lo,hi] of [[dialog,1,12],[calendar,13,18]]) {
     turns.set(id,{path,line:"L"+(i+1)});
   }
 }
-assert.equal(turns.size,108);
+assert.equal(turns.size,180);
 
 // Eight distinct assertions per frozen Owner day. Check actual outputs independently of SQL.
 const days = [

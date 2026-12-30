@@ -1,22 +1,7 @@
 import { Bot } from "grammy";
 import { createServerWebhook } from "./serverWebhook.ts";
 
-const cases = [
-  ["vi", "Có", "Không", "Đồng ý!", "Không cần.", "Có?", "Có nếu miễn phí"],
-  ["en", "Yes", "No", "Yes please!", "No thanks.", "Yes?", "Yes if it's free"],
-  ["zh-CN", "是的", "不用", "好的！", "不需要。", "好的？", "如果免费就好"],
-  ["ko", "네", "아니요", "좋아요!", "괜찮습니다.", "네?", "무료라면 좋아요"],
-  [
-    "ja",
-    "はい",
-    "いいえ",
-    "お願いします！",
-    "結構です。",
-    "はい？",
-    "無料ならお願いします",
-  ],
-  ["th", "ใช่", "ไม่", "ตกลง!", "ไม่ต้องค่ะ", "ใช่ไหม", "ถ้าฟรีก็ตกลง"],
-];
+import { cases } from "./serviceExamples.ts";
 for (const [group, [locale, ...answers]] of cases.entries()) {
   for (const [n, text] of answers.entries()) {
     const id = "T" + String(group * 30 + n + 19).padStart(3, "0");
