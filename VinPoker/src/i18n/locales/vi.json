@@ -2149,7 +2149,7 @@
     "prev": "Trang trước",
     "next": "Trang sau"
   },
-  "flightKpi": {"title":"Lượt mua theo flight","scope":"Đã xác nhận, có thu tiền, loại khoản đã hoàn","flight":"Flight đang chọn","event":"Toàn sự kiện","buys":"Tổng buy","firstEntries":"Lần đầu","reentries":"Mua lại","uniquePlayers":"Người chơi","unknown":"Chưa xác minh được lượt mua"},
+  "flightKpi": {"title":"Lượt mua theo flight","scope":"Đã xác nhận, có thu tiền, loại khoản đã hoàn","flight":"Flight đang chọn","event":"Toàn sự kiện","buys":"Tổng buy","firstEntries":"Lượt đầu","reentries":"Mua lại","uniquePlayers":"Người chơi duy nhất","unknown":"Chưa xác minh được lượt mua","rule":"Mua lại chỉ tính khi người chơi bị loại rồi mua tiếp trong cùng flight. Sang flight khác được tính là lượt đầu mới."},
   "financeRead": {
     "missingEventStart": "Có giải đã phát sinh tiền nhưng thiếu ngày bắt đầu. Hãy xác minh ngày tổ chức của giải để xác định kỳ báo cáo.",
     "forbidden": "Bạn chưa có quyền xem báo cáo tài chính của CLB này.",

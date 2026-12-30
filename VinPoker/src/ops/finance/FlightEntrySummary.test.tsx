@@ -1,4 +1,4 @@
-import { act,render,screen,cleanup } from "@testing-library/react";
+import { act,fireEvent,render,screen,cleanup } from "@testing-library/react";
 import { it,expect,vi,afterEach } from "vitest";
 import { FlightEntrySummary } from "./FlightEntrySummary";
 const client=vi.hoisted(()=>({rpc:vi.fn()}));
@@ -108,4 +108,30 @@ it("drops the pending refresh and previous reading on club switch and unmount",a
   expect(reads[2].signal.aborted).toBe(true);
   await act(()=>vi.advanceTimersByTimeAsync(20000));
   expect(reads).toHaveLength(3);
+});
+
+it("keeps the newer KPI when timestamps differ only in PostgreSQL microseconds", async()=>{
+  const {reads,refresh}=slowReads();
+  await act(async()=>reads[0].respond({...data,asOf:"2026-12-29T12:00:00.123457Z"}));
+  refresh("2");
+  await act(async()=>reads[1].respond({...data,event:data.flight,asOf:"2026-12-29T19:00:00.123456+07:00"}));
+  expect(screen.getByText("3")).toBeVisible();
+});
+
+it("does not show three distinct players when two of three buys belong to one player",async()=>{
+  show({...data,event:{...data.event,uniquePlayers:3}});
+  const alert=await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("flightKpi.unknown");
+  expect(screen.queryByText("3")).toBeNull();
+  client.rpc.mockReturnValue({abortSignal:async()=>({data,error:null})});
+  fireEvent.click(screen.getByRole("button",{name:"flightDetail.refresh"}));
+  expect(await screen.findByText("3")).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("allows a paid re-entry when the first seat was a free ticket",async()=>{
+  const paid={buys:1,firstEntries:0,reentries:1,uniquePlayers:1};
+  show({...data,flight:paid,event:paid});
+  expect(await screen.findByText("flightKpi.event")).toBeVisible();
+  expect(screen.getAllByText("0")).toHaveLength(2);
 });

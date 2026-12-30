@@ -1921,7 +1921,7 @@
     "prev": "上一页",
     "next": "下一页"
   },
-  "flightKpi": {"title":"分组参赛次数","scope":"已确认付款，不含退款","flight":"所选分组","event":"全赛事","buys":"总次数","firstEntries":"首次","reentries":"重入","uniquePlayers":"独立玩家","unknown":"尚未核实"},
+  "flightKpi": {"title":"分组参赛次数","scope":"已确认付款，不含退款","flight":"所选分组","event":"全赛事","buys":"总次数","firstEntries":"首次参赛","reentries":"重入","uniquePlayers":"不重复玩家","unknown":"尚未核实","rule":"仅在同一组别淘汰后再次买入才算重新买入。参加其他组别时按首次买入计算。"},
   "financeRead": {
     "forbidden": "您没有权限查看此俱乐部的财务报告。",
     "missingBackend": "服务器缺少所需的报告版本，无法核实数据。",

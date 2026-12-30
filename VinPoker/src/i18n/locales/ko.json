@@ -1917,7 +1917,7 @@
     "prev": "이전",
     "next": "다음"
   },
-  "flightKpi": {"title":"플라이트별 참가","scope":"결제 확인, 환불 제외","flight":"선택한 플라이트","event":"전체 이벤트","buys":"총 참가","firstEntries":"첫 참가","reentries":"재참가","uniquePlayers":"참가자","unknown":"확인되지 않음"},
+  "flightKpi": {"title":"플라이트별 참가","scope":"결제 확인, 환불 제외","flight":"선택한 플라이트","event":"전체 이벤트","buys":"총 참가","firstEntries":"첫 참가","reentries":"재참가","uniquePlayers":"순 참가자 수","unknown":"확인되지 않음","rule":"같은 플라이트에서 탈락한 뒤 다시 참가한 경우만 재참가로 집계합니다. 다른 플라이트에서는 첫 참가로 집계합니다."},
   "financeRead": {
     "forbidden": "이 클럽의 재무 보고서를 볼 권한이 없습니다.",
     "missingBackend": "서버에 필요한 보고서 버전이 없습니다. 수치를 확인할 수 없습니다.",

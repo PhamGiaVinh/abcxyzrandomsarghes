@@ -2149,7 +2149,7 @@
     "prev": "Previous",
     "next": "Next"
   },
-  "flightKpi": {"title":"Entries by flight","scope":"Paid, confirmed, excluding refunds","flight":"Selected flight","event":"All flights","buys":"Total buys","firstEntries":"First entries","reentries":"Re-entries","uniquePlayers":"Unique players","unknown":"Entry counts unverified"},
+  "flightKpi": {"title":"Entries by flight","scope":"Paid, confirmed, excluding refunds","flight":"Selected flight","event":"All flights","buys":"Total buys","firstEntries":"First entries","reentries":"Re-entries","uniquePlayers":"Unique players","unknown":"Entry counts unverified","rule":"A re-entry follows elimination in the same flight. Joining another flight counts as a new first entry."},
   "financeRead": {
     "missingEventStart": "A tournament with financial activity has no start date. Verify its event date to determine the reporting period.",
     "forbidden": "You do not have permission to view this club's financial report.",
