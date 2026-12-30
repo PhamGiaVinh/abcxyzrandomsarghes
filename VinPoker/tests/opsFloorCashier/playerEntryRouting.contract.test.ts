@@ -20,10 +20,15 @@ describe("legacy player-shell operator entry routing", () => {
   it("keeps the player operations menu on player routes", () => {
     const layout = source("src/components/Layout.tsx");
 
-    expect(layout).toContain('onClick={() => nav("/floor")}');
-    expect(layout).toContain('onClick={() => nav("/cashier")}');
-    expect(layout).not.toContain('href="/ops/floor"');
-    expect(layout).not.toContain('href="/ops/cashier"');
+    const menu = source("src/components/OperationsMenu.tsx");
+    expect(layout).toContain("<OperationsMenu />");
+    expect(menu).toContain('to: "/floor"');
+    expect(menu).toContain('to: "/cashier"');
+    expect(menu).toContain('<Link to={to}');
+    for (const file of [layout, menu]) {
+      expect(file).not.toContain('"/ops/floor"');
+      expect(file).not.toContain('"/ops/cashier"');
+    }
   });
 
   it("preserves the separate Ops application for direct access", () => {
