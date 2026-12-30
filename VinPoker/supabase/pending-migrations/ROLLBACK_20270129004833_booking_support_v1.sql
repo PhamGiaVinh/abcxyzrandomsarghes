@@ -5,7 +5,8 @@ DO $$ BEGIN
  IF to_regprocedure('public.booking_support_queue_v2(uuid)') IS NOT NULL
  OR to_regprocedure('public.booking_support_image_v1(uuid,uuid,uuid,uuid)') IS NOT NULL
  OR to_regclass('private.task_lead_v1') IS NOT NULL
- OR to_regclass('private.club_access_retired_v1') IS NOT NULL
+ -- 4851 retains its audit table permanently. Check its live trigger function instead.
+ OR to_regprocedure('private.retire_club_access_v1()') IS NOT NULL
  THEN RAISE EXCEPTION 'Retire dependent booking receipts, image, tasks and access controls first'; END IF;
 END $$;
 DROP TRIGGER booking_guest_reply_v1 ON public.chat_messages;

@@ -10321,6 +10321,18 @@
       "domain": "booking-support"
     },
     {
+      "version": "20270129004834",
+      "filename": "20270129004834_club_tasks_v1.sql",
+      "sha256": "2096c5838e29615c150a0904ac66a8c4feda4ab9aff6382d9ad2697b0610f791",
+      "domain": "club-tasks"
+    },
+    {
+      "version": "20270129004835",
+      "filename": "20270129004835_club_work_chat_v1.sql",
+      "sha256": "8edc88982a813e1a729ecec237ebdee0cea1be36d0585de2666770b24888bd32",
+      "domain": "club-work-chat"
+    },
+    {
       "version": "20270129004840",
       "filename": "20270129004840_booking_support_image_v1.sql",
       "sha256": "104de95c93e270a4bb3c2a0d271949bf91d781c4bc63765746f6043a0971523e",
@@ -10337,6 +10349,30 @@
       "filename": "20270129004842_booking_seen_v1.sql",
       "sha256": "0bb4a34c51725b9a650f4d4f4856936f69c480dc38f4c6f190e7dbe52645edee",
       "domain": "booking-read-receipts"
+    },
+    {
+      "version": "20270129004848",
+      "filename": "20270129004848_task_recipient_v2.sql",
+      "sha256": "a850208fcbfcc28be2bfdaa45f715e33744789c6e0e7c98927796505fb1f5640",
+      "domain": "task-recipient"
+    },
+    {
+      "version": "20270129004851",
+      "filename": "20270129004851_club_access_retirement_v1.sql",
+      "sha256": "3287fad3ee58ab48fd3fc5c5bd8ffb4ce979408c2c180bb289eb4048a126cecf",
+      "domain": "club-access-retirement"
+    },
+    {
+      "version": "20270129004852",
+      "filename": "20270129004852_task_history_v1.sql",
+      "sha256": "4b1776ad851a4255cfd72cce5500e011cf4d193b3446fbbd0faf4783f027fa2a",
+      "domain": "task-history"
+    },
+    {
+      "version": "20270129004853",
+      "filename": "20270129004853_work_read_sync_v1.sql",
+      "sha256": "8ea40b5d611f82f53623df89c9040db235be9cee52125c779ec5d914364d39af",
+      "domain": "work-read-sync"
     }
   ],
   "floorActiveAllowlist": [
