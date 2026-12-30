@@ -34,13 +34,14 @@ export async function staffFood({ root, sql, dir, asUser, foodLedger }) {
   const require = createRequire(import.meta.url);
   const config = require("tailwindcss/loadConfig")(join(root,"tailwind.config.ts"));
   config.content = ["src/components/CustomerSupport.tsx","src/components/fnb/OrderEntryPanel.tsx",
-    "src/ops/digest/OwnerSupportDayFoodSales.tsx","src/components/ui/{button,card,input,select,label}.tsx"];
+    "src/ops/digest/OwnerSupportDayFoodSales.tsx","src/ops/digest/OwnerSupportDayPeriod.tsx","src/components/ui/{button,card,input,select,label}.tsx"];
   const css = await require("postcss")([require("tailwindcss")(config)])
     .process(readFileSync("src/index.css","utf8"),{from:"src/index.css"});
   const bundle = await build({
     stdin:{resolveDir:root,loader:"tsx",contents:`
       import {createRoot} from "react-dom/client";
       import {TicketConsent} from "./src/components/CustomerSupport";
+      import Period from "./src/ops/digest/OwnerSupportDayPeriod";
       import FoodSales from "./src/ops/digest/OwnerSupportDayFoodSales";
       import {fnbCreateWrite} from "./src/lib/fnbCreateIntent";
       import {supabase} from "@/integrations/supabase/client";
@@ -56,6 +57,7 @@ export async function staffFood({ root, sql, dir, asUser, foodLedger }) {
         }}/>
       </QueryClientProvider>);
       window.showTicket = () => root.render(<TicketConsent club="${club}" binding="${binding}"/>);
+      window.showPeriod = day => root.render(<Period club="${club}" day={day}/>);
       window.showReport = async args => {
         const {data,error} = await supabase.rpc("assistant_support_version",args);
         if (error) throw Error(error.code);
@@ -123,7 +125,7 @@ export async function staffFood({ root, sql, dir, asUser, foodLedger }) {
     assert.equal(args.p_player_ref,guest);
     assert.equal(args.p_table_ref,table);
     assert.deepEqual(args.p_lines,[{menu_item_id:menu,qty:2}]);
-    const owner=await screen(proprietor,820,["assistant_support_version"]);
+    const owner=await screen(proprietor,820,["assistant_support_version","assistant_owner_period"]);
     const created=await rpc(staff,name,args);
     const order=created.order_id;
     assert.equal(created.subtotal_vnd,30000);
@@ -151,7 +153,8 @@ export async function staffFood({ root, sql, dir, asUser, foodLedger }) {
       const day=sql(`INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
         SELECT '${club}',${windowStart ? "(lo AT TIME ZONE 'Asia/Ho_Chi_Minh')::date" : "current_date"},${revision},
           jsonb_build_object('start',lo,'endExclusive',lo+interval '${windowStart ? "24 hours" : "2 hours"}',
-            'timezone','Asia/Ho_Chi_Minh','revision',${revision})
+            'timezone','Asia/Ho_Chi_Minh','revision',${revision},
+            'day',${windowStart ? "(lo AT TIME ZONE 'Asia/Ho_Chi_Minh')::date" : "current_date"})
         FROM (SELECT ${windowStart ?? "now()-interval '1 hour'"} AS lo) bounds
         RETURNING business_day`);
       return {p_club:club,p_day:day,p_revision:revision};
@@ -298,6 +301,25 @@ async function checkBalances({sql,club,proprietor,staff,guest,table,menu,order,t
   console.log("PASS signed owner F&B delivery totals match frozen native receipts across the cutoff");
   console.log("PASS separate native sales, same-window cancellation, prior sale reversal at cutoff, retry, denied actors and immutable versions");
 
+  const period = {p_club:club,p_day:later.p_day,p_period:"from:"+earlier.p_day};
+  const endpoint="assistant_owner_period";
+  for(const actor of [guest,staff]) assert.equal((await call(actor,endpoint,period)).status,403);
+  const both=await rpc(proprietor,endpoint,period);
+  assert.deepEqual(both.sources,[{day:earlier.p_day,revision:1},{day:later.p_day,revision:1}]);
+  assert.ok(both.metrics);
+  const zero={sales:0,reversals:0,priorPeriodReversals:0,afterCancellations:0};
+  assert.deepEqual(both.foodRevenue,{
+    bot:{...zero,sales:15000,reversals:15000},assisted:{...zero,sales:30000,reversals:30000},
+  });
+  const single=await rpc(proprietor,endpoint,{...period,p_period:"from:"+later.p_day});
+  assert.deepEqual(single.foodRevenue,{
+    bot:{...zero,reversals:15000,priorPeriodReversals:15000,afterCancellations:-15000},assisted:zero,
+  });
+  const nextDay=sql("SELECT date '"+later.p_day+"'+1");
+  assert.equal((await rpc(proprietor,endpoint,{...period,p_day:nextDay})).foodRevenue,undefined);
+  assert.deepEqual(await rpc(proprietor,endpoint,period),both);
+  console.log("PASS F&B same-period and prior-period cancellations, missing day, replay and owner scope");
+
   const botBlock=owner.getByText("Doanh thu F&B từ đơn bot tạo",{exact:true}).locator("..");
   const staffBlock=owner.getByText("Doanh thu F&B từ đơn nhân viên tạo có AI hỗ trợ",{exact:true}).locator("..");
   async function show(scope,block,balance,ids) {
@@ -325,5 +347,24 @@ async function checkBalances({sql,club,proprietor,staff,guest,table,menu,order,t
     assert.ok(!(await owner.locator("body").innerText()).includes(staffCancel));
     await owner.screenshot({path:join(dir,"prior-period-"+width+".png"),fullPage:true});
     console.log("PASS browser receipt sources and balances",width);
+    await owner.evaluate(day=>window.showPeriod(day),later.p_day);
+    await owner.getByText("Tổng hợp CSKH theo kỳ",{exact:true}).click();
+    const from=owner.getByLabel("Từ ngày",{exact:true});
+    const load=owner.getByText("Xem kỳ đã chọn",{exact:true});
+    const panel=owner.getByRole("region",{name:"Doanh thu F&B theo kỳ"});
+    await from.fill(earlier.p_day);
+    await load.click();
+    await panel.getByText("Đã thu · 15.000 ₫",{exact:true}).waitFor();
+    await panel.getByText("Giảm trừ do hủy · 30.000 ₫",{exact:true}).waitFor();
+    assert.equal(await panel.getByText("Sau giảm trừ · 0 ₫",{exact:true}).count(),2);
+    assert.equal(await panel.getByText("Đã thu trước kỳ · 0 ₫",{exact:true}).count(),2);
+    assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+    await panel.screenshot({path:join(dir,"food-range-"+width+".png")});
+    await from.fill(later.p_day);
+    await load.click();
+    await panel.getByText("Sau giảm trừ · -15.000 ₫",{exact:true}).waitFor();
+    await panel.getByText("Đã thu trước kỳ · 15.000 ₫",{exact:true}).waitFor();
+    await panel.screenshot({path:join(dir,"food-single-"+width+".png")});
+    console.log("PASS browser F&B two-day and one-day totals",width);
   }
 }

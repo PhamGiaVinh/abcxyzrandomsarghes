@@ -13,6 +13,28 @@ function open(data:unknown) {
   fireEvent.click(screen.getByText("Tổng hợp CSKH theo kỳ"));
   fireEvent.click(screen.getByText("Từ thứ Hai"));
 }
+const bot={sales:15000,reversals:30000,priorPeriodReversals:15000,afterCancellations:-15000};
+const assisted={sales:30000,reversals:30000,priorPeriodReversals:0,afterCancellations:0};
+it("shows signed revenue separately by attribution and links the exact revisions",async()=>{
+  open({...report,foodRevenue:{bot,assisted}});
+  const panel=await screen.findByRole("region",{name:"Doanh thu F&B theo kỳ"});
+  expect(panel.textContent).toContain("Bot tạo");
+  expect(panel.textContent).toContain("Sau giảm trừ · -15.000 ₫");
+  expect(panel.textContent).toContain("Đã thu trước kỳ · 15.000 ₫");
+  expect(panel.textContent).toContain("Nhân viên tạo có AI hỗ trợ");
+  expect(panel.textContent).toContain("Sau giảm trừ · 0 ₫");
+  expect(screen.getByText("01/12/2026 · Bản 2").getAttribute("href")).toContain("supportRevision=2");
+});
+it.each([undefined,{bot},{bot:{...bot,priorPeriodReversals:0},assisted},
+  {bot,assisted:{...assisted,afterCancellations:1}},{bot:{...bot,sales:-1},assisted},
+  {bot,assisted:{...assisted,priorPeriodReversals:30001}},
+])("keeps service metrics when period F&B is incomplete %#",async foodRevenue=>{
+  open({...report,foodRevenue});
+  await screen.findByText("Chưa đủ chứng từ để đối soát F&B cho cả kỳ.");
+  expect(screen.queryByText(/Sau giảm trừ/)).toBeNull();
+  expect(screen.getByText("Đơn xe đã xác nhận")).toBeTruthy();
+});
+
 it("distinguishes absent metrics and a measured zero",async()=>{
   open(report);
   await screen.findByText("Chưa có dữ liệu");

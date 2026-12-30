@@ -1058,6 +1058,11 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       console.log("PASS period deduplication matches daily receipts",width);
+      const revenuePanel=page.getByRole("region",{name:"Doanh thu F&B theo kỳ"});
+      await revenuePanel.waitFor();
+      assert.equal(await revenuePanel.getByText("Sau giảm trừ · 0 ₫",{exact:true}).count(),2);
+      assert.equal(await revenuePanel.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+      console.log("PASS compiled zero F&B period and scoped receipts",width);
     }
     denied = true;
     await page.getByRole("button",{name:"Xem hạn phản hồi hiện tại",exact:true}).click();

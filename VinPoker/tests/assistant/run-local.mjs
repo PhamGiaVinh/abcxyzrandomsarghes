@@ -170,6 +170,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const periodFood = next.pop();
+      if (periodFood !== "20270130000062_assistant_period_food.sql") throw Error("Unexpected period food migration");
       const foodReversals = next.pop();
       if (foodReversals !== "20270130000061_assistant_food_reversals.sql") throw Error("Unexpected reversal migration");
       const followupEffort = next.pop();
@@ -373,7 +375,12 @@ try {
       const beforeBreakdown = netDefinition();
       sql("\\i supabase/pending-migrations/" + foodReversals,db);
       console.log(sql("\\i tests/assistant/owner-food-revenue.pg17.sql",db).trim());
+      const periodDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_period(uuid,date,text)'::regprocedure)",db);
+      const beforePeriodFood = periodDefinition();
+      sql("\\i supabase/pending-migrations/" + periodFood,db);
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + periodFood,db);
+        if (periodDefinition() !== beforePeriodFood) throw Error("Period food rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + foodReversals,db);
         if (netDefinition() !== beforeBreakdown) throw Error("Food revenue rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + followupEffort,db);

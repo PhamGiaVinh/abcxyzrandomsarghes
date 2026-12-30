@@ -22,6 +22,7 @@ const intakeSchema = z.object({
 const schema = z.object({
   intake: intakeSchema.optional(),
   served: z.unknown().optional(),
+  foodRevenue: z.unknown().optional(),
   staffReopen7: z.unknown(),
   club: z.string(), period: z.enum(["week","month","range"]), from: z.string().date(), until: z.string().date(),
   sources: z.array(z.object({day:z.string().date(), revision:z.number().int().positive().nullable()})).min(1).max(366),
@@ -34,6 +35,32 @@ const servedSchema = z.object({
   total: measured, supportOnly: measured, lookupOnly: measured, both: measured,
   days: measured, ticket: measured, food: measured, journey: measured,
 });
+const foodGroup=z.object({
+  sales:measured, reversals:measured, priorPeriodReversals:measured,
+  afterCancellations:z.number().int().safe(),
+}).refine(r=>r.reversals>=r.priorPeriodReversals && r.reversals-r.priorPeriodReversals<=r.sales &&
+  r.sales-r.reversals===r.afterCancellations);
+const foodPair=z.object({bot:foodGroup,assisted:foodGroup});
+function PeriodFood({data}:{data:unknown}) {
+  const parsed=foodPair.safeParse(data);
+  if(!parsed.success) return <p className="my-2 text-sm">Chưa đủ chứng từ để đối soát F&B cho cả kỳ.</p>;
+  const money=(n:number)=>n.toLocaleString("vi-VN")+" ₫";
+  return <section aria-label="Doanh thu F&B theo kỳ" className="my-3 space-y-2 rounded-xl border border-white/10 p-3">
+    <h4 className="font-semibold">Doanh thu F&B theo kỳ</h4>
+    {(["bot","assisted"] as const).map(key=>{
+      const row=parsed.data[key];
+      return <div key={key} className="border-t border-white/10 pt-2 text-sm tabular-nums">
+        <h5 className="font-medium">{key==="bot"?"Bot tạo":"Nhân viên tạo có AI hỗ trợ"}</h5>
+        <p>Đã thu · {money(row.sales)}</p>
+        <p>Giảm trừ do hủy · {money(row.reversals)}</p>
+        <p className="pl-3 text-white/75">Đã thu trước kỳ · {money(row.priorPeriodReversals)}</p>
+        <p className="font-semibold">Sau giảm trừ · {money(row.afterCancellations)}</p>
+      </div>;
+    })}
+    <p className="text-sm text-white/75">Tính theo ngày thu và hủy. Khoản đã thu trước kỳ nằm trong số giảm trừ. Hoàn tiền cần chứng từ riêng. Xem mã đơn trong Nguồn theo ngày.</p>
+  </section>;
+}
+
 function Served({data,contacts,days}:{data:unknown;contacts:number|null;days:number}) {
   const value = servedSchema.safeParse(data);
   const missing = <p className="my-2 text-sm">Chưa đủ dữ liệu để đối chiếu tài khoản đã có phản hồi.</p>;
@@ -174,6 +201,7 @@ export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;d
       {report.metrics && (report.intake ? <Intake data={report.intake}/> :
         <p className="my-2 text-sm">Chưa đủ dữ liệu để tính yêu cầu độc lập qua Telegram cho cả kỳ.</p>)}
       {report.metrics && <StaffReopen data={report.staffReopen7}/>}
+      {report.metrics && <PeriodFood data={report.foodRevenue}/>}
       {report.metrics ? <dl>{keys.map(k=><div key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-white/10 py-2">
         <dt>{labels[k]}</dt><dd>{report.metrics?.[k]?.toLocaleString("vi-VN") ?? "Chưa có dữ liệu"}</dd>
       </div>)}</dl> : <p className="max-h-44 overflow-auto text-amber-200">{missing.length

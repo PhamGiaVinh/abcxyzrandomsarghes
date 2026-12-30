@@ -22,11 +22,32 @@ ALTER TABLE public.assistant_support_cases ADD COLUMN closed_for_relink boolean 
 \i supabase/pending-migrations/20270130000015_assistant_lookup_receipts.sql
 \i supabase/pending-migrations/20270130000016_assistant_telegram_served.sql
 \i supabase/pending-migrations/20270130000020_assistant_period_served.sql
+\i supabase/pending-migrations/20270130000055_assistant_owner_food_revenue.sql
+\i supabase/pending-migrations/20270130000061_assistant_food_reversals.sql
+\i supabase/pending-migrations/20270130000062_assistant_period_food.sql
 -- Inject frozen daily evidence after collection in this disposable database only.
 -- The production collection trigger has its own coverage in followup.pg17.sql.
 CREATE FUNCTION pg_temp.period_sample() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE root_id uuid:='82000000-0000-4000-8000-000000000001';
 BEGIN
+ -- Frozen receipt on Tuesday, reversed on Wednesday. Revision one has
+ -- an inconsistent payment. Thursday repeats the reversal.
+ DECLARE empty_group jsonb:='{"review":[],"sources":[],"sales":0,"reversals":0,"priorPeriodReversals":0,"afterCancellations":0}';
+   item jsonb:='{"order":"83000000-0000-4000-8000-000000000001","payment":"83000000-0000-4000-8000-000000000002","sale":true,"amount":15000,"cancel":null}';
+ BEGIN
+   NEW.report:=NEW.report||jsonb_build_object('foodSales',empty_group,'assistedFoodSales',empty_group);
+   IF NEW.business_day='2024-04-30' THEN
+     IF NEW.revision=1 THEN item:=item||jsonb_build_object('payment',gen_random_uuid()); END IF;
+     NEW.report:=jsonb_set(NEW.report,'{foodSales}',empty_group||jsonb_build_object(
+       'sources',jsonb_build_array(item),'sales',15000,'afterCancellations',15000));
+   ELSIF NEW.business_day IN ('2024-05-01','2024-05-02') THEN
+     item:=item||jsonb_build_object('sale',false,'cancel',gen_random_uuid());
+     NEW.report:=jsonb_set(NEW.report,'{foodSales}',empty_group||jsonb_build_object(
+       'sources',jsonb_build_array(item),'reversals',15000,'priorPeriodReversals',15000,'afterCancellations',-15000));
+   ELSE
+     IF NEW.business_day='2024-05-03' THEN NEW.report:=NEW.report-'foodSales'; END IF;
+   END IF;
+ END;
  IF NEW.business_day='2024-04-30' AND NEW.revision=2 THEN
    NEW.report:=NEW.report||jsonb_build_object('staffReopen7',jsonb_build_object(
      'eligible',jsonb_build_array(root_id),'reopened',jsonb_build_object(root_id,gen_random_uuid()),
@@ -82,6 +103,7 @@ BEGIN
  PERFORM public.assistant_owner_support(a,d-1);
  r:=public.assistant_owner_period(a,d,'week');
  IF r->'staffReopen7' IS DISTINCT FROM '{"eligible":2,"reopened":0,"unobserved":0}'::jsonb THEN RAISE EXCEPTION 'missing weekly observation'; END IF;
+ IF r ? 'foodRevenue' THEN RAISE EXCEPTION 'mismatched payment in original revision'; END IF;
  IF r#>>'{intake,open}' IS DISTINCT FROM '3' THEN RAISE EXCEPTION 'missing weekly intake'; END IF;
  RESET ROLE;
  -- Late evidence enters only the corrected revision of Tuesday.
@@ -95,6 +117,10 @@ BEGIN
  IF public.assistant_owner_period(a,d-1,'from:2024-04-30') ? 'served' THEN RAISE EXCEPTION 'missing receipts'; END IF;
  PERFORM public.assistant_correct_support_day(a,d-1,1,gen_random_uuid(),'source_fix');
  r:=public.assistant_owner_period(a,d,'week');
+ IF r#>'{foodRevenue,bot}' IS DISTINCT FROM '{"sales":15000,"reversals":15000,"priorPeriodReversals":0,"afterCancellations":0}'::jsonb
+ OR public.assistant_owner_period(a,d,'month')#>'{foodRevenue,bot}' IS DISTINCT FROM
+ '{"sales":0,"reversals":15000,"priorPeriodReversals":15000,"afterCancellations":-15000}'::jsonb
+ THEN RAISE EXCEPTION 'week vs month cancellation or revision'; END IF;
  IF r->>'from' IS DISTINCT FROM '2024-04-29' OR r#>>'{sources,1,revision}' IS DISTINCT FROM '2'
  OR r#>>'{metrics,contacts}' IS DISTINCT FROM '2' OR r#>>'{metrics,answers}' IS DISTINCT FROM '3'
  OR r#>'{metrics,rooms}' IS DISTINCT FROM 'null'::jsonb OR r#>>'{metrics,opened}' IS DISTINCT FROM '0'
@@ -156,6 +182,10 @@ BEGIN
  OR public.assistant_queue_counts(r||'{"standaloneCases":{}}') ? 'intakeTotal'
  OR public.assistant_queue_counts(jsonb_set(r,'{activity,unconfirmed}','["998:42"]')) ? 'intakeTotal'
  THEN RAISE EXCEPTION 'empty and incomplete daily evidence conflated'; END IF;
+ SET LOCAL ROLE authenticated;
+ IF public.assistant_owner_period(a,d+1,'week') ? 'foodRevenue'
+ THEN RAISE EXCEPTION 'duplicate cancellation'; END IF;
+ RESET ROLE;
  -- An untracked answer is not evidence for a zero.
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id)
  VALUES('998:3',a,51,'vi','[{"id":"hours","version":1}]',false,'accepted',lo+interval '2 days',lo+interval '49 hours',121);
@@ -167,6 +197,10 @@ BEGIN
  r:=public.assistant_owner_period(a,d+2,'month');
  IF r ? 'staffReopen7' OR r ? 'intake' OR r#>>'{metrics,answers}' IS DISTINCT FROM '2' THEN RAISE EXCEPTION 'unknown day'; END IF;
  RESET ROLE;
+ SET LOCAL ROLE authenticated;
+ IF public.assistant_owner_period(a,d+2,'from:2024-05-03') ? 'foodRevenue'
+ THEN RAISE EXCEPTION 'missing legacy group'; END IF;
+ RESET ROLE;
  UPDATE public.club_settings SET timezone='Asia/Kathmandu' WHERE club_id=a;
  SET LOCAL ROLE authenticated;
  PERFORM public.assistant_owner_support(a,d+3);
@@ -176,4 +210,7 @@ BEGIN
  THEN RAISE EXCEPTION 'custom period mixed timezones'; END IF;
 END $$;
 SELECT 'PASS period scope, missing days, repeated account, month boundary, latest revision and timezone drift';
+\i supabase/pending-migrations/ROLLBACK_20270130000062_assistant_period_food.sql
+\i supabase/pending-migrations/ROLLBACK_20270130000061_assistant_food_reversals.sql
+\i supabase/pending-migrations/ROLLBACK_20270130000055_assistant_owner_food_revenue.sql
 \i supabase/pending-migrations/ROLLBACK_20270130000020_assistant_period_served.sql
