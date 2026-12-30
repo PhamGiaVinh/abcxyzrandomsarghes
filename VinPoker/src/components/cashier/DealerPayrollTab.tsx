@@ -194,13 +194,7 @@ const COLUMNS: readonly ColumnDef[] = [
 
 type FilterKey = "all" | "full_time" | "part_time" | "has_adjustments" | "high_ot";
 
-const FILTERS: readonly { key: FilterKey; label: string; danger?: boolean }[] = [
-  { key: "all",             label: "Tất cả" },
-  { key: "full_time",       label: "FT" },
-  { key: "part_time",       label: "PT" },
-  { key: "has_adjustments", label: "Có điều chỉnh" },
-  { key: "high_ot",         label: "OT nhiều", danger: true },
-] as const;
+const FILTERS: readonly FilterKey[] = ["all", "full_time", "part_time", "has_adjustments", "high_ot"];
 
 function passesFilter(
   row: DealerPayrollRow,
@@ -1383,31 +1377,29 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
           {/* Filter pills + search */}
           <div className="flex items-center gap-2 flex-wrap">
             <div className="flex gap-1.5 flex-wrap">
-              {FILTERS.map((f) => {
-                const count = f.key === "all"
+              {FILTERS.map((filter) => {
+                const count = filter === "all"
                   ? displayRows.length
-                  : f.key === "full_time"
+                  : filter === "full_time"
                     ? ftDealers.length
-                    : f.key === "part_time"
+                    : filter === "part_time"
                       ? ptDealers.length
-                      : displayRows.filter((r) => passesFilter(r, f.key, adjustments)).length;
-                const isActive = activeFilter === f.key;
+                      : displayRows.filter((r) => passesFilter(r, filter, adjustments)).length;
+                const isActive = activeFilter === filter;
                 return (
                   <button
-                    key={f.key}
-                    onClick={() => setActiveFilter(f.key)}
-                    className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-full border text-xs transition-colors ${
+                    key={filter}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setActiveFilter(filter)}
+                    className={`inline-flex items-center gap-1.5 min-h-11 max-w-full py-2 px-3 [overflow-wrap:anywhere] rounded-full border text-xs transition-colors ${
                       isActive
-                        ? f.danger
-                          ? "bg-destructive border-destructive text-destructive"
-                          : "bg-foreground border-foreground text-background font-medium"
-                        : f.danger
-                          ? "border-destructive text-destructive hover:bg-destructive"
-                          : "border-border text-muted-foreground hover:text-foreground hover:bg-muted"
+                        ? "bg-foreground border-foreground text-background font-medium"
+                        : "border-border text-foreground hover:bg-muted"
                     }`}
                   >
-                    {f.label}
-                    <span className={`text-[10px] rounded-full px-1.5 ${isActive ? "bg-secondary/30" : "bg-muted"}`}>
+                    {filter === "full_time" ? "FT" : filter === "part_time" ? "PT" : t(`payFilters.${filter}`)}
+                    <span className={`text-[10px] rounded-full px-1.5 ${isActive ? "bg-transparent" : "bg-muted"}`}>
                       {count}
                     </span>
                   </button>
@@ -1415,35 +1407,36 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
               })}
             </div>
             <button
+              type="button"
+              aria-pressed={costRankingOn}
               onClick={() => setCostRankingOn((v) => !v)}
-              className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-full border text-xs transition-colors ${
+              className={`inline-flex items-center gap-1.5 min-h-11 max-w-full py-2 px-3 [overflow-wrap:anywhere] rounded-full border text-xs transition-colors ${
                 costRankingOn
-                  ? "bg-success border-success text-success"
-                  : "border-border text-muted-foreground hover:text-foreground hover:bg-muted"
+                  ? "bg-foreground border-foreground text-background font-medium"
+                  : "border-border text-foreground hover:bg-muted"
               }`}
-              title="Sắp xếp theo thực lãnh cao nhất"
             >
               <TrendingUp className="w-3 h-3" />
-              Chi phí cao nhất
+              {t("payFilters.sort")}
             </button>
             <div className="flex-1" />
-            <div className="relative">
+            <div className="relative w-full min-w-0 sm:w-56">
               <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">⌕</span>
               <input
                 type="text"
-                placeholder="Tìm tên dealer..."
+                placeholder={t("payFilters.search")}
+                aria-label={t("payFilters.search")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-7 w-48 bg-card border border-border rounded-md pl-7 pr-2 text-xs text-white placeholder:text-muted-foreground focus:outline-none focus:border-success"
+                className="min-h-11 w-full bg-card border border-border rounded-md pl-7 pr-2 text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-success"
               />
             </div>
           </div>
 
           {/* Empty state when both sections filtered out */}
           {filteredFt.length === 0 && filteredPt.length === 0 && (
-            <div className="text-center text-muted-foreground text-sm py-8">
-              Không tìm thấy dealer phù hợp
-              {searchQuery && <span className="block text-xs mt-1">Từ khoá: "{searchQuery}"</span>}
+            <div className="text-center text-muted-foreground text-sm py-8" role="status">
+              {t("payFilters.none")}
             </div>
           )}
         </>
@@ -1469,8 +1462,8 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       {!loading && !error && displayRows.length === 0 && (
         <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
           <Calculator className="w-10 h-10 mb-3 opacity-40" />
-          <p className="text-sm">Chưa có dữ liệu lương cho tháng này</p>
-          <p className="text-xs mt-1">Chọn tháng và CLB, rồi nhấn "Làm mới"</p>
+          <p className="text-sm">{t("payFilters.empty")}</p>
+          <p className="text-xs mt-1">{t("payFilters.hint")}</p>
         </div>
       )}
 

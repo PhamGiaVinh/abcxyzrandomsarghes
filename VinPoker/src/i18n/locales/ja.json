@@ -284,6 +284,16 @@
     "voided": "無効",
     "refresh": "更新"
   },
+  "payFilters": {
+    "all": "すべて",
+    "has_adjustments": "調整あり",
+    "high_ot": "残業20時間以上",
+    "sort": "グループ別の手取り額が高い順",
+    "search": "ディーラー名で検索",
+    "none": "該当するディーラーはいません",
+    "empty": "今月の給与データはありません",
+    "hint": "月とクラブを選択して更新してください。"
+  },
   "paySummary": {
     "dealers": "ディーラー数",
     "gross": "総支給額",

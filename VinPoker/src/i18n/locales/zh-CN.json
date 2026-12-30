@@ -284,6 +284,16 @@
     "voided": "已作废",
     "refresh": "刷新"
   },
+  "payFilters": {
+    "all": "全部",
+    "has_adjustments": "有调整",
+    "high_ot": "加班 ≥ 20 小时",
+    "sort": "各组按实发工资从高到低",
+    "search": "按荷官姓名搜索",
+    "none": "未找到匹配的荷官",
+    "empty": "本月暂无工资数据",
+    "hint": "请选择月份和俱乐部，然后刷新。"
+  },
   "paySummary": {
     "dealers": "荷官人数",
     "gross": "应发总额",

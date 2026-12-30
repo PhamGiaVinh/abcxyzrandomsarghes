@@ -284,6 +284,16 @@
     "voided": "Đã hủy",
     "refresh": "Cập nhật"
   },
+  "payFilters": {
+    "all": "Tất cả",
+    "has_adjustments": "Có điều chỉnh",
+    "high_ot": "OT ≥ 20 giờ",
+    "sort": "Thực lãnh cao nhất từng nhóm",
+    "search": "Tìm dealer theo tên",
+    "none": "Không tìm thấy dealer phù hợp",
+    "empty": "Chưa có dữ liệu lương cho tháng này",
+    "hint": "Chọn tháng và CLB rồi làm mới dữ liệu."
+  },
   "paySummary": {
     "dealers": "Tổng dealer",
     "gross": "Tổng lương gộp",

@@ -284,6 +284,16 @@
     "voided": "취소됨",
     "refresh": "새로고침"
   },
+  "payFilters": {
+    "all": "전체",
+    "has_adjustments": "조정 내역 있음",
+    "high_ot": "초과 근무 20시간 이상",
+    "sort": "그룹별 실수령액 높은 순",
+    "search": "딜러 이름으로 검색",
+    "none": "일치하는 딜러가 없습니다",
+    "empty": "이번 달 급여 데이터가 없습니다",
+    "hint": "월과 클럽을 선택한 후 새로고침하세요."
+  },
   "paySummary": {
     "dealers": "딜러 수",
     "gross": "총 급여",
