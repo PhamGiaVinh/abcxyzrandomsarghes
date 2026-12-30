@@ -9,12 +9,14 @@ export function useBookingSeen(
   list: RefObject<HTMLElement>, actor: string | undefined, club: string | undefined,
   chat: string | undefined, messages: readonly unknown[],
 ) {
-  const confirmed = useRef(new Set<string>());
-  useEffect(() => { confirmed.current.clear(); }, [actor, club, chat]);
+  // The reader owns the queue. Pagination and realtime only change which DOM nodes we watch.
+  const syncNodes = useRef<() => void>();
 
   useEffect(() => {
-    if (!personalBookingReads || !actor || !club || !chat || !list.current ||
+    if (!personalBookingReads || !actor || !club || !chat ||
         typeof IntersectionObserver === "undefined") return;
+    const confirmed = new Set<string>();
+    const watched = new Map<string, HTMLElement>();
     let active = true;
     let request: AbortController | undefined;
     let retry: number | undefined;
@@ -32,8 +34,15 @@ export function useBookingSeen(
           p_actor: actor, p_club: club, p_chat: chat, p_messages: ids,
         } as never).abortSignal(controller.signal);
         if (!active) return;
+        if (result.status === 403 || result.error?.code === "42501") {
+          // Retrying a denied batch cannot restore membership. Wait for a new reader scope.
+          active = false;
+          waiting.clear();
+          observe();
+          return;
+        }
         if (result.error || result.data !== true) throw new Error("seen_unverified");
-        ids.forEach(id => { confirmed.current.add(id); waiting.delete(id); });
+        ids.forEach(id => { confirmed.add(id); waiting.delete(id); });
         window.dispatchEvent(new Event("booking-seen"));
       } catch {
         if (active) retry = window.setTimeout(() => { retry = undefined; void send(); }, 15000);
@@ -47,34 +56,52 @@ export function useBookingSeen(
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
         const id = (entry.target as HTMLElement).dataset.bookingIncoming;
-        if (!id || confirmed.current.has(id) || waiting.has(id)) continue;
+        if (!id || watched.get(id) !== entry.target || confirmed.has(id) || waiting.has(id)) continue;
         window.clearTimeout(timers.get(id));
         timers.delete(id);
         if (!ready() || !entry.isIntersecting || entry.intersectionRect.height < Math.max(1, Math.min(48, entry.boundingClientRect.height * 0.5))) continue;
         timers.set(id, window.setTimeout(() => {
           timers.delete(id);
-          if (!ready() || !entry.target.isConnected) return;
+          if (!ready() || watched.get(id) !== entry.target || !entry.target.isConnected) return;
           waiting.add(id);
           if (batch === undefined) batch = window.setTimeout(() => { batch = undefined; void send(); }, 50);
         }, 300));
       }
     }, { threshold: [0, 0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 1] });
     // Default root clips by both the scroll container and the actual screen.
+    const reconcile = () => {
+      const root = list.current;
+      for (const [id, node] of watched) {
+        if (root?.contains(node) && node.dataset.bookingIncoming === id && !confirmed.has(id)) continue;
+        observer.unobserve(node);
+        watched.delete(id);
+        window.clearTimeout(timers.get(id));
+        timers.delete(id);
+      }
+      if (!ready()) return;
+      root?.querySelectorAll<HTMLElement>("[data-booking-incoming]").forEach(node => {
+        const id = node.dataset.bookingIncoming;
+        if (!id || confirmed.has(id) || watched.has(id)) return;
+        watched.set(id, node);
+        observer.observe(node);
+      });
+    };
+    syncNodes.current = reconcile;
     const observe = () => {
+      watched.clear();
       observer.disconnect();
       timers.forEach(timer => window.clearTimeout(timer));
       timers.clear();
       if (!ready()) return;
-      list.current?.querySelectorAll<HTMLElement>("[data-booking-incoming]").forEach(node => {
-        if (!confirmed.current.has(node.dataset.bookingIncoming!)) observer.observe(node);
-      });
+      reconcile();
       void send();
     };
-    observe();
     document.addEventListener("visibilitychange", observe);
     window.addEventListener("online", observe);
     return () => {
       active = false;
+      syncNodes.current = undefined;
+      watched.clear();
       observer.disconnect();
       timers.forEach(timer => window.clearTimeout(timer));
       window.clearTimeout(batch);
@@ -83,5 +110,7 @@ export function useBookingSeen(
       document.removeEventListener("visibilitychange", observe);
       window.removeEventListener("online", observe);
     };
-  }, [list, actor, club, chat, messages]);
+  }, [list, actor, club, chat]);
+
+  useEffect(() => { syncNodes.current?.(); }, [list, actor, club, chat, messages]);
 }

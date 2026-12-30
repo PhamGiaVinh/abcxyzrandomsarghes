@@ -9,10 +9,10 @@ vi.mock("@/lib/featureFlags", () => ({FEATURES:{bookingPersonalReads:true,chatIn
 
 let observe: IntersectionObserverCallback;
 const messages = Array.from({length:61},(_,i)=>String(i));
-function List({chat="chat", actor="agent"}:{chat?:string; actor?:string}) {
+function List({chat="chat", actor="agent", rows=messages}:{chat?:string; actor?:string; rows?:string[]}) {
   const list = useRef<HTMLDivElement>(null);
-  useBookingSeen(list,actor,"club",chat,messages);
-  return <div ref={list}>{messages.map(id=><p key={id} data-booking-incoming={id}>{id}</p>)}</div>;
+  useBookingSeen(list,actor,"club",chat,rows);
+  return <div ref={list}>{rows.map(id=><p key={id} data-booking-incoming={id}>{id}</p>)}</div>;
 }
 function display(ids:string[],height=80) {
   observe(ids.map(id=>({
@@ -24,7 +24,7 @@ beforeEach(()=>{
   vi.useFakeTimers();
   vi.stubGlobal("IntersectionObserver",class {
     constructor(cb:IntersectionObserverCallback){observe=cb;}
-    observe(){} disconnect(){}
+    observe(){} unobserve(){} disconnect(){}
   });
   h.rpc.mockReset().mockReturnValue({abortSignal:h.read});
   h.read.mockReset().mockResolvedValue({data:true,error:null});
@@ -69,4 +69,76 @@ it("cancels an in-flight acknowledgement on navigation",async()=>{
   display(["1"]);await vi.advanceTimersByTimeAsync(500);
   act(()=>view.unmount());
   expect(h.read.mock.calls[0][0].aborted).toBe(true);
+});
+
+it("retains dwell time across live inserts and observes new bubbles",async()=>{
+  const view=render(<List rows={["1"]}/>);
+  display(["1"]);await vi.advanceTimersByTimeAsync(200);
+  view.rerender(<List rows={["1","2"]}/>);
+  display(["2"]);await vi.advanceTimersByTimeAsync(180);
+  expect(h.rpc.mock.calls.map(([,a])=>a.p_messages)).toEqual([["1"]]);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(h.rpc.mock.calls.map(([,a])=>a.p_messages)).toEqual([["1"],["2"]]);
+});
+
+it("keeps an in-flight read when history is prepended and drains the next batch",async()=>{
+  let finish!:(value:unknown)=>void;
+  h.read.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));
+  const view=render(<List rows={["2"]}/>);
+  display(["2"]);await vi.advanceTimersByTimeAsync(400);
+  view.rerender(<List rows={["1","2"]}/>);
+  expect(h.read.mock.calls[0][0].aborted).toBe(false);
+  display(["1","2"]);await vi.advanceTimersByTimeAsync(400);
+  expect(h.rpc).toHaveBeenCalledOnce();
+  finish({data:true});await vi.advanceTimersByTimeAsync(1);
+  expect(h.rpc.mock.calls.map(([,a])=>a.p_messages)).toEqual([["2"],["1"]]);
+});
+
+it("keeps a failed read queued across a refresh but discards it on a reader change",async()=>{
+  h.read.mockResolvedValue({error:{code:"network"}});
+  const view=render(<List rows={["1"]}/>);
+  display(["1"]);await vi.advanceTimersByTimeAsync(400);
+  view.rerender(<List rows={["1","2"]}/>);
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(h.rpc).toHaveBeenCalledTimes(2);
+  expect(h.rpc.mock.calls[1]).toEqual(h.rpc.mock.calls[0]);
+  view.rerender(<List actor="agent-b" rows={["1","2"]}/>);
+  await vi.advanceTimersByTimeAsync(16000);
+  expect(h.rpc).toHaveBeenCalledTimes(2);
+  display(["1"]);await vi.advanceTimersByTimeAsync(400);
+  expect(h.rpc.mock.calls[2][1]).toEqual({p_actor:"agent-b",p_chat:"chat",p_club:"club",p_messages:["1"]});
+});
+
+it("ignores delayed visibility from a replaced bubble and a stale reader",async()=>{
+  const view=render(<List rows={["1"]}/>);
+  const old=document.querySelector("[data-booking-incoming]")!;
+  display(["1"]);await vi.advanceTimersByTimeAsync(200);
+  view.rerender(<List rows={[]}/>);
+  view.rerender(<List rows={["1"]}/>);
+  display(["1"]);
+  observe([{target:old,isIntersecting:false} as IntersectionObserverEntry],{} as IntersectionObserver);
+  await vi.advanceTimersByTimeAsync(400);
+  expect(h.rpc).toHaveBeenCalledOnce();
+  view.rerender(<List actor="agent-b" rows={["1"]}/>);
+  display(["1"]);await vi.advanceTimersByTimeAsync(400);
+  expect(h.rpc.mock.calls.map(([,a])=>a.p_actor)).toEqual(["agent","agent-b"]);
+});
+
+it("stops retries after access is denied and lets a new reader start independently",async()=>{
+  h.read.mockResolvedValueOnce({status:403,error:{code:"42501"}});
+  const seen=vi.fn();
+  window.addEventListener("booking-seen",seen);
+  try {
+    const view=render(<List rows={["1"]}/>);
+    display(["1"]);await vi.advanceTimersByTimeAsync(400);
+    view.rerender(<List rows={["1","2"]}/>);
+    fireEvent(window,new Event("online"));
+    display(["2"]);await vi.advanceTimersByTimeAsync(31000);
+    expect(h.rpc).toHaveBeenCalledOnce();
+    expect(seen).not.toHaveBeenCalled();
+    view.rerender(<List actor="agent-b" rows={["1","2"]}/>);
+    display(["1"]);await vi.advanceTimersByTimeAsync(400);
+    expect(h.rpc.mock.calls.map(([,a])=>a.p_actor)).toEqual(["agent","agent-b"]);
+    expect(seen).toHaveBeenCalledOnce();
+  } finally {window.removeEventListener("booking-seen",seen);}
 });
