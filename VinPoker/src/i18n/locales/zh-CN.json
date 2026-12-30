@@ -1802,6 +1802,8 @@
     "close": "关闭搜索"
   },
   "threadActions": {
+    "removeFile": "移除附件",
+    "retryFile": "未找到消息。保留原文并点发送即可复用已上传的文件，也可以取消待发送的消息。",
     "send": "发送消息",
     "unconfirmed": "尚未确认发送。",
     "check": "重新检查",

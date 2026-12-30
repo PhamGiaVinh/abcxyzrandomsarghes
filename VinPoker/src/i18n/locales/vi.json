@@ -1962,6 +1962,8 @@
     "close": "Đóng tìm kiếm"
   },
   "threadActions": {
+    "removeFile": "Bỏ tệp đính kèm",
+    "retryFile": "Chưa tìm thấy tin. Nhấn gửi để dùng lại tệp đã tải lên và nội dung ban đầu, hoặc hủy lần gửi đang chờ.",
     "send": "Gửi tin nhắn",
     "unconfirmed": "Chưa xác minh được tin đã gửi.",
     "check": "Kiểm tra lại",

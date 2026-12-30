@@ -1962,6 +1962,8 @@
     "close": "Close search"
   },
   "threadActions": {
+    "removeFile": "Remove attachment",
+    "retryFile": "Message not found. Press send to reuse the uploaded file with the original text, or cancel the pending send.",
     "send": "Send message",
     "unconfirmed": "Delivery not confirmed.",
     "check": "Check again",
