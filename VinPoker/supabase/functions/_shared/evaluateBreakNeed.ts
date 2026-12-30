@@ -11,8 +11,6 @@
  *   5. NONE       — no break needed.
  */
 
-import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
-
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface BreakDecision {
@@ -71,6 +69,22 @@ interface OvertimeAssignmentRow {
 
 // ─── evaluateBreakNeed ────────────────────────────────────────────────────────
 
+export class BreakEvidenceUnavailable extends Error {
+  constructor() {
+    super("break_evidence_unavailable");
+  }
+}
+
+async function readEvidence<T>(query: PromiseLike<{ data: T | null; error?: unknown }>): Promise<T | null> {
+  try {
+    const { data, error } = await query;
+    if (!error) return data;
+  } catch {
+    // Network failure and a rejected PostgREST read both leave this decision unresolved.
+  }
+  throw new BreakEvidenceUnavailable();
+}
+
 export async function evaluateBreakNeed(
   admin: SupabaseAdmin,
   attendanceId: string,
@@ -80,81 +94,76 @@ export async function evaluateBreakNeed(
   const minWork = options.minWorkMinutes ?? DEFAULT_MIN_WORK;
   const clubDealerIds = options.clubDealerIds ?? [];
 
-  const { data: attendance } = await admin
+  const attendance = await readEvidence<AttendanceBreakEvalRow>(admin
     .from("dealer_attendance")
     .select("priority_break_flag, dealer_id")
     .eq("id", attendanceId)
-    .single() as unknown as { data: AttendanceBreakEvalRow | null };
+    .single());
 
-  if (!attendance) {
-    return { shouldBreak: false, reason: "none", workedMinutes: 0 };
-  }
+  if (!attendance?.dealer_id) throw new BreakEvidenceUnavailable();
 
-  const { data: shiftMetrics } = await admin
+  const shiftMetrics = await readEvidence<ShiftMetricsRow>(admin
     .from("dealer_shift_metrics")
     .select("minutes_since_rest, total_break_minutes, total_worked_minutes")
     .eq("attendance_id", attendanceId)
-    .maybeSingle() as unknown as { data: ShiftMetricsRow | null };
+    .maybeSingle());
 
   let worked = 0;
   if (shiftMetrics) {
-    worked = shiftMetrics.minutes_since_rest ?? 0;
+    if (shiftMetrics.minutes_since_rest == null) throw new BreakEvidenceUnavailable();
+    worked = shiftMetrics.minutes_since_rest;
   } else {
     // Tier 2: dealer_attendance.worked_minutes_since_last_break
-    const { data: att } = await admin
+    const att = await readEvidence<AttendanceWorkRow>(admin
       .from("dealer_attendance")
       .select("worked_minutes_since_last_break, check_in_time")
       .eq("id", attendanceId)
-      .single() as unknown as { data: AttendanceWorkRow | null };
+      .single());
 
-    if (att?.worked_minutes_since_last_break != null) {
+    if (!att) throw new BreakEvidenceUnavailable();
+    if (att.worked_minutes_since_last_break != null) {
       worked = att.worked_minutes_since_last_break;
     } else {
       // Tier 3: Compute from dealer_breaks + check_in_time
       let baseline: Date | null = null;
-      const { data: currentAssignment } = await admin
+      const currentAssignment = await readEvidence<AssignmentIdRow>(admin
         .from("dealer_assignments")
         .select("id")
         .eq("attendance_id", attendanceId)
         .eq("status", "assigned")
-        .maybeSingle() as unknown as { data: AssignmentIdRow | null };
+        .maybeSingle());
 
       if (currentAssignment) {
-        const { data: lastBreak } = await admin
+        const lastBreak = await readEvidence<BreakEndRow>(admin
           .from("dealer_breaks")
           .select("break_end")
           .eq("assignment_id", currentAssignment.id)
           .not("break_end", "is", null)
           .order("break_end", { ascending: false })
           .limit(1)
-          .maybeSingle() as unknown as { data: BreakEndRow | null };
+          .maybeSingle());
         if (lastBreak?.break_end) baseline = new Date(lastBreak.break_end);
       }
 
       if (!baseline) {
-        const { data: lastAttendanceBreak } = await admin
+        const lastAttendanceBreak = await readEvidence<BreakEndRow>(admin
           .from("dealer_breaks")
           .select("break_end")
           .eq("attendance_id", attendanceId)
           .not("break_end", "is", null)
           .order("break_end", { ascending: false })
           .limit(1)
-          .maybeSingle() as unknown as { data: BreakEndRow | null };
+          .maybeSingle());
         if (lastAttendanceBreak?.break_end) baseline = new Date(lastAttendanceBreak.break_end);
       }
 
       if (!baseline && att?.check_in_time) baseline = new Date(att.check_in_time);
 
-      worked = baseline
-        ? Math.floor((Date.now() - baseline.getTime()) / 60_000)
-        : 0;
-
-      console.warn(
-        `[evaluateBreakNeed] Tier 3 fallback for ${attendanceId}: worked=${worked}min ` +
-        `(from ${baseline ? 'timestamps' : 'zero'})`
-      );
+      if (!baseline) throw new BreakEvidenceUnavailable();
+      worked = Math.floor((Date.now() - baseline.getTime()) / 60_000);
     }
   }
+  if (!Number.isFinite(worked) || worked < 0) throw new BreakEvidenceUnavailable();
   const metrics = shiftMetrics;
 
   // ── Rule 1: MANDATORY ────────────────────────────────────────────────────
@@ -173,13 +182,14 @@ export async function evaluateBreakNeed(
   // If the dealer's break ratio is significantly below the club average,
   // they should go to break to maintain fairness across the shift.
   if (worked >= minWork && options.clubId) {
-    const { data: allMetrics } = await admin
+    const allMetrics = await readEvidence<ClubMetricRow[]>(admin
       .from("dealer_shift_metrics")
       .select("total_worked_minutes, total_break_minutes")
-      .eq("club_id", options.clubId) as unknown as { data: ClubMetricRow[] | null };
+      .eq("club_id", options.clubId));
 
-    const totalWorked = (allMetrics ?? []).reduce((s: number, m) => s + (m.total_worked_minutes ?? 0), 0);
-    const totalBreak = (allMetrics ?? []).reduce((s: number, m) => s + (m.total_break_minutes ?? 0), 0);
+    if (!allMetrics) throw new BreakEvidenceUnavailable();
+    const totalWorked = allMetrics.reduce((s: number, m) => s + (m.total_worked_minutes ?? 0), 0);
+    const totalBreak = allMetrics.reduce((s: number, m) => s + (m.total_break_minutes ?? 0), 0);
     const avgBreakRatio = totalWorked > 0 ? totalBreak / totalWorked : 0.15;
 
     const thisDealerBreak = metrics?.total_break_minutes ?? 0;
@@ -200,25 +210,26 @@ export async function evaluateBreakNeed(
     if (options.availableDealerCount !== undefined) {
       poolEmpty = options.availableDealerCount === 0;
     } else if (options.clubId && clubDealerIds.length > 0) {
-      const { count } = await admin
+      const { count, error } = await Promise.resolve(admin
         .from("dealer_attendance")
         .select("id", { head: true, count: "exact" })
         .in("dealer_id", clubDealerIds)
         .eq("current_state", "available")
-        .eq("status", "checked_in");
-      poolEmpty = (count ?? 0) === 0;
+        .eq("status", "checked_in")).catch(() => { throw new BreakEvidenceUnavailable(); });
+      if (error || count == null) throw new BreakEvidenceUnavailable();
+      poolEmpty = count === 0;
     } else if (options.clubId) {
       poolEmpty = true;
     }
 
     if (poolEmpty) {
       // Check how long this dealer has been OT (if at all)
-      const { data: assignment } = await admin
+      const assignment = await readEvidence<OvertimeAssignmentRow>(admin
         .from("dealer_assignments")
         .select("overtime_started_at")
         .eq("attendance_id", attendanceId)
         .eq("status", "assigned")
-        .maybeSingle() as unknown as { data: OvertimeAssignmentRow | null };
+        .maybeSingle());
 
       const otMinutes = assignment?.overtime_started_at
         ? Math.floor((Date.now() - new Date(assignment.overtime_started_at as string).getTime()) / 60_000)
