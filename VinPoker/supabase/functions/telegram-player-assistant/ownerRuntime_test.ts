@@ -499,6 +499,30 @@ Deno.test("Owner keeps tournament start cohorts separate from daily orders and w
   }
 });
 
+Deno.test("Owner distinguishes cancelled sales from no receipts and isolates prior-period deductions", async () => {
+  const bot = { sales:0, reversals:15000, priorPeriodReversals:15000 };
+  const assisted = { sales:30000, reversals:30000, priorPeriodReversals:0 };
+  for (const breakdown of [
+    { bot, assisted }, null, { bot }, { bot:{...bot,sales:1}, assisted },
+    { bot:{...bot,priorPeriodReversals:1}, assisted },
+    { bot:{...bot,priorPeriodReversals:15001}, assisted },
+    { bot, assisted:{...assisted,sales:-1,reversals:-1} },
+    { bot, assisted:{...assisted,sales:"30000"} },
+  ]) {
+    const f=fixture("ok",{foodRevenue:{bot:-15000,assisted:0,breakdown}});
+    f.enable();
+    await f.runtime.dispatch();
+    const text=f.sends[0];
+    if (breakdown?.bot===bot && breakdown?.assisted===assisted) {
+      for (const line of [
+        "Bot tạo · Thu 0 ₫ · Hủy 15.000 ₫ · Trong đó thu kỳ trước 15.000 ₫ · Còn −15.000 ₫",
+        "Nhân viên tạo có AI hỗ trợ · Thu 30.000 ₫ · Hủy 30.000 ₫ · Trong đó thu kỳ trước 0 ₫ · Còn 0 ₫",
+        "Hủy đơn chưa xác nhận đã hoàn tiền",
+      ]) if (!text.includes(line)) throw Error("missing cancellation breakdown");
+    } else if (!text.includes("Chưa có số đối soát") || text.includes("15.000 ₫")) throw Error("invalid breakdown");
+  }
+});
+
 Deno.test("Owner reports separate signed F&B receipts after cancellations only for a complete pair", async () => {
   for (const [foodRevenue, expected] of [
     [{ bot: -40000, assisted: 130000 }, "Bot tạo −40.000 ₫ · Nhân viên tạo có AI hỗ trợ 130.000 ₫"],

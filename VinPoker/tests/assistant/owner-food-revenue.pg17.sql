@@ -3,6 +3,7 @@ DECLARE b jsonb; a jsonb; v jsonb; invalid jsonb; actor text;
 BEGIN
  FOREACH actor IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
    IF has_function_privilege(actor,'public.assistant_owner_food_revenue(jsonb)','EXECUTE')
+   OR has_function_privilege(actor,'public.assistant_food_net_before_breakdown(jsonb)','EXECUTE')
    OR has_function_privilege(actor,'public.assistant_claim_before_food_revenue(uuid,bigint)','EXECUTE')
    OR has_function_privilege(actor,'public.assistant_owner_claim(uuid,bigint)','EXECUTE')<>(actor='service_role')
    THEN RAISE EXCEPTION 'owner food claim grants'; END IF;
@@ -16,7 +17,9 @@ BEGIN
       'sales',0,'reversals',40000,'priorPeriodReversals',40000,'afterCancellations',-40000),
    'assistedFoodSales',jsonb_build_object('review','[]'::jsonb,'sources',jsonb_build_array(a),
       'sales',130000,'reversals',0,'priorPeriodReversals',0,'afterCancellations',130000));
- IF public.assistant_owner_food_revenue(v) IS DISTINCT FROM '{"bot":-40000,"assisted":130000}'::jsonb
+ IF public.assistant_owner_food_revenue(v) IS DISTINCT FROM '{"bot":-40000,"assisted":130000,
+   "breakdown":{"bot":{"sales":0,"reversals":40000,"priorPeriodReversals":40000},
+   "assisted":{"sales":130000,"reversals":0,"priorPeriodReversals":0}}}'::jsonb
  THEN RAISE EXCEPTION 'signed food receipts'; END IF;
  FOREACH invalid IN ARRAY ARRAY[
    v-'foodSales',v-'assistedFoodSales',v#-'{foodSales,afterCancellations}',

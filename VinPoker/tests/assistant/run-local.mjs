@@ -170,6 +170,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const foodReversals = next.pop();
+      if (foodReversals !== "20270130000061_assistant_food_reversals.sql") throw Error("Unexpected reversal migration");
       const followupEffort = next.pop();
       if (followupEffort !== "20270130000060_assistant_followup_effort.sql") throw Error("Unexpected follow-up migration");
       const chatDay = next.pop();
@@ -350,7 +352,7 @@ try {
       sql("\\i supabase/pending-migrations/" + individual,db);
       const beforeRevenue = claimDefinition();
       sql("\\i supabase/pending-migrations/" + foodRevenue,db);
-      console.log(sql("\\i tests/assistant/owner-food-revenue.pg17.sql",db).trim());
+
       const beforeCohort = claimDefinition();
       sql("\\i supabase/pending-migrations/" + tourCohort,db);
       console.log(sql("\\i tests/assistant/owner-tour-cohort.pg17.sql",db).trim());
@@ -367,7 +369,13 @@ try {
       sql("\\i supabase/pending-migrations/" + followupEffort,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
       checkToolCatalog(query => sql(query, db));
+      const netDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_food_revenue(jsonb)'::regprocedure)",db);
+      const beforeBreakdown = netDefinition();
+      sql("\\i supabase/pending-migrations/" + foodReversals,db);
+      console.log(sql("\\i tests/assistant/owner-food-revenue.pg17.sql",db).trim());
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + foodReversals,db);
+        if (netDefinition() !== beforeBreakdown) throw Error("Food revenue rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + followupEffort,db);
         if (claimDefinition() !== beforeFollowup || workDefinition() !== beforeWork) throw Error("Follow-up effort rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + chatDay,db);

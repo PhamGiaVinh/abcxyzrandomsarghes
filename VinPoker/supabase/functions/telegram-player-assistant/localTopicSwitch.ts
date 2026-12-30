@@ -592,7 +592,9 @@ if (Deno.args[0] === "service") {
     if (!text.includes("Tra cứu riêng đã ghi nhận · 2 tài khoản VinPoker · Vé 1 · Món 1 · Hành trình 1")) {
       throw Error("missing linked lookup cohort");
     }
-    if (!text.includes("Doanh thu F&B sau giảm trừ do hủy · Bot tạo 0 ₫ · Nhân viên tạo có AI hỗ trợ 0 ₫") ||
+    const emptyFood = " · Thu 0 ₫ · Hủy 0 ₫ · Trong đó thu kỳ trước 0 ₫ · Còn 0 ₫";
+    if (!text.includes("Doanh thu F&B theo nguồn tạo đơn\nBot tạo" + emptyFood +
+      "\nNhân viên tạo có AI hỗ trợ" + emptyFood) ||
       text.includes("Chưa có số đối soát trong bản tin")) throw Error("missing verified F&B totals");
     console.log("PASS owner message includes both verified zero F&B groups");
     if (!text.includes("Qua bot · Giải bắt đầu trong ngày · 0 khách · 0 đăng ký · 0 khách đã đến"))

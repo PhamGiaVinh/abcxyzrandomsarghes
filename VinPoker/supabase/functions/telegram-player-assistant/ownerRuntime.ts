@@ -192,12 +192,7 @@ export function createOwnerRuntime(
         return "Telegram đã nhận phản hồi cho " + total + " tài khoản · Chỉ CSKH " + supportOnly +
           " · Chỉ tra cứu " + lookupOnly + " · Cả hai " + both;
       };
-      const revenue = job.foodRevenue;
-      const money = (v: number) => (v < 0 ? "−" : "") + Math.abs(v).toLocaleString("vi-VN") + " ₫";
-      const contribution = Number.isSafeInteger(revenue?.bot) && Number.isSafeInteger(revenue?.assisted)
-        ? "Doanh thu F&B sau giảm trừ do hủy · Bot tạo " + money(revenue.bot) +
-          " · Nhân viên tạo có AI hỗ trợ " + money(revenue.assisted)
-        : "Đóng góp tài chính · Chưa có số đối soát trong bản tin";
+      const contribution = foodRevenueLine(job.foodRevenue);
       // A prior-day booking can belong to today's tournament. Never divide by today's orders.
       const cohort = job.tourCohort;
       const tourLine = () => {
@@ -653,6 +648,33 @@ export function costLine(
   return label + "Đã đối soát " + row.settled + "/" + row.calls + " lượt · " +
     (row.actual === null ? "Chưa có chi phí xác minh" : usd(row.actual)) +
     (row.held === "0" ? "" : " · Đang giữ " + usd(row.held));
+}
+
+type FoodAmounts = { sales: number; reversals: number; priorPeriodReversals: number };
+function foodRevenueLine(revenue?: {
+  bot: number; assisted: number; breakdown?: { bot: FoodAmounts; assisted: FoodAmounts };
+}) {
+  const missing = "Đóng góp tài chính · Chưa có số đối soát trong bản tin";
+  if (!revenue || !Number.isSafeInteger(revenue.bot) || !Number.isSafeInteger(revenue.assisted)) return missing;
+  const money = (v: number) => (v < 0 ? "−" : "") + Math.abs(v).toLocaleString("vi-VN") + " ₫";
+  const { bot, assisted, breakdown } = revenue;
+  if (breakdown === undefined) {
+    return "Doanh thu F&B sau giảm trừ do hủy · Bot tạo " + money(bot) +
+      " · Nhân viên tạo có AI hỗ trợ " + money(assisted);
+  }
+  const matches = (row: FoodAmounts, net: number) => {
+    if (!row) return false;
+    const { sales, reversals, priorPeriodReversals: prior } = row;
+    return [sales, reversals, prior].every(n => Number.isSafeInteger(n) && n >= 0) &&
+      prior <= reversals && reversals - prior <= sales && sales - reversals === net;
+  };
+  if (!breakdown || !matches(breakdown.bot, bot) || !matches(breakdown.assisted, assisted)) return missing;
+  const line = (row: FoodAmounts, net: number) =>
+    " · Thu " + money(row.sales) + " · Hủy " + money(row.reversals) +
+    " · Trong đó thu kỳ trước " + money(row.priorPeriodReversals) + " · Còn " + money(net);
+  return "Doanh thu F&B theo nguồn tạo đơn\nBot tạo" + line(breakdown.bot, bot) +
+    "\nNhân viên tạo có AI hỗ trợ" + line(breakdown.assisted, assisted) +
+    (breakdown.bot.reversals || breakdown.assisted.reversals ? "\nHủy đơn chưa xác nhận đã hoàn tiền" : "");
 }
 
 export function effortLine(
