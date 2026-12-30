@@ -302,7 +302,7 @@ function MetricCard({ label, value, sub, variant = "default" }: {
   return (
     <div className="bg-card border border-border rounded-lg p-2.5 flex flex-col gap-1 min-w-0">
       <span className="text-[11px] text-muted-foreground uppercase tracking-wider break-words">{label}</span>
-      <span className={`text-base font-semibold ${variantStyles[variant]} break-words`}>{value}</span>
+      <span className={`text-sm sm:text-base tabular-nums font-semibold ${variantStyles[variant]} break-words`}>{value}</span>
       {sub && <span className="text-[10px] text-muted-foreground break-words">{sub}</span>}
     </div>
   );
@@ -378,6 +378,14 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
   // ── Saved payroll state ──────────────────────────────────────────────────
   const [savedPeriodId, setSavedPeriodId] = useState<string | null>(null);
   const [payrollStatus, setPayrollStatus] = useState<string | null>(null);
+  const periodStatusLabel = payrollStatus === "draft" ? t("payPeriod.draft") :
+    payrollStatus === "submitted" ? t("payPeriod.submitted") :
+    payrollStatus === "approved" ? t("payPeriod.approved") :
+    payrollStatus === "rejected" ? t("payPeriod.rejected") :
+    payrollStatus === "locked" ? t("payPeriod.locked") :
+    payrollStatus === "payment_prepared" ? t("payPeriod.payment_prepared") :
+    payrollStatus === "paid" ? t("payPeriod.paid") :
+    payrollStatus === "reconciled" ? t("payPeriod.reconciled") : t("paySummary.unknown");
   const {rights}=usePayrollActions(activeClubId,actorId,savedPeriodId,payrollStatus);
   const maySubmit=!FEATURES.payrollDelegation || rights?.submit===true;
   const mayApprove=FEATURES.payrollDelegation ? rights?.approve===true : !hideApprovalActions;
@@ -1158,7 +1166,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
         {clubs.length > 1 && (
           <Select value={clubFilter} onValueChange={(v) => setClubFilter(v)}>
             <SelectTrigger className="w-48 h-8 text-xs">
-              <SelectValue placeholder="Chọn CLB" />
+              <SelectValue placeholder={t("paySummary.club")} />
             </SelectTrigger>
             <SelectContent>
               {clubs.map((c) => (
@@ -1174,7 +1182,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
           </SelectTrigger>
           <SelectContent>
             {monthOptions.map((o) => (
-              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+              <SelectItem key={o.value} value={o.value}>{t("paySummary.month", { m: o.month, y: o.year })}</SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -1187,13 +1195,13 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
           disabled={loading}
         >
           <RefreshCw className={`w-3.5 h-3.5 mr-1 ${loading ? "animate-spin" : ""}`} />
-          Làm mới
+          {t("paySummary.refresh")}
         </Button>
 
         {displayRows.length > 0 && (
-          <Button size="sm" className="h-8 text-xs bg-success hover:bg-success text-white" onClick={doExport}>
+          <Button size="sm" className="min-h-11 text-xs bg-primary text-primary-foreground" onClick={doExport}>
             <Download className="w-3.5 h-3.5 mr-1" />
-            Xuất Excel
+            {t("paySummary.export")}
           </Button>
         )}
 
@@ -1216,7 +1224,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
         {maySubmit && payrollStatus === "draft" && savedPeriodId && (
           <Button size="sm" className="h-8 text-xs bg-primary hover:bg-primary/90 text-primary-foreground" onClick={handleSave} disabled={saving}>
             {saving ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Save className="w-3.5 h-3.5 mr-1" />}
-            Lưu lại
+            {t("paySummary.resave")}
           </Button>
         )}
 
@@ -1227,8 +1235,8 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
             <span>{displayRows.length} dealer · {period.start} → {period.end}</span>
           )}
           {lastRefreshedAt && (
-            <span className="text-muted-foreground" title="Thời điểm dữ liệu được tải lần cuối">
-              · Cập nhật {lastRefreshedAt.toLocaleTimeString("vi-VN")}
+            <span className="text-muted-foreground" title={t("payPeriod.updated")}>
+              · {t("payPeriod.updated")} {lastRefreshedAt.toLocaleTimeString(payLocale)}
             </span>
           )}
         </div>
@@ -1247,66 +1255,56 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       {displayRows.length > 0 && (
         <>
           {/* ── Owner Finance Summary — số liệu đối chiếu, không thay đổi số lương đã lưu ── */}
-          <div className="border border-border rounded-lg p-3 bg-card/60">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] text-muted-foreground uppercase tracking-wider font-medium">
-                Tổng quan tài chính chủ doanh nghiệp
-              </span>
-              <span className="text-[10px] text-muted-foreground">
-                Số liệu đối chiếu — không thay đổi số lương đã lưu
-              </span>
+          <section aria-label={t("paySummary.title")} className="rounded-xl border border-border bg-card p-3 space-y-3 [overflow-wrap:anywhere]">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold">{t("paySummary.title")}</h3>
+                <p className="text-xs text-muted-foreground">
+                  {savedPeriodId ? t("paySummary.net") : t("paySummary.estimate")}
+                </p>
+                <p className="text-2xl font-semibold tabular-nums text-primary">{formatVND(finance.totalNetVnd)}</p>
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">{t("paySummary.status")}</p>
+                <p className="font-semibold">{!savedPeriodId ? t("paySummary.unsaved") :
+                  payrollStatus === "paid" ? t("paySummary.recorded") : periodStatusLabel}</p>
+                <p className="text-xs text-muted-foreground">{savedPeriodId ? t("paySummary.saved") : t("paySummary.note")}</p>
+              </div>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+            <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,9.75rem),1fr))]">
+              <MetricCard label={`FT · ${finance.ftDealerCount}`} value={formatVND(finance.costByEmploymentType.ftNetVnd)} />
+              <MetricCard label={`PT · ${finance.ptDealerCount}`} value={formatVND(finance.costByEmploymentType.ptNetVnd)} />
               <MetricCard
-                label="Cần chuẩn bị chi trả"
-                value={formatVND(finance.totalNetVnd)}
-                sub={`${finance.dealerCount} dealer · ${currentRange?.label ?? ""}`}
-                variant="success"
-              />
-              <MetricCard
-                label="Trạng thái bảng lương"
-                value={finance.statusLabel}
-                sub={savedPeriodId ? "Đã lưu vào hệ thống" : "Chưa lưu — tạm tính, chưa chốt giờ công"}
-                variant={payrollStatus === "locked" ? "default" : payrollStatus === "approved" ? "success" : "warning"}
-              />
-              <MetricCard
-                label="FT / PT"
-                value={`${formatVNDShort(finance.costByEmploymentType.ftNetVnd)} / ${formatVNDShort(finance.costByEmploymentType.ptNetVnd)}`}
-                sub={`FT: ${finance.ftDealerCount} · PT: ${finance.ptDealerCount}`}
-              />
-              <MetricCard
-                label="Tổng điều chỉnh"
+                label={t("paySummary.adjustments")}
                 value={formatVND(finance.totalAdjustmentsVnd)}
-                sub={`${finance.largeAdjustmentCount} lớn · ${finance.negativeAdjustmentCount} trừ lương`}
+                sub={t("paySummary.counts", { large: finance.largeAdjustmentCount, negative: finance.negativeAdjustmentCount })}
                 variant={finance.negativeAdjustmentCount > 0 ? "warning" : "default"}
               />
-              {finance.adjustmentMismatchVnd !== 0 ? (
-                <MetricCard
-                  label="Chênh lệch điều chỉnh"
-                  value={formatVND(finance.adjustmentMismatchVnd)}
-                  sub="Cần đối chiếu trước khi chi"
-                  variant="danger"
-                />
-              ) : (
-                <MetricCard
-                  label="Chi phí cao nhất"
-                  value={finance.topCostDealers[0]?.dealerName ?? "—"}
-                  sub={finance.topCostDealers[0] ? formatVNDShort(finance.topCostDealers[0].netPayVnd) : ""}
-                />
+              <MetricCard label={t("paySummary.dealers")} value={displayRows.length} />
+              <MetricCard label={t("paySummary.gross")} value={formatVND(totals.totalGross)} />
+              <MetricCard label={t("paySummary.ot")} value={totals.totalOt === 0 ? "0 h" : formatHours(totals.totalOt)}
+                sub={t("paySummary.longOt", { n: highOtCount })} variant={totals.totalOt > 0 ? "danger" : "default"} />
+              {finance.adjustmentMismatchVnd !== 0 && (
+                <MetricCard label={t("paySummary.mismatch")} value={formatVND(finance.adjustmentMismatchVnd)}
+                  sub={t("paySummary.compare")} variant="danger" />
               )}
             </div>
             {finance.topCostDealers.length > 0 && (
-              <div className="mt-2 flex items-center gap-2 flex-wrap text-[11px] text-muted-foreground">
-                <TrendingUp className="w-3 h-3 text-muted-foreground" />
-                <span className="uppercase tracking-wider text-[10px]">Chi phí cao nhất:</span>
-                {finance.topCostDealers.map((d, i) => (
-                  <span key={d.dealerId} className="text-foreground">
-                    {i + 1}. {d.dealerName} <span className="text-muted-foreground">({formatVNDShort(d.netPayVnd)})</span>
-                  </span>
-                ))}
+              <div className="border-t border-border pt-2">
+                <h4 className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <TrendingUp className="w-4 h-4" />{t("paySummary.top")}
+                </h4>
+                <ol className="mt-1 space-y-1 text-sm">
+                  {finance.topCostDealers.map((d, i) => (
+                    <li key={d.dealerId} className="flex flex-wrap justify-between gap-x-3">
+                      <span>{i + 1}. {d.dealerName}</span>
+                      <span className="tabular-nums font-medium">{formatVND(d.netPayVnd)}</span>
+                    </li>
+                  ))}
+                </ol>
               </div>
             )}
-          </div>
+          </section>
 
           {/* ── Owner Decision Strip — Trạng thái sẵn sàng chi trả ── */}
           <div className={`rounded-lg border px-3 py-2 flex items-start gap-2 ${
@@ -1328,15 +1326,13 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                 finance.approvalRiskLevel === "blocked" ? "text-destructive" :
                 finance.approvalRiskLevel === "review" ? "text-warning" : "text-success"
               }`}>
-                Đối chiếu bảng lương: {
-                  finance.approvalRiskLevel === "blocked" ? "Có chênh lệch thực lãnh" :
-                  finance.approvalRiskLevel === "review" ? "Cần đối chiếu ca làm" : "Không phát hiện chênh lệch"
-                }
+                {finance.approvalRiskLevel === "blocked" ? t("paySummary.blocked") :
+                  finance.approvalRiskLevel === "review" ? t("paySummary.review") : t("paySummary.clear")}
               </div>
-              <ul className="text-[11px] text-muted-foreground mt-0.5 space-y-0.5">
-                {finance.riskReasons.map((reason, i) => (
-                  <li key={i}>• {reason}</li>
-                ))}
+              <ul className="text-xs text-muted-foreground mt-0.5 space-y-0.5">
+                {anomalies.mismatches.length > 0 && <li>• {t("paySummary.diff", { n: anomalies.mismatches.length })}</li>}
+                {finance.openShiftCount > 0 && <li>• {t("paySummary.open", { n: finance.openShiftCount })}</li>}
+                {finance.cappedShiftCount > 0 && <li>• {t("paySummary.capped", { n: finance.cappedShiftCount })}</li>}
               </ul>
             </div>
           </div>
@@ -1380,15 +1376,6 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
               )}
             </div>
           )}
-
-          {/* Summary strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
-            <MetricCard label="Tổng dealer" value={displayRows.length} sub={`FT: ${ftDealers.length} · PT: ${ptDealers.length}`} />
-            <MetricCard label="Tổng gross" value={formatVNDShort(totals.totalGross)} sub="Lương cơ bản" />
-            <MetricCard label="Tổng OT" value={formatHours(totals.totalOt)} sub={`${highOtCount} người > 20h`} variant={totals.totalOt > 0 ? "danger" : "default"} />
-            <MetricCard label="Điều chỉnh" value={formatVND(totals.totalAdjust)} sub="Tips · phạt" />
-            <MetricCard label="Thực lãnh" value={formatVNDShort(totals.totalNet)} sub="Sau khấu trừ" variant="success" />
-          </div>
 
           {/* Filter pills + search */}
           <div className="flex items-center gap-2 flex-wrap">
@@ -1662,14 +1649,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                   payrollStatus === "reconciled" ? "bg-success" : "bg-muted-foreground"
                 }`} />
                 <span className="text-sm font-medium text-foreground">
-                  {payrollStatus === "draft" ? t("payPeriod.draft") :
-                   payrollStatus === "submitted" ? t("payPeriod.submitted") :
-                   payrollStatus === "approved" ? t("payPeriod.approved") :
-                   payrollStatus === "rejected" ? t("payPeriod.rejected") :
-                   payrollStatus === "locked" ? t("payPeriod.locked") :
-                   payrollStatus === "payment_prepared" ? t("payPeriod.payment_prepared") :
-                   payrollStatus === "paid" ? t("payPeriod.paid") :
-                   payrollStatus === "reconciled" ? t("payPeriod.reconciled") : "—"}
+                  {periodStatusLabel}
                 </span>
               </div>
               <div className="text-[11px] text-muted-foreground space-y-0.5">

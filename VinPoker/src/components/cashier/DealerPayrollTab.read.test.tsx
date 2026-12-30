@@ -383,3 +383,27 @@ it('keeps the selected payroll period while changing the payment language',async
   expect(state.rpc).not.toHaveBeenCalled();
  }finally{view.unmount();await i18n.changeLanguage('vi')}
 });
+
+it.each([['paid','CLB đã ghi chi'],['reconciled','Đã đối soát'],['future','Chưa xác định trạng thái']])('shows saved net pay without suggesting a new payment for %s',async(status,label)=>{
+  editablePayroll();
+  state.saved.mockResolvedValue({periodId:'period',status,records:[{...state.rows[0],id:'saved',club_id:'club',period_id:'period',status:'pending',net_pay_after_tax_vnd:10895001,net_pay_vnd:10895001}]});
+  render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+  await screen.findByText('Trạng thái bảng lương');
+  expect(screen.queryByText('Cần chuẩn bị chi trả')).toBeNull();
+  const summary=within(screen.getByRole('region',{name:'Tổng quan kỳ lương'}));
+  expect(summary.getByText(label)).toBeVisible();
+  expect(summary.getByText('Tổng thực lãnh')).toBeVisible();
+  expect(summary.getAllByText(formatVND(10895001),{normalizer:s=>s}).length).toBeGreaterThanOrEqual(2);
+  expect(state.rpc).not.toHaveBeenCalled();
+});
+
+it('keeps offsetting dealer discrepancies visible and includes exactly 20 overtime hours',async()=>{
+  editablePayroll();
+  const row={...state.rows[0],net_pay_after_tax_vnd:100000};
+  state.rows=[{...row,ot_hours:20,net_pay_vnd:110000},{...row,dealer_id:'other',full_name:'TEST TWO',net_pay_vnd:90000}];
+  render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+  expect(await screen.findByText('1 người từ 20 giờ OT')).toBeVisible();
+  expect(screen.getByText(/2 dealer có thực lãnh khác tổng sau thuế và điều chỉnh/)).toBeVisible();
+  expect(screen.queryByText('Không phát hiện chênh lệch')).toBeNull();
+  expect(state.rpc).not.toHaveBeenCalled();
+});
