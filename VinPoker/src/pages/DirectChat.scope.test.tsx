@@ -217,6 +217,48 @@ describe('DirectChat scope and read failures',()=>{
   expect(screen.getAllByText('Test 451')).toHaveLength(1);
  });
 
+it('observes the incoming timestamp even when another device has already replied',async()=>{
+  const normal=h.read.getMockImplementation()!;
+  const time='2026-10-18T00:00:00Z';
+  h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters):{data:[
+    {id:'reply',kind:'text',sender_id:'actor-a',content:'My reply',created_at:'2026-10-18T00:01:00Z'},
+    {id:'incoming',kind:'text',sender_id:'person-a',content:'Peer question',created_at:time},
+  ]});
+  let notify!: (entries:{isIntersecting:boolean}[])=>void;
+  let target:Element|undefined;
+  vi.stubGlobal('IntersectionObserver',class {
+    constructor(callback:typeof notify){notify=callback;}
+    observe(node:Element){target=node;}
+    disconnect(){}
+  });
+  try {
+  render(<MemoryRouter><DirectChat/></MemoryRouter>);
+  await screen.findByText('My reply');
+  expect(target?.closest('[data-find-id]')).toHaveAttribute('data-find-id','incoming');
+  notify([{isIntersecting:false}]);
+  expect(h.write).not.toHaveBeenCalled();
+  notify([{isIntersecting:true},{isIntersecting:false}]);
+  expect(h.write).not.toHaveBeenCalled();
+  notify([{isIntersecting:true}]);
+  await waitFor(()=>expect(h.write).toHaveBeenCalledWith('direct_chats','update',
+    {id:'chat-a',or:`user_a_last_read_at.is.null,user_a_last_read_at.lt.${time}`},{user_a_last_read_at:time}));
+  expect(h.write).toHaveBeenCalledOnce();
+  } finally { vi.unstubAllGlobals(); }
+});
+ it('does not advance read receipts for an outgoing-only page',async()=>{
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters):{data:[
+    {id:'reply',kind:'text',sender_id:'actor-a',content:'Only reply',created_at:'2026-10-18T00:01:00Z'},
+  ]});
+  const observe=vi.fn();
+  vi.stubGlobal('IntersectionObserver',class {observe=observe;disconnect(){}});
+  try {
+    render(<MemoryRouter><DirectChat/></MemoryRouter>);
+    await screen.findByText('Only reply');
+    expect(observe).not.toHaveBeenCalled();
+    expect(h.write).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+ });
  it('advances the right participant marker only on a visible end, using server time',async()=>{
   let notify!: (entries:{isIntersecting:boolean}[])=>void;
   vi.stubGlobal('IntersectionObserver',class {

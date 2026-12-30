@@ -303,6 +303,15 @@ const DirectChatScope = () => {
     }
   };
   const latest=msgs.at(-1);
+  // A reply from another device can be visible while the incoming message is off screen.
+  const incomingTime = useRef<HTMLDivElement>(null);
+  let incoming: Message | undefined;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i].sender_id === otherId) {
+      incoming = msgs[i];
+      break;
+    }
+  }
   const jumpToLatest=()=>{
     const el=scrollRef.current;
     if(el)el.scrollTop=el.scrollHeight;
@@ -327,10 +336,10 @@ const DirectChatScope = () => {
 
   useEffect(()=>{
     const el=scrollRef.current;
-    const end=el?.querySelector("[data-dm-end]");
-    if(sync!=="ready"||!el||!end||!chatId||!latest||!userId||!otherId||typeof IntersectionObserver==="undefined")return;
+    const end=incomingTime.current;
+    if(sync!=="ready"||!el||!end||!chatId||!incoming||!userId||!otherId||typeof IntersectionObserver==="undefined")return;
     const column=userId<otherId?"user_a_last_read_at":"user_b_last_read_at";
-    const time=latest.created_at;
+    const time=incoming.created_at;
     let active=true,visible=false,saving=false;
     const mark=async()=>{
       if(!active||syncing.current||!visible||saving||document.visibilityState!=="visible")return;
@@ -342,14 +351,14 @@ const DirectChatScope = () => {
         if(error)saving=false;
       }catch{saving=false;}
     };
-    const observer=new IntersectionObserver(([item])=>{
-      visible=item.isIntersecting;
+    const observer=new IntersectionObserver(entries=>{
+      visible=entries.at(-1)?.isIntersecting === true;
       if(visible)void mark();
     },{root:el});
     observer.observe(end);
     document.addEventListener("visibilitychange",mark);
     return()=>{active=false;observer.disconnect();document.removeEventListener("visibilitychange",mark);};
-  },[busy,chatId,latest,otherId,userId,sync]);
+  },[busy,chatId,incoming,otherId,userId,sync]);
 
   const acceptMessage = async(intent:DirectTextIntent,value:unknown)=>{
     const receipt=await matchDirectTextReceipt(intent,value);
@@ -542,7 +551,7 @@ const DirectChatScope = () => {
                 ) : (
                   <div className="whitespace-pre-wrap break-words">{m.content}</div>
                 )}
-                <div className={`text-[10px] mt-1 ${isImage ? "px-2 pb-1" : ""} ${mine ? "text-white/80" : "text-muted-foreground"}`}>
+                <div ref={m === incoming ? incomingTime : undefined} className={`text-[10px] mt-1 ${isImage ? "px-2 pb-1" : ""} ${mine ? "text-white/80" : "text-muted-foreground"}`}>
                   {new Date(m.created_at).toLocaleTimeString(timeLocale, { hour: "2-digit", minute: "2-digit" })}
                 </div>
               </div>
@@ -550,7 +559,7 @@ const DirectChatScope = () => {
             </div>
           );
         })}
-        <div data-dm-end className="h-px" aria-hidden="true"/>
+        <div className="h-px" aria-hidden="true"/>
       </div>
       {unseen&&<Button className="mx-auto rounded-full min-h-11 h-auto whitespace-normal" onClick={jumpToLatest}>{t("directChat.newMessages")}</Button>}
 
