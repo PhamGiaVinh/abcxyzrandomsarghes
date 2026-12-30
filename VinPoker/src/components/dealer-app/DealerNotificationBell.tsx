@@ -11,7 +11,7 @@ export function DealerNotificationBell() {
   const { dealer, source, loading } = useDealerLink();
   const today = localTodayDate();
   const { rows, enabled, query } = useDispatchNotices(source === "live" && !loading ? dealer : null, true);
-  const week = useWeeklySchedule(dealer?.dealerId, today);
+  const week = useWeeklySchedule(dealer, today);
   if (!dealer || loading || dealer.status !== "active") return null;
   // A published shift needs confirmation even after every table notice was read.
   const shifts = week.isSuccess && !week.isPaused && !week.isError

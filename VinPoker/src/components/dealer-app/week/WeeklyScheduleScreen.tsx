@@ -23,7 +23,7 @@ export function WeeklyScheduleScreen() {
   const { dealer, isDealer, loading } = useDealerLink();
   const today = localTodayDate();
   const [anchor, setAnchor] = useScheduleDate();
-  const query = useWeeklySchedule(dealer?.dealerId, anchor);
+  const query = useWeeklySchedule(dealer, anchor);
 
   if (loading) return <Skeleton className="h-64 w-full rounded-2xl" />;
   if (!isDealer) return <DealerNotLinkedScreen />;

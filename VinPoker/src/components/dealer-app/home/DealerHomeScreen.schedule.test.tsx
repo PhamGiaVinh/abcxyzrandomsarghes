@@ -66,7 +66,7 @@ it("rolls over at club midnight without writing an attendance marker",async()=>{
   vi.setSystemTime(new Date("2026-12-29T16:59:59Z"));
   render(<DealerHomeScreen/>);
   await act(async()=>{await vi.advanceTimersByTimeAsync(1500)});
-  expect(h.today).toHaveBeenLastCalledWith("d",localTodayDate());
+  expect(h.today).toHaveBeenLastCalledWith(expect.objectContaining({dealerId:"d",clubId:"c"}),localTodayDate());
   expect(screen.queryByText("18:54")).toBeNull();
   expect(h.checkIn).not.toHaveBeenCalled();expect(h.confirm).not.toHaveBeenCalled();
 });

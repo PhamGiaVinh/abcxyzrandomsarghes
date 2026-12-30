@@ -42,7 +42,7 @@ function DispatchList({scope}:{scope:DealerScope}) {
   const {t} = useTranslation();
   const [,chooseDay] = useScheduleDate();
   const today = localTodayDate();
-  const week = useWeeklySchedule(scope.dealerId, today);
+  const week = useWeeklySchedule(scope, today);
   const shifts = publishedShifts(week.data ?? [], scope, today);
   const {key,query,rows,enabled} = useDispatchNotices(scope);
   const client = useQueryClient();

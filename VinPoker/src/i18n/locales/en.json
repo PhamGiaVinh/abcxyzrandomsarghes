@@ -2526,6 +2526,8 @@
     "security": "Security"
   },
   "dispatch": {
+    "linkFailed": "We couldn’t verify your clubs. Check your connection and try again.",
+    "retryLink": "Reload clubs",
     "unreadTables": "Unread table assignments",
     "weekShifts": "Shifts awaiting confirmation this week",
     "alerts": "Notices",

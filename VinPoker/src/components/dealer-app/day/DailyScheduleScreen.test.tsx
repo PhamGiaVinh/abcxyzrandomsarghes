@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { DailyScheduleScreen } from "./DailyScheduleScreen";
 
+vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 const query = vi.hoisted(() => ({ data: null, isError: true, isFetching: false, refetch: vi.fn() }));
 vi.mock("@/hooks/dealer/useDealerLink", () => ({
   useDealerLink: () => ({ isDealer: true, dealer: { dealerId: "test" } }),

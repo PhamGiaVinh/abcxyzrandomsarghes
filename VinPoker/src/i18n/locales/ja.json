@@ -2340,6 +2340,8 @@
     "security": "警備"
   },
   "dispatch": {
+    "linkFailed": "所属クラブを確認できません。接続を確認して再度お試しください。",
+    "retryLink": "クラブ一覧を再読み込み",
     "unreadTables": "未読のテーブル割り当て",
     "weekShifts": "今週の未確認シフト",
     "alerts": "お知らせ",
