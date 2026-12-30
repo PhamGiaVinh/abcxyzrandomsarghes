@@ -1,5 +1,6 @@
 import {useLocation,useNavigate} from 'react-router-dom';
 import {threadField,threadHeader,threadSend,threadFrame,useThreadViewport} from '@/hooks/useThreadScreen';
+import {useThreadReply} from './ThreadReply';
 import {ThreadFind} from './ThreadFind';
 import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {ChevronLeft,Send,ClipboardPlus,Loader2,RotateCw} from 'lucide-react';
@@ -12,18 +13,19 @@ import {TaskWorkspace,type TaskDraftSlot} from './ClubTasks';
 
 const room=z.object({key:z.string(),label:z.string(),last:z.string().nullable(),writable:z.boolean(),canAssign:z.boolean(),unread:z.number().int().nonnegative()});
 const seq=z.number().int().positive().safe();
-const message=z.object({seq,body:z.string(),sent_at:z.string(),mine:z.boolean(),name:z.string().nullable(),request:z.string().uuid().nullable()});
+const quote=z.object({seq,body:z.string().max(320),name:z.string().nullable(),mine:z.boolean()}).strict();
+const message=z.object({seq,reply:quote.nullish(),body:z.string(),sent_at:z.string(),mine:z.boolean(),name:z.string().nullable(),request:z.string().uuid().nullable()});
 type Room=z.infer<typeof room>;
 type Message=z.infer<typeof message>;
 type Position={seq:number;offset:number;latest:number};
-type Draft={body:string;request:string;state?:'sending'|'unknown'};
+type Draft={replyTo?:number;body:string;request:string;state?:'sending'|'unknown'};
 type Props={club:string;clubName?:string;actor:string;beforeRooms?:React.ReactNode;section?:'exchange'|'notice'|'hidden'};
 class DeniedWorkError extends Error {}
 class TemporaryWorkError extends Error {}
 type WorkRpc = (name:string,args:Record<string,unknown>) => PromiseLike<{
   data:unknown; error:unknown; status?:number;
 }>;
-async function call(n:'work_send_v1'|'work_seen_v1'|'work_inbox_v1'|'work_page_v1',args:Record<string,unknown>){
+async function call(n:'work_page_v2'|'work_reply_v1'|'work_send_v1'|'work_seen_v1'|'work_inbox_v1'|'work_page_v1',args:Record<string,unknown>){
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     // End the local wait, never resubmit a write on timeout. The same UUID
@@ -199,7 +201,20 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
   const seen=useRef(0),anchor=useRef<number|null>(null),epoch=useRef(0);
   const [paging,setPaging]=useState(false);
   const refreshQueued=useRef(false);
-  const findRows=useMemo(()=>messages.map(m=>({id:String(m.seq),content:m.body})),[messages]);
+  const input=useRef<HTMLTextAreaElement>(null);
+  const replies=FEATURES.workChatReplies;
+  const findRows=useMemo(()=>messages.map(m=>({
+    id:String(m.seq),content:m.body,reply_to_id:m.reply?String(m.reply.seq):null,reply_excerpt:m.reply?.body,
+  })),[messages]);
+  const reply=useThreadReply(findRows,input,area,!!draft?.state,draft?.replyTo?String(draft.replyTo):undefined,{
+    enabled:replies,
+    onSelect:id=>{
+      if(!channel.writable||drafts.get(key)?.state)return;
+      const next={body,request:crypto.randomUUID(),replyTo:id?Number(id):undefined};
+      drafts.set(key,next);setDraft(next);
+    },
+  });
+  const waitingForSource=!!draft?.replyTo&&!messages.some(m=>m.seq===draft.replyTo);
   const latest=messages.at(-1)?.seq;
   // The scroll position follows every message. Read receipts follow coworkers only.
   const incomingSeq=useMemo(()=>{
@@ -217,9 +232,9 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
     try{
       const readPage=async(cursor?:number)=>{
         const rows=z.array(message).max(60).parse(
-          await call('work_page_v1',{...args,p_before:cursor??null})
+          await call(replies?'work_page_v2':'work_page_v1',{...args,p_before:cursor??null})
         );
-        if(rows.some((m,i)=>(i>0&&rows[i-1].seq>=m.seq)||(cursor!==undefined&&m.seq>=cursor))){
+        if(rows.some((m,i)=>(m.reply&&m.reply.seq>=m.seq)||(i>0&&rows[i-1].seq>=m.seq)||(cursor!==undefined&&m.seq>=cursor))){
           throw new Error('work_page_cursor');
         }
         return rows;
@@ -232,7 +247,8 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
       let part=head;
       const readingSeq=restore.current?.seq??(!pinned.current?latest:undefined);
       const taskSeq=messages.length?undefined:taskDraft.draft?.origin?.seq;
-      const target=taskSeq?Math.min(readingSeq??taskSeq,taskSeq):readingSeq;
+      const replySeq=messages.length?undefined:drafts.get(key)?.replyTo;
+      const target=[readingSeq,taskSeq,replySeq].reduce<number|undefined>((min,n)=>n?Math.min(n,min??n):min,undefined);
       while(!before && target && part.length===60 && part[0].seq>target){
         part=await readPage(part[0].seq);
         if(epoch.current!==generation)return;
@@ -332,10 +348,14 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
   async function send(){
     const pending=drafts.get(key);
     if(!channel.writable||pending?.state==='sending'||!pending?.body.trim())return;
+    if(pending.replyTo&&(!replies||!messages.some(m=>m.seq===pending.replyTo)))return;
     const inFlight:Draft={...pending,state:'sending'};
     drafts.set(key,inFlight);setDraft(inFlight);
     try{
-      seq.parse(await call('work_send_v1',{...args,p_body:pending.body.trim(),p_request:pending.request}));
+      const command={...args,p_body:pending.body.trim(),p_request:pending.request};
+      seq.parse(await (pending.replyTo
+        ?call('work_reply_v1',{...command,p_source:pending.replyTo})
+        :call('work_send_v1',command)));
       if(drafts.get(key)!==inFlight)return;
       drafts.delete(key);
       if(mounted.current)pinned.current=true;
@@ -364,13 +384,17 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
       <div data-thread-history className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [overflow-anchor:none]" ref={area} onScroll={e=>remember(e.currentTarget)}>
         {older?<Button variant="ghost" className="min-h-11" disabled={paging} onClick={()=>void loadOlder()}>{t('bookingSupport.older')}</Button>
           :messages.length>0&&<p role="status" className="flex min-h-11 items-center justify-center text-center text-xs text-muted-foreground">{t('threadFind.end')}</p>}
-        {messages.map(m=><div data-find-id={m.seq} key={m.seq} className={'w-fit max-w-[87%] '+(m.mine?'ml-auto text-right':'')}>
+        {messages.map((m,i)=><div data-find-id={m.seq} key={m.seq} className={'w-fit max-w-[87%] '+(m.mine?'ml-auto text-right':'')}>
           {!m.mine&&<span className="block truncate px-1 text-xs text-muted-foreground">{m.name}</span>}
+          {reply.quote(findRows[i])}
           <p className={'whitespace-pre-wrap rounded-2xl px-3 py-2 text-left [overflow-wrap:anywhere] '+(m.mine?'bg-[#b81029] text-white rounded-br-sm':'bg-muted dark:bg-[#302527] rounded-bl-sm')}>{m.body}</p>
+          <div className={replies&&channel.writable?'flex items-center '+(m.mine?'justify-end':''):'contents'}>
           <time ref={m.seq===incomingSeq?incomingTime:undefined} className="px-1 text-[10px] text-muted-foreground" dateTime={m.sent_at}>
             {Number.isFinite(Date.parse(m.sent_at))?dateFormat.format(new Date(m.sent_at)):''}
           </time>
+          {channel.writable&&reply.action(findRows[i],m.mine)}
           {FEATURES.clubTasks&&channel.canAssign&&<Button size="sm" variant="ghost" aria-label={t('clubTasks.create')} onClick={()=>{delete taskDraft.draft;setSource(m.seq===source?undefined:m.seq)}}><ClipboardPlus className="size-4"/></Button>}
+          </div>
         </div>)}
         <div className="h-px"/>
       </div>
@@ -378,14 +402,15 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
       {draft?.state&&<p id={sendStatusId} className="shrink-0 px-4 pt-2 text-sm text-foreground" role={busy?'status':'alert'}>
         {busy?t('workChat.sending'):t('workChat.retryHint')}
       </p>}
+      {channel.writable&&reply.composer}
       {channel.writable&&<form className="flex shrink-0 items-end gap-2 p-2" onSubmit={e=>{e.preventDefault();void send()}}>
-        <textarea className={threadField} rows={1} maxLength={4000} disabled={busy}
+        <textarea ref={input} className={threadField} rows={1} maxLength={4000} disabled={busy}
           aria-label={t('workChat.write')} placeholder={t('workChat.write')} value={body}
           onChange={e=>{
-            const next={body:e.target.value,request:crypto.randomUUID()};
+            const next={body:e.target.value,request:crypto.randomUUID(),replyTo:draft?.replyTo};
             drafts.set(key,next);setDraft(next);
           }}/>
-        <Button className={threadSend} disabled={!body.trim()||busy} aria-label={t('workChat.send')}
+        <Button className={threadSend} disabled={!body.trim()||busy||waitingForSource} aria-label={t('workChat.send')}
           aria-describedby={draft?.state?sendStatusId:undefined} aria-busy={busy}>
           {busy?<Loader2 className="size-4 motion-safe:animate-spin"/>:
             draft?.state==='unknown'?<RotateCw className="size-4"/>:<Send className="size-4"/>}

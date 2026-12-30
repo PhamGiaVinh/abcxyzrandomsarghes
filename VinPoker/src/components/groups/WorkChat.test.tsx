@@ -1,3 +1,4 @@
+import {FEATURES} from '@/lib/featureFlags';
 import {act,render as mount,screen,fireEvent,waitFor} from '@testing-library/react';
 import {it,expect,vi,beforeEach} from 'vitest';
 import {WorkChat} from './WorkChat';
@@ -578,4 +579,53 @@ it('checks room access and restores the source task after app switching',async()
   }
   expect(h.rpc.mock.calls.some(([name])=>name==='club_task_create_v2')).toBe(false);
  }finally{hidden.mockRestore()}
+});
+
+it('quotes only the chosen room sequence, restores the draft and retries with the same request',async()=>{
+ Object.assign(FEATURES,{workChatReplies:true});
+ const normal=h.rpc.getMockImplementation()!;
+ h.rpc.mockImplementation(async(name,args)=>{
+  if(name==='work_page_v2')return {data:[{...page[0],seq:91,reply:{seq:2,name:'Minh',mine:false,body:'Older excerpt'}}]};
+  if(name==='work_reply_v1')return {error:'timeout'};
+  return normal(name,args);
+ });
+ const view=render(<WorkChat club="A" actor="one"/>);
+ const hidden=vi.spyOn(document,'hidden','get');
+ try{
+  fireEvent.click(await screen.findByText('An A'));
+  await screen.findByText('Older excerpt');
+  fireEvent.click(screen.getByLabelText('chatReply.reply'));
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'My response'}});
+  hidden.mockReturnValue(true);fireEvent(document,new Event('visibilitychange'));
+  expect(screen.queryByText('Older excerpt')).toBeNull();
+  hidden.mockReturnValue(false);fireEvent(document,new Event('visibilitychange'));
+  await screen.findByText('Older excerpt');
+  expect(screen.getByLabelText('chatReply.reply')).toHaveAttribute('aria-pressed','true');
+  fireEvent.click(screen.getByLabelText('workChat.send'));
+  await screen.findByRole('alert');
+  fireEvent.click(screen.getByLabelText('workChat.send'));
+  await waitFor(()=>expect(h.rpc.mock.calls.filter(([name])=>name==='work_reply_v1')).toHaveLength(2));
+  const writes=h.rpc.mock.calls.filter(([name])=>name==='work_reply_v1');
+  expect(writes[0]).toEqual(['work_reply_v1',{p_club:'A',p_key:key,p_source:91,p_body:'My response',p_request:expect.any(String)}]);
+  expect(writes[1]).toEqual(writes[0]);
+  expect(h.rpc.mock.calls.some(([name])=>name==='work_send_v1')).toBe(false);
+  view.rerender(<WorkChat club="B" actor="one"/>);
+  expect(screen.queryByText('Older excerpt')).toBeNull();
+  expect(screen.queryByLabelText('chatReply.cancel')).toBeNull();
+ }finally{hidden.mockRestore();view.unmount();Object.assign(FEATURES,{workChatReplies:false})}
+});
+it('cancels the reply while preserving the body and submits an ordinary work message',async()=>{
+ Object.assign(FEATURES,{workChatReplies:true});
+ const normal=h.rpc.getMockImplementation()!;
+ h.rpc.mockImplementation(async(name,args)=>name==='work_page_v2'?{data:page}:normal(name,args));
+ const view=render(<WorkChat club="A" actor="one"/>);
+ try{
+  fireEvent.click(await screen.findByText('An A'));
+  fireEvent.click(await screen.findByLabelText('chatReply.reply'));
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'New message'}});
+  fireEvent.click(screen.getByLabelText('chatReply.cancel'));
+  fireEvent.click(screen.getByLabelText('workChat.send'));
+  await screen.findByRole('alert');
+  expect(h.rpc.mock.calls.filter(([name])=>name==='work_send_v1')).toEqual([['work_send_v1',{p_club:'A',p_key:key,p_body:'New message',p_request:expect.any(String)}]]);
+ }finally{view.unmount();Object.assign(FEATURES,{workChatReplies:false})}
 });
