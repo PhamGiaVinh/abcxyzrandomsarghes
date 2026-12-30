@@ -1,6 +1,7 @@
+import { MessageActions } from "@/components/groups/MessageActions";
 import { readGroupMembership, resumeGroup } from "@/lib/groupResume";
 import { messageOrder, olderFilter } from "@/lib/chatOrder";
-import { GroupMessageActions, useGroupPin } from "@/components/groups/GroupPin";
+import { useGroupPin } from "@/components/groups/GroupPin";
 import type { TablesInsert } from "@/integrations/supabase/types";
 import { useThreadReply, replyFields } from "@/components/groups/ThreadReply";
 import { ThreadFind } from "@/components/groups/ThreadFind";
@@ -787,7 +788,8 @@ const GroupChatScope = () => {
                   )}
                   <span className="text-[10px] text-muted-foreground mt-0.5 px-1">{fmtTime(m.created_at)}</span>
                 </div>
-                {pinAction ? <GroupMessageActions reply={reply.action(m, false)} pin={pinAction} /> : reply.action(m, false)}
+                <MessageActions actor={user.id} sender={m.sender_id} space="group" thread={groupId} message={m.id}
+                  deleted={!!m.deleted_at} pending={m._optimistic} reply={reply.action(m, false)} pin={pinAction} />
               </div>
             );
           })

@@ -1,3 +1,4 @@
+import { MessageActions } from "@/components/groups/MessageActions";
 import {messageOrder, olderFilter} from "@/lib/chatOrder";
 import { ThreadSound } from "@/components/groups/ThreadSound";
 import type { TablesInsert } from "@/integrations/supabase/types";
@@ -531,7 +532,7 @@ const DirectChatScope = () => {
                   {new Date(m.created_at).toLocaleTimeString(timeLocale, { hour: "2-digit", minute: "2-digit" })}
                 </div>
               </div>
-              {reply.action(m, mine)}
+              <MessageActions actor={user.id} sender={m.sender_id} space="dm" thread={chatId} message={m.id} reply={reply.action(m, mine)} />
             </div>
           );
         })}

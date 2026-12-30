@@ -67,6 +67,7 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  chatReports: false, // Requires 4854, moderation access 4855 and a staffed review queue.
   chatGroupPin: false, // Requires approved group pin migration 4844.
   chatThreadSound: false, // Browser only. Requires chatInboxSummary.
   bookingSendRecovery: false, // Verify participant receipt reads and private booking uploads before rollout.

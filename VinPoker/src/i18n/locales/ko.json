@@ -1715,6 +1715,22 @@
     "enable": "이 브라우저에서 이 채팅 알림음 켜기",
     "failed": "알림음 설정을 저장할 수 없습니다."
   },
+  "chatReport": {
+    "title": "메시지 신고",
+    "note": "중복 신고를 막기 위해 계정 ID를 저장합니다. 검토 화면에는 신고자, 메시지 내용 및 첨부 파일이 표시되지 않습니다.",
+    "reason": "신고 사유",
+    "spam": "스팸",
+    "harassment": "괴롭힘",
+    "fraud": "사기",
+    "privacy": "개인정보 침해",
+    "other": "기타",
+    "submit": "신고하기",
+    "sending": "전송 중…",
+    "received": "신고가 접수되었습니다.",
+    "already_reported": "이미 신고한 메시지입니다.",
+    "failed": "접수 여부를 확인할 수 없습니다. 다시 시도해 주세요.",
+    "close": "닫기"
+  },
   "chatReply": {
     "reply": "답장",
     "replying": "답장 중",

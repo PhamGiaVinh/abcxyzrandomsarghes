@@ -175,11 +175,13 @@ export function useGroupPin(actor: string | undefined, room: string | undefined,
 
 type Action = ReactElement<React.ButtonHTMLAttributes<HTMLButtonElement>>;
 
-export function GroupMessageActions({ reply, pin }: { reply: Action | null; pin: Action }) {
+export function GroupMessageActions({ reply, pin, report }: { reply: Action | null; pin?: Action | null; report?: Action }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const choosing = useRef(false);
-  if (!reply) return pin;
+  if (!reply && !pin) return report ?? null;
+  if (!reply && !report) return pin ?? null;
+  if (!pin && !report) return reply;
   function item(action: Action, text: string) {
     return cloneElement(action, {
       className: "flex min-h-11 w-full items-center gap-2 rounded px-3 text-left text-sm hover:bg-muted disabled:opacity-50",
@@ -192,15 +194,16 @@ export function GroupMessageActions({ reply, pin }: { reply: Action | null; pin:
   }
   return <Popover open={open} onOpenChange={value => { choosing.current = false; setOpen(value); }}>
     <PopoverTrigger asChild>
-      <button type="button" aria-label={t("chatReply.reply") + " · " + t("groupPin.pin")}
+      <button type="button" aria-label={[reply && t("chatReply.reply"), pin && t("groupPin.pin"), report && t("chatReport.title")].filter(Boolean).join(" · ")}
         className="grid size-10 shrink-0 self-center place-items-center rounded-full text-muted-foreground hover:bg-muted">
         <Ellipsis className="size-4" aria-hidden />
       </button>
     </PopoverTrigger>
     <PopoverContent className="w-fit max-w-[85vw] p-1"
       onCloseAutoFocus={event => { if (choosing.current) event.preventDefault(); }}>
-      {item(reply, t("chatReply.reply"))}
-      {item(pin, t("groupPin.pin"))}
+      {reply && item(reply, t("chatReply.reply"))}
+      {pin && item(pin, t("groupPin.pin"))}
+      {report && item(report, t("chatReport.title"))}
     </PopoverContent>
   </Popover>;
 }

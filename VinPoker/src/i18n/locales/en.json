@@ -1879,6 +1879,22 @@
     "enable": "Unmute this chat in this browser",
     "failed": "Could not save sound settings."
   },
+  "chatReport": {
+    "title": "Report message",
+    "note": "Your account ID is stored to prevent duplicate reports. The review screen hides the reporter, message content and attachments.",
+    "reason": "Reason",
+    "spam": "Spam",
+    "harassment": "Harassment",
+    "fraud": "Fraud",
+    "privacy": "Privacy violation",
+    "other": "Other",
+    "submit": "Send report",
+    "sending": "Sending…",
+    "received": "Report received.",
+    "already_reported": "You already reported this message.",
+    "failed": "Report not confirmed. You can retry.",
+    "close": "Close"
+  },
   "chatReply": {
     "reply": "Reply",
     "replying": "Replying to",
