@@ -1,13 +1,6 @@
 import { verifySchedule } from "./schedule.ts";
 import { answerPublic, type Article } from "./publicKnowledge.ts";
-const phrases = [
-  ["vi", "Hôm nay có giải nào?", "Lịch giải ngày mai?"],
-  ["en", "Today's tournament schedule?", "What tournaments are on tomorrow?"],
-  ["zh-CN", "今天有哪些比赛？", "明天的赛程？"],
-  ["ko", "오늘 대회 일정은?", "내일 어떤 대회가 있나요?"],
-  ["ja", "今日の大会予定は？", "明日の大会は？"],
-  ["th", "วันนี้มีแข่งอะไรบ้าง", "ตารางแข่งพรุ่งนี้"],
-];
+import { phrases } from "./calendarExamples.ts";
 const now = Date.parse("2026-12-31T16:40:00Z");
 for (const [group, [locale, today, tomorrow]] of phrases.entries()) {
   const article = (id: string, hour: string, offset?: number): Article => ({

@@ -47,7 +47,40 @@ function offline(id: number, start = 101, loseReceipt = false) {
   });
   return { bot, sent };
 }
-if (Deno.args[0] === "conversation") {
+if (Deno.args[0] === "calendar") {
+  const { phrases } = await import("./calendarExamples.ts");
+  const [, phase, zone, day, next] = Deno.args;
+  const a = "Flight A · " + day + " 23:59 " + zone;
+  const b = "Flight B · " + next + " 00:00 " + zone;
+  const c = "Flight C · " + day + " 23:50 " + zone;
+  for (const [i, [locale, today, tomorrow]] of phrases.entries()) {
+    for (const n of phase.split(",").map(Number)) {
+      const number = i * 30 + n, id = 20000 + number;
+      const ticket = "T" + String(number).padStart(3, "0");
+      const { bot, sent } = offline(715, id + 1);
+      const app = createCustomerRuntime({ ...config, bot, clubId: club(1) });
+      const update = JSON.stringify({ update_id: id, message: {
+        chat: { id, type: "private" }, text: n === 14 || n === 17 ? tomorrow : today,
+        message_id: id, date: Math.floor(Date.now() / 1000),
+        from: { id, is_bot: false, language_code: locale },
+      }});
+      for (const status of ["accepted", "empty"]) {
+        const response = await app.webhook(new Request("http://127.0.0.1:56485", {
+          method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": "offline" }, body: update,
+        }));
+        if (!response.ok || await app.dispatchOne() !== status || sent.length !== 1) {
+          throw Error(ticket + " dispatch " + status);
+        }
+      }
+      const expected = [a, b, c + "\n\n" + a][n - 13];
+      const hint = ["lễ tân", "front desk", "前台", "프런트", "フロント", "เจ้าหน้าที่"][i];
+      const answer = sent[0];
+      if (answer.chat !== id || (expected ? answer.text !== expected :
+        !answer.text.includes(hint) || /Flight|PRICE|TEST/.test(answer.text))) throw Error(ticket + " calendar mismatch");
+      console.log("PASS", ticket, locale, "webhook and replay");
+    }
+  }
+} else if (Deno.args[0] === "conversation") {
   const { examples } = await import("./conversationExamples.ts");
   const phase = Deno.args[1];
   for (const [i, [locale, price, flight, plane, play, airHint, eventHint]] of examples.entries()) {

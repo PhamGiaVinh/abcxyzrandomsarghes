@@ -89,7 +89,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", clusterOwner, "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--archived-agenda","--archived-early-race","--archived-final-payout","--archived-off","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--conversation-http","--quality-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--archived-agenda","--archived-early-race","--archived-final-payout","--archived-off","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--calendar-http","--conversation-http","--quality-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -954,10 +954,13 @@ END $$;
     ctl("restart");
     verify();
     console.log("PASS after PG restart: uncertain reply cannot replay, daily opt-out retained");
-  } else if (["--topic-http","--conversation-http","--quality-http"].includes(process.argv[2])) {
+  } else if (["--topic-http","--calendar-http","--conversation-http","--quality-http"].includes(process.argv[2])) {
     sql(String.raw`\i tests/assistant/topic-switch.pg17.sql`);
     const { httpFixture } = await import("./http-fixture.mjs");
-    if (process.argv[2] === "--conversation-http") {
+    if (process.argv[2] === "--calendar-http") {
+      sql(String.raw`\i tests/assistant/calendar-http.pg17.sql`);
+      await httpFixture({root,password,port,sql,topicSwitch:"calendar"});
+    } else if (process.argv[2] === "--conversation-http") {
       await httpFixture({root,password,port,sql,topicSwitch:"conversation"});
     } else if (process.argv[2] === "--quality-http") {
       sql(String.raw`\i supabase/pending-migrations/20270129000145_assistant_case_categories.sql

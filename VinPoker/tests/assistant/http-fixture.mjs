@@ -194,6 +194,15 @@ export async function httpFixture(
         },
         encoding: "utf8",
       });
+    if(topicSwitch==="calendar"){
+      const {calendarMatrix}=await import("./calendar-http.mjs");
+      calendarMatrix(sql,(...args)=>{
+        const result=runWebhook("calendar",...args);
+        if(result.status!==0) throw Error((result.stderr||"calendar runtime").replaceAll(token,"[hidden]").slice(-800));
+        console.log(result.stdout.trim());
+      });
+      return;
+    }
     if(topicSwitch==="conversation"){
       const {conversationMatrix}=await import("./conversation-http.mjs");
       await conversationMatrix(sql,phase=>{
