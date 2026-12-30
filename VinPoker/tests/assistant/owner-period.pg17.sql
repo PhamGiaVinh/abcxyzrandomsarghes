@@ -33,6 +33,12 @@ ALTER TABLE public.assistant_support_cases ADD COLUMN closed_for_relink boolean 
 \i supabase/pending-migrations/20270130000062_assistant_period_food.sql
 \i supabase/pending-migrations/20270130000063_assistant_period_effort.sql
 \i supabase/pending-migrations/20270130000064_assistant_period_costs.sql
+\i supabase/pending-migrations/20270129000072_assistant_cost_report.sql
+\i supabase/pending-migrations/20270130000008_assistant_metered_usage.sql
+\i supabase/pending-migrations/20270130000009_assistant_intake_usage.sql
+\i supabase/pending-migrations/20270130000010_assistant_direct_turns.sql
+\i supabase/pending-migrations/20270130000059_assistant_chat_day.sql
+\i supabase/pending-migrations/20270130000065_assistant_period_intake_costs.sql
 -- Inject frozen daily evidence after collection in this disposable database only.
 -- The production collection trigger has its own coverage in followup.pg17.sql.
 CREATE FUNCTION pg_temp.period_sample() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -72,6 +78,16 @@ BEGIN
    NEW.report:=jsonb_set(NEW.report,'{staffReopen7,unobserved}',jsonb_build_array(root_id));
  ELSIF NEW.business_day='2024-05-03' THEN
    NEW.report:=NEW.report-'staffReopen7';
+ END IF;
+ IF NEW.business_day='2024-04-30' THEN
+   DECLARE k text:=(SELECT jsonb_object_keys(NEW.report->'intakeUsage') LIMIT 1);
+   BEGIN
+    NEW.report:=jsonb_set(NEW.report,'{chatDay,turns}','1');
+    NEW.report:=NEW.report||jsonb_build_object('directTurns',jsonb_build_object('998:99',jsonb_build_object(
+      'case',k,'parent','998:1','request',gen_random_uuid(),'day',NEW.business_day,
+      'state',CASE WHEN NEW.revision=1 THEN 'pending' ELSE 'used' END,
+      'micros',CASE WHEN NEW.revision>1 THEN '11' END)));
+   END;
  END IF;
  RETURN NEW;
 END $$;
@@ -124,6 +140,8 @@ BEGIN
  IF r->'staffReopen7' IS DISTINCT FROM '{"eligible":2,"reopened":0,"unobserved":0}'::jsonb THEN RAISE EXCEPTION 'missing weekly observation'; END IF;
  IF r ? 'foodRevenue' THEN RAISE EXCEPTION 'mismatched payment in original revision'; END IF;
  IF r#>>'{intake,open}' IS DISTINCT FROM '3' THEN RAISE EXCEPTION 'missing weekly intake'; END IF;
+ IF (r->'intakeCosts' @> '{"cases":3,"chatDays":3,"turns":1,"pending":1,"micros":null,"without":null,"verified":0}'::jsonb) IS NOT TRUE
+ THEN RAISE EXCEPTION 'pending period costs %',r->'intakeCosts'; END IF;
  RESET ROLE;
  IF (r->'modelCosts' @> '{"currency":"USD","unit":"micros","calls":4,"settled":2,"actual":"12","held":"43","overruns":1}'::jsonb) IS NOT TRUE
  THEN RAISE EXCEPTION 'weekly model costs before correction %',r->'modelCosts'; END IF;
@@ -141,6 +159,9 @@ BEGIN
  THEN RAISE EXCEPTION 'late settlement changed frozen costs'; END IF;
  PERFORM public.assistant_correct_support_day(a,d-1,1,gen_random_uuid(),'source_fix');
  r:=public.assistant_owner_period(a,d,'week');
+ IF (r->'intakeCosts' @> '{"cases":3,"chatDays":3,"turns":1,"pending":0,"micros":"11","without":2,"verified":1,"verifiedMicros":"11"}'::jsonb) IS NOT TRUE
+ OR (public.assistant_owner_period(a,d,'month')->'intakeCosts' @> '{"cases":1,"chatDays":1,"turns":0,"micros":"0","without":1}'::jsonb) IS NOT TRUE
+ THEN RAISE EXCEPTION 'corrected case cost or month %',r->'intakeCosts'; END IF;
  IF (r->'effort' @> '{"cases":1,"ai":1,"samples":0,"missingTime":1,"savedSeconds":null,"days":[{"day":"2024-04-30","revision":2}]}'::jsonb) IS NOT TRUE
  OR (public.assistant_owner_period(a,d,'month')->'effort' @> '{"cases":0,"days":[],"savedSeconds":null}'::jsonb) IS NOT TRUE
  THEN RAISE EXCEPTION 'period AI work after late feedback or empty month %',r->'effort'; END IF;
@@ -180,6 +201,7 @@ BEGIN
  IF has_function_privilege('authenticated','public.assistant_period_before_costs(uuid,date,text)','EXECUTE')
  OR has_function_privilege('authenticated','public.assistant_period_before_effort(uuid,date,text)','EXECUTE')
  OR has_function_privilege('service_role','public.assistant_owner_period(uuid,date,text)','EXECUTE')
+ OR has_function_privilege('authenticated','public.assistant_period_before_intake_costs(uuid,date,text)','EXECUTE')
  OR has_function_privilege('anon','public.assistant_owner_period(uuid,date,text)','EXECUTE')
  OR has_function_privilege('authenticated','public.assistant_period_before_served(uuid,date,text)','EXECUTE')
  OR has_function_privilege('authenticated','public.assistant_period_before_reopen(uuid,date,text)','EXECUTE')

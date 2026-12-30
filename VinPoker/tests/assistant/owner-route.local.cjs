@@ -288,6 +288,12 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         responses.push(result);
         return send(result.data, result.status);
       }
+      if (method === "assistant_owner_period") return send({
+        club,from:day,until:day,period:"range",sources:[{day,revision:2}],
+        metrics:{contacts:1,answers:4,verified:1,opened:0,closed:0,backlog:0,registrations:0,rooms:0,rides:0,meals:0},
+        intake:{total:2,verified:1,staff:0,open:1,unknown:0},
+        intakeCosts:{cases:2,verified:1,chatDays:1,turns:2,pending:0,without:1,micros:"9",verifiedMicros:"9",days:[day]},
+      });
       if (method === "assistant_support_version") return send(v2
         ? {...snap,crmSource:{club,day,revision:snap.revision,readAt:snap.generatedAt}} : snap);
       if (method === "assistant_sla_queue") {
@@ -840,6 +846,18 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.equal(await linked.evaluate(el=>el.scrollWidth>el.clientWidth),false);
       await linked.screenshot({path:join(out,"linked-costs-"+width+".png")});
       console.log("PASS linked verified request costs and no-model share",width);
+      await page.getByText("Tổng hợp CSKH theo kỳ",{exact:true}).click();
+      await page.getByLabel("Từ ngày",{exact:true}).fill(day);
+      await page.getByText("Xem kỳ đã chọn",{exact:true}).click();
+      const cohort=page.getByRole("region",{name:"Chi phí theo yêu cầu trong kỳ"});
+      for (const text of ["1 lượt hội thoại theo ngày · 0,000009 USD/lượt","2 yêu cầu · 0,000005 USD/yêu cầu",
+        "1 yêu cầu khách xác nhận AI giải quyết · 0,000009 USD/yêu cầu","Không gọi model · 1/2 (50%)"])
+        await cohort.getByText(text,{exact:true}).waitFor();
+      await cohort.getByText("Đối chiếu chi phí theo yêu cầu").click();
+      assert.equal(await cohort.getByRole("link").getAttribute("href"),target+"#support-day");
+      assert.equal(await cohort.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+      await cohort.screenshot({path:join(out,"period-intake-"+width+".png")});
+      console.log("PASS mock period intake costs match daily group and revision",width);
       await botGroup.getByText("Thu đủ trước 06:00 · 5/6 lượt (83,3%)").waitFor();
       await botGroup.getByText("Chờ ghế 1 · Cần kiểm tra 1").waitFor();
       await botGroup.getByText("Thu đủ qua bot · 5").click();
@@ -1058,6 +1076,22 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       console.log("PASS period deduplication matches daily receipts",width);
+      const dailyUsage=responses[0].data.intakeUsage;
+      const group=responses[2].data.intakeCosts;
+      if (dailyUsage && responses[0].data.chatDay && responses[2].data.intake) {
+        assert.equal(group.cases,Object.keys(dailyUsage).length);
+        assert.equal(group.chatDays,new Set(Object.values(responses[0].data.chatDay.roots)).size);
+        assert.equal(group.turns,responses[0].data.chatDay.turns);
+        assert.deepEqual(group.days,[reportDay]);
+        const cohort=page.getByRole("region",{name:"Chi phí theo yêu cầu trong kỳ"});
+        await cohort.getByText("Đối chiếu chi phí theo yêu cầu").click();
+        assert.equal(await cohort.getByRole("link").getAttribute("href"),scoped+"#support-day");
+        await cohort.screenshot({path:join(out,"period-intake-live-"+width+".png")});
+        console.log("PASS local PostgREST intake costs",group.cases,group.chatDays,width);
+      } else {
+        assert.equal(group?.cases??0,0);
+        console.log("PASS no unsupported intake costs",width);
+      }
       const revenuePanel=page.getByRole("region",{name:"Doanh thu F&B theo kỳ"});
       await revenuePanel.waitFor();
       assert.equal(await revenuePanel.getByText("Sau giảm trừ · 0 ₫",{exact:true}).count(),2);
@@ -1130,7 +1164,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         p_revision: revision,
       }],
       ["assistant_sla_queue", { p_club: club }],
-      ...(local?.archivedOwner ? [["assistant_owner_period", {p_club:club,p_day:reportDay,p_period:"from:"+reportDay}]] : []),
+      ...(!local || local.archivedOwner ? [["assistant_owner_period", {p_club:club,p_day:reportDay,p_period:"from:"+reportDay}]] : []),
       ["assistant_sla_queue", { p_club: club }],
     ]);
     if (local?.archivedOwner) {

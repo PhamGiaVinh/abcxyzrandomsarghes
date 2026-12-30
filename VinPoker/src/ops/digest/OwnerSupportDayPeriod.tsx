@@ -26,6 +26,7 @@ const schema = z.object({
   served: z.unknown().optional(),
   foodRevenue: z.unknown().optional(),
   effort: z.unknown().optional(),
+  intakeCosts: z.unknown().optional(),
   modelCosts: z.unknown().optional(),
   staffReopen7: z.unknown(),
   club: z.string(), period: z.enum(["week","month","range"]), from: z.string().date(), until: z.string().date(),
@@ -103,6 +104,54 @@ function PeriodEffort({report}:{report:z.infer<typeof schema>}) {
 }
 
 const micros=z.string().regex(/^(0|[1-9]\d{0,31})$/);
+const intakeCostSchema=z.object({
+  cases:measured,verified:measured,chatDays:measured,turns:measured,pending:measured,without:count,
+  micros:micros.nullable(),verifiedMicros:micros.nullable(),days:z.array(z.string().date()).max(366),
+});
+function IntakeCosts({report}:{report:z.infer<typeof schema>}) {
+  const parsed=intakeCostSchema.safeParse(report.intakeCosts);
+  const missing=<p>Chưa đủ dữ liệu tính chi phí theo yêu cầu trong kỳ.</p>;
+  if(!parsed.success || !report.intake) return missing;
+  const r=parsed.data;
+  const sources=new Map(report.sources.map(s=>[s.day,s]));
+  if(r.cases!==report.intake.total || r.verified!==report.intake.verified ||
+    r.chatDays>r.cases || r.days.length>r.chatDays || (r.days.length===0)!==(r.cases===0) ||
+    r.days.some((d,i)=>!sources.has(d) || (i>0 && d<=r.days[i-1])) ||
+    (!r.cases && r.turns>0) || r.pending>r.cases+r.turns ||
+    (r.without===null ? !r.pending : r.without>r.cases) ||
+    (r.micros===null)!==(r.pending>0 || r.cases===0) ||
+    (!r.verified && r.verifiedMicros!==null) ||
+    (r.verified && !r.pending && r.verifiedMicros===null) ||
+    (r.verified===r.cases && r.verifiedMicros!==r.micros) ||
+    (r.micros!==null && BigInt(r.verifiedMicros??0)>BigInt(r.micros))) return missing;
+  function average(total:string|null,n:number,unit:string) {
+    if(!n) return "Không áp dụng";
+    if(total===null) return "Chờ đối soát";
+    return usd((BigInt(total)+BigInt(n)/2n)/BigInt(n))+"/"+unit;
+  }
+  return <section aria-label="Chi phí theo yêu cầu trong kỳ" className="my-3 space-y-1 rounded-xl border border-white/10 p-3 text-sm tabular-nums">
+    <h4 className="font-semibold">Chi phí theo yêu cầu trong kỳ</h4>
+    <p>{r.chatDays} lượt hội thoại theo ngày · {average(r.micros,r.chatDays,"lượt")}</p>
+    <p>{r.cases} yêu cầu · {average(r.micros,r.cases,"yêu cầu")}</p>
+    <p>{r.verified} yêu cầu khách xác nhận AI giải quyết · {average(r.verifiedMicros,r.verified,"yêu cầu")}</p>
+    <p>Không gọi model · {!r.cases?"Không áp dụng":r.without===null?"Chờ đối soát":
+      r.without+"/"+r.cases+" ("+(r.without/r.cases).toLocaleString("vi-VN",{style:"percent",maximumFractionDigits:1})+")"}</p>
+    <p className="text-white/75">Mỗi cuộc trò chuyện với một bot tính một lần mỗi ngày. Gồm yêu cầu mở trong kỳ và {r.turns} lượt hỏi tiếp liên kết trước khi kết thúc từng ngày. Chỉ tính chi phí model của từng nhóm.</p>
+    {r.pending>0 && <p>{r.pending} lượt chờ đối soát</p>}
+    {!!r.days.length && <details>
+      <summary className="cursor-pointer py-3">Đối chiếu chi phí theo yêu cầu</summary>
+      <p>Tổng nhóm · {r.micros===null?"Chờ đối soát":usd(BigInt(r.micros))}</p>
+      <p>Nhóm khách xác nhận · {!r.verified?"Không áp dụng":r.verifiedMicros===null?"Chờ đối soát":usd(BigInt(r.verifiedMicros))}</p>
+      <ul className="max-h-52 overflow-auto">{r.days.map(d=>{
+        const s=sources.get(d)!;
+        return <li key={d}><a className="inline-flex min-h-11 items-center text-emerald-200 underline" href={daySource(report.club,s)}>
+          Tra yêu cầu · {date(d)} · Bản {s.revision}
+        </a></li>;
+      })}</ul>
+    </details>}
+  </section>;
+}
+
 const costTotals=z.object({
   calls:measured, settled:measured, overruns:measured, actual:micros.nullable(), held:micros,
 });
@@ -332,6 +381,7 @@ export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;d
         <p className="my-2 text-sm">Chưa đủ dữ liệu để tính yêu cầu độc lập qua Telegram cho cả kỳ.</p>)}
       {report.metrics && <StaffReopen data={report.staffReopen7}/>}
       {report.metrics && <PeriodEffort report={report}/>}
+      {report.metrics && report.intake && <IntakeCosts report={report}/>}
       {report.metrics && <PeriodCosts report={report}/>}
       {report.metrics && <PeriodFood data={report.foodRevenue}/>}
       {report.metrics ? <dl>{keys.map(k=><div key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-white/10 py-2">

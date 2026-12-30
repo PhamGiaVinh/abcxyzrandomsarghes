@@ -13,6 +13,36 @@ function open(data:unknown) {
   fireEvent.click(screen.getByText("Tổng hợp CSKH theo kỳ"));
   fireEvent.click(screen.getByText("Từ thứ Hai"));
 }
+const cohort={...report,metrics:{...report.metrics,verified:1},
+  intake:{total:3,verified:1,staff:0,open:2,unknown:0}};
+const intakeCosts={cases:3,verified:1,chatDays:2,turns:2,pending:0,without:1,
+  micros:"11",verifiedMicros:"7",days:["2026-11-30",day]};
+it("uses the same intake cohort for weighted chat and request costs",async()=>{
+  open({...cohort,intakeCosts});
+  const panel=await screen.findByRole("region",{name:"Chi phí theo yêu cầu trong kỳ"});
+  expect(panel.textContent).toContain("2 lượt hội thoại theo ngày · 0,000006 USD/lượt");
+  expect(panel.textContent).toContain("3 yêu cầu · 0,000004 USD/yêu cầu");
+  expect(panel.textContent).toContain("1 yêu cầu khách xác nhận AI giải quyết · 0,000007 USD/yêu cầu");
+  expect(panel.textContent).toContain("Không gọi model · 1/3 (33,3%)");
+  expect(panel.querySelectorAll("a")[1].getAttribute("href")).toContain("supportRevision=2");
+});
+it("keeps pending costs and unknown model use distinct",async()=>{
+  open({...cohort,intakeCosts:{...intakeCosts,pending:1,without:null,micros:null}});
+  const panel=await screen.findByRole("region",{name:"Chi phí theo yêu cầu trong kỳ"});
+  expect(panel.textContent).toContain("3 yêu cầu · Chờ đối soát");
+  expect(panel.textContent).toContain("Không gọi model · Chờ đối soát");
+});
+it("displays not applicable for an empty intake",async()=>{
+  open({...cohort,intake:{...cohort.intake,total:0,verified:0,open:0},intakeCosts:{
+    cases:0,verified:0,turns:0,pending:0,chatDays:0,without:0,micros:null,verifiedMicros:null,days:[]}});
+  const panel=await screen.findByRole("region",{name:"Chi phí theo yêu cầu trong kỳ"});
+  expect(panel.textContent?.match(/Không áp dụng/g)).toHaveLength(4);
+});
+it.each([{chatDays:4},{days:[day,day]},{days:["2026-11-29"]},{verified:2},{pending:1},{without:4},
+  {verifiedMicros:"12"},{micros:null},{cases:5}])("rejects inconsistent cohort %j",async bad=>{
+  open({...cohort,intakeCosts:{...intakeCosts,...bad}});
+  await screen.findByText("Chưa đủ dữ liệu tính chi phí theo yêu cầu trong kỳ.");
+});
 const bot={sales:15000,reversals:30000,priorPeriodReversals:15000,afterCancellations:-15000};
 const assisted={sales:30000,reversals:30000,priorPeriodReversals:0,afterCancellations:0};
 it("shows signed revenue separately by attribution and links the exact revisions",async()=>{
