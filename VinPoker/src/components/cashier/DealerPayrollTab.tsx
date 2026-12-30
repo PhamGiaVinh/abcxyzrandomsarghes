@@ -720,9 +720,9 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       setPayrollStatus("submitted");
       setSubmittedByMeta(user.id);
       setSubmittedAtMeta(new Date().toISOString());
-      toast.success("Đã gửi duyệt");
-    }, "Lỗi gửi duyệt");
-  }, [user, savedPeriodId, runStatusTransition]);
+      toast.success(t("payPeriod.sent"));
+    }, t("payPeriod.sendFailed"));
+  }, [t, user, savedPeriodId, runStatusTransition]);
 
   const handleApprove = useCallback(async () => {
     if (!user || !savedPeriodId) return;
@@ -730,9 +730,9 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       setPayrollStatus("approved");
       setApprovedByMeta(user.id);
       setApprovedAtMeta(new Date().toISOString());
-      toast.success("Đã phê duyệt");
-    }, "Lỗi phê duyệt");
-  }, [user, savedPeriodId, runStatusTransition]);
+      toast.success(t("payPeriod.approvedOk"));
+    }, t("payPeriod.approveFailed"));
+  }, [t, user, savedPeriodId, runStatusTransition]);
 
   const handleLock = useCallback(async () => {
     if (!user || !savedPeriodId) return;
@@ -740,14 +740,14 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       setPayrollStatus("locked");
       setLockedByMeta(user.id);
       setLockedAtMeta(new Date().toISOString());
-      toast.success("Đã khoá sổ");
-    }, "Lỗi khoá sổ");
-  }, [user, savedPeriodId, runStatusTransition]);
+      toast.success(t("payPeriod.lockedOk"));
+    }, t("payPeriod.lockFailed"));
+  }, [t, user, savedPeriodId, runStatusTransition]);
 
   const handleReject = useCallback(async (reason: string) => {
     if (!user || !savedPeriodId) return;
     if (!reason.trim()) {
-      toast.error("Vui lòng nhập lý do từ chối");
+      toast.error(t("payPeriod.reasonRequired"));
       return;
     }
     await runStatusTransition(() => rejectPayroll(savedPeriodId, reason), () => {
@@ -756,9 +756,9 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       setRejectedAt(new Date().toISOString());
       setStoredRejectionReason(reason);
       setRejectionReason("");
-      toast.success("Đã từ chối bảng lương");
-    }, "Lỗi từ chối");
-  }, [user, savedPeriodId, runStatusTransition]);
+      toast.success(t("payPeriod.rejectedOk"));
+    }, t("payPeriod.rejectFailed"));
+  }, [t, user, savedPeriodId, runStatusTransition]);
 
   const handleResubmit = useCallback(async () => {
     if (!user || !savedPeriodId) return;
@@ -767,9 +767,9 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       setRejectedBy(null);
       setRejectedAt(null);
       setStoredRejectionReason(null);
-      toast.success("Đã chuyển về nháp");
-    }, "Lỗi chuyển về nháp");
-  }, [user, savedPeriodId, runStatusTransition]);
+      toast.success(t("payPeriod.draftOk"));
+    }, t("payPeriod.draftFailed"));
+  }, [t, user, savedPeriodId, runStatusTransition]);
 
   const handlePreparePayment = useCallback(async () => {
     if (!user || !savedPeriodId || paymentBusy) return;
@@ -779,19 +779,19 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
     try {
       await preparePayment(savedPeriodId, paymentMethod);
       if (!current()) return;
-      toast.success("Đã chuẩn bị chi trả");
+      toast.success(t("payPeriod.readyOk"));
       await refreshAll();
     } catch (e: any) {
-      if (current()) toast.error(e?.message ?? "Lỗi chuẩn bị chi trả");
+      if (current()) toast.error(e?.message ?? t("payPeriod.prepareFailed"));
     } finally {
       if (current()) setPaymentBusy(false);
     }
-  }, [user, savedPeriodId, paymentMethod, paymentBusy, refreshAll, savedReadScope]);
+  }, [t, user, savedPeriodId, paymentMethod, paymentBusy, refreshAll, savedReadScope]);
 
   const handleMarkPaid = useCallback(async () => {
     if (!user || !savedPeriodId || paymentBusy) return;
     if (!paymentRef.trim()) {
-      toast.error("Vui lòng nhập mã/tham chiếu thanh toán");
+      toast.error(t("payPeriod.refRequired"));
       return;
     }
     const scope = savedReadScope;
@@ -800,15 +800,15 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
     try {
       await markPaid(savedPeriodId, paymentRef.trim());
       if (!current()) return;
-      toast.success("Đã ghi nhận chi trả");
+      toast.success(t("payPeriod.recorded"));
       setPaymentRef("");
       await refreshAll();
     } catch (e: any) {
-      if (current()) toast.error(e?.message ?? "Lỗi ghi nhận chi trả");
+      if (current()) toast.error(e?.message ?? t("payPeriod.recordFailed"));
     } finally {
       if (current()) setPaymentBusy(false);
     }
-  }, [user, savedPeriodId, paymentRef, paymentBusy, refreshAll, savedReadScope]);
+  }, [t, user, savedPeriodId, paymentRef, paymentBusy, refreshAll, savedReadScope]);
 
   const handleReconcile = useCallback(async () => {
     if (!user || !savedPeriodId || paymentBusy) return;
@@ -818,15 +818,15 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
     try {
       await reconcilePayment(savedPeriodId, reconRef.trim() || undefined);
       if (!current()) return;
-      toast.success("Đã đối soát");
+      toast.success(t("payPeriod.matched"));
       setReconRef("");
       await refreshAll();
     } catch (e: any) {
-      if (current()) toast.error(e?.message ?? "Lỗi đối soát");
+      if (current()) toast.error(e?.message ?? t("payPeriod.matchFailed"));
     } finally {
       if (current()) setPaymentBusy(false);
     }
-  }, [user, savedPeriodId, reconRef, paymentBusy, refreshAll, savedReadScope]);
+  }, [t, user, savedPeriodId, reconRef, paymentBusy, refreshAll, savedReadScope]);
 
   const openAuditLog = useCallback(async () => {
     if (!savedPeriodId) return;
@@ -835,9 +835,9 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       setAuditLog(data);
       setAuditLogOpen(true);
     } catch (e: any) {
-      toast.error(e?.message ?? "Lỗi tải audit log");
+      toast.error(e?.message ?? t("payPeriod.historyFailed"));
     }
-  }, [savedPeriodId]);
+  }, [t, savedPeriodId]);
 
   const exportSinglePdf = useCallback(async (row: DealerPayrollRow) => {
     setExporting(row.dealer_id);

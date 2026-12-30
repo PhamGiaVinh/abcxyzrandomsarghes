@@ -376,6 +376,10 @@ it('keeps the selected payroll period while changing the payment language',async
    expect(await screen.findByRole('button',{name:label})).toBeVisible();
    expect(screen.getByDisplayValue('TEST-REF')).toBe(field);
   }
+  fireEvent.change(field,{target:{value:'  '}});
+  await act(async()=>{await i18n.changeLanguage('en')});
+  fireEvent.click(await screen.findByRole('button',{name:'Confirm payment'}));
+  expect(state.failure).toHaveBeenCalledWith('Enter the payment reference.');
   expect(state.rpc).not.toHaveBeenCalled();
  }finally{view.unmount();await i18n.changeLanguage('vi')}
 });
