@@ -17,9 +17,15 @@ const bot = new Bot("fixture", {
 });
 let rows: { callback_data: string }[][] = [];
 let text = "";
-let deliveries = 0;
+let deliveries = 0, deleteQuote = false;
 bot.api.config.use((_prev, method, payload) => {
   const p = JSON.parse(JSON.stringify(payload));
+  if (deleteQuote && method === "editMessageText") {
+    return Promise.resolve({ok:false, error_code:400, description:"Bad Request: message to edit not found"}) as never;
+  }
+  if (deleteQuote && method === "sendMessage" && (!p.disable_notification || p.reply_markup || p.chat_id !== 81)) {
+    throw Error("unsafe recovery");
+  }
   if (p.reply_markup) rows = p.reply_markup.inline_keyboard;
   if (method === "sendMessage" && !p.protect_content) {
     throw Error("unprotected reply");
@@ -730,8 +736,13 @@ if (!closed) {
     if (!text.includes("F&B · Đang chờ thanh toán") || !text.includes("Ghế 4")) {
       throw Error("missing verified meal destination");
     }
-    await send(33, {
-      message: { ...message, message_id: 24, text: "/bundle " + id },
+    deleteQuote = true;
+    text = "";
+    await send(34, accept);
+    deleteQuote = false;
+    if (text !== "/bundle " + id) throw Error("missing bundle lookup");
+    await send(35, {
+      message: { ...message, message_id: 24, text },
     });
     if (!text.includes("/food " + quote) || !text.includes("Twin")) {
       throw Error("bundle recovery");
@@ -762,9 +773,14 @@ if (!closed) {
   ) throw Error("lost response not recovered");
   recovered = text;
   replay = confirm;
+  deleteQuote = true;
+  text = "";
+  await send(8, confirm);
+  deleteQuote = false;
+  if (text !== "/food " + quote) throw Error("missing order lookup");
 }
-await send(7, {
-  message: { ...message, message_id: 11, text: "/food " + quote },
+await send(9, {
+  message: { ...message, message_id: 11, text: closed ? "/food " + quote : text },
 });
 if (
   !text.includes("40,000 VND") || !text.includes("Đang chờ thanh toán") ||

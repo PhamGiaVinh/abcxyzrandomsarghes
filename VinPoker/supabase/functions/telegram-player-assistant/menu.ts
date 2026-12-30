@@ -1,5 +1,6 @@
 import type { LookupRecorder } from "./webhook.ts";
 import { serviceReply } from "./ticket.ts";
+import { editBookingReceipt } from "./receiptEdit.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
 
@@ -323,15 +324,9 @@ export function bindMenu(
         await ctx.reply(w[2] + "\n/food " + id, { protect_content: true });
         return;
       }
-      try {
-        await ctx.editMessageText(foodStatus(current, locale) + "\n/food " + id, {
-          reply_markup: { inline_keyboard: [] },
-        });
-      } catch (e) {
-        if (!(e instanceof Error && e.message.includes("message is not modified"))) {
-          throw Error("food receipt unavailable");
-        }
-      }
+      const lookup = "/food " + id;
+      await editBookingReceipt(ctx, foodStatus(current, locale) + "\n" + lookup, lookup,
+        () => enabled() && orders());
     }
   });
 }

@@ -2,6 +2,7 @@ import type { LookupRecorder } from "./webhook.ts";
 import { serviceReply } from "./ticket.ts";
 import { helpLink } from "./journeyHelp.ts";
 import type { Bot } from "grammy";
+import { editBookingReceipt } from "./receiptEdit.ts";
 import { language } from "./publicKnowledge.ts";
 import { receipt, time, validOrderSlots, verifyOrderTerms } from "./journey.ts";
 export const copy = {
@@ -343,15 +344,8 @@ export function bindBooking(
       await ctx.reply("/journey " + id, { protect_content: true });
       return;
     }
-    await ctx.editMessageText(
-      [
-        ...lines,
-        "/journey " + id +
-        helpLink(result.status, id, result.keep_state, q.from.language_code),
-      ].join("\n"),
-      {
-        reply_markup: { inline_keyboard: [] },
-      },
-    );
+    const lookup = "/journey " + id;
+    const help = helpLink(result.status, id, result.keep_state, q.from.language_code);
+    await editBookingReceipt(ctx, [...lines, lookup + help].join("\n"), lookup, enabled);
   });
 }

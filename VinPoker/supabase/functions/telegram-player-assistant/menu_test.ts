@@ -106,8 +106,17 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
   let update = 0, text = "", bad = true, lost = true;
   let rows: { callback_data: string }[][] = [];
   const calls: string[] = [];
-  bot.api.config.use((_prev, _method, payload) => {
+  let deleted = false;
+  const recovered: string[] = [];
+  bot.api.config.use((_prev, method, payload) => {
     const p = JSON.parse(JSON.stringify(payload));
+    if (deleted && method === "editMessageText") {
+      return Promise.resolve({ok:false, error_code:400, description:"Bad Request: message to edit not found"}) as never;
+    }
+    if (deleted && method === "sendMessage") {
+      if (!p.protect_content || !p.disable_notification || p.reply_markup) throw Error("unsafe recovery");
+      recovered.push(p.text);
+    }
     if (p.reply_markup) rows = p.reply_markup.inline_keyboard;
     if (p.text) text = p.text;
     return Promise.resolve({ ok: true, result: true }) as never;
@@ -242,6 +251,12 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
     !text.includes("Liên hệ nhân viên") || !text.endsWith("/food " + id) ||
     calls.join() !== "menu,quote,quote,confirm,status,confirm,status,confirm" + ",confirm,status".repeat(5)
   ) throw Error("confirm");
+  rows = keyboard;
+  deleted = true;
+  const offset = calls.length;
+  if ((await click(0, 0)).status !== 204 || recovered.join() !== "/food " + id ||
+    calls.slice(offset).join() !== "confirm,status") throw Error("lost meal receipt");
+  deleted = false;
   for (const status of ["shipped", "cancelled", "expired"]) {
     receipt = { ...paid, status };
     for (const language_code of ["vi", "en", "ja", "ko", "th", "zh-CN"] as const) {

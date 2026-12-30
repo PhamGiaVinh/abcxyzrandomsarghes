@@ -20,6 +20,9 @@ let text = "", active = true, stopAfterAck = false, lateEdits = 0;
 bot.api.config.use((_prev, method, payload) => {
   const p = JSON.parse(JSON.stringify(payload));
   if (!active && method === "editMessageText") lateEdits++;
+  if (Deno.args[0] === "--lost-edit" && method === "editMessageText") {
+    return Promise.resolve({ok:false, error_code:400, description:"Bad Request: message to edit not found"}) as never;
+  }
   if (stopAfterAck && method === "answerCallbackQuery") active = false;
   if (p.reply_markup) rows = p.reply_markup.inline_keyboard;
   if (method === "sendMessage" && !p.protect_content) {
@@ -50,6 +53,15 @@ async function send(update_id: number, data: object) {
 }
 const date = Math.floor(Date.now() / 1000);
 const message = { from, chat, date, message_id: 9, text: "/book" };
+if (Deno.args[0] === "--lost-edit") {
+  const callback = JSON.parse(Deno.args[1]);
+  const id = callback.callback_query.data.slice(6);
+  await send(38, callback);
+  if (text !== "/journey " + id) throw Error("missing private recovery command");
+  await send(39, {message:{ ...message, message_id:39, text }});
+  console.log(JSON.stringify(text));
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--partial-replay") {
   const callback = JSON.parse(Deno.args[1]);
   await send(Number(Deno.args[2]), callback);

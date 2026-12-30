@@ -69,8 +69,18 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
   const metrics: string[] = [];
   let recipient = 81, tracking = true;
   let markup = { inline_keyboard: [] as { callback_data: string }[][] };
-  bot.api.config.use((_prev, _method, payload) => {
+  let editFailure = "", stopDuringEdit = false;
+  const recovery: string[] = [];
+  bot.api.config.use((_prev, method, payload) => {
     const p = JSON.parse(JSON.stringify(payload));
+    if (editFailure && method === "editMessageText") {
+      if (stopDuringEdit) enabled = false;
+      return Promise.resolve({ ok: false, error_code: 400, description: "Bad Request: " + editFailure }) as never;
+    }
+    if (editFailure && method === "sendMessage") {
+      if (!p.protect_content || !p.disable_notification || p.reply_markup) throw Error("unsafe recovery");
+      recovery.push(p.text);
+    }
     if (p.text) text = p.text;
     if (p.reply_markup) markup = p.reply_markup;
     return Promise.resolve({ ok: true, result: p.text ? { message_id: 37, chat: { type: "private", id: recipient } } : true }) as never;
@@ -283,6 +293,17 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
   stop = false;
   await send({ callback_query: cb });
   if (!text.includes("/bundle " + id)) throw Error("recovery");
+  editFailure = "message is not modified";
+  if ((await send({ callback_query: cb })).status !== 204 || recovery.length) throw Error("duplicate bundle receipt");
+  editFailure = "message can't be edited";
+  if ((await send({ callback_query: decline })).status !== 204 || recovery.join() !== "/bundle " + id ||
+    Number(writes) !== 1 || metrics.length) throw Error("lost partial bundle recovery");
+  stopDuringEdit = true;
+  if ((await send({ callback_query: cb })).status !== 204 || enabled ||
+    recovery.join() !== "/bundle " + id || Number(writes) !== 1) throw Error("late recovery after shutdown");
+  enabled = true;
+  stopDuringEdit = false;
+  editFailure = "";
   await send({ message: { ...message, text: "/bundle " + id } });
   if (
     Number(writes) !== 1 || !text.includes("/ticket REENTRY-12345678") ||

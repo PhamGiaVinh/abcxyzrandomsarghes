@@ -5,6 +5,7 @@ import { helpLink } from "./journeyHelp.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
 import { copy, preview } from "./booking.ts";
+import { editBookingReceipt } from "./receiptEdit.ts";
 import { type QuotedOrder, receipt, verifyOrderTerms } from "./journey.ts";
 
 const words = {
@@ -550,8 +551,7 @@ export function bindBundle(
       });
       return;
     }
-    await ctx.editMessageText(text + "\n/bundle " + id, {
-      reply_markup: { inline_keyboard: [] },
-    });
+    const lookup = "/bundle " + id;
+    await editBookingReceipt(ctx, text + "\n" + lookup, lookup, () => !!offer && allowed(offer, flags));
   });
 }

@@ -42,8 +42,17 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     markup = { inline_keyboard: [] as { callback_data: string }[][] },
     text = "";
   const calls: string[] = [];
-  bot.api.config.use((_prev, _method, payload) => {
+  let editFailure = "";
+  const recovery: string[] = [];
+  bot.api.config.use((_prev, method, payload) => {
     const p = JSON.parse(JSON.stringify(payload));
+    if (editFailure && method === "editMessageText") {
+      return Promise.resolve({ ok: false, error_code: 400, description: "Bad Request: " + editFailure }) as never;
+    }
+    if (editFailure && method === "sendMessage") {
+      if (!p.protect_content || !p.disable_notification || p.reply_markup) throw Error("unsafe recovery");
+      recovery.push(p.text);
+    }
     if (p.reply_markup) markup = p.reply_markup;
     if (p.text) text = p.text;
     return Promise.resolve({ ok: true, result: true }) as never;
@@ -197,6 +206,18 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     calls.slice(beforeReceipt).join() !== "status,status,status"
   ) throw Error("receipt " + calls.join());
 
+  markup = buttons;
+  const startRetry = calls.length;
+  editFailure = "message is not modified: specified new message content is the same";
+  if ((await click(0, from, quote)).status !== 204 || recovery.length) throw Error("duplicate receipt");
+  editFailure = "message to edit not found";
+  if ((await click(1, from, quote)).status !== 204 || recovery.join() !== "/journey " + id) {
+    throw Error("lost journey recovery");
+  }
+  editFailure = "can't parse entities";
+  if ((await click(0, from, quote)).status !== 503 || recovery.join() !== "/journey " + id ||
+    calls.slice(startRetry).join() !== "status,status,status") throw Error("masked error or duplicate write");
+  editFailure = "";
   recovered = false;
   const accepted = { id, orders, currency: "VND", status: "PARTIALLY_CONFIRMED", confirmed_total: 1 };
   const ride = orders[1], slot = ride.slots[0];
