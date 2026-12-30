@@ -43,7 +43,7 @@ import {
 } from "lucide-react";
 import {
   openShifts, cappedShifts, netAdjustmentMismatches, zeroHoursPaid,
-  largeAdjustments, negativeAdjustments, highCostOutliers, type AnomalyItem,
+  largeAdjustments, negativeAdjustments, highCostOutliers, adjustmentDisplayAmount, type AnomalyItem,
 } from "@/lib/payrollAnomalies";
 import { buildPayrollFinanceSummary } from "@/lib/payrollFinanceSummary";
 import {
@@ -74,6 +74,55 @@ const ADJ_TYPE_COLORS: Record<AdjType, string> = {
   OTHER: "border-border text-muted-foreground",
   TIPS: "border-warning text-warning",
 };
+
+function PayrollAlertList({label, items, urgent}: {label: string; items: AnomalyItem[]; urgent: boolean}) {
+  const { t, i18n } = useTranslation();
+  const [all, setAll] = useState(false);
+  const clock = useMemo(() => new Intl.DateTimeFormat(i18n.language, {
+    timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", hourCycle: "h23", timeStyle: "short",
+  }), [i18n.language]);
+  function detail(item: AnomalyItem) {
+    switch (item.kind) {
+      case "shift": {
+        const timestamp = Date.parse(item.start);
+        return Number.isFinite(timestamp)
+          ? t("payAlerts.start", {time: clock.format(timestamp)})
+          : t("payAlerts.unknown");
+      }
+      case "diff":
+      case "gross":
+        return t(`payAlerts.${item.kind}`, {amount:formatVND(item.amountVnd)});
+      case "threshold":
+        return t("payAlerts.threshold", {amount:formatVND(item.amountVnd),limit:formatVND(item.cutoff)});
+      case "adjustment": {
+        const name = Object.prototype.hasOwnProperty.call(ADJ_TYPE_COLORS, item.type)
+          ? t(`payAlerts.${item.type}`) : item.type;
+        return <>{name} {formatVND(item.amountVnd)} · {item.reason || t("payAlerts.missing")}</>;
+      }
+    }
+  }
+  return (
+    <div className="min-w-0 [overflow-wrap:anywhere]">
+      <h4 className="flex items-start gap-2 text-sm font-semibold">
+        <AlertTriangle aria-hidden className={`mt-0.5 size-4 shrink-0 ${urgent ? "text-destructive" : "text-warning"}`} />
+        {label} ({items.length})
+      </h4>
+      <ul aria-label={label} className="mt-1 divide-y divide-border text-sm">
+        {(all ? items : items.slice(0, 10)).map((item, i) => (
+          <li key={`${item.dealerId}-${i}`} className="py-2">
+            <span className="font-medium">{item.dealerName}</span>
+            <span className="block text-muted-foreground">{detail(item)}</span>
+          </li>
+        ))}
+      </ul>
+      {items.length > 10 && (
+        <Button type="button" className="min-h-11 w-full" variant="outline" aria-expanded={all} onClick={()=>setAll(!all)}>
+          {all ? t("payAlerts.less") : t("payAlerts.more",{n:items.length-10})}
+        </Button>
+      )}
+    </div>
+  );
+}
 
 const payrollShiftTime = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh",
@@ -610,16 +659,8 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
     outliers: highCostOutliers(displayRows),
   }), [displayRows, adjustments]);
 
-  const anomalyGroups = useMemo(() => ([
-    { label: "Ca chưa checkout — giờ tạm tính theo ca chuẩn", items: anomalies.open, level: "danger" as const },
-    { label: "Ca chạm trần 24h — có thể quên checkout", items: anomalies.capped, level: "danger" as const },
-    { label: "Chênh lệch điều chỉnh — thực lãnh có thể không đáng tin", items: anomalies.mismatches, level: "danger" as const },
-    { label: "FT 0 giờ vẫn có lương — xác nhận chính sách lương tháng", items: anomalies.zeroHours, level: "warning" as const },
-    { label: "Điều chỉnh lớn (≥500K) — cần lý do phê duyệt", items: anomalies.largeAdj, level: "warning" as const },
-    { label: "Điều chỉnh trừ lương — dễ gây tranh chấp", items: anomalies.negativeAdj, level: "warning" as const },
-    { label: "Dealer chi phí cao bất thường — cần review lịch làm", items: anomalies.outliers, level: "warning" as const },
-  ] as { label: string; items: AnomalyItem[]; level: "danger" | "warning" }[]).filter((g) => g.items.length > 0),
-  [anomalies]);
+  const anomalyGroups = (Object.keys(anomalies) as (keyof typeof anomalies)[])
+    .filter(key => anomalies[key].length > 0);
 
   const finance = useMemo(
     () => buildPayrollFinanceSummary(displayRows, adjustments, { periodId: savedPeriodId, status: payrollStatus }),
@@ -988,10 +1029,10 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                 {(adjustments[r.dealer_id] ?? []).map((a) => (
                   <div key={a.id} className="flex items-center gap-1 text-[10px]">
                     <Badge variant="outline" className={`text-[9px] px-1 py-0 h-4 ${ADJ_TYPE_COLORS[a.adjustment_type as AdjType] ?? ""}`}>
-                      {ADJ_TYPE_LABELS[a.adjustment_type as AdjType] ?? a.adjustment_type}
+                      {Object.prototype.hasOwnProperty.call(ADJ_TYPE_COLORS, a.adjustment_type) ? t(`payAlerts.${a.adjustment_type}`) : a.adjustment_type}
                     </Badge>
-                    <span className={(a.adjustment_type === "BONUS" || a.adjustment_type === "OTHER") ? "text-success" : "text-destructive"}>
-                      {(a.adjustment_type === "BONUS" || a.adjustment_type === "OTHER" ? "+" : "-")}{Number(a.amount_vnd).toLocaleString("vi-VN")}
+                    <span className="font-medium text-foreground tabular-nums">
+                      {formatVND(adjustmentDisplayAmount(a.adjustment_type, Number(a.amount_vnd)))}
                     </span>
                     <span className="text-muted-foreground">{a.reason}</span>
                     {canEditAdjustments && (
@@ -1394,36 +1435,24 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
           {anomalyGroups.length > 0 && (
             <div className="rounded-lg border border-border bg-card/50">
               <button
-                className="w-full flex items-center justify-between px-3 py-2 text-left"
+                type="button" aria-expanded={anomaliesExpanded}
+                className="w-full min-h-11 flex items-center justify-between px-3 py-2 text-left"
                 onClick={() => setAnomaliesExpanded((v) => !v)}
               >
                 <span className="text-xs font-medium text-warning flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5" />
-                  Rủi ro vận hành: {anomalyGroups.reduce((s, g) => s + g.items.length, 0)} cảnh báo
-                  ({anomalyGroups.length} nhóm)
+                  {t("payAlerts.title", {n: anomalyGroups.reduce((n,key)=>n+anomalies[key].length,0), g:anomalyGroups.length})}
                 </span>
                 {anomaliesExpanded
                   ? <ChevronUp className="w-3.5 h-3.5 text-muted-foreground" />
                   : <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />}
               </button>
               {anomaliesExpanded && (
-                <div className="px-3 pb-3 space-y-2">
-                  {anomalyGroups.map((group) => (
-                    <div key={group.label}>
-                      <div className={`text-[11px] font-medium ${group.level === "danger" ? "text-destructive" : "text-warning"}`}>
-                        {group.label} ({group.items.length})
-                      </div>
-                      <ul className="text-[11px] text-muted-foreground mt-0.5 space-y-0.5 ml-3">
-                        {group.items.slice(0, 10).map((item, i) => (
-                          <li key={`${item.dealerId}-${i}`}>
-                            <span className="text-foreground">{item.dealerName}</span> — {item.detail}
-                          </li>
-                        ))}
-                        {group.items.length > 10 && (
-                          <li className="text-muted-foreground">… và {group.items.length - 10} mục khác</li>
-                        )}
-                      </ul>
-                    </div>
+                <div className="px-3 pb-3 space-y-3">
+                  <p className="text-xs text-muted-foreground">{t("payAlerts.note")}</p>
+                  {anomalyGroups.map(key => (
+                    <PayrollAlertList key={`${savedReadScope}:${key}`} label={t(`payAlerts.${key}`)}
+                      items={anomalies[key]} urgent={key==="open" || key==="capped" || key==="mismatches"} />
                   ))}
                 </div>
               )}
