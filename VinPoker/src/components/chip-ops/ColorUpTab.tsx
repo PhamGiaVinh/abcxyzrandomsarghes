@@ -200,10 +200,12 @@ function ScopedColorUpTab({ tournamentId, clubId, scope, actorId, onRereadJourna
   // pre-fill suggested when target picked and field empty
   useEffect(() => { if (removed && target && added === "") setAdded(String(suggested)); }, [targetId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const addedN = Number(added) || 0;
+  // A blank field is not an instruction to issue zero replacement chips.
+  const addedN = added.trim() === "" ? Number.NaN : Number(added);
+  const validCount = Number.isSafeInteger(addedN) && addedN >= 0;
   const valueAdded = addedN * targetVal;
   const rounding = valueRemoved - valueAdded;
-  const withinTol = targetVal > 0 && Math.abs(rounding) < targetVal && !!removed && removed.current_count > 0;
+  const withinTol = validCount && targetVal > 0 && Math.abs(rounding) < targetVal && !!removed && removed.current_count > 0;
   const step = !removed || !target ? 0 : !withinTol ? 1 : 2;
 
   const acceptResult = (intent: MutationIntent, data: any) => {
@@ -306,7 +308,7 @@ function ScopedColorUpTab({ tournamentId, clubId, scope, actorId, onRereadJourna
     }
   };
   const confirm = async () => {
-    if (uncertain || !removed || !target || !withinTol || !Number.isSafeInteger(addedN) || addedN < 0) return;
+    if (uncertain || !removed || !target || !withinTol) return;
     await submitIntent({ fn: "chip_ops_color_up", args: {
       p_tournament_id: tournamentId, p_denom_removed: removedId, p_denom_target: targetId,
       p_target_added: addedN, p_level_number: currentLevel, p_idempotency_key: crypto.randomUUID(),
@@ -395,7 +397,7 @@ function ScopedColorUpTab({ tournamentId, clubId, scope, actorId, onRereadJourna
                 <ArrowRight className="h-5 w-5 text-muted-foreground" />
                 <div className="flex flex-col items-center gap-1">
                   <ChipDisc value={target.value} color={target.color} size={48} />
-                  <div className="text-xs tabular-nums text-muted-foreground">{fmt(target.current_count)} → <span className="text-foreground">{fmt(target.current_count + addedN)}</span></div>
+                  <div className="text-xs tabular-nums text-muted-foreground">{fmt(target.current_count)} → <span className="text-foreground">{validCount ? fmt(target.current_count + addedN) : "—"}</span></div>
                 </div>
               </div>
 
@@ -404,15 +406,15 @@ function ScopedColorUpTab({ tournamentId, clubId, scope, actorId, onRereadJourna
               <div>
                 <Label htmlFor={addedFieldId} className="text-xs">Số chip T{fmt(target.value)} race ra (gợi ý {fmt(suggested)})</Label>
                 <div className="flex items-center gap-3">
-                  <Input id={addedFieldId} type="number" inputMode="numeric" value={added} onChange={(e) => setAdded(e.target.value)} className="w-32" />
-                  <span className={`text-sm ${rounding === 0 ? "text-primary" : withinTol ? "text-warning" : "text-destructive"}`}>
-                    {rounding === 0 ? "khớp ✓" : withinTol ? `dư ${fmt(Math.abs(rounding))} — trao 1 chip cho high card` : "sai số lớn ✗"}
+                  <Input id={addedFieldId} type="number" min={0} step={1} aria-invalid={!validCount} aria-describedby={addedFieldId + "-hint"} inputMode="numeric" value={added} onChange={(e) => setAdded(e.target.value)} className="w-32" />
+                  <span id={addedFieldId + "-hint"} aria-live="polite" className={`text-sm ${rounding === 0 ? "text-primary" : withinTol ? "text-warning" : "text-destructive"}`}>
+                    {!validCount ? "Nhập số chip nguyên từ 0 trở lên." : rounding === 0 ? "khớp ✓" : withinTol ? `dư ${fmt(Math.abs(rounding))} — trao 1 chip cho high card` : "sai số lớn ✗"}
                   </span>
                 </div>
               </div>
 
               <div className="flex justify-end">
-                <Button onClick={confirm} disabled={busy || !!uncertain || !withinTol || !Number.isSafeInteger(addedN) || addedN < 0}>
+                <Button onClick={confirm} disabled={busy || !!uncertain || !withinTol}>
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Xác nhận color-up
                 </Button>
               </div>
