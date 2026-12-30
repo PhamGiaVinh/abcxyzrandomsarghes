@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IssuanceCard } from "./IssuanceCard";
@@ -94,5 +95,58 @@ describe("issuance intent lifecycle", () => {
     view.rerender(<IssuanceCard {...props} actorId={other} />);
     await act(async () => { complete({ data: receipt(writes()[0][1]), error: null }); });
     expect(props.reload).not.toHaveBeenCalled(); expect(mocks.toast).not.toHaveBeenCalled();
+  });
+});
+
+describe("issuance preview", () => {
+  function loadSeven() {
+    mocks.rpc.mockResolvedValue({ error: null, data: { status: "ok", actor_id: id, club_id: id,
+      tournament_id: id, stack_template_id: id, issued_count: 7, revision: 2 } });
+  }
+
+  it.each(["", "-1", "1.5", "2147483648"])("does not preview a vault movement for %j", async value => {
+    loadSeven();
+    render(<IssuanceCard {...props} />);
+    const field = screen.getByLabelText("Số bộ TEST stack");
+    await waitFor(() => expect(field).toBeEnabled());
+    fireEvent.change(field, {target: {value}});
+    expect(screen.queryByText(/thu chip về két|xuất chip khỏi két/i)).toBeNull();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("uses the confirmed count, not the template hint, for zero and positive targets", async () => {
+    loadSeven();
+    render(<IssuanceCard {...props} />);
+    const field = screen.getByLabelText("Số bộ TEST stack");
+    await waitFor(() => expect(field).toHaveValue(7));
+    expect(field).toHaveAccessibleDescription(/Đã xác minh.*7/);
+    fireEvent.change(field, {target: {value: "0"}});
+    expect(field).toHaveAccessibleDescription(/7.*thu chip về két/);
+    expect(field).not.toHaveAttribute("aria-invalid", "true");
+    fireEvent.change(field, {target: {value: "10"}});
+    expect(field).toHaveAccessibleDescription(/\+3.*xuất chip khỏi két/);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it("keeps pending input and receipt controls intact across language changes without a write", async () => {
+    const request = {actorId:id, clubId:id, tournamentId:id, templateId:id, count:23, revision:0, requestId:other};
+    sessionStorage.setItem("vinpoker:issuance-pending:"+JSON.stringify([id,id,id,id]), JSON.stringify(request));
+    render(<IssuanceCard {...props} />);
+    await screen.findByRole("button", {name:"Đối chiếu TEST stack"});
+    const calls=mocks.rpc.mock.calls.length;
+    try {
+      for (const lang of ["ja","zh-CN","ko","th","en","vi"]) {
+        await act(async () => { await i18n.changeLanguage(lang); });
+        const field=screen.getByRole("spinbutton");
+        expect(field).toBeDisabled();
+        expect(field).toHaveValue(23);
+        expect(i18n.getResource(lang,"translation","chipIssue.pending")).toBeTruthy();
+        expect(field).toHaveAccessibleDescription(expect.stringContaining(i18n.t("chipIssue.pending")));
+        expect(screen.getByRole("button", {name:i18n.t("chipIssue.check",{name:"TEST stack"})})).toBeEnabled();
+      }
+    } finally { await act(async () => { await i18n.changeLanguage("vi"); }); }
+    expect(mocks.rpc).toHaveBeenCalledTimes(calls);
+    expect(writes()).toHaveLength(0);
   });
 });
