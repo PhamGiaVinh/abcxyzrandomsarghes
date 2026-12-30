@@ -65,11 +65,11 @@ function Control({ actor, admin, name }: Props) {
   }
 
   return <>
-    <Button size="sm" variant="outline" onClick={() => { setOpen(true); void request(false); }}>
+    <Button size="sm" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal" onClick={() => { setOpen(true); void request(false); }}>
       {t("moderator.title")}
     </Button>
     <Dialog open={open} onOpenChange={value => { if (!value) close(); }}>
-      <DialogContent className="max-h-[88dvh] w-[94vw] overflow-y-auto">
+      <DialogContent className="max-h-[88dvh] w-[94vw] grid-cols-1 overflow-y-auto [overflow-wrap:anywhere]">
         <DialogHeader className="pr-6">
           <DialogTitle>{t("moderator.title")}</DialogTitle>
           <DialogDescription>{t("moderator.note")}</DialogDescription>
@@ -80,7 +80,7 @@ function Control({ actor, admin, name }: Props) {
           {current && <p className="mt-2">{t(current.enabled ? "moderator.on" : "moderator.off")}</p>}
         </div>
         {status !== "ready" && <p role="status">{t("moderator." + status)}</p>}
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2 [&>button]:h-auto [&>button]:min-h-11 [&>button]:max-w-full [&>button]:whitespace-normal">
           <Button variant="outline" onClick={close}>{t("chatReport.close")}</Button>
           {status === "ready" && current &&
             <Button variant={current.enabled ? "destructive" : "default"} onClick={() => void request(true)}>
