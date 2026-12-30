@@ -1,0 +1,358 @@
+import {useLocation,useNavigate} from 'react-router-dom';
+import {threadField,threadHeader,threadSend,threadFrame,useThreadViewport} from '@/hooks/useThreadScreen';
+import {ThreadFind} from './ThreadFind';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {ChevronLeft,Send,ClipboardPlus} from 'lucide-react';
+import {useTranslation} from 'react-i18next';
+import {z} from 'zod';
+import {Button} from '@/components/ui/button';
+import {supabase} from '@/integrations/supabase/client';
+import {FEATURES} from '@/lib/featureFlags';
+import {TaskWorkspace} from './ClubTasks';
+
+const room=z.object({key:z.string(),label:z.string(),last:z.string().nullable(),writable:z.boolean(),canAssign:z.boolean(),unread:z.number().int().nonnegative()});
+const seq=z.number().int().positive().safe();
+const message=z.object({seq,body:z.string(),sent_at:z.string(),mine:z.boolean(),name:z.string().nullable(),request:z.string().uuid().nullable()});
+type Room=z.infer<typeof room>;
+type Message=z.infer<typeof message>;
+type Position={seq:number;offset:number;latest:number};
+type Draft={body:string;request:string};
+type Props={club:string;clubName?:string;actor:string;beforeRooms?:React.ReactNode;section?:'exchange'|'notice'|'hidden'};
+class DeniedWorkError extends Error {}
+class TemporaryWorkError extends Error {}
+type WorkRpc = (name:string,args:Record<string,unknown>) => PromiseLike<{
+  data:unknown; error:unknown; status?:number;
+}>;
+async function call(n:'work_send_v1'|'work_seen_v1'|'work_inbox_v1'|'work_page_v1',args:Record<string,unknown>){
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    // End the local wait, never resubmit a write on timeout. The same UUID
+    // reconciles a late acknowledgement with the next page or a manual retry.
+    const {data,error,status}=await Promise.race([
+      (supabase as unknown as {rpc:WorkRpc}).rpc(n,args),
+      new Promise<never>((_,reject)=>{
+        timer=setTimeout(()=>reject(new TemporaryWorkError()),12_000);
+      }),
+    ]);
+    if(error){
+      const denied=typeof error==='object' && 'code' in error && error.code==='42501';
+      if(denied || status===401 || status===403)throw new DeniedWorkError();
+      if(status===0||status===408||status===429||status===502||status===503||status===504){
+        throw new TemporaryWorkError();
+      }
+      throw error;
+    }
+    return data;
+  } finally {clearTimeout(timer)}
+}
+export function WorkChat(props:Props){
+  return <Workspace key={props.club+':'+props.actor} {...props}/>;
+}
+
+function Workspace({club,clubName,actor,section,beforeRooms}:Props){
+  const {t}=useTranslation();
+  const [rooms,setRooms]=useState<Room[]>([]);
+  const location=useLocation(),navigate=useNavigate();
+  const [visit,setVisit]=useState<{key:string;token:string;from:string;top:number}>();
+  const list=useRef<HTMLDivElement>(null);
+  const selected=visit&&location.state?.workVisit===visit.token?visit.key:undefined;
+  function open(key:string,button:HTMLButtonElement){
+    // Only an opaque handle goes into browser history. The room stays in this workspace.
+    const token=crypto.randomUUID();
+    setVisit({key,token,from:location.key,top:button.getBoundingClientRect().top});
+    navigate({pathname:location.pathname,search:location.search,hash:location.hash},
+      {state:{...location.state,workVisit:token},preventScrollReset:true});
+  }
+  const [error,setError]=useState(false);
+  const [tick,update]=useState(0);
+  const [retry,reload]=useState(0);
+  const inboxVersion=useRef(0);
+  const positions=useRef(new Map<string,Position>());
+  const drafts=useRef(new Map<string,Draft>());
+  const visible = section ? rooms.filter(r => (r.key === "notice") === (section === "notice")) : rooms;
+  useLayoutEffect(()=>{setVisit(undefined)},[section]);
+  const restored=useRef<string>();
+  const returning=visit?.from===location.key;
+  const rowIndex=returning?visible.findIndex(room=>room.key===visit?.key):-1;
+  useLayoutEffect(()=>{
+    if(!returning){restored.current=undefined;return}
+    if(!visit||rowIndex<0||restored.current===visit.token)return;
+    const row=list.current?.children[rowIndex] as HTMLButtonElement|undefined;
+    if(!row)return;
+    row.focus({preventScroll:true});
+    const frame=requestAnimationFrame(()=>{
+      if(!row.isConnected)return;
+      restored.current=visit.token;
+      const diff=row.getBoundingClientRect().top-visit.top;
+      if(Math.abs(diff)>1)window.scrollBy(0,diff);
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[returning,visit,rowIndex]);
+  const current=visible.find(r=>r.key===selected);
+  const label=(r:Room)=>r.key==='notice'?t('workChat.notice'):r.key.startsWith('dept:')?t('clubTasks.'+r.label):r.label;
+  useEffect(()=>{
+    let alive=true,queued=false;
+    let reading:number|undefined;
+    const refresh=async()=>{
+      if(document.hidden||!navigator.onLine){
+        inboxVersion.current++;
+        queued=false;
+        setRooms([]);setError(!navigator.onLine);return;
+      }
+      // Signals carry no content. Share one read and catch up once after a burst.
+      // Offline and thread denials invalidate the generation immediately.
+      if(reading===inboxVersion.current){queued=true;return}
+      const generation=++inboxVersion.current;
+      reading=generation;
+      queued=false;
+      try{
+        const rows=z.array(room).parse(await call('work_inbox_v1',{p_club:club}));
+        if(!alive||inboxVersion.current!==generation)return;
+        for(const key of drafts.current.keys())if(!rows.some(r=>r.key===key && r.writable))drafts.current.delete(key);
+        for(const key of positions.current.keys())if(!rows.some(r=>r.key===key))positions.current.delete(key);
+        setVisit(v=>rows.some(r=>r.key===v?.key)?v:undefined);
+        setRooms(rows);setError(false);update(n=>n+1);
+      }catch(cause){
+        if(!alive||generation!==inboxVersion.current)return;
+        setRooms([]);
+        setError(true);
+        // Hide all content. Keep unsent text in this actor/club instance only
+        // until a successful inbox read revalidates writable rooms.
+        if(!(cause instanceof TemporaryWorkError)){
+          queued=false;
+          setVisit(undefined);
+          drafts.current.clear();positions.current.clear();
+        }
+      }finally{
+        if(alive&&generation===inboxVersion.current){
+          reading=undefined;
+          if(queued)void refresh();
+        }
+      }
+    };
+    const trigger=()=>{if(alive)void refresh()};
+    trigger();
+    const channel=supabase.channel('work:'+club+':'+actor+':'+crypto.randomUUID())
+      .on('postgres_changes',{event:'*',schema:'public',table:'work_chat_signal_v1',filter:'actor=eq.'+actor},
+        event=>{if('club_id' in event.new&&event.new.club_id===club)trigger()})
+      .subscribe(state=>{if(state==='SUBSCRIBED')trigger()});
+    const timer=setInterval(trigger,15000);
+    document.addEventListener('visibilitychange',trigger);
+    window.addEventListener('offline',trigger);window.addEventListener('online',trigger);
+    return ()=>{alive=false;clearInterval(timer);void supabase.removeChannel(channel);
+      document.removeEventListener('visibilitychange',trigger);window.removeEventListener('online',trigger);window.removeEventListener('offline',trigger)};
+  },[club,actor,retry]);
+  if(section==="hidden")return null;
+  if(error)return <>{beforeRooms}<Button variant="outline" onClick={()=>reload(n=>n+1)}>{t('clubTasks.retry')}</Button></>;
+  if(current)return <Thread key={selected+":"+current.writable} club={club} channel={current} title={label(current)} tick={tick}
+    clubName={clubName} denied={()=>{
+      inboxVersion.current++;
+      drafts.current.delete(current.key);positions.current.delete(current.key);
+      setRooms([]);setVisit(undefined);setError(true);
+    }} positions={positions.current} drafts={drafts.current} back={()=>navigate(-1)}/>;
+  return <>{beforeRooms}<div data-work-inbox ref={list} className="divide-y">{visible.map(r=><button key={r.key} onClick={e=>open(r.key,e.currentTarget)}
+    className="flex w-full items-center gap-3 py-3 text-left">
+    <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/15 font-semibold text-primary">{Array.from(label(r))[0]}</span>
+    <span className="min-w-0 flex-1"><strong className="block truncate">{label(r)}</strong>
+      <span className="block truncate text-sm text-muted-foreground">{r.last??t('workChat.empty')}</span></span>
+    {r.unread>0&&<span className="rounded-full bg-primary px-2 text-sm text-primary-foreground">{r.unread}</span>}
+  </button>)}</div></>;
+}
+
+function Thread({club,clubName,channel,title,tick,drafts,back,denied,positions}:{positions:Map<string,Position>;denied:()=>void;club:string;clubName?:string;channel:Room;title:string;tick:number;drafts:Map<string,Draft>;back:()=>void}){
+  const {t,i18n}=useTranslation();
+  const dateFormat=useMemo(()=>new Intl.DateTimeFormat(i18n?.resolvedLanguage,{dateStyle:'short',timeStyle:'short'}),[i18n?.resolvedLanguage]);
+  const key=channel.key;
+  const [messages,setMessages]=useState<Message[]>([]);
+  const [body,setBody]=useState(drafts.get(key)?.body??'');
+  const [failed,setFailed]=useState(false),[unknown,setUnknown]=useState(false);
+  const root=useThreadViewport(!failed);
+  const [busy,setBusy]=useState(false),[older,setOlder]=useState(false);
+  const [more,setMore]=useState(false),[refresh,bump]=useState(0);
+  const [source,setSource]=useState<number>();
+  const incomingTime=useRef<HTMLTimeElement>(null),area=useRef<HTMLDivElement>(null);
+  const mounted=useRef(false);
+  const sending=useRef(false),reading=useRef(false),pinned=useRef(true);
+  const restore=useRef<Position|undefined>(positions.get(key));
+  const seen=useRef(0),anchor=useRef<number|null>(null),epoch=useRef(0);
+  const [paging,setPaging]=useState(false);
+  const refreshQueued=useRef(false);
+  const findRows=useMemo(()=>messages.map(m=>({id:String(m.seq),content:m.body})),[messages]);
+  const latest=messages.at(-1)?.seq;
+  // The scroll position follows every message. Read receipts follow coworkers only.
+  const incomingSeq=useMemo(()=>{
+    for(let i=messages.length-1;i>=0;i--)if(!messages[i].mine)return messages[i].seq;
+  },[messages]);
+  const args={p_club:club,p_key:key};
+  async function load(before?:number){
+    if(reading.current){
+      if(!before)refreshQueued.current=true;
+      return;
+    }
+    reading.current=true;
+    if(before)setPaging(true);
+    const generation=++epoch.current;
+    try{
+      const readPage=async(cursor?:number)=>{
+        const rows=z.array(message).max(60).parse(
+          await call('work_page_v1',{...args,p_before:cursor??null})
+        );
+        if(rows.some((m,i)=>(i>0&&rows[i-1].seq>=m.seq)||(cursor!==undefined&&m.seq>=cursor))){
+          throw new Error('work_page_cursor');
+        }
+        return rows;
+      };
+      const head=await readPage(before);
+      if(epoch.current!==generation)return;
+      const pages=[head];
+      // Sequences are shared across rooms. Only a matching row proves overlap.
+      // Preserve older messages under the reader while the new pages arrive.
+      let part=head;
+      const target=restore.current?.seq??(!pinned.current?latest:undefined);
+      while(!before && target && part.length===60 && part[0].seq>target){
+        part=await readPage(part[0].seq);
+        if(epoch.current!==generation)return;
+        pages.push(part);
+      }
+      const page=pages.reverse().flat();
+      setFailed(false);
+      const draft=drafts.get(key);
+      if(draft&&page.some(m=>m.request===draft.request)){
+        drafts.delete(key);setBody('');setUnknown(false);
+      }
+      if(before){
+        if(page.length&&area.current)anchor.current=area.current.scrollHeight-area.current.scrollTop;
+        setMessages(old=>[...page,...old]);setOlder(page.length===60);
+      }else{
+        const overlap=messages.findIndex(m=>m.seq===page[0]?.seq);
+        if(overlap<=0)setOlder(part.length===60);
+        setMessages(overlap>0?[...messages.slice(0,overlap),...page]:page);
+      }
+    }catch(cause){
+      if(epoch.current===generation){
+        if(cause instanceof DeniedWorkError){denied();return}
+        refreshQueued.current=false;
+        restore.current=positions.get(key);
+        setMessages([]);setOlder(false);setFailed(true);setSource(undefined);
+      }
+    }finally{
+      if(epoch.current===generation){
+        reading.current=false;
+        setPaging(false);
+        if(refreshQueued.current){refreshQueued.current=false;bump(n=>n+1)}
+      }
+    }
+  }
+  // An inbox notification during an older-page fetch must not discard that page.
+  // Thread is keyed by room, and Workspace by club and actor.
+  useLayoutEffect(()=>{
+    mounted.current=true;
+    return ()=>{mounted.current=false;epoch.current++;reading.current=false};
+  },[]);
+  useEffect(()=>{void load()},[club,key,tick,refresh]);
+  async function loadOlder(){
+    if(older&&messages.length)await load(messages[0].seq);
+  }
+  useLayoutEffect(()=>{
+    const el=area.current;
+    if(!el||!latest)return;
+    const saved=restore.current;
+    if(saved){
+      restore.current=undefined;
+      const row=el.querySelector<HTMLElement>(`[data-find-id="${saved.seq}"]`);
+      if(row){
+        el.scrollTop+=row.getBoundingClientRect().top-el.getBoundingClientRect().top-saved.offset;
+        pinned.current=false;
+        setMore(latest>saved.latest);
+        return;
+      }
+      positions.delete(key);pinned.current=true;
+    }
+    if(anchor.current!==null){el.scrollTop=el.scrollHeight-anchor.current;anchor.current=null}
+    else if(pinned.current)el.scrollTop=el.scrollHeight;
+    else setMore(true);
+  },[latest,messages[0]?.seq]);
+  useEffect(()=>{
+    if(!incomingTime.current||!incomingSeq||incomingSeq<=seen.current||typeof IntersectionObserver==='undefined')return;
+    let active=true;
+    const observer=new IntersectionObserver(entries=>{
+      if(!active||entries.at(-1)?.isIntersecting!==true||document.hidden||!navigator.onLine||seen.current>=incomingSeq)return;
+      seen.current=incomingSeq;
+      void call('work_seen_v1',{...args,p_seq:incomingSeq}).catch(cause=>{
+        // A new tick can replace the observer while its receipt is in flight.
+        // The keyed thread, not the observer, owns the authorization decision.
+        if(mounted.current&&cause instanceof DeniedWorkError){denied();return}
+        if(seen.current===incomingSeq)seen.current=0;
+      });
+    });
+    observer.observe(incomingTime.current);return ()=>{active=false;observer.disconnect()};
+  },[incomingSeq,tick]);
+  function remember(el:HTMLDivElement){
+    pinned.current=el.scrollHeight-el.scrollTop-el.clientHeight<30;
+    if(pinned.current){positions.delete(key);setMore(false);return}
+    if(!latest)return;
+    // Track geometry only. The next mount must reload every message under current permissions.
+    const top=el.getBoundingClientRect().top;
+    // Only message rows are between the optional history button and the end sentinel.
+    const rows=el.children;
+    let lo=older?1:0,hi=rows.length-1;
+    while(lo<hi){
+      const mid=Math.floor((lo+hi)/2);
+      if(rows[mid].getBoundingClientRect().bottom<=top)lo=mid+1;
+      else hi=mid;
+    }
+    const row=rows[lo],id=row?.getAttribute('data-find-id');
+    if(id)positions.set(key,{seq:Number(id),offset:row.getBoundingClientRect().top-top,latest:positions.get(key)?.latest??latest});
+  }
+  async function send(){
+    const pending=drafts.get(key);
+    if(!channel.writable||sending.current||!pending?.body.trim())return;
+    sending.current=true;setBusy(true);
+    try{
+      seq.parse(await call('work_send_v1',{...args,p_body:pending.body.trim(),p_request:pending.request}));
+      if(drafts.get(key)?.request===pending.request){drafts.delete(key);setBody('')}
+      setUnknown(false);pinned.current=true;
+    }catch(cause){
+      if(cause instanceof DeniedWorkError){
+        if(mounted.current)denied();
+        else if(drafts.get(key)?.request===pending.request)drafts.delete(key);
+      }else setUnknown(true);
+    }
+    finally{sending.current=false;setBusy(false);bump(n=>n+1)}
+  }
+  return <div ref={root} data-work-thread className={threadFrame+" min-w-0 max-lg:!mt-0 lg:!h-[clamp(16rem,calc(100dvh-22rem),36rem)]"}>
+    <div className={threadHeader+" relative min-w-0 lg:rounded-t-2xl"}>
+      <Button variant="ghost" className="h-auto min-h-11 min-w-0 px-2 text-left" onClick={back}>
+        <ChevronLeft className="size-5 shrink-0"/>
+        <span className="min-w-0"><span className="block truncate">{title}</span>
+          {clubName&&<span className="block truncate text-xs font-normal text-muted-foreground">{clubName}</span>}
+        </span>
+      </Button>
+      {!failed&&<ThreadFind history={area} messages={findRows}
+        paging={{more:older,busy:paging,failed:false,load:loadOlder}}/>}
+    </div>
+    {failed?<Button variant="outline" onClick={()=>bump(n=>n+1)}>{t('clubTasks.retry')}</Button>:<>
+      <div data-thread-history className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [overflow-anchor:none]" ref={area} onScroll={e=>remember(e.currentTarget)}>
+        {older&&<Button variant="ghost" disabled={paging} onClick={()=>void loadOlder()}>{t('bookingSupport.older')}</Button>}
+        {messages.map(m=><div data-find-id={m.seq} key={m.seq} className={'w-fit max-w-[87%] '+(m.mine?'ml-auto text-right':'')}>
+          {!m.mine&&<span className="block truncate px-1 text-xs text-muted-foreground">{m.name}</span>}
+          <p className={'whitespace-pre-wrap rounded-2xl px-3 py-2 text-left [overflow-wrap:anywhere] '+(m.mine?'bg-[#b81029] text-white rounded-br-sm':'bg-muted dark:bg-[#302527] rounded-bl-sm')}>{m.body}</p>
+          <time ref={m.seq===incomingSeq?incomingTime:undefined} className="px-1 text-[10px] text-muted-foreground" dateTime={m.sent_at}>
+            {Number.isFinite(Date.parse(m.sent_at))?dateFormat.format(new Date(m.sent_at)):''}
+          </time>
+          {FEATURES.clubTasks&&channel.canAssign&&<Button size="sm" variant="ghost" aria-label={t('clubTasks.create')} onClick={()=>setSource(m.seq===source?undefined:m.seq)}><ClipboardPlus className="size-4"/></Button>}
+        </div>)}
+        <div className="h-px"/>
+      </div>
+      {more&&<Button variant="secondary" onClick={()=>{if(area.current)area.current.scrollTop=area.current.scrollHeight}}>{t('bookingSupport.more')}</Button>}
+      {unknown&&<p role="alert">{t('clubTasks.changed')}</p>}
+      {channel.writable&&<form className="flex shrink-0 items-end gap-2 p-2" onSubmit={e=>{e.preventDefault();void send()}}>
+        <textarea className={threadField} rows={1} maxLength={4000} disabled={busy}
+          aria-label={t('workChat.write')} placeholder={t('workChat.write')} value={body}
+          onChange={e=>{setBody(e.target.value);drafts.set(key,{body:e.target.value,request:crypto.randomUUID()});setUnknown(false)}}/>
+        <Button className={threadSend} disabled={!body.trim()||busy} aria-label={t('workChat.send')}><Send className="size-4"/></Button>
+      </form>}
+      {source&&FEATURES.clubTasks&&channel.canAssign&&<div className="max-h-[45%] shrink-0 overflow-y-auto overscroll-contain px-2 pb-2"><TaskWorkspace key={source} club={club} origin={{room:key,seq:source}}/></div>}
+    </>}
+  </div>;
+}

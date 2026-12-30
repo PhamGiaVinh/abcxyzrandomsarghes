@@ -1,3 +1,6 @@
+import { WorkChat } from '@/components/groups/WorkChat';
+import { ClubTasks, useTaskClubs } from '@/components/groups/ClubTasks';
+import { BriefcaseBusiness } from "lucide-react";
 import { BookingSupport } from "@/components/groups/BookingSupport";
 import { ModerationReader } from "@/components/groups/ModerationReader";
 import type { ThreadIndex } from "@/lib/chatInboxSummary";
@@ -58,6 +61,17 @@ const ScopedChatInbox = () => {
     const row = session && inboxReturn.get(session);
     return row && row.actor === user?.id && row.epoch === sessionReadEpoch(session) ? row : undefined;
   });
+  const work = useTaskClubs(FEATURES.clubTasks ? user?.id ?? null : null);
+  const hasWork = FEATURES.clubTasks && work.list.length > 0;
+  const [tab, setTab] = useState<string>(returnTo?.tab ?? "dm");
+  const [bookingsVisited,setBookingsVisited]=useState(returnTo?.tab==="bookings");
+  const [workVisited, setWorkVisited] = useState(false);
+  useEffect(() => {
+    if (!hasWork) {
+      setWorkVisited(false);
+      if (tab === "work") setTab("dm");
+    } else if (tab === "work") setWorkVisited(true);
+  }, [hasWork, tab]);
   const rememberThread = (event: React.MouseEvent) => {
     if (!session || !user || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = (event.target as Element).closest("a");
@@ -185,8 +199,6 @@ const ScopedChatInbox = () => {
     ? loadedChats.filter(chat => spaces?.booking[chat.id])
     : loadedChats, [loadedChats, spaces]);
 
-  const [tab,setTab]=useState<string>(returnTo?.tab ?? 'dm');
-  const [bookingsVisited,setBookingsVisited]=useState(returnTo?.tab === 'bookings');
   const [supportAccess,setSupportAccess]=useState<boolean>();
   const [bookingView,chooseBookingView]=useState<'mine'|'reception'|'queue'|undefined>(()=>
     returnTo?.tab==='bookings' ? (returnTo.href.includes('?asReceptionist=')?'reception':'mine') : undefined);
@@ -258,7 +270,10 @@ const ScopedChatInbox = () => {
           <h1 className="font-display text-2xl font-semibold text-[#fff2d9]">{title}</h1>
         </div>
         <div className="text-xs text-[#f5d394]">
-          {inSupportQueue ? null : FEATURES.chatInboxSummary ? spaces && t("inboxSummary.totals", { count, conversations })
+          {inSupportQueue ? null : tab === 'work' ? t("clubTasks.title") : FEATURES.chatInboxSummary ? spaces && <>
+            {hasWork && <span className="block">{t("inboxSpaces.scope")}</span>}
+            {t("inboxSummary.totals", { count, conversations })}
+          </>
             : t("chatInbox.bookingsCount", { n: scopedBookings.length })}
         </div>
       </div>
@@ -273,12 +288,19 @@ const ScopedChatInbox = () => {
         </div>
       )}
 
-      <Tabs value={tab} onValueChange={value=>{setTab(value);if(value==="bookings")setBookingsVisited(true)}} className="w-full">
-        <TabsList className="grid h-auto w-full grid-cols-3 [&>button]:min-h-11 [&>button]:whitespace-normal [&>button]:px-1 [&>button]:text-xs">
-          <TabsTrigger value="dm"><MessageCircle className="mr-1.5 hidden h-3.5 w-3.5 sm:block" />{t("chatInbox.tabDM")}<UnreadBadge threads={spaces?.dm} /></TabsTrigger>
-          <TabsTrigger value="groups"><Users className="mr-1.5 hidden h-3.5 w-3.5 sm:block" />{t("inboxSummary.groups")}<UnreadBadge threads={spaces?.group} /></TabsTrigger>
-          <TabsTrigger value="bookings"><Inbox className="mr-1.5 hidden h-3.5 w-3.5 sm:block" />{t(FEATURES.bookingSupport ? "inboxSpaces.support" : "chatInbox.tabBookings")}<UnreadBadge threads={spaces?.booking} /></TabsTrigger>
+      {FEATURES.clubTasks && work.failed && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        {t("clubTasks.failed")} <Button variant="outline" onClick={() => void work.refresh()}>{t("clubTasks.retry")}</Button>
+      </div>}
+      <Tabs value={tab} onValueChange={next=>{if(next==="bookings")setBookingsVisited(true);setTab(next)}} className="w-full">
+        <TabsList className={"grid h-auto w-full [&>button]:relative [&>button]:h-full [&>button]:min-h-14 [&>button]:min-w-0 [&>button]:flex-col [&>button]:gap-1 [&>button]:[overflow-wrap:anywhere] [&>button]:whitespace-normal [&>button]:px-1 [&>button]:text-xs " + (hasWork ? "grid-cols-4" : "grid-cols-3")}>
+          <TabsTrigger value="dm"><span className="flex min-h-5 items-center gap-1"><MessageCircle className="size-4" /><UnreadBadge threads={spaces?.dm} /></span>{t("inboxSpaces.personal")}</TabsTrigger>
+          <TabsTrigger value="groups"><span className="flex min-h-5 items-center gap-1"><Users className="size-4" /><UnreadBadge threads={spaces?.group} /></span>{t("inboxSpaces.groups")}</TabsTrigger>
+          <TabsTrigger value="bookings"><span className="flex min-h-5 items-center gap-1"><Inbox className="size-4" /><UnreadBadge threads={spaces?.booking} /></span>{t(FEATURES.bookingSupport ? "inboxSpaces.support" : "chatInbox.tabBookings")}</TabsTrigger>
+          {hasWork && <TabsTrigger value="work"><BriefcaseBusiness className="h-5 w-4"/>{t("inboxSpaces.work")}</TabsTrigger>}
         </TabsList>
+        {hasWork && (tab === "work" || workVisited) && <TabsContent forceMount value="work" className="mt-3 data-[state=inactive]:hidden">
+          <ClubTasks list={work.list} chat={FEATURES.workChat ? club => <WorkChat club={club} actor={user.id}/> : undefined}/>
+        </TabsContent>}
 
         <TabsContent value="dm" className="mt-3">
           <DirectMessagesTab userId={user.id} threads={spaces?.dm} />

@@ -872,3 +872,17 @@
     }
   }
 }
+
+/* A transformed shell would position the fixed chat below the header and behind the bottom nav. */
+@media (max-width: 1023px) {
+  main.animate-fade-in:has([data-thread-history], [data-work-thread], [data-work-inbox]) {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Keep covered header actions out of keyboard navigation during a search. */
+.relative:has(> [data-thread-find]) > :not([data-thread-find]) {
+  visibility: hidden;
+}
