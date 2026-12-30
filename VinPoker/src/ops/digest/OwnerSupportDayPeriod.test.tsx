@@ -35,6 +35,37 @@ it.each([undefined,{bot},{bot:{...bot,priorPeriodReversals:0},assisted},
   expect(screen.getByText("Đơn xe đã xác nhận")).toBeTruthy();
 });
 
+const effortDays=[
+  {...report.sources[0],cases:1,ai:1,followups:0,missingTime:0,missingSample:0,savedSeconds:10},
+  {...report.sources[1],cases:3,ai:0,followups:2,missingTime:0,missingSample:0,savedSeconds:-19.5},
+];
+const effort={from:"2026-10-31",until:"2026-11-29",cases:4,ai:1,followups:2,samples:2,missingTime:0,
+  missingSample:0,savedSeconds:-9.5,days:effortDays};
+const measuredPeriod={...report,metrics:{...report.metrics,verified:1,closed:3}};
+it("shows negative work, reusable samples and exact daily sources",async()=>{
+  open({...measuredPeriod,effort});
+  const block=await screen.findByRole("region",{name:"Thời gian tiết kiệm theo kỳ"});
+  for(const text of ["Tốn thêm 9,5 giây","31/10/2026 – 29/11/2026 · 2 mẫu riêng biệt",
+    "2 phiếu tiếp nối","01/12/2026 · Bản 2 · Tốn thêm 19,5 giây"]) expect(block.textContent).toContain(text);
+});
+it("reports the two measurement gaps without extrapolating",async()=>{
+  open({...measuredPeriod,effort:{...effort,missingTime:1,missingSample:1,savedSeconds:null,
+    days:[effortDays[0],{...effortDays[1],missingTime:1,missingSample:1,savedSeconds:null}]}});
+  await screen.findByText("Đủ số đo 2/4 phiếu");
+  await screen.findByText("Thiếu thời gian xử lý và sửa lại · 1 phiếu");
+  await screen.findByText("Thiếu mẫu thủ công phù hợp · 1 phiếu");
+  expect(screen.queryByText(/Tốn thêm/)).toBeNull();
+});
+it.each([{savedSeconds:0},{samples:0},{from:"2026-11-01"},{followups:3},{ai:2},
+  {days:[effortDays[0],effortDays[0]]},{days:[effortDays[0],{...effortDays[1],revision:1}]},
+  {days:[{...effortDays[0],followups:1},effortDays[1]],followups:3},
+])("withholds inconsistent effort while retaining period metrics %#",async patch=>{
+  open({...measuredPeriod,effort:{...effort,...patch}});
+  await screen.findByText("Chưa đối chiếu được số đo thời gian cho cả kỳ.");
+  expect(screen.queryByText(/Tốn thêm/)).toBeNull();
+  expect(screen.getByText("Đơn xe đã xác nhận")).toBeTruthy();
+});
+
 it("distinguishes absent metrics and a measured zero",async()=>{
   open(report);
   await screen.findByText("Chưa có dữ liệu");

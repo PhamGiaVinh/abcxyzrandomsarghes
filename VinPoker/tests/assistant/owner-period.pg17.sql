@@ -22,9 +22,13 @@ ALTER TABLE public.assistant_support_cases ADD COLUMN closed_for_relink boolean 
 \i supabase/pending-migrations/20270130000015_assistant_lookup_receipts.sql
 \i supabase/pending-migrations/20270130000016_assistant_telegram_served.sql
 \i supabase/pending-migrations/20270130000020_assistant_period_served.sql
+\i supabase/pending-migrations/20270129000095_assistant_owner_effort.sql
+\i supabase/pending-migrations/20270130000011_assistant_effort_samples.sql
 \i supabase/pending-migrations/20270130000055_assistant_owner_food_revenue.sql
+\i supabase/pending-migrations/20270130000060_assistant_followup_effort.sql
 \i supabase/pending-migrations/20270130000061_assistant_food_reversals.sql
 \i supabase/pending-migrations/20270130000062_assistant_period_food.sql
+\i supabase/pending-migrations/20270130000063_assistant_period_effort.sql
 -- Inject frozen daily evidence after collection in this disposable database only.
 -- The production collection trigger has its own coverage in followup.pg17.sql.
 CREATE FUNCTION pg_temp.period_sample() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -117,6 +121,9 @@ BEGIN
  IF public.assistant_owner_period(a,d-1,'from:2024-04-30') ? 'served' THEN RAISE EXCEPTION 'missing receipts'; END IF;
  PERFORM public.assistant_correct_support_day(a,d-1,1,gen_random_uuid(),'source_fix');
  r:=public.assistant_owner_period(a,d,'week');
+ IF (r->'effort' @> '{"cases":1,"ai":1,"samples":0,"missingTime":1,"savedSeconds":null,"days":[{"day":"2024-04-30","revision":2}]}'::jsonb) IS NOT TRUE
+ OR (public.assistant_owner_period(a,d,'month')->'effort' @> '{"cases":0,"days":[],"savedSeconds":null}'::jsonb) IS NOT TRUE
+ THEN RAISE EXCEPTION 'period AI work after late feedback or empty month %',r->'effort'; END IF;
  IF r#>'{foodRevenue,bot}' IS DISTINCT FROM '{"sales":15000,"reversals":15000,"priorPeriodReversals":0,"afterCancellations":0}'::jsonb
  OR public.assistant_owner_period(a,d,'month')#>'{foodRevenue,bot}' IS DISTINCT FROM
  '{"sales":0,"reversals":15000,"priorPeriodReversals":15000,"afterCancellations":-15000}'::jsonb
@@ -143,7 +150,10 @@ BEGIN
  OR r->'served' IS DISTINCT FROM '{"total":2,"supportOnly":1,"lookupOnly":1,"both":0,"days":1,"ticket":1,"food":0,"journey":0}'::jsonb
  OR jsonb_array_length(r->'sources') IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'month'; END IF;
  RESET ROLE;
- IF has_function_privilege('authenticated','public.assistant_period_before_served(uuid,date,text)','EXECUTE')
+ IF has_function_privilege('authenticated','public.assistant_period_before_effort(uuid,date,text)','EXECUTE')
+ OR has_function_privilege('service_role','public.assistant_owner_period(uuid,date,text)','EXECUTE')
+ OR has_function_privilege('anon','public.assistant_owner_period(uuid,date,text)','EXECUTE')
+ OR has_function_privilege('authenticated','public.assistant_period_before_served(uuid,date,text)','EXECUTE')
  OR has_function_privilege('authenticated','public.assistant_period_before_reopen(uuid,date,text)','EXECUTE')
  OR has_function_privilege('authenticated','public.assistant_period_before_intake(uuid,date,text)','EXECUTE')
  THEN RAISE EXCEPTION 'old reader grant'; END IF;
@@ -210,7 +220,9 @@ BEGIN
  THEN RAISE EXCEPTION 'custom period mixed timezones'; END IF;
 END $$;
 SELECT 'PASS period scope, missing days, repeated account, month boundary, latest revision and timezone drift';
+\i supabase/pending-migrations/ROLLBACK_20270130000063_assistant_period_effort.sql
 \i supabase/pending-migrations/ROLLBACK_20270130000062_assistant_period_food.sql
 \i supabase/pending-migrations/ROLLBACK_20270130000061_assistant_food_reversals.sql
+\i supabase/pending-migrations/ROLLBACK_20270130000060_assistant_followup_effort.sql
 \i supabase/pending-migrations/ROLLBACK_20270130000055_assistant_owner_food_revenue.sql
 \i supabase/pending-migrations/ROLLBACK_20270130000020_assistant_period_served.sql

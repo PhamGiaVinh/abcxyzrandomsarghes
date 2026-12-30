@@ -66,6 +66,10 @@ BEGIN
  SET LOCAL ROLE authenticated;
  work:=public.assistant_work_report(a,d,1,d-30,d-1);
  IF work->'savedSeconds' IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'no baseline'; END IF;
+ PERFORM public.assistant_owner_support(a,d-1);
+ work:=public.assistant_owner_period(a,d,'from:'||(d-1)::text)->'effort';
+ IF work->>'missingSample' IS DISTINCT FROM '4' OR work->'savedSeconds' IS DISTINCT FROM 'null'::jsonb
+ THEN RAISE EXCEPTION 'period must withhold estimate without samples'; END IF;
  PERFORM public.assistant_record_work(a,sample,'faq',2,100,NULL,d-2,'vi');
  work:=public.assistant_work_report(a,d,1,d-30,d-1);
  IF work->>'savedSeconds' IS DISTINCT FROM '-20' OR jsonb_array_length(work->'cases')<>3
@@ -78,6 +82,24 @@ BEGIN
  RESET ROLE;
  IF NOT EXISTS(SELECT FROM public.assistant_delivery_effort WHERE attempt=(job->>'attempt')::uuid AND evidence=work)
  THEN RAISE EXCEPTION 'delivery mismatch'; END IF;
+ SET LOCAL ROLE authenticated;
+ -- A second sample inside the reporting period cannot change the period baseline.
+ PERFORM public.assistant_record_work(a,gen_random_uuid(),'faq',2,800,NULL,d-1,'vi');
+ work:=public.assistant_owner_period(a,d,'from:'||(d-1)::text)->'effort';
+ IF (work @> '{"cases":4,"followups":2,"samples":1,"missingTime":0,"missingSample":0,"savedSeconds":40}'::jsonb) IS NOT TRUE
+ OR work->>'from' IS DISTINCT FROM (d-31)::text OR work->>'until' IS DISTINCT FROM (d-2)::text
+ OR jsonb_array_length(work->'days')<>2 OR work#>>'{days,0,savedSeconds}' IS DISTINCT FROM '60'
+ OR work#>>'{days,1,savedSeconds}' IS DISTINCT FROM '-20'
+ OR work IS DISTINCT FROM public.assistant_owner_period(a,d,'from:'||(d-1)::text)->'effort'
+ THEN RAISE EXCEPTION 'period savings, unique reference or replay %',work; END IF;
+ PERFORM public.assistant_record_work(a,gen_random_uuid(),'faq',2,101,NULL,d-3,'vi');
+ work:=public.assistant_owner_period(a,d,'from:'||(d-1)::text)->'effort';
+ IF (work->>'savedSeconds')::numeric IS DISTINCT FROM 41 OR work->>'samples' IS DISTINCT FROM '2'
+ OR (work#>>'{days,1,savedSeconds}')::numeric IS DISTINCT FROM -19.5
+ THEN RAISE EXCEPTION 'half seconds lost'; END IF;
+ RESET ROLE;
+ IF NOT EXISTS(SELECT FROM public.assistant_delivery_effort WHERE attempt=(job->>'attempt')::uuid AND evidence->>'savedSeconds'='-20')
+ THEN RAISE EXCEPTION 'period modified receipt'; END IF;
 END $$;
 ROLLBACK TO followup_work;
 SELECT 'PASS same-day and prior-day followups, independent request, missing sample, rework, claim and frozen evidence';

@@ -1063,6 +1063,17 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.equal(await revenuePanel.getByText("Sau giảm trừ · 0 ₫",{exact:true}).count(),2);
       assert.equal(await revenuePanel.evaluate(el=>el.scrollWidth>el.clientWidth),false);
       console.log("PASS compiled zero F&B period and scoped receipts",width);
+      const effortPanel=page.getByRole("region",{name:"Thời gian tiết kiệm theo kỳ"});
+      await effortPanel.getByText("Đủ số đo 1/10 phiếu",{exact:true}).first().waitFor();
+      await effortPanel.getByText("Thiếu thời gian xử lý và sửa lại · 8 phiếu",{exact:true}).waitFor();
+      await effortPanel.getByText("Thiếu mẫu thủ công phù hợp · 1 phiếu",{exact:true}).waitFor();
+      await effortPanel.getByText("Đối chiếu theo ngày có phiếu",{exact:true}).click();
+      assert.equal(responses[2].data.effort.savedSeconds,null);
+      assert.equal(responses[2].data.effort.days[0].revision,revision);
+      assert.equal(await effortPanel.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+      await effortPanel.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+      await effortPanel.screenshot({path:join(out,"period-work-"+width+".png")});
+      console.log("PASS incomplete period effort and pinned daily revision",width);
     }
     denied = true;
     await page.getByRole("button",{name:"Xem hạn phản hồi hiện tại",exact:true}).click();

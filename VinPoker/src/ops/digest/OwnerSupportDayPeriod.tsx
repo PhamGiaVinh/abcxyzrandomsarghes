@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { z } from "zod";
+import { effortLabel, shift } from "./ownerWorkEvidence";
 
 const labels = {
   contacts: "Tài khoản có tin CSKH xếp hàng",
@@ -23,6 +24,7 @@ const schema = z.object({
   intake: intakeSchema.optional(),
   served: z.unknown().optional(),
   foodRevenue: z.unknown().optional(),
+  effort: z.unknown().optional(),
   staffReopen7: z.unknown(),
   club: z.string(), period: z.enum(["week","month","range"]), from: z.string().date(), until: z.string().date(),
   sources: z.array(z.object({day:z.string().date(), revision:z.number().int().positive().nullable()})).min(1).max(366),
@@ -31,6 +33,56 @@ const schema = z.object({
     registrations:count, rooms:count, rides:count, meals:count,
   }).nullable(),
 });
+const effortCounts=z.object({
+  cases:measured, ai:measured, followups:measured, missingTime:measured, missingSample:measured,
+  savedSeconds:z.number().refine(n=>Number.isSafeInteger(n*2)).nullable(),
+});
+const effortSchema=effortCounts.extend({
+  from:z.string().date(),until:z.string().date(),samples:measured,
+  days:z.array(effortCounts.extend({day:z.string().date(),revision:measured.positive()})).max(366),
+});
+function PeriodEffort({report}:{report:z.infer<typeof schema>}) {
+  const parsed=effortSchema.safeParse(report.effort);
+  const missing=<p className="my-2 text-sm">Chưa đối chiếu được số đo thời gian cho cả kỳ.</p>;
+  if(!parsed.success || report.metrics?.closed==null) return missing;
+  const r=parsed.data;
+  const revisions=new Map(report.sources.map(s=>[s.day,s.revision]));
+  const complete=r.cases-r.missingTime-r.missingSample;
+  if(r.from!==shift(report.from,-30) || r.until!==shift(report.from,-1) ||
+    r.ai!==report.metrics.verified || r.cases-r.ai>report.metrics.closed ||
+    (complete>0)!==(r.samples>0) ||
+    r.days.some((d,i)=>revisions.get(d.day)!==d.revision || (i>0 && r.days[i-1].day>=d.day) ||
+      !d.cases || d.ai+d.followups>d.cases || d.missingTime+d.missingSample>d.cases ||
+      (d.savedSeconds===null)!==(d.missingTime+d.missingSample>0))) return missing;
+  for(const key of ["cases","ai","followups","missingTime","missingSample"] as const) {
+    if(r.days.reduce((n,d)=>n+BigInt(d[key]),0n)!==BigInt(r[key])) return missing;
+  }
+  if(!r.cases || complete!==r.cases) {
+    if(r.savedSeconds!==null) return missing;
+  } else if(r.savedSeconds===null ||
+    r.days.reduce((n,d)=>n+BigInt(2*d.savedSeconds!),0n)!==BigInt(2*r.savedSeconds)) return missing;
+  return <section aria-label="Thời gian tiết kiệm theo kỳ" className="my-3 space-y-1 rounded-xl border border-white/10 p-3 text-sm">
+    <h4 className="font-semibold">Thời gian tiết kiệm theo kỳ</h4>
+    {!r.cases ? <p>Không có phiếu đủ điều kiện.</p> : <>
+      <strong className="block text-base">{effortLabel(r.savedSeconds)}</strong>
+      <p>Đủ số đo {complete}/{r.cases} phiếu</p>
+      <p>AI giải quyết {r.ai} · Nhân viên đóng {r.cases-r.ai}</p>
+      {r.followups>0 && <p>{r.followups} phiếu tiếp nối chỉ trừ thời gian xử lý và sửa lại.</p>}
+      {r.missingTime>0 && <p>Thiếu thời gian xử lý và sửa lại · {r.missingTime} phiếu</p>}
+      {r.missingSample>0 && <p>Thiếu mẫu thủ công phù hợp · {r.missingSample} phiếu</p>}
+      <p>Mẫu thủ công · {date(r.from)} – {date(r.until)} · {r.samples} mẫu riêng biệt</p>
+      <details>
+        <summary className="cursor-pointer py-2">Đối chiếu theo ngày có phiếu</summary>
+        <p className="text-white/75">Số đo hiện tại dùng chung 30 ngày mẫu trước kỳ. Mở từng bản trong Nguồn theo ngày và chọn cùng khoảng mẫu để đối chiếu. Bản tin đã gửi giữ số đo lúc lập.</p>
+        <ul className="max-h-64 overflow-auto">{r.days.map(d=><li key={d.day} className="border-t border-white/10 py-2">
+          <p>{date(d.day)} · Bản {d.revision} · {effortLabel(d.savedSeconds)}</p>
+          <p>Đủ số đo {d.cases-d.missingTime-d.missingSample}/{d.cases} phiếu</p>
+        </li>)}</ul>
+      </details>
+    </>}
+  </section>;
+}
+
 const servedSchema = z.object({
   total: measured, supportOnly: measured, lookupOnly: measured, both: measured,
   days: measured, ticket: measured, food: measured, journey: measured,
@@ -201,6 +253,7 @@ export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;d
       {report.metrics && (report.intake ? <Intake data={report.intake}/> :
         <p className="my-2 text-sm">Chưa đủ dữ liệu để tính yêu cầu độc lập qua Telegram cho cả kỳ.</p>)}
       {report.metrics && <StaffReopen data={report.staffReopen7}/>}
+      {report.metrics && <PeriodEffort report={report}/>}
       {report.metrics && <PeriodFood data={report.foodRevenue}/>}
       {report.metrics ? <dl>{keys.map(k=><div key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-white/10 py-2">
         <dt>{labels[k]}</dt><dd>{report.metrics?.[k]?.toLocaleString("vi-VN") ?? "Chưa có dữ liệu"}</dd>

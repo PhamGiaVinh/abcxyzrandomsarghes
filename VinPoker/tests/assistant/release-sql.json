@@ -223,6 +223,7 @@
   "20270130000060_assistant_followup_effort.sql": "c51e52ebc2c0636e3aadae62be3f2a0af6516e87700e122a426f154b48fac4b0",
   "20270130000061_assistant_food_reversals.sql": "af2c9d373bb49b95305f74503c6afe91f9539f262306c1a0123640e7beee5f68",
   "20270130000062_assistant_period_food.sql": "a874b0eb67b7fe1fb31fe988d0b51c4d3b7368f542d94f05e46c8c86499db05e",
+  "20270130000063_assistant_period_effort.sql": "5454479617db5ba667d246c96e874f442e46665c9e6ed24feb812b2bdf028f02",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -284,5 +285,6 @@
   "ROLLBACK_20270130000059_assistant_chat_day.sql": "810b6305537cfdf197a5be6dfb9cd97ab01eed2d01d82fe549e022deb87ebce4",
   "ROLLBACK_20270130000060_assistant_followup_effort.sql": "9e45abbf92a52973d6ab65a2d8e670f3ed149686981db01360084dc128e525b3",
   "ROLLBACK_20270130000061_assistant_food_reversals.sql": "caa65966482e866c53dd29a823513f1a03e80992c17101fca66a0d6d2ccc05fd",
-  "ROLLBACK_20270130000062_assistant_period_food.sql": "cc0661637a1cee46436528acc53d7dfdac336b039cceaf1ae37723dc30ce4347"
+  "ROLLBACK_20270130000062_assistant_period_food.sql": "cc0661637a1cee46436528acc53d7dfdac336b039cceaf1ae37723dc30ce4347",
+  "ROLLBACK_20270130000063_assistant_period_effort.sql": "06a5d87e048cca5b9d5a2ae7308aecbd75b091c6ea06705f0440be1c684c6596"
 }
