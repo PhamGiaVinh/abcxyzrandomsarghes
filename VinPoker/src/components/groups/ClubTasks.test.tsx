@@ -532,3 +532,43 @@ it('never takes a choice on behalf of someone offered two clubs',async()=>{
   expect(screen.queryByText('room-'+b.id)).toBeNull();
   expect(screen.getByRole('button',{name:b.name})).toBeVisible();
 });
+
+const namesakes=[data.people[0],{...data.people[0],id:booking,user:club}];
+it('distinguishes namesakes in booking review without changing the assignment payload',async()=>{
+  rpc.mockResolvedValueOnce({data:{...data,people:namesakes}});
+  await approved();
+  expect(screen.getByRole('region',{name:'clubTasks.reviewSummary'})).toHaveTextContent('An · #000001');
+  expect(screen.getByLabelText('clubTasks.recipient')).toHaveTextContent('An · #000002');
+  fireEvent.click(screen.getByText('clubTasks.assign'));
+  await waitFor(()=>expect(rpc).toHaveBeenCalledWith('club_task_create_v2',expect.objectContaining({
+    p_member:club,p_user:booking,p_description:'Review capacity'
+  })));
+});
+it.each(['rename','department','namesake','account'])('discards the selected recipient and review on %s',async reason=>{
+  await approved();
+  const people=reason==='namesake'?namesakes:[{...data.people[0],...(
+    reason==='rename'?{name:'Minh'}:reason==='account'?{user:club}:{dept:'floor'})}];
+  rpc.mockResolvedValueOnce({data:{...data,people}});
+  await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(screen.getByLabelText('clubTasks.recipient')).toHaveValue('');
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(screen.getByText('clubTasks.assign')).toBeDisabled();
+  expect(screen.getByRole('textbox')).toHaveValue('Review capacity');
+});
+it('separates identical names for delegation and transfer even with a shared short suffix',async()=>{
+  const other={...namesakes[1],id:club.slice(0,-8)+'12000001'};
+  const task={...taskRow(11,'working',false,true),member:booking};
+  rpc.mockResolvedValueOnce({data:{...data,owner:true,people:[namesakes[0],other],tasks:[task]}});
+  render(<TaskWorkspace club={club}/>);
+  const transfer=await screen.findByLabelText('clubTasks.transfer');
+  expect(transfer).toHaveTextContent('An · #00000001');
+  expect(transfer).toHaveTextContent('An · #12000001');
+  fireEvent.change(transfer,{target:{value:club}});
+  fireEvent.click(screen.getByText('clubTasks.leaders'));
+  fireEvent.change(screen.getByLabelText('clubTasks.department'),{target:{value:'service'}});
+  expect(screen.getByRole('button',{name:/grant · An · #12000001/})).toBeVisible();
+  rpc.mockResolvedValueOnce({data:{...data,owner:true,people:[{...namesakes[0],name:'Mai'},other],tasks:[task]}});
+  await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(transfer).toHaveValue('');
+  expect(screen.queryByRole('button',{name:'clubTasks.transfer'})).toBeNull();
+});

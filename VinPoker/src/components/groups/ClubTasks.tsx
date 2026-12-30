@@ -18,6 +18,27 @@ const board=z.object({club:id,owner:z.boolean(),people:z.array(z.object({
 }))});
 type Board=z.infer<typeof board>;
 type Task=Board['tasks'][number];
+
+// Distinguish namesakes using the staff record already authorized for this
+// board. Never use the account ID or put a display label in a command.
+function recipientLabels(people:Board['people']){
+  const groups=new Map<string,Board['people']>();
+  for(const person of people){
+    const key=foldChatSearch(person.name.trim().replace(/\s+/g,' '));
+    const group=groups.get(key);
+    if(group)group.push(person);
+    else groups.set(key,[person]);
+  }
+  const labels=new Map<string,string>();
+  for(const group of groups.values()){
+    if(group.length<2)continue;
+    const codes=group.map(p=>p.id.replace(/-/g,'').toUpperCase());
+    let length=6;
+    while(length<32&&new Set(codes.map(code=>code.slice(-length))).size<codes.length)length+=2;
+    group.forEach((p,index)=>labels.set(p.id,p.name+' · #'+codes[index].slice(-length)));
+  }
+  return people.map(p=>labels.has(p.id)?{...p,name:labels.get(p.id)!}:p);
+}
 type Origin={room:string;seq:number};
 type Command='club_task_create_v2'|'club_task_act_v2'|'club_task_lead_v1';
 type Run=(name:Command,args:Record<string,unknown>,resetRecipient?:()=>void)=>Promise<boolean>;
@@ -115,7 +136,7 @@ function ScopedTasks({club,booking,origin,composerRef,bookingSource,clearSource,
         for(const key of notes.current.keys())if(!allowed.has(key))notes.current.delete(key);
       }
       if(!next.people.length)delete slot.draft;
-      setData(next);
+      setData({...next,people:recipientLabels(next.people)});
       setError(false);
     }catch{
       if(live.current&&epoch.current===e){
@@ -213,7 +234,7 @@ function CreateTask({people,run,booking,origin,composerRef,bookingSource,clearSo
   const [reviewed,setReviewed]=useState<ReturnType<typeof readTaskDraft>>();
   const {i18n,t}=useTranslation();
   // Only the local review depends on the chosen bubble. The command remains booking-scoped.
-  const recipient=selected&&people.find(p=>p.id===selected.id&&p.user===selected.user&&p.dept===selected.dept);
+  const recipient=selected&&people.find(p=>p.id===selected.id&&p.user===selected.user&&p.dept===selected.dept&&p.name===selected.name);
   useLayoutEffect(()=>{setReviewed(undefined)},[bookingSource?.id,recipient?.name]);
   useLayoutEffect(()=>{
     if(selected&&!recipient){
@@ -260,11 +281,14 @@ function CreateTask({people,run,booking,origin,composerRef,bookingSource,clearSo
           <MessageSquare aria-hidden className="size-4"/>{t("workChat.title")} ·{" "}
           {new Date(bookingSource.at).toLocaleString(i18n?.language,{dateStyle:'short',timeStyle:'medium'})}
         </time>}
-      <select name="member" required className={field} aria-label={label('recipient')} value={recipient?.id??''}
+      <select name="member" required className={field+' text-ellipsis'} aria-label={label('recipient')} value={recipient?.id??''}
         onChange={e=>select(people.find(p=>p.id===e.target.value))}>
         <option value="">{label('recipient')}</option>
         {people.map(p=><option key={p.id} value={p.id}>{p.name} · {label(p.dept)}</option>)}
       </select>
+      {recipient&&!reviewed&&<p className="text-sm [overflow-wrap:anywhere]" role="status">
+        {label('recipient')} · <bdi>{recipient.name}</bdi> · {label(recipient.dept)}
+      </p>}
       <textarea name="description" className={field} required maxLength={1000} placeholder={label('description')} aria-label={label('description')}/>
       <label className="grid gap-1 text-sm">{label('due')}<input type="datetime-local" name="due" className={field}/></label>
       <select name="priority" className={field} aria-label={label('priority')}>{['normal','high','urgent'].map(p=><option key={p} value={p}>{label(p)}</option>)}</select>
@@ -414,7 +438,7 @@ function TaskRow({people,run,task,late,notes}:Controls&{task:Task;late:boolean;n
   const next=[...(task.mine?actions[task.state]??[]:[]),...(task.manager&&task.state==='finished'?['verify']:task.manager&&task.state==='verified'?['close']:[])];
   const handoff=needsHandoff(task);
   const targets=people.filter(p=>p.dept===task.dept&&(p.id!==task.member||handoff));
-  const recipient=chosen&&targets.find(p=>p.id===chosen.id&&p.user===chosen.user&&p.dept===chosen.dept);
+  const recipient=chosen&&targets.find(p=>p.id===chosen.id&&p.user===chosen.user&&p.dept===chosen.dept&&p.name===chosen.name);
   useLayoutEffect(()=>{if(chosen&&!recipient)choose(undefined)},[chosen,recipient]);
   const act=(action:string)=>{
     const to=action==='transfer'?recipient:undefined;
@@ -452,9 +476,12 @@ function TaskRow({people,run,task,late,notes}:Controls&{task:Task;late:boolean;n
     </label>}
     <div className="flex flex-wrap gap-2">{next.map(action=><Button key={action} className="h-auto min-h-11 max-w-full whitespace-normal" variant={action==='help'?'outline':'default'} onClick={()=>void act(action)}>{label(action)}</Button>)}
       {task.manager&&actions[task.state]&&targets.length>0&&<>
-        <select className={field} aria-label={label('transfer')} value={recipient?.id??''} onChange={e=>choose(targets.find(p=>p.id===e.target.value))}>
+        <select className={field+' text-ellipsis min-h-11'} aria-label={label('transfer')} value={recipient?.id??''} onChange={e=>choose(targets.find(p=>p.id===e.target.value))}>
           <option value="">{label('transfer')}</option>{targets.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
+        {recipient&&<p role="status" className="basis-full text-sm [overflow-wrap:anywhere]">
+          {label('recipient')} · <bdi>{recipient.name}</bdi> · {label(recipient.dept)}
+        </p>}
         {recipient&&<Button variant="outline" onClick={()=>void act('transfer')}>{label('transfer')}</Button>}
       </>}
     </div>
