@@ -28,7 +28,17 @@ export function createReplyWorker(
     if (!response.ok) throw Error("reply storage unavailable");
     return response;
   }
+  // Start the clock before claim I/O. A suspended process must not start a
+  // send after another worker has recovered a five-minute-old attempt.
+  function claimWindow() {
+    const wall = Date.now(), monotonic = performance.now();
+    return () => {
+      const age = Date.now() - wall;
+      return age >= 0 && age < 90_000 && performance.now() - monotonic < 90_000;
+    };
+  }
   async function deliver(
+    current: () => boolean,
     item: { key: string; chatId: number; attempt: string },
     text: string,
     finish: "finish" | "finish_staff",
@@ -37,12 +47,12 @@ export function createReplyWorker(
     let message: number | null = null;
     try {
       // Close claimed work without a success receipt if disabled during the RPC.
-      if (enabled(finish === "finish_staff" ? "staff" : "auto") !== true) throw Error("dispatch disabled");
+      if (!current() || enabled(finish === "finish_staff" ? "staff" : "auto") !== true) throw Error("dispatch disabled");
       if (finish === "finish_staff") {
         const approved = await rpc("authorize_staff", {
           p_bot: botId, p_chat: item.chatId, p_key: item.key, p_attempt: item.attempt,
         });
-        if (await approved.json() !== true || enabled("staff") !== true) throw Error("staff delivery stopped");
+        if (await approved.json() !== true || !current() || enabled("staff") !== true) throw Error("staff delivery stopped");
       }
       const receipt = await bot.api.sendMessage(item.chatId, text, {
         ...(buttons ? { reply_markup: buttons } : {}),
@@ -66,6 +76,7 @@ export function createReplyWorker(
   return {
     async dispatchStaffOne() {
       if (enabled("staff") !== true) return "disabled";
+      const current = claimWindow();
       const item = await (await rpc("claim_staff", { p_bot: botId })).json();
       if (item === null) return "empty";
       if (item?.state === "suppressed") return "suppressed";
@@ -77,7 +88,7 @@ export function createReplyWorker(
         typeof item.text !== "string" || !item.text.trim() ||
         item.text.length > 4096
       ) throw Error("invalid staff claim");
-      return deliver(item, item.text, "finish_staff");
+      return deliver(current, item, item.text, "finish_staff");
     },
     async enqueueOnce(job: ReplyJob) {
       if (job.clubId !== clubId || !job.key.startsWith(botId + ":")) {
@@ -110,6 +121,7 @@ export function createReplyWorker(
     },
     async dispatchOne() {
       if (enabled("auto") !== true) return "disabled";
+      const current = claimWindow();
       const item = await (await rpc("claim", { p_bot: botId })).json();
       if (item === null) return "empty";
       if (item?.state === "suppressed") return "suppressed";
@@ -150,6 +162,7 @@ export function createReplyWorker(
         throw Error("invalid reply");
       }
       return deliver(
+        current,
         item,
         text,
         "finish",

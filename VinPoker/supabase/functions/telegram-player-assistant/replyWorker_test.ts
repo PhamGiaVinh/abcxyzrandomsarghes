@@ -33,6 +33,11 @@ function fixture(outcome: string, locale = "en", supportOutcome?: string) {
   });
   let enabled = true;
   const worker = createReplyWorker(bot, "A", (path, init) => {
+    if ((outcome === "late" && path.includes("claim")) ||
+      (outcome === "late-auth" && path.includes("authorize_staff"))) {
+      const expired = Date.now() + 90_000;
+      Date.now = () => expired;
+    }
     if (outcome === "halt") enabled = false;
     calls.push({ path, ...JSON.parse(String(init.body)) });
     if (path.endsWith("authorize_staff_reply")) {
@@ -197,5 +202,21 @@ Deno.test("declined, unavailable or interrupted staff check closes without sendi
     const { worker, calls, sends } = fixture(outcome);
     if (await worker.dispatchStaffOne() !== "unknown" || sends.length || calls.length !== 3 ||
       calls[2].path !== "/rest/v1/rpc/assistant_finish_staff_reply" || calls[2].p_message !== null) throw Error(outcome);
+  }
+});
+
+Deno.test("a suspended worker cannot start a send after its claim window", async () => {
+  const now = Date.now;
+  for (const method of ["dispatchOne", "dispatchStaffOne"] as const) {
+    for (const mode of method === "dispatchOne" ? ["late"] : ["late", "late-auth"]) {
+      const { worker, calls, sends } = fixture(mode);
+      try {
+        if (await worker[method]() !== "unknown" || sends.length ||
+          calls.at(-1)?.p_message !== null || calls.at(-1)?.p_attempt !==
+            (method === "dispatchOne" ? "token" : "staff-token")) throw Error(method + mode);
+      } finally {
+        Date.now = now;
+      }
+    }
   }
 });

@@ -144,6 +144,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const replyRecovery = next.pop();
+      if (replyRecovery !== "20270130000034_assistant_reply_recovery.sql") throw Error("Unexpected reply recovery migration");
       const foodTotals = next.pop();
       if (foodTotals !== "20270130000033_assistant_food_totals.sql") throw Error("Unexpected F&B totals migration");
       const accepted = next.pop();
@@ -227,7 +229,9 @@ try {
       const beforeAccepted = claimDefinition();
       sql("\\i supabase/pending-migrations/" + accepted,db);
       sql("\\i supabase/pending-migrations/" + foodTotals,db);
+      sql("\\i supabase/pending-migrations/" + replyRecovery,db);
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + replyRecovery,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + foodTotals,db);
         if (sql("SELECT to_regprocedure('public.assistant_snapshot_food_totals()') IS NULL",db).trim() !== "t")
           throw Error("F&B rollback drift");
@@ -783,12 +787,50 @@ END $$;
 \i supabase/pending-migrations/20270129000147_assistant_staff_assignment.sql
 \i supabase/pending-migrations/20270129000148_assistant_handoff_revision.sql
 \i supabase/pending-migrations/20270130000017_assistant_owner_consent.sql
-\i tests/assistant/staff-delivery-schema.pg17.sql`);
+\i tests/assistant/staff-delivery-schema.pg17.sql
+\i supabase/pending-migrations/20270130000034_assistant_reply_recovery.sql`);
       if(process.env.VINPOKER_OWNER_BUILD) sql(String.raw`\i supabase/pending-migrations/20270129000078_assistant_sla.sql
 \i supabase/pending-migrations/20270129000079_assistant_sla_destinations.sql`);
       await httpFixture({root,password,port,sql,topicSwitch:"quality"});
       if(sql("SELECT count(*) FROM public.assistant_owner_deliveries WHERE bot=723 AND state='accepted' AND message_id>0").trim()!=="1")
         throw Error("missing staff digest receipt");
+      // Hold one receipt open while a second connection recovers a different expired send.
+      const clubId = "'92000000-0000-4000-8000-000000000001'";
+      sql(`INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,
+        state,claimed_at,attempt) SELECT '799:'||i,${clubId},700000+i,'vi','[]',true,
+        'sending',statement_timestamp()-interval '6 minutes',gen_random_uuid() FROM generate_series(1,2) i`);
+      const receipt = spawn("psql", [
+        "-X","-qAt","-v","ON_ERROR_STOP=1","-h","127.0.0.1","-p",port,"-U",clusterOwner,"-d","vp_ai_00",
+      ], {cwd:root,windowsHide:true,env:{...env,PGPASSWORD:password},timeout:15000});
+      const { once } = await import("node:events");
+      const closed = once(receipt,"close");
+      try {
+        const ready = once(receipt.stdout,"data");
+        receipt.stdin.write(`BEGIN; DO $$ BEGIN PERFORM public.assistant_finish_reply(${clubId},'799:1',
+          (SELECT attempt FROM public.assistant_replies WHERE event_key='799:1'),123); END $$; SELECT 'held';\n`);
+        const [chunk] = await Promise.race([ready,closed.then(()=>{throw Error("receipt failed");})]);
+        if (String(chunk).trim() !== "held" ||
+          sql(`SET lock_timeout='1s'; SET ROLE service_role; SELECT public.assistant_claim_reply(${clubId},799) IS NULL;`).trim() !== "t")
+          throw Error("replayed pending receipt");
+      } finally {
+        receipt.stdin.end("COMMIT;\n");
+        await closed;
+      }
+      if (sql("SELECT state, message_id FROM public.assistant_replies WHERE event_key IN ('799:1','799:2') ORDER BY event_key")
+        .trim().replaceAll("\r","") !== "accepted|123\nunknown|") throw Error("receipt race");
+      console.log("PASS concurrent receipt preserved while separate expired send recovered");
+      const replyEvidence = () => ["replies","staff_outbox"].map(table =>
+        sql("SELECT jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)) FROM public.assistant_" + table + " t"));
+      const saved = replyEvidence();
+      sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000034_assistant_reply_recovery.sql`);
+      if (replyEvidence().some((value,i) => value !== saved[i]) ||
+        sql(`SELECT bool_and(to_regprocedure('public.'||fn||'_before_recovery(uuid,bigint)') IS NULL
+          AND has_function_privilege('service_role','public.'||fn||'(uuid,bigint)','EXECUTE')
+          AND NOT has_function_privilege('authenticated','public.'||fn||'(uuid,bigint)','EXECUTE')
+          AND NOT has_function_privilege('anon','public.'||fn||'(uuid,bigint)','EXECUTE'))
+          FROM unnest(ARRAY['assistant_claim_reply','assistant_claim_staff_reply']) fn`).trim() !== "t")
+        throw Error("reply rollback drift");
+      console.log("PASS claim rollback, original grants and unchanged staff and customer receipts");
     } else {
       await httpFixture({root,password,port,sql,topicSwitch:true});
       const frozen = () => sql("SELECT report->'intakeUsage' FROM public.assistant_owner_support_days WHERE report ? 'intakeUsage' ORDER BY club_id,business_day,revision");

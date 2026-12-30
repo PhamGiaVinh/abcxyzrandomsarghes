@@ -76,3 +76,5 @@ BEGIN
 END $$;
 ROLLBACK;
 SELECT 'PASS staff revocation and regrant after claim do not authorize an old reply';
+
+\i tests/assistant/reply-recovery.pg17.sql
