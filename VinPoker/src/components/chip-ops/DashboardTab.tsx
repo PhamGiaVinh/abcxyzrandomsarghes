@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,7 +15,6 @@ const sb = supabase;
 type ParticipationRead = (name: "get_tournament_participation_counts_v1", args: {p_tournament_id: string}) => {
   abortSignal(signal: AbortSignal): PromiseLike<{data: unknown; error: unknown}>;
 };
-const fmt = (n: number) => (n ?? 0).toLocaleString("vi-VN");
 
 interface InvDenom { denomination_id: string; value: number; color: string | null; issued_count_total: number; current_count?: number }
 interface Inventory { denominations: InvDenom[]; total_value: number; reconciled: boolean }
@@ -30,6 +30,8 @@ interface Metrics {
 
 /** Live "Tổng quan" dashboard — synced to the tournament. Read-only. */
 export function DashboardTab({ tournamentId, inv, denoms }: { tournamentId: string; inv: Inventory | null; denoms: Denom[] }) {
+  const { t, i18n } = useTranslation();
+  const fmt = (n: number) => (n ?? 0).toLocaleString(i18n.resolvedLanguage || i18n.language);
   const [m, setM] = useState<Metrics | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -137,7 +139,7 @@ export function DashboardTab({ tournamentId, inv, denoms }: { tournamentId: stri
   if (!inv) {
     return (
       <Card className="border-border"><CardContent className="py-8 text-sm text-muted-foreground">
-        Chưa có dữ liệu chip cho giải này. Vào tab <b className="text-foreground">Setup stack</b> để cài đặt bộ chip + mẫu stack.
+        {t("chipSummary.noSetup")}
       </CardContent></Card>
     );
   }
@@ -156,28 +158,28 @@ export function DashboardTab({ tournamentId, inv, denoms }: { tournamentId: stri
   return (
     <div className="operations-typography min-w-0 space-y-4">
       {loadError && <p role="alert" className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
-        Không tải được dữ liệu chip trên ghế. {m ? "Đang hiển thị lần tải thành công trước; chưa xác nhận số liệu hiện tại." : "Chưa có số liệu để hiển thị."}
+        {t("chipSummary.failed")} {m ? t("chipSummary.stale") : t("chipSummary.none")}
       </p>}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] items-start gap-3">
-        <StatCard label="Kho chip đã phát" value={fmt(issuedInventoryValue)} accent
-          sub={inv.reconciled ? "Kho đã đối soát nội bộ" : "Kho chưa đối soát"} />
-        <StatCard label="Chip trên ghế" value={m ? fmt(tableChipTotal) : "—"}
-          sub={m ? `${m.active_seat_count} ghế đang active` : "Đang tải roster"} />
-        <StatCard label="Average stack" icon={<Gauge className="h-3.5 w-3.5" />}
+        <StatCard label={t("chipSummary.issued")} value={fmt(issuedInventoryValue)} accent
+          sub={inv.reconciled ? t("chipSummary.balanced") : t("chipSummary.unbalanced")} />
+        <StatCard label={t("chipSummary.seats")} value={m ? fmt(tableChipTotal) : "—"}
+          sub={m ? t("chipSummary.active", {value: m.active_seat_count}) : t("chipSummary.roster")} />
+        <StatCard label={t("chipSummary.avg")} icon={<Gauge className="h-3.5 w-3.5" />}
           value={computedAvg != null ? fmt(computedAvg) : "—"}
-          sub={expectedClosedSeats ? 'Giải đã đóng; không còn ghế hoạt động.' : m?.roster_quality === "partial" ? "Ghế đang active và entry hợp lệ chưa khớp; AVG dùng entry hợp lệ" : playersLeft != null ? `${fmt(m?.participation_stack ?? 0)} ÷ ${playersLeft}` : ""} />
-        <StatCard label="Người còn lại" icon={<Users className="h-3.5 w-3.5" />}
+          sub={expectedClosedSeats ? t("chipSummary.closed") : m?.roster_quality === "partial" ? t("chipSummary.partial") : playersLeft != null ? `${fmt(m?.participation_stack ?? 0)} ÷ ${playersLeft}` : ""} />
+        <StatCard label={t("chipSummary.players")} icon={<Users className="h-3.5 w-3.5" />}
           value={playersLeft != null ? fmt(playersLeft) : "—"} />
-        <StatCard label="Chip leader" icon={<Crown className="h-3.5 w-3.5" />}
+        <StatCard label={t("chipSummary.leader")} icon={<Crown className="h-3.5 w-3.5" />}
           value={m?.leader_chips != null ? fmt(m.leader_chips) : "—"} sub={m?.leader_name ?? ""} />
       </div>
 
       <Card className="border-border">
-        <CardHeader className="flex flex-row items-center justify-between pb-3">
-          <CardTitle className="text-base text-foreground">Cấu trúc hiện tại</CardTitle>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
+          <CardTitle className="text-base text-foreground">{t("chipSummary.structure")}</CardTitle>
           {loading
             ? <Skeleton className="h-5 w-16" />
-            : m?.status && <Badge variant="outline" className="uppercase">{m.is_break ? "break" : m.status}</Badge>}
+            : m?.status && <Badge variant="outline" className="uppercase">{m.is_break ? t("chipSummary.pause") : m.status}</Badge>}
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
@@ -189,8 +191,8 @@ export function DashboardTab({ tournamentId, inv, denoms }: { tournamentId: stri
             <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <div>
-                Đến hạn color-up: <b>{dueDenoms.map((d) => `T${fmt(d.value)}`).join(", ")}</b> (nhỏ hơn big blind {fmt(bb ?? 0)}).{" "}
-                <span className="text-muted-foreground">Color-up sẽ làm ở bước sau.</span>
+                {t("chipSummary.due")}: <b>{dueDenoms.map((d) => `T${fmt(d.value)}`).join(", ")}</b>{" "}
+                <span className="text-muted-foreground">{t("chipSummary.dueHint", {value: fmt(bb ?? 0)})}</span>
               </div>
             </div>
           )}
@@ -198,14 +200,14 @@ export function DashboardTab({ tournamentId, inv, denoms }: { tournamentId: stri
       </Card>
 
       <Card className="border-border">
-        <CardHeader className="pb-3"><CardTitle className="text-base text-foreground">Chip đang lưu hành</CardTitle></CardHeader>
+        <CardHeader className="pb-3"><CardTitle className="text-base text-foreground">{t("chipSummary.circulation")}</CardTitle></CardHeader>
         <CardContent>
           {inv.denominations.length === 0 ? (
-            <p className="py-2 text-sm text-muted-foreground">Chưa có mẫu stack hoặc chưa phát bộ nào.</p>
+            <p className="py-2 text-sm text-muted-foreground">{t("chipSummary.notIssued")}</p>
           ) : (
             <div className="flex flex-wrap gap-5">
               {inv.denominations.map((d) => (
-                <div key={d.denomination_id} className="flex w-20 flex-col items-center gap-2">
+                <div key={d.denomination_id} className="flex min-w-20 max-w-full flex-col [overflow-wrap:anywhere] items-center gap-2">
                   <ChipDisc value={d.value} color={d.color} size={52} />
                   <div className="font-display text-sm font-bold tabular-nums text-foreground">{fmt(d.current_count ?? d.issued_count_total)}</div>
                   <div className="text-center text-[11px] leading-tight text-muted-foreground">
@@ -217,7 +219,7 @@ export function DashboardTab({ tournamentId, inv, denoms }: { tournamentId: stri
           )}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-sm">
             <span className="flex items-center gap-1.5 text-muted-foreground">
-              {inv.reconciled && <CheckCircle2 className="h-4 w-4 text-primary" />} Tổng giá trị chip đã phát từ kho
+              {inv.reconciled && <CheckCircle2 className="h-4 w-4 text-primary" />} {t("chipSummary.total")}
             </span>
             <span className="font-display font-semibold tabular-nums text-foreground">{fmt(issuedInventoryValue)}</span>
           </div>
@@ -231,7 +233,7 @@ function StatCard({ label, value, sub, accent, icon }: { label: string; value: s
   return (
     <Card className={`min-w-0 border-border ${accent ? "ring-1 ring-primary/20" : ""}`}>
       <CardContent className="min-w-0 px-4 py-4">
-        <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">{icon}{label}</div>
+        <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">{icon}{label}</div>
         <div className={`mt-1 break-words font-display text-xl font-bold tabular-nums [overflow-wrap:anywhere] ${accent ? "text-primary" : "text-foreground"}`}>{value}</div>
         {sub ? <div className="mt-1 break-words text-xs text-muted-foreground [overflow-wrap:anywhere]">{sub}</div> : null}
       </CardContent>
