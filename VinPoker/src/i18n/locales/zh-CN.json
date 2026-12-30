@@ -2354,6 +2354,13 @@
     "service": "服务",
     "security": "安保"
   },
+  "membershipPicker": {
+    "title": "选择工作俱乐部",
+    "prompt": "你已加入多个俱乐部。请选择工作地点。",
+    "changed": "之前的俱乐部已不在列表中。请重新选择。",
+    "back": "返回主应用",
+    "unnamed": "未命名俱乐部"
+  },
   "dispatch": {
     "linkFailed": "无法验证你的俱乐部。请检查网络后重试。",
     "retryLink": "重新加载俱乐部列表",

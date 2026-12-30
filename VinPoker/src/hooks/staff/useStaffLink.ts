@@ -31,13 +31,14 @@ export interface UseStaffLinkResult {
   setSelectedStaffId: (id: string) => void;
   isStaff: boolean;
   loading: boolean;
+  selectionLost: boolean;
   source: StaffDataSource;
   error: string | null;
   isFetching: boolean;
   refetch: () => Promise<unknown>;
 }
 
-export function useStaffLink(): UseStaffLinkResult {
+export function useStaffLink(monitor = false): UseStaffLinkResult {
   const { user, session, loading: authLoading } = useAuth();
   const source = staffDataSource();
   const selectedId = useSelectedStaffId();
@@ -46,6 +47,8 @@ export function useStaffLink(): UseStaffLinkResult {
     queryKey: [...staffKeys.link(user?.id),source,sessionReadEpoch(session)],
     enabled: !authLoading && (source === "mock" || !!user),
     staleTime: 60_000,
+    refetchInterval: monitor && source === "live" ? 30_000 : false,
+    refetchOnWindowFocus: monitor && source === "live" ? "always" : true,
     retry: false,
     queryFn: async (): Promise<StaffProfileView[]> => {
       if (source === "mock") return mockStaffMemberships();
@@ -81,26 +84,28 @@ export function useStaffLink(): UseStaffLinkResult {
     },
   });
 
-  const memberships = useMemo(()=>!authLoading && (source==='mock'||!!user?.id) && !q.isError ? q.data ?? [] : [],
-    [authLoading,source,user?.id,q.isError,q.data]);
-  const staff = memberships.find((m) => m.staffId === selectedId) ?? memberships[0] ?? null;
+  const memberships = useMemo(()=>!authLoading && (source==='mock'||!!user?.id) && !q.isError && !q.isPaused ? q.data ?? [] : [],
+    [authLoading,source,user?.id,q.isError,q.isPaused,q.data]);
+  // A revoked selection is not permission to enter another club, even if only one remains.
+  const match = memberships.find(m => m.staffId === selectedId);
+  const selectionLost = !!selectedId && !match && memberships.length > 0;
+  const staff = match ?? (source === "mock" || (!selectedId && memberships.length === 1)
+    ? memberships[0] ?? null : null);
 
   useEffect(() => {
-    if (memberships.length === 0) return;
-    if (!selectedId || !memberships.some((m) => m.staffId === selectedId)) {
-      setSelectedStaffId(memberships[0].staffId);
-    }
-  }, [memberships, selectedId]);
+    if (source === "live" && !selectedId && staff) setSelectedStaffId(staff.staffId);
+  }, [staff, selectedId, source]);
 
   return {
     staff,
     memberships,
     selectedStaffId: staff?.staffId ?? null,
     setSelectedStaffId,
-    isStaff: memberships.length > 0,
+    isStaff: !!staff,
+    selectionLost,
     loading: authLoading || q.isLoading,
     source,
-    error:q.isError?'Không xác minh được hồ sơ nhân viên. Hãy kiểm tra kết nối và tải lại.':null,
+    error:q.isError||q.isPaused?'Không xác minh được hồ sơ nhân viên. Hãy kiểm tra kết nối và tải lại.':null,
     isFetching:q.isFetching,
     refetch:q.refetch,
   };

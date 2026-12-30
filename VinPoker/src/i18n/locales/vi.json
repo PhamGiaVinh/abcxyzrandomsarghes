@@ -2521,6 +2521,13 @@
     "service": "Phục vụ",
     "security": "Bảo an"
   },
+  "membershipPicker": {
+    "title": "Chọn CLB làm việc",
+    "prompt": "Bạn có hồ sơ tại nhiều CLB. Chọn nơi bạn muốn làm việc.",
+    "changed": "CLB trước không còn trong danh sách của bạn. Hãy chọn lại để tiếp tục.",
+    "back": "Về ứng dụng chính",
+    "unnamed": "CLB chưa có tên"
+  },
   "dispatch": {
     "linkFailed": "Chưa xác minh được CLB của bạn. Kiểm tra kết nối rồi tải lại.",
     "retryLink": "Tải lại danh sách CLB",

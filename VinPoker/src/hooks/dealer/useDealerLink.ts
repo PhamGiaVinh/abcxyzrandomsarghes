@@ -23,6 +23,7 @@ export interface UseDealerLinkResult {
   setSelectedDealerId: (id: string) => void;
   isDealer: boolean;
   loading: boolean;
+  selectionLost: boolean;
   unavailable: boolean;
   retry: () => Promise<void>;
   source: DealerDataSource;
@@ -36,7 +37,7 @@ export interface UseDealerLinkResult {
  * avatar). In mock mode it returns two demo clubs so the switcher is browsable
  * with no DB / no login. READ ONLY — dealers / profiles only.
  */
-export function useDealerLink(): UseDealerLinkResult {
+export function useDealerLink(monitor = false): UseDealerLinkResult {
   const { user, session, loading: authLoading } = useAuth();
   const source = dealerDataSource();
   const selectedId = useSelectedDealerId();
@@ -45,6 +46,8 @@ export function useDealerLink(): UseDealerLinkResult {
     queryKey: [...dealerKeys.link(user?.id), source, sessionReadEpoch(session)],
     enabled: !authLoading && (source === "mock" || !!user),
     staleTime: 60_000,
+    refetchInterval: monitor && source === "live" ? 30_000 : false,
+    refetchOnWindowFocus: monitor && source === "live" ? "always" : true,
     queryFn: async ({ signal }): Promise<DealerProfileView[]> => {
       if (source === "mock") return mockDealerMemberships();
       if (authLoading || !user) return [];
@@ -56,7 +59,7 @@ export function useDealerLink(): UseDealerLinkResult {
         .is("deleted_at", null)
         .order("full_name").abortSignal(signal);
       if (error) throw error;
-      if (signal.aborted || !Array.isArray(data) || data.some(d => !d?.id || !d.club_id || d.user_id !== user.id)) {
+      if (signal.aborted || !Array.isArray(data) || new Set(data.map(d => d?.id)).size !== data.length || data.some(d => !d?.id || !d.club_id || d.user_id !== user.id)) {
         throw new Error("dealer_membership_scope");
       }
       const rows = data;
@@ -89,22 +92,23 @@ export function useDealerLink(): UseDealerLinkResult {
   const unavailable = q.isError || q.isPaused;
   const memberships = useMemo(() => authLoading || unavailable ? [] : q.data ?? [],
     [authLoading, unavailable, q.data]);
-  const dealer = memberships.find((m) => m.dealerId === selectedId) ?? memberships[0] ?? null;
+  // A revoked selection is not permission to enter another club, even if only one remains.
+  const match = memberships.find(m => m.dealerId === selectedId);
+  const selectionLost = !!selectedId && !match && memberships.length > 0;
+  const dealer = match ?? (source === "mock" || (!selectedId && memberships.length === 1)
+    ? memberships[0] ?? null : null);
 
-  // Default / reconcile the selection when memberships load or change.
   useEffect(() => {
-    if (memberships.length === 0) return;
-    if (!selectedId || !memberships.some((m) => m.dealerId === selectedId)) {
-      setSelectedDealerId(memberships[0].dealerId);
-    }
-  }, [memberships, selectedId]);
+    if (source === "live" && !selectedId && dealer) setSelectedDealerId(dealer.dealerId);
+  }, [dealer, selectedId, source]);
 
   return {
     dealer,
     memberships,
     selectedDealerId: dealer?.dealerId ?? null,
     setSelectedDealerId,
-    isDealer: memberships.length > 0,
+    isDealer: !!dealer,
+    selectionLost,
     loading: authLoading || q.isLoading,
     unavailable,
     retry: async () => { await q.refetch(); },

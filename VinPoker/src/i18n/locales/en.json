@@ -2525,6 +2525,13 @@
     "service": "Service",
     "security": "Security"
   },
+  "membershipPicker": {
+    "title": "Choose your club",
+    "prompt": "You belong to several clubs. Choose where you want to work.",
+    "changed": "Your previous club is no longer listed. Choose another club to continue.",
+    "back": "Back to main app",
+    "unnamed": "Unnamed club"
+  },
   "dispatch": {
     "linkFailed": "We couldn’t verify your clubs. Check your connection and try again.",
     "retryLink": "Reload clubs",
