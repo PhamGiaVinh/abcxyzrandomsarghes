@@ -284,6 +284,16 @@
     "voided": "Voided",
     "refresh": "Refresh"
   },
+  "payFilters": {
+    "all": "All",
+    "has_adjustments": "With adjustments",
+    "high_ot": "OT ≥ 20 h",
+    "sort": "Highest net pay per group",
+    "search": "Find dealer by name",
+    "none": "No matching dealers",
+    "empty": "No payroll data this month",
+    "hint": "Select a month and club, then refresh."
+  },
   "paySummary": {
     "dealers": "Dealers",
     "gross": "Gross pay",

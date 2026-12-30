@@ -408,3 +408,22 @@ it('keeps offsetting dealer discrepancies visible and includes exactly 20 overti
   expect(screen.queryByText('Không phát hiện chênh lệch')).toBeNull();
   expect(state.rpc).not.toHaveBeenCalled();
 });
+
+it('identifies the inclusive overtime filter and the per-section net pay order',async()=>{
+  editablePayroll();
+  const base=state.rows[0];
+  state.rows=[{...base,ot_hours:20},{...base,dealer_id:'below',full_name:'Below threshold',ot_hours:19.99}];
+  render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+  await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
+  const labels=(await import('@/i18n')).default;
+  const ot=screen.getByRole('button',{name: name=>name.startsWith(labels.t('payFilters.high_ot'))});
+  fireEvent.click(ot);
+  expect(ot).toHaveAttribute('aria-pressed','true');
+  expect(screen.getAllByText('LOCAL TEST dealer').length).toBeGreaterThan(0);
+  expect(screen.queryByText('Below threshold')).toBeNull();
+  const sort=screen.getByRole('button',{name:labels.t('payFilters.sort')});
+  fireEvent.click(sort);
+  expect(sort).toHaveAttribute('aria-pressed','true');
+  fireEvent.change(screen.getByRole('textbox',{name:labels.t('payFilters.search')}),{target:{value:'no such person'}});
+  expect(screen.getByText(labels.t('payFilters.none'))).toBeVisible();
+});
