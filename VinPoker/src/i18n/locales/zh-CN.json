@@ -1922,6 +1922,14 @@
     "next": "下一页"
   },
   "flightKpi": {"title":"分组参赛次数","scope":"已确认付款，不含退款","flight":"所选分组","event":"全赛事","buys":"总次数","firstEntries":"首次","reentries":"重入","uniquePlayers":"独立玩家","unknown":"尚未核实"},
+  "accountMonth": {
+    "note": "月报仅供查看。结账前的金额均为暂估值。",
+    "previous": "上个月",
+    "next": "下个月",
+    "partTime": "其中已支付的兼职时薪",
+    "payout": "投资分账手续费",
+    "ledger": "运营费用（费用账簿）"
+  },
   "opsReport": {
     "report": "俱乐部报表",
     "provisional": "暂估",

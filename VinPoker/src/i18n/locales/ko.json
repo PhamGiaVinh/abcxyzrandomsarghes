@@ -1918,6 +1918,14 @@
     "next": "다음"
   },
   "flightKpi": {"title":"플라이트별 참가","scope":"결제 확인, 환불 제외","flight":"선택한 플라이트","event":"전체 이벤트","buys":"총 참가","firstEntries":"첫 참가","reentries":"재참가","uniquePlayers":"참가자","unknown":"확인되지 않음"},
+  "accountMonth": {
+    "note": "월별 보고서는 읽기 전용입니다. 마감 전까지는 잠정 금액입니다.",
+    "previous": "이전 달",
+    "next": "다음 달",
+    "partTime": "그중 지급된 시간제 급여",
+    "payout": "스테이킹 지급 수수료",
+    "ledger": "운영비(비용 원장)"
+  },
   "opsReport": {
     "report": "클럽 보고서",
     "provisional": "잠정",
