@@ -27,8 +27,20 @@ export function useThreadViewport(ready: boolean) {
   useLayoutEffect(() => {
     const screen = root.current;
     const viewport = window.visualViewport;
-    if (!screen || !viewport || !ready) return;
+    if (!screen) return;
+    if (!viewport || !ready) {
+      screen.style.removeProperty("--thread-top");
+      screen.style.removeProperty("--thread-height");
+      return;
+    }
     const resize = () => {
+      // Landscape tablets can use the desktop layout while the keyboard covers
+      // its composer. Keep the frame stable through blur until the viewport recovers.
+      const editing = screen.contains(document.activeElement)
+        && document.activeElement?.matches("textarea, input, [contenteditable=true]");
+      const covered = viewport.scale === 1 && viewport.height < window.innerHeight - 1;
+      screen.toggleAttribute("data-thread-occluded",
+        covered && (editing || screen.hasAttribute("data-thread-occluded")));
       screen.style.setProperty("--thread-top", viewport.offsetTop + "px");
       screen.style.setProperty("--thread-height", viewport.height + "px");
     };
@@ -43,10 +55,13 @@ export function useThreadViewport(ready: boolean) {
     }) : null;
     if (messages) observer?.observe(messages);
     resize();
+    screen.addEventListener("focusin", resize);
     viewport.addEventListener("resize", resize);
     viewport.addEventListener("scroll", resize);
     return () => {
       observer?.disconnect();
+      screen.removeEventListener("focusin", resize);
+      screen.removeAttribute("data-thread-occluded");
       viewport.removeEventListener("resize", resize);
       viewport.removeEventListener("scroll", resize);
     };
@@ -54,7 +69,7 @@ export function useThreadViewport(ready: boolean) {
   return root;
 }
 
-export const threadFrame = "fixed inset-x-0 top-[var(--thread-top,0px)] h-[var(--thread-height,100dvh)] z-[45] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col overflow-hidden bg-card text-foreground dark:bg-[#130d0e] lg:static lg:mx-auto lg:h-[calc(100dvh-10rem)] lg:max-w-3xl lg:rounded-2xl lg:border";
+export const threadFrame = "fixed inset-x-0 top-[var(--thread-top,0px)] h-[var(--thread-height,100dvh)] z-[45] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col overflow-hidden bg-card text-foreground dark:bg-[#130d0e] lg:static lg:mx-auto lg:h-[calc(100dvh-10rem)] lg:max-w-3xl lg:rounded-2xl lg:border lg:data-[thread-occluded]:!fixed lg:data-[thread-occluded]:!mt-0 lg:data-[thread-occluded]:!h-[var(--thread-height)]";
 export const threadHeader = "flex shrink-0 items-center gap-2 p-2 border-b border-border bg-gradient-to-r from-[#b21025]/10 to-transparent dark:from-[#661520]/60 dark:border-[#ebc891]/20";
 export const threadField = "flex-1 min-w-0 resize-none rounded-3xl border border-border bg-muted dark:bg-[#302527] px-4 py-2.5 text-base leading-6 focus:outline-none focus:ring-2 focus:ring-primary max-h-32 [field-sizing:content]";
 export const threadSend = "size-11 shrink-0 rounded-full bg-[#b81029] text-white hover:bg-[#980d20]";
