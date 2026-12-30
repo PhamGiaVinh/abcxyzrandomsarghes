@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   markRead: vi.fn(),
 }));
 vi.mock("@/lib/featureFlags", () => ({FEATURES:{get pushNoticeResume(){return state.push;}}}));
+vi.mock("@/hooks/useAuth", () => ({useAuth:()=>({user:{id:"test"},loading:false})}));
 vi.mock("sonner", () => ({ toast: state.toast }));
 vi.mock("@/hooks/useNotifications", () => ({
   useNotifications: (_limit: number, notify?: typeof state.notify, _tab?: string, job?: string) => {
