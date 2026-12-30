@@ -56,3 +56,43 @@ BEGIN
 END $$;
 ROLLBACK;
 SELECT 'PASS V2 scheduled capture, cashier exclusion, V1 coexistence, historical correction replay and disable';
+
+-- A synthetic finalized source, not a simulation of tournament close or disbursement.
+BEGIN;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
+ b uuid:='92000000-0000-4000-8000-000000000002';
+ actor uuid:='91000000-0000-4000-8000-000000000001';
+ ev uuid:=gen_random_uuid(); tour uuid:=gen_random_uuid(); h text:=repeat('a',32);
+ d date; original jsonb; revised jsonb; ledger jsonb;
+BEGIN
+ SELECT business_day,digest_v2 INTO STRICT d,original FROM public.assistant_owner_support_days
+ WHERE club_id=a AND revision=1 AND digest_v2 IS NOT NULL;
+ INSERT INTO public.tournament_events(id,club_id,name) VALUES(ev,a,'TEST multi-day');
+ INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,live_status,event_id,phase)
+ VALUES(tour,a,'TEST final',now()-interval '12 days',150000,'finished',ev,'final');
+ UPDATE public.tournament_events SET final_tournament_id=tour WHERE id=ev;
+ INSERT INTO public.multi_day_payout_finalizations_v1(event_id,club_id,final_tournament_id,
+   request_id,actor_id,request_hash,rules_version,funding_revision,qualification_revision,payout_input_hash,
+   direct_pool_vnd,transfer_pool_vnd,fee_vnd,recorded_overlay_vnd,unpaid_obligation_vnd,
+   club_retained_tie_vnd,unallocated_pool_vnd,obligations,tie_batches,source_snapshot,receipt)
+ VALUES(ev,a,tour,gen_random_uuid(),actor,h,h,h,h,h,450000,300000,0,0,750000,0,0,
+   jsonb_build_array(jsonb_build_object('playerId',actor,'participationId',gen_random_uuid(),
+     'totalVnd',750000,'paidVnd',0)),'[]','{}','{}');
+ ledger:=private.multi_day_unified_obligation_accounting_v1(ev);
+ IF ledger->>'liabilityBasis' IS DISTINCT FROM 'GLOBAL'
+   OR ledger->>'unpaidObligationVnd' IS DISTINCT FROM '750000'
+   OR public.assistant_digest_payout_due(a) IS DISTINCT FROM 1150000
+   OR public.assistant_digest_payout_due(b) IS NOT NULL
+ THEN RAISE EXCEPTION 'mixed ledger totals'; END IF;
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+ PERFORM public.assistant_correct_support_day(a,d,1,gen_random_uuid(),'source_fix');
+ revised:=public.assistant_owner_digest_v2(a,d,2);
+ IF revised#>'{content_payload,metrics,payout_outstanding_vnd}' IS DISTINCT FROM '{"state":"AVAILABLE","value":1150000}'::jsonb
+   OR (revised#>'{content_payload,warning_codes}' ? 'PAYOUT_OUTSTANDING') IS NOT TRUE
+   OR public.assistant_owner_digest_v2(a,d,1) IS DISTINCT FROM original
+ THEN RAISE EXCEPTION 'mixed obligation snapshot'; END IF;
+END $$;
+ROLLBACK;
+SELECT 'PASS V2 ordinary plus global multi-day obligations and unchanged prior report';
