@@ -2700,7 +2700,7 @@
     "evidence": "Evidence reference",
     "unavailable": "Inactive member"
   },
-  "inboxSummary": {"groups":"Groups","totals":"Unread messages · {{count}} in {{conversations}} chats","attachment":"Attachment"},
+  "inboxSummary": {"offline":"Offline. Your inbox will sync when you reconnect.","unavailable":"Could not verify the unread count. Please try again.","groups":"Groups","totals":"Unread messages · {{count}} in {{conversations}} chats","attachment":"Attachment"},
   "chatInbox": {
     "titleAdmin": "Booking Conversations",
     "titleUser": "My Messages",

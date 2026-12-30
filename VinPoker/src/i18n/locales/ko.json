@@ -2459,7 +2459,7 @@
     "evidence": "증빙 번호",
     "unavailable": "비활성 직원"
   },
-  "inboxSummary": {"groups":"그룹","totals":"읽지 않은 메시지 {{count}}개 · 대화 {{conversations}}개","attachment":"첨부 파일"},
+  "inboxSummary": {"offline":"오프라인입니다. 다시 연결되면 받은편지함이 동기화됩니다.","unavailable":"읽지 않은 메시지 수를 확인할 수 없습니다. 다시 시도해 주세요.","groups":"그룹","totals":"읽지 않은 메시지 {{count}}개 · 대화 {{conversations}}개","attachment":"첨부 파일"},
   "chatInbox": {
     "titleAdmin": "예약 대화",
     "titleUser": "내 메시지",

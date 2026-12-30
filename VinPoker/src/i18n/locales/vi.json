@@ -2695,7 +2695,7 @@
     "evidence": "Tham chiếu chứng từ",
     "unavailable": "Nhân viên không còn hoạt động"
   },
-  "inboxSummary": {"groups":"Nhóm","totals":"{{count}} tin chưa đọc · {{conversations}} cuộc trò chuyện","attachment":"Tệp đính kèm"},
+  "inboxSummary": {"offline":"Đang ngoại tuyến. Hộp thư sẽ đồng bộ khi có mạng.","unavailable":"Chưa xác minh được số tin chưa đọc. Vui lòng thử lại.","groups":"Nhóm","totals":"{{count}} tin chưa đọc · {{conversations}} cuộc trò chuyện","attachment":"Tệp đính kèm"},
   "chatInbox": {
     "titleAdmin": "Hộp thư đặt Stack",
     "titleUser": "Tin nhắn của tôi",
