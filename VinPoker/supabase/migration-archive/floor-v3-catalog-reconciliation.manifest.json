@@ -10309,10 +10309,22 @@
       "domain": "tracker-voice-explicit-muck"
     },
     {
+      "version": "20270129004833",
+      "filename": "20270129004833_booking_support_v1.sql",
+      "sha256": "33df164d857d71c2264cc71e8b7709d303ecf1c67fd10ed0a4cc2fa7a37c47b5",
+      "domain": "booking-support"
+    },
+    {
       "version": "20270129004841",
       "filename": "20270129004841_chat_inbox_summary_v1.sql",
       "sha256": "e88885d0233929a4b7f0b2927ae312335871b789373b7028cbe9986f612f60f8",
       "domain": "chat-inbox-summary"
+    },
+    {
+      "version": "20270129004842",
+      "filename": "20270129004842_booking_seen_v1.sql",
+      "sha256": "0bb4a34c51725b9a650f4d4f4856936f69c480dc38f4c6f190e7dbe52645edee",
+      "domain": "booking-read-receipts"
     }
   ],
   "floorActiveAllowlist": [
