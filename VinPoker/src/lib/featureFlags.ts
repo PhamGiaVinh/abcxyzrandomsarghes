@@ -87,6 +87,7 @@ export const FEATURES = {
   bookingSupportImages: false, // Private support reads require 4832, 4833 and 4840.
   bookingPersonalReads: false, // Requires 4842 and chatInboxSummary
   bookingSupport: false, // 20270129004833 and owner-approved pilot required
+  pushNoticeResume: false, // Requires 4862 before emitting push references.
   chatReports: false, // Requires 4854 and approved activation
   chatModeration: false, // Requires 4855
   chatModeratorControl: false, // Requires 4856

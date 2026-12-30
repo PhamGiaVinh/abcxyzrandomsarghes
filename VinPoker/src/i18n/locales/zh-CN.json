@@ -1737,6 +1737,7 @@
     "bulletins": "公告",
     "discussions": "讨论",
     "groupMessage": "群消息",
+    "pushUnavailable": "当前账号无法查看此通知。",
     "latestLimit": "此分类仅显示最近 100 条通知。",
     "loadError": "无法验证通知。显示的数据可能已过时。",
     "retry": "重试",

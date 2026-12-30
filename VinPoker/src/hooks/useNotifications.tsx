@@ -131,7 +131,7 @@ export function routeForNotification(n: Pick<NotificationRow, "type" | "data">) 
   return ROUTE_FOR[n.type]?.(n.data) ?? "/";
 }
 
-export function useNotifications(limit = 20, onNewNotification?: (notification: NotificationRow) => void, feed: NotificationFeed = "all") {
+export function useNotifications(limit = 20, onNewNotification?: (notification: NotificationRow) => void, feed: NotificationFeed = "all", pushJob?: string) {
   const instanceId = useId();
   const subscriptionGeneration = useRef(0);
   const { user } = useAuth();
@@ -139,8 +139,8 @@ export function useNotifications(limit = 20, onNewNotification?: (notification: 
   const scopeRef = useRef({ userId });
   if (scopeRef.current.userId !== userId) scopeRef.current = { userId };
   const actorScope = scopeRef.current;
-  const viewRef = useRef({ actorScope, feed });
-  if (viewRef.current.actorScope !== actorScope || viewRef.current.feed !== feed) viewRef.current = { actorScope, feed };
+  const viewRef = useRef({ actorScope, feed, pushJob });
+  if (viewRef.current.actorScope !== actorScope || viewRef.current.feed !== feed || viewRef.current.pushJob !== pushJob) viewRef.current = { actorScope, feed, pushJob };
   const view = viewRef.current;
   const announced = useRef({ scope: actorScope, ids: new Set<string>() });
   if (announced.current.scope !== actorScope) announced.current = { scope: actorScope, ids: new Set<string>() };
@@ -186,6 +186,36 @@ export function useNotifications(limit = 20, onNewNotification?: (notification: 
     const controller = new AbortController();
     activeRead.current = controller;
     try {
+    // A push is a single receipt, not a filter on the latest 100 notifications.
+    if (view.pushJob) {
+      setSnapshotScope(null);
+      const client = supabase as unknown as {
+        rpc(name: "push_notice_id_v1", args: {p_job: string}): {
+          abortSignal(signal: AbortSignal): PromiseLike<{data: unknown; error: unknown}>;
+        };
+      };
+      const resolved = await waitForManualPlayerResponse(Promise.resolve(
+        client.rpc("push_notice_id_v1", {p_job:view.pushJob}).abortSignal(controller.signal)
+      ), 10000);
+      if (!isCurrentScope(capturedLifetime) || viewRef.current !== view || generation !== readGeneration.current) return;
+      if (resolved.error) throw resolved.error;
+      const id = resolved.data;
+      let item: NotificationRow | undefined;
+      if (id !== null) {
+        if (typeof id !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) throw new Error("INVALID_NOTICE_ID");
+        const result = await waitForManualPlayerResponse(Promise.resolve(
+          supabase.from("notifications").select("*").eq("user_id", userId).eq("id",id).limit(1).abortSignal(controller.signal)
+        ),10000);
+        if (!isCurrentScope(capturedLifetime) || viewRef.current !== view || generation !== readGeneration.current) return;
+        if (result.error) throw result.error;
+        item = result.data?.[0] as NotificationRow | undefined;
+        if (item && (item.id !== id || item.user_id !== userId)) throw new Error("NOTICE_SCOPE_CHANGED");
+      }
+      setItems(item ? [item] : []);
+      setUnreadCount(item && !item.is_read ? 1 : 0);
+      setSnapshotScope(view);
+      return;
+    }
     const rows = supabase.from("notifications").select("*").eq("user_id", userId);
     if (feed === "bulletins") rows.in("type", bulletinTypes);
     if (feed === "chat") rows.eq("type", "chat_message");

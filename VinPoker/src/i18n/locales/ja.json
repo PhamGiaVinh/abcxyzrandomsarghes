@@ -1722,6 +1722,7 @@
     "bulletins": "お知らせ",
     "discussions": "会話",
     "groupMessage": "グループメッセージ",
+    "pushUnavailable": "現在のアカウントではこの通知を表示できません。",
     "latestLimit": "この項目の最新100件を表示しています。",
     "loadError": "通知を確認できません。表示データが古い可能性があります。",
     "retry": "再試行",
