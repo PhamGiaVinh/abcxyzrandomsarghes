@@ -4501,6 +4501,19 @@
     "blindUnavailable": "ブラインド —", "ante": "アンティ", "received": "獲得", "main": "メインポット", "side": "サイドポット",
     "publicCards": "{{name}}の公開カード", "net": "純増減", "pending": "結果を確認中", "replay": "ハンドを再生"
   },
+  "seriesTable": {
+    "title": "大会別の内訳",
+    "event": "大会",
+    "fee": "参加手数料",
+    "service": "サービス料",
+    "entries": "エントリー数",
+    "players": "参加人数",
+    "repeat": "リエントリー数",
+    "yield": "手数料 / バイイン",
+    "noGuarantee": "保証額の登録なし",
+    "note": "「—」はデータなし。大会分析用の表であり、会計報告書ではありません。",
+    "poolNote": "入力済みの賞金総額はバイインに連動せず、実際の受取額と異なる場合があります。"
+  },
   "seriesMetrics": {
     "events": "大会数",
     "fees": "大会手数料の見積もり",

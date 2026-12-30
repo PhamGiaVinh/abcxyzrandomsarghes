@@ -4501,6 +4501,19 @@
     "blindUnavailable": "盲注 —", "ante": "前注", "received": "获得", "main": "主池", "side": "边池",
     "publicCards": "{{name}}公开的手牌", "net": "净变化", "pending": "结果核验中", "replay": "回放牌局"
   },
+  "seriesTable": {
+    "title": "赛事明细",
+    "event": "赛事",
+    "fee": "参赛费",
+    "service": "服务费",
+    "entries": "参赛次数",
+    "players": "玩家人数",
+    "repeat": "重进次数",
+    "yield": "费用 / 买入",
+    "noGuarantee": "未提供保底金额",
+    "note": "破折号表示缺少数据。此表仅用于赛事分析，不能替代会计报表。",
+    "poolNote": "录入的奖池不会随买入自动更新，可能与实收不同。"
+  },
   "seriesMetrics": {
     "events": "赛事数",
     "fees": "预计赛事费用",

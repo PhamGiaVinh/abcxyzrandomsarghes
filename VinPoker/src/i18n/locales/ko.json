@@ -4497,6 +4497,19 @@
     "blindUnavailable": "블라인드 —", "ante": "앤티", "received": "획득", "main": "메인 팟", "side": "사이드 팟",
     "publicCards": "{{name}}의 공개 카드", "net": "순변동", "pending": "결과 확인 중", "replay": "핸드 다시 보기"
   },
+  "seriesTable": {
+    "title": "대회별 상세",
+    "event": "대회",
+    "fee": "참가 수수료",
+    "service": "서비스 수수료",
+    "entries": "참가 횟수",
+    "players": "참가자 수",
+    "repeat": "재참가 횟수",
+    "yield": "수수료 / 바이인",
+    "noGuarantee": "보장 금액 미등록",
+    "note": "— 표시는 데이터가 없음을 뜻합니다. 대회 분석용이며 회계 보고서를 대체하지 않습니다.",
+    "poolNote": "입력한 상금은 바이인에 따라 자동 갱신되지 않으며 실제 수납액과 다를 수 있습니다."
+  },
   "seriesMetrics": {
     "events": "대회 수",
     "fees": "예상 대회 수수료",

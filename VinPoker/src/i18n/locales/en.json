@@ -4926,6 +4926,19 @@
     "blindUnavailable": "Blinds —", "ante": "Ante", "received": "Received", "main": "main pot", "side": "side pot",
     "publicCards": "{{name}}'s revealed cards", "net": "Net change", "pending": "Result under review", "replay": "Replay hand"
   },
+  "seriesTable": {
+    "title": "Event breakdown",
+    "event": "Event",
+    "fee": "Entry fee",
+    "service": "Service fee",
+    "entries": "Entries",
+    "players": "Players",
+    "repeat": "Re-entries",
+    "yield": "Fee / Buy-in",
+    "noGuarantee": "No GTD listed",
+    "note": "A dash indicates missing data. This table is for event analysis only, not accounting.",
+    "poolNote": "The entered pool does not update with buy-ins and may differ from actual collections."
+  },
   "seriesMetrics": {
     "events": "Events",
     "fees": "Estimated event fees",
