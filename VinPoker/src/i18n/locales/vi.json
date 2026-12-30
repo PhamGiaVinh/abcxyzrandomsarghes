@@ -1879,6 +1879,22 @@
     "enable": "Bật âm cuộc trò chuyện trên trình duyệt này",
     "failed": "Không lưu được tùy chọn âm báo."
   },
+  "chatReport": {
+    "title": "Báo cáo tin nhắn",
+    "note": "Hệ thống lưu mã tài khoản của bạn để tránh báo cáo trùng. Màn hình kiểm duyệt ẩn người báo cáo, nội dung tin và tệp đính kèm.",
+    "reason": "Lý do báo cáo",
+    "spam": "Tin rác",
+    "harassment": "Quấy rối",
+    "fraud": "Lừa đảo",
+    "privacy": "Xâm phạm quyền riêng tư",
+    "other": "Lý do khác",
+    "submit": "Gửi báo cáo",
+    "sending": "Đang gửi…",
+    "received": "Đã nhận báo cáo của bạn.",
+    "already_reported": "Bạn đã báo cáo tin này trước đó.",
+    "failed": "Chưa xác nhận được báo cáo. Bạn có thể thử gửi lại.",
+    "close": "Đóng"
+  },
   "chatReply": {
     "reply": "Trả lời",
     "replying": "Đang trả lời",

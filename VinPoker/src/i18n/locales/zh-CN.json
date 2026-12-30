@@ -1719,6 +1719,22 @@
     "enable": "在此浏览器中恢复该会话提示音",
     "failed": "无法保存提示音设置。"
   },
+  "chatReport": {
+    "title": "举报消息",
+    "note": "系统保存账号编号以防重复举报。审核页面不显示举报人、消息内容或附件。",
+    "reason": "举报原因",
+    "spam": "垃圾信息",
+    "harassment": "骚扰",
+    "fraud": "诈骗",
+    "privacy": "侵犯隐私",
+    "other": "其他",
+    "submit": "提交举报",
+    "sending": "提交中…",
+    "received": "举报已收到。",
+    "already_reported": "你已举报过此消息。",
+    "failed": "无法确认举报是否成功，请重试。",
+    "close": "关闭"
+  },
   "chatReply": {
     "reply": "回复",
     "replying": "正在回复",
