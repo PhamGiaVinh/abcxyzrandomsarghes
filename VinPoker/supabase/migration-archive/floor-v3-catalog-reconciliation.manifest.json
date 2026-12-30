@@ -10309,6 +10309,12 @@
       "domain": "tracker-voice-explicit-muck"
     },
     {
+      "version": "20270129000001",
+      "filename": "20270129000001_payroll_workspace_scope_v1.sql",
+      "sha256": "6885d017ab3f09e37077c90798587f18f4b6e9574cfcd935dd6fa231d5dbffb3",
+      "domain": "payroll-workspace-scope"
+    },
+    {
       "version": "20270129004831",
       "filename": "20270129004831_flight_entry_summary_v1.sql",
       "sha256": "0412c04d5ded1b1c56368e0f9e405556435a86dc686f78c2ad55e5a3cc5f42c2",
@@ -10337,6 +10343,30 @@
       "filename": "20270129004835_club_work_chat_v1.sql",
       "sha256": "8edc88982a813e1a729ecec237ebdee0cea1be36d0585de2666770b24888bd32",
       "domain": "club-work-chat"
+    },
+    {
+      "version": "20270129004836",
+      "filename": "20270129004836_payroll_actions_v1.sql",
+      "sha256": "d6ad25a6f043f63d1b7abaf283b658f250f4ff27963997051242c6a345f20c5a",
+      "domain": "payroll-actions"
+    },
+    {
+      "version": "20270129004837",
+      "filename": "20270129004837_pt_cash_sources_v1.sql",
+      "sha256": "71e56c08dc267a04609ce9885553562d84e7c143494820a382fcf5b66f7bb577",
+      "domain": "pt-cash-sources"
+    },
+    {
+      "version": "20270129004838",
+      "filename": "20270129004838_pt_statement_delegation_v1.sql",
+      "sha256": "c1728fe446b2e4b588b18e4bc1e513c072472ef0763d8e600a2214c383cf3bb4",
+      "domain": "pt-statement-delegation"
+    },
+    {
+      "version": "20270129004839",
+      "filename": "20270129004839_staff_fund_confirmation_v1.sql",
+      "sha256": "7a8d8ea80326e1ae2b3d91139766ddbc0459f6ab9ac50a9254f82b124024f3e8",
+      "domain": "staff-fund-confirmation"
     },
     {
       "version": "20270129004840",
@@ -10397,6 +10427,12 @@
       "filename": "20270129004849_chat_reminders_v1.sql",
       "sha256": "9fa0932f15e0f2124df0da142f23f4958fe3e7168c706e8b384bd3a78e4de2e5",
       "domain": "chat-reminders"
+    },
+    {
+      "version": "20270129004850",
+      "filename": "20270129004850_payroll_retirement_v1.sql",
+      "sha256": "82866ade303a2c05f5f920ced8f41dd98f258aed5463a0c75c0f1d84c26022c9",
+      "domain": "payroll-retirement"
     },
     {
       "version": "20270129004851",
