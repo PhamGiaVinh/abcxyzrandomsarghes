@@ -31,6 +31,7 @@ export function watchChatReceipt(
       } else if (!error) {
         finished = true;
         confirmed?.();
+        window.dispatchEvent(new Event("chat-receipt"));
       }
     } catch {
       // Network failures can be retried with the same monotonic read filter.

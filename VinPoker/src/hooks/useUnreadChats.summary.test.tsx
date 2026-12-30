@@ -5,7 +5,7 @@ import { useUnreadChats } from "./useUnreadChats";
 
 const h = vi.hoisted(() => ({
   actor: "00000000-0000-4000-8000-000000000001",
-  read: vi.fn(), rpc: vi.fn(), sound: vi.fn(), events: new Map<string, () => void>(),
+  read: vi.fn(), rpc: vi.fn(), sound: vi.fn(), status:vi.fn(), events: new Map<string, (change?:unknown) => void>(),
 }));
 vi.mock("@/hooks/useAuth", () => ({useAuth: () => ({user: {id:h.actor}, session:null})}));
 vi.mock("@/lib/featureFlags", () => ({ FEATURES:{chatInboxSummary:true,chatThreadSound:true} }));
@@ -14,8 +14,8 @@ vi.mock("@/integrations/supabase/client", () => ({supabase:{
   rpc:h.rpc,
   channel: () => {
     const channel = {
-      on: (_:string, scope:{table:string}, fn:()=>void) => {h.events.set(scope.table, fn);return channel;},
-      subscribe: () => channel,
+      on: (_:string, scope:{table:string}, fn:(change?:unknown)=>void) => {h.events.set(scope.table, fn);return channel;},
+      subscribe: (fn?:(status:string)=>void) => {h.status.mockImplementation(fn ?? (()=>{}));return channel;},
     };
     return channel;
   }, removeChannel: vi.fn(),
@@ -44,10 +44,10 @@ it("refreshes after a read on another device and drops private previews when mem
   const hook=renderHook(()=>useUnreadChats(true));
   await waitFor(()=>expect(hook.result.current.spaces?.group[id]?.latest?.content).toBe("quiet"));
   h.read.mockResolvedValueOnce({data:{actor:h.actor,threads:[{...threads[1],unread:0,latest}]}});
-  act(()=>h.events.get("chat_group_members")!());
+  act(()=>h.events.get("chat_group_members")!({eventType:"UPDATE"}));
   await waitFor(()=>expect(hook.result.current.conversations).toBe(0));
   h.read.mockResolvedValueOnce({data:{actor:h.actor,threads:[]}});
-  act(()=>h.events.get("chat_group_members")!());
+  act(()=>h.events.get("chat_group_members")!({eventType:"UPDATE"}));
   await waitFor(()=>expect(hook.result.current.spaces?.group).toEqual({}));
   expect(h.sound).not.toHaveBeenCalled();
 });
@@ -88,4 +88,62 @@ it("silences only the chosen thread without hiding counters or suppressing a dif
   localStorage.clear();
   await update(501,701);
   expect(h.sound).toHaveBeenCalledTimes(2);
+});
+
+it.each(["rejoin","local","focus"] as const)("reconciles silently on %s without waiting for the poll",async mode=>{
+  const hook=renderHook(()=>useUnreadChats());
+  await waitFor(()=>expect(hook.result.current.count).toBe(1204));
+  h.read.mockResolvedValueOnce({data:{actor:h.actor,threads:[threads[2]]}});
+  act(()=>{
+    if(mode==="rejoin") h.status("SUBSCRIBED");
+    else window.dispatchEvent(new Event(mode==="local"?"chat-receipt":"focus"));
+  });
+  await waitFor(()=>expect(hook.result.current.count).toBe(3));
+  expect(hook.result.current.conversations).toBe(1);
+  expect(h.sound).not.toHaveBeenCalled();
+});
+
+it("hides revoked group content immediately and ignores a late pre-removal snapshot",async()=>{
+  const prior={data:{actor:h.actor,threads:[{...threads[1],latest},threads[2]]}};
+  h.read.mockResolvedValueOnce(prior);
+  const hook=renderHook(()=>useUnreadChats(true));
+  await waitFor(()=>expect(hook.result.current.spaces?.group[id]?.latest?.content).toBe("quiet"));
+  let finish!:(value:unknown)=>void;
+  let fresh!:(value:unknown)=>void;
+  h.read.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}))
+    .mockImplementationOnce(()=>new Promise(resolve=>{fresh=resolve;}));
+  await act(async()=>{void hook.result.current.refresh();});
+  await act(async()=>{h.events.get("chat_group_members")!({eventType:"DELETE",old:{user_id:h.actor,group_id:id}});});
+  expect(hook.result.current.spaces?.group[id]).toBeUndefined();
+  expect(hook.result.current.spaces?.booking[id].unread).toBe(3);
+  expect(hook.result.current.count).toBe(3);
+  expect(hook.result.current.conversations).toBe(1);
+  await act(async()=>finish(prior));
+  expect(hook.result.current.spaces?.group[id]).toBeUndefined();
+  await act(async()=>fresh({data:{actor:h.actor,threads:[]}}));
+  expect(hook.result.current.count).toBe(0);
+  expect(h.sound).not.toHaveBeenCalled();
+});
+
+it("keeps the group when another member leaves",async()=>{
+  const hook=renderHook(()=>useUnreadChats(true));
+  await waitFor(()=>expect(hook.result.current.count).toBe(1204));
+  act(()=>h.events.get("chat_group_members")!({eventType:"DELETE",old:{user_id:id,group_id:id}}));
+  expect(hook.result.current.spaces?.group[id].unread).toBe(700);
+  await waitFor(()=>expect(h.read).toHaveBeenCalledTimes(2));
+});
+
+it.each([
+  ["chat_group_members",{eventType:"DELETE",old:{}}],
+  ["chat_groups",{eventType:"DELETE",old:{id}}],
+  ["chat_groups",{eventType:"UPDATE",new:{id,deleted_at:latest.created_at}}],
+] as const)("retires revoked previews on %s even while refresh is pending",async(table,event)=>{
+  const hook=renderHook(()=>useUnreadChats(true));
+  await waitFor(()=>expect(hook.result.current.count).toBe(1204));
+  h.read.mockResolvedValueOnce({data:{actor:h.actor,threads:[threads[0],threads[2]]}});
+  act(()=>h.events.get(table)!(event));
+  expect(hook.result.current.spaces?.group).toEqual({});
+  expect(hook.result.current.count).toBe(504);
+  expect(hook.result.current.conversations).toBe(2);
+  await waitFor(()=>expect(h.read).toHaveBeenCalledTimes(2));
 });
