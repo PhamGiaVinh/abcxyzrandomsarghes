@@ -4592,3 +4592,11 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Vitest 1 ca đỏ trước sửa, 50/50 ca liên quan đạt sau sửa. TypeScript Owner, Vite và kiểm kê SQL 2/2 đạt. Chromium 390/820/1440 kiểm mã kỳ, trạng thái, mã phiếu, tổng, chiều rộng và từ chối CLB khác. Ảnh tại D:/wt/vp-ai-deno-cache/continue-1230/vp-owner-route-EpRh3W/pt-month-{390,820,1440}.png.
 - --archived-off đạt các luồng gốc trước và sau 238 migration khi khóa 69 bảng AI. Hoàn tác khôi phục định nghĩa, chủ sở hữu và quyền. Chưa UAT hoặc production.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-337162d1a.sha256 gồm 1034 tệp, SHA-256 D9F7390CB52221E32CCC2FA3A4705A5EE29C26F0FE95A1C9264A1CC4CD3D7D17.
+
+## VP-AI-03/07 · 6a0b599b3 · 31/12/2026 · Nút Telegram cho yêu cầu còn ở AI
+
+- Owner nhận thêm một hàng nút khi phân nhóm yêu cầu trong ngày hợp lệ và số còn ở AI lớn hơn 0. Tách khỏi phiếu nhân viên còn tồn và đăng ký chờ ghế. Đọc đúng bản đã gửi với supportGroup=case-open. Chỉ dẫn tới danh sách tại mốc chốt, không ghi hoặc phân công.
+- Deno 74/74 và Vitest 12/12 ca liên quan đạt sau khi tái hiện lỗi trên cả bot và đường dẫn sau đăng nhập. TypeScript Owner và build Vite 1798687549590 đạt. Lần build giới hạn heap thấp đã lỗi, không dùng để kiểm thử.
+- --booking-owner-http dùng PostgreSQL, PostgREST cục bộ, Telegram và đăng nhập mô phỏng. Ba yêu cầu TEST gồm một đã xác nhận, một còn ở AI, một chưa phân loại. Chromium 390/820/1440 đi theo URL trong nút, kiểm mã yêu cầu theo bản lưu và danh sách chờ ghế. Bản tin, biên nhận và bút toán Cashier bất biến. Ảnh C:/Users/Lenovo/AppData/Local/VinPokerEvidence/ai-1231/vp-owner-route-vPdQMq/case-open-{390,820,1440}.png.
+- Khi được duyệt cần triển khai web nhận nhóm mới trước Edge telegram-player-assistant. Không thêm migration hay cờ. Chưa thử trên thiết bị, tài khoản hoặc kênh thật, chưa UAT hoặc production.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-6a0b599b3.sha256 gồm 1035 tệp, SHA-256 6BB6CD198A7EADA46F7D96495A1ABAC4ECFED016BB8E146DCB3A68A5979AE853.
