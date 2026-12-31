@@ -10523,6 +10523,12 @@
       "filename": "20270129004865_work_reply_v1.sql",
       "sha256": "a855454bc5c8365b9fe1c0464941bd701120088ab8cfd7a6417e0d5dc2ded21b",
       "domain": "work-reply"
+    },
+    {
+      "version": "20270129004866",
+      "filename": "20270129004866_task_recipient_identity_v1.sql",
+      "sha256": "99743f9ba856857adda03b91705533fa3aa563d175527c70c9c07f0c31ef5e98",
+      "domain": "task-history-identity"
     }
   ],
   "floorActiveAllowlist": [
