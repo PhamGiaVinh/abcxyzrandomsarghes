@@ -595,3 +595,45 @@ it('marks only the active DM participant and requires a manual role choice befor
    ['club_task_create_v2',expect.objectContaining({p_member:second,p_user:booking,p_dept:'dealer',p_key:'dm:'+booking,p_seq:12,p_description:'Check seats'})],
  ]);
 });
+
+it('uses the verified member per revision for namesake search and handoff history',async()=>{
+ const event={action:'create',actor:'abcdefff-1111-4111-8111-111111111111',at:'2026-12-30T00:00:00Z',evidence:null};
+ const task={...orphan,name:'An',member:booking,history:[
+   {...event,recipientName:'An',recipientMember:club},
+   {...event,action:'transfer',recipientName:'An',recipientMember:booking},
+   {...event,action:'accept',actor:club}
+ ]};
+ const second={...task,id:club,member:club,description:'Other task',code:3,history:[]};
+ rpc.mockResolvedValue({data:{...data,people:namesakes,tasks:[task,second]}});
+ render(<TaskWorkspace club={club}/>);
+ const search=await screen.findByLabelText('clubTasks.findTask');
+ fireEvent.change(search,{target:{value:'#000002'}});
+ expect(screen.getAllByRole('article')).toHaveLength(1);
+ expect(screen.getByText(/An · #000002 · clubTasks.working/)).toBeVisible();
+ expect(screen.queryByText('Other task')).toBeNull();
+ fireEvent.click(screen.getByText('clubTasks.history'));
+ const entries=screen.getAllByRole('listitem');
+ expect(entries[0]).toHaveTextContent('clubTasks.recipient · An · #000001');
+ expect(entries[1]).toHaveTextContent('clubTasks.recipient · An · #000002');
+ expect(entries[2]).toHaveTextContent('clubTasks.accept · An · #000002');
+ expect(entries[0]).not.toHaveTextContent('abcdefff');
+ expect(rpc).toHaveBeenCalledTimes(1);
+});
+it('does not infer a prior recipient from the current roster when a historical match is absent',async()=>{
+ const event={action:'transfer',actor:club,at:'2026-12-30T00:00:00Z',evidence:null};
+ const task={...orphan,name:null,history:[
+   {...event,recipientName:'An'},
+   {...event,recipientName:null,recipientMember:null},
+   {...event,recipientName:'Prior',recipientMember:club},
+   {...event,recipientName:'An',recipientMember:booking}
+ ]};
+ rpc.mockResolvedValue({data:{...data,people:[namesakes[0],{...namesakes[1],dept:'dealer'}],tasks:[task]}});
+ render(<TaskWorkspace club={club}/>);
+ fireEvent.click(await screen.findByText('clubTasks.history'));
+ const entries=screen.getAllByRole('listitem');
+ expect(entries[0]).toHaveTextContent('clubTasks.recipient · An');
+ expect(entries[1]).toHaveTextContent('clubTasks.recipient · —');
+ expect(entries[2]).toHaveTextContent('clubTasks.recipient · Prior');
+ for(const entry of entries)expect(entry.textContent).not.toContain('#');
+ expect(screen.queryByText(/#000001 · clubTasks.working/)).toBeNull();
+});
