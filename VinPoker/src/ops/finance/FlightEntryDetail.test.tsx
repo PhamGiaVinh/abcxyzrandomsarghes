@@ -23,11 +23,19 @@ beforeEach(()=>{h.rpc.mockReset().mockImplementation((_name,args)=>{
     (args.p_kind==="all"||row.again===(args.p_kind==="again")));
  return {abortSignal:async()=>({data:{...all,rows:result,count:result.length,selected:args.p_flight_id,kind:args.p_kind}})};
 })});
+beforeEach(()=>{
+ const scroll=Object.getOwnPropertyDescriptor(HTMLElement.prototype,"scrollIntoView");
+ Object.defineProperty(HTMLElement.prototype,"scrollIntoView",{value:vi.fn(),configurable:true});
+ return ()=>{
+  if(scroll)Object.defineProperty(HTMLElement.prototype,"scrollIntoView",scroll);
+  else Reflect.deleteProperty(HTMLElement.prototype,"scrollIntoView");
+ };
+});
 afterEach(cleanup);
 async function open(){
  const view=render(<FlightEntryDetail scope={scope}/>);
  expect(h.rpc).not.toHaveBeenCalled();
- fireEvent.click(screen.getByText("flightDetail.open"));
+ await act(async()=>{fireEvent.click(screen.getByText("flightDetail.open"));});
  return view;
 }
 it("drills from an event to B, then re-entries, then the empty C filter",async()=>{
@@ -90,7 +98,6 @@ it.each([
 });
 
 it("opens the selected flight's re-entries directly from the KPI and closes on background",async()=>{
- Object.defineProperty(HTMLElement.prototype,"scrollIntoView",{value:vi.fn(),configurable:true});
  h.rpc.mockReturnValueOnce({abortSignal:async()=>({data:scope})});
  render(<FlightEntrySummary clubId={scope.clubId} tournamentId={B} revision="r1"/>);
  fireEvent.click(await screen.findByRole("button",{name:"flightKpi.flight · flightKpi.reentries"}));
@@ -122,7 +129,6 @@ it("keeps valid sub-millisecond ordering even with a larger next ID",()=>{
 });
 
 it("does not reopen receipt details after the event becomes unverified and recovers",async()=>{
-  Object.defineProperty(HTMLElement.prototype,"scrollIntoView",{value:vi.fn(),configurable:true});
   const panel=(revision:string)=><FlightEntrySummary clubId={scope.clubId} tournamentId={B} revision={revision}/>;
   h.rpc.mockReturnValueOnce({abortSignal:async()=>({data:scope})});
   const view=render(panel("1"));
@@ -166,4 +172,44 @@ it.each(["extra buy","skipped row","repeat id","changed mix","overdrawn flight",
  await screen.findByText("Bill 0");
  expect(h.rpc.mock.calls[2][1]).toMatchObject({p_kind:"first",p_before_id:null,p_before_time:null});
  expect(h.rpc).toHaveBeenCalledTimes(3);
+});
+
+it("reselects B re-entries after filtering C, without resetting the filter on a background poll",async()=>{
+ h.rpc.mockReturnValueOnce({abortSignal:async()=>({data:scope})});
+ const panel=(revision:string)=><FlightEntrySummary clubId={scope.clubId} tournamentId={B} revision={revision}/>;
+ const view=render(panel("1"));
+ const again=await screen.findByRole("button",{name:"flightKpi.flight · flightKpi.reentries"});
+ fireEvent.click(again);
+ await screen.findByText("R-B2");
+ fireEvent.click(screen.getByText("Flight C"));
+ await screen.findByText("flightDetail.empty");
+ h.rpc.mockReturnValueOnce({abortSignal:async()=>({data:{...scope,asOf:"2026-12-29T10:13:00Z"}})});
+ await act(async()=>view.rerender(panel("2")));
+ expect(screen.getByText("flightDetail.empty")).toBeVisible();
+ expect(h.rpc).toHaveBeenCalledTimes(4);
+ fireEvent.click(again);
+ expect(h.rpc).toHaveBeenCalledTimes(5);
+ expect(h.rpc.mock.calls[4][1]).toMatchObject({p_club_id:scope.clubId,p_flight_id:B,p_kind:"again",p_before_id:null,p_before_time:null});
+ expect(await screen.findByText("R-B2")).toBeVisible();
+ expect(screen.queryByText("B-1")).toBeNull();
+ expect(screen.queryByText("C-1")).toBeNull();
+});
+
+it("discards a pending C response when reselecting the original B metric",async()=>{
+ const view=render(<FlightEntryDetail scope={scope} drill={{selected:B,kind:"again"}}/>);
+ await screen.findByText("R-B2");
+ let release!:(response:unknown)=>void;
+ let pending!:AbortSignal;
+ h.rpc.mockReturnValueOnce({abortSignal:(signal:AbortSignal)=>{
+  pending=signal;
+  return new Promise(resolve=>{release=resolve});
+ }});
+ fireEvent.click(screen.getByText("Flight C"));
+ expect(pending.aborted).toBe(false);
+ view.rerender(<FlightEntryDetail scope={scope} drill={{selected:B,kind:"again"}}/>);
+ expect(pending.aborted).toBe(true);
+ await screen.findByText("R-B2");
+ await act(async()=>release({data:{...all,rows:[],count:0,selected:C,kind:"again"}}));
+ expect(screen.getByText("R-B2")).toBeVisible();
+ expect(screen.queryByText("flightDetail.empty")).toBeNull();
 });
