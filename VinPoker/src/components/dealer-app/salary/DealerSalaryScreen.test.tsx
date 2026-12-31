@@ -56,6 +56,7 @@ describe("DealerSalaryScreen live PT balance", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -73,6 +74,57 @@ describe("DealerSalaryScreen live PT balance", () => {
     await act(async()=>finish({data:{dealer_id:'dealer-1',has_data:false}}));
     expect(screen.getByText(/Chưa chốt bảng lương/)).toBeInTheDocument();
     view.unmount();
+  });
+  it('masks payroll offline, rejects an older refresh and resumes only after a new read',async()=>{
+    render(<DealerSalaryScreen/>);
+    await act(()=>vi.advanceTimersByTimeAsync(1));
+    let finish!:(value:unknown)=>void;
+    testState.rpc.mockImplementationOnce(()=>new Promise(done=>{finish=done}));
+    await act(()=>vi.advanceTimersByTimeAsync(5000));
+    const network=vi.spyOn(navigator,'onLine','get').mockReturnValue(false);
+    fireEvent(window,new Event('offline'));
+    expect(screen.queryByTestId('dealer-live-wage-balance')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('Mất kết nối');
+    await act(()=>vi.advanceTimersByTimeAsync(60000));
+    expect(testState.rpc).toHaveBeenCalledTimes(2);
+    network.mockReturnValue(true);
+    testState.rpc.mockResolvedValueOnce({data:{...closedPt,balance_vnd:73700}});
+    await act(async()=>{fireEvent(window,new Event('online'))});
+    await act(async()=>finish({data:{...closedPt,balance_vnd:500}}));
+    expect(screen.getByTestId('dealer-live-wage-balance')).toHaveTextContent('73.700');
+    expect(testState.rpc).toHaveBeenCalledTimes(3);
+  });
+  it('does not read when offline on arrival',async()=>{
+    vi.spyOn(navigator,'onLine','get').mockReturnValue(false);
+    render(<DealerSalaryScreen/>);
+    await act(()=>vi.advanceTimersByTimeAsync(1000));
+    expect(testState.rpc).not.toHaveBeenCalled();
+  });
+  it('removes saved salary on hide and waits for fresh evidence before showing it again',async()=>{
+    const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+    testState.rpc.mockResolvedValueOnce({data:{dealer_id:'dealer-1',club_id:'club',employment_type:'full_time'}})
+      .mockResolvedValueOnce({data:{dealer_id:'dealer-1',has_data:true,net_pay_vnd:432123}});
+    render(<DealerSalaryScreen/>);
+    await act(()=>vi.advanceTimersByTimeAsync(1));
+    expect(document.body).toHaveTextContent('432.123');
+    visibility.mockReturnValue('hidden');
+    fireEvent(document,new Event('visibilitychange'));
+    expect(document.body).not.toHaveTextContent('432.123');
+    visibility.mockReturnValue('visible');
+    fireEvent(document,new Event('visibilitychange'));
+    expect(document.body).not.toHaveTextContent('432.123');
+    await act(()=>vi.advanceTimersByTimeAsync(1));
+    expect(testState.rpc).toHaveBeenCalledTimes(3);
+  });
+  it('shows exact hourly VND, identifies the estimate and masks raw server errors',async()=>{
+    testState.rpc.mockResolvedValueOnce({data:{...closedPt,hourly_rate_vnd:77555}});
+    render(<DealerSalaryScreen/>);
+    await act(()=>vi.advanceTimersByTimeAsync(1));
+    expect(document.body).toHaveTextContent('77.555');
+    expect(document.body).toHaveTextContent(/tạm tính/i);
+    testState.rpc.mockResolvedValueOnce({error:{message:'sensitive context'}});
+    await act(async()=>fireEvent(window,new Event('focus')));
+    expect(screen.getByRole('alert')).not.toHaveTextContent('sensitive context');
   });
   it('stops projecting PT pay after checkout on the next visible five-second read',async()=>{
     const view=render(<DealerSalaryScreen/>);
@@ -98,7 +150,7 @@ describe("DealerSalaryScreen live PT balance", () => {
     testState.rpc.mockRejectedValueOnce(new Error('offline'));
     await act(()=>vi.advanceTimersByTimeAsync(5000));
     expect(screen.queryByTestId('dealer-live-wage-balance')).toBeNull();
-    expect(screen.getByText(/offline/)).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent('Chưa xác minh');
     await act(()=>vi.advanceTimersByTimeAsync(5000));
     expect(testState.rpc).toHaveBeenCalledTimes(2);
     await act(async()=>{window.dispatchEvent(new Event('focus'));});
