@@ -232,7 +232,7 @@ export function createOwnerRuntime(
       ];
       const serviceCounts =
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
-        " đêm · Chuyến xe: " + count(job.rides);
+        " đêm · Đơn xe: " + count(job.rides);
       const requests = intake.length ? intake : ["Yêu cầu độc lập qua Telegram: Chưa đủ dữ liệu"];
       const complaints = complaintLines(job.queue, job.waiting, job.assigned);
       const uncertain = "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain);
@@ -784,7 +784,7 @@ export function effortLine(
 }
 
 export function usageLine(
-  row?: { accounts: number; rooms: number; rides: number; roomAccounts?: number; rideAccounts?: number; bothServices?: number },
+  row?: { accounts: number; rooms: number; rides: number; rideSlots?: number; roomAccounts?: number; rideAccounts?: number; bothServices?: number },
 ) {
   const label = "Đã sử dụng trong ngày · ";
   if (
@@ -806,7 +806,9 @@ export function usageLine(
     bothServices == null || !Number.isSafeInteger(bothServices) || bothServices < 0 ||
     bothServices !== roomAccounts + rideAccounts - row.accounts) return total;
   return total + "\nTài khoản nhận phòng: " + roomAccounts + " · Lên xe: " + rideAccounts +
-    " · Dùng cả hai: " + bothServices;
+    " · Dùng cả hai: " + bothServices +
+    (row.rideSlots != null && Number.isSafeInteger(row.rideSlots) && row.rideSlots > 0 && row.rideSlots <= row.rides
+      ? "\nLịch đón có xác nhận lên xe: " + row.rideSlots : "");
 }
 
 function percentage(part: number, total: number) {

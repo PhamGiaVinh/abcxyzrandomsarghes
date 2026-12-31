@@ -304,7 +304,7 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false, 
           ["Khách báo chưa giải quyết", snapshot.feedback.unresolved],
           ["Lượt do bot tạo", snapshot.registrations.bot],
           ["Đơn phòng đã đặt", Object.keys(snapshot.bookings.rooms)],
-          ["Chuyến xe đã đặt", snapshot.bookings.rides],
+          ["Đơn xe đã đặt", snapshot.bookings.rides],
           ["Đơn F&B do bot tạo", snapshot.food.created],
         ]) {
           const summary=page.locator("summary").filter({hasText:label});

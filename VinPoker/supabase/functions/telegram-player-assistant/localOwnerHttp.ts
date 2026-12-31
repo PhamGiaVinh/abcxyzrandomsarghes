@@ -95,7 +95,7 @@ if (trip) {
       !text.includes("Bot tạo: 1 · Tổng re-entry:") ||
       !text.includes("Trong đó qua bot: 1\n") ||
       (loseReceipt ? !/Chờ ghế [1-9]\d*/.test(text) : !/Có ghế [1-9]\d* · Chờ ghế \d+/.test(text)) ||
-      !text.includes("Bot đặt phòng: 1 đơn · 2 đêm · Chuyến xe: 1") ||
+      !text.includes("Bot đặt phòng: 1 đơn · 2 đêm · Đơn xe: 1") ||
       !text.includes("daily-digest?club=" + club + "&date=") ||
       text.includes(Deno.args[2]) || text.length > 4096
     ) throw Error("trip digest mismatch");
@@ -183,7 +183,7 @@ if (Deno.args.includes("--bookings")) {
     !digest.includes("Chấm sao theo lời mời trước 06:00 · 1 (50%)") ||
     !digest.includes("Bản 4") || !digest.includes("CSAT · 4/5 · 1 lượt đánh giá") ||
     !digest.includes(
-      "Đã sử dụng trong ngày · 1 tài khoản · 1 đơn nhận phòng · 2 đơn lên xe\nTài khoản nhận phòng: 1 · Lên xe: 1 · Dùng cả hai: 1",
+      "Đã sử dụng trong ngày · 1 tài khoản · 1 đơn nhận phòng · 2 đơn lên xe\nTài khoản nhận phòng: 1 · Lên xe: 1 · Dùng cả hai: 1\nLịch đón có xác nhận lên xe: 2",
     ) ||
     !digest.includes("Quỹ phòng đã đặt: 1/2 đêm (50%)") ||
     !digest.includes("Đêm lưu trú đã xác minh: 1") || digest.includes("NIGHT-TEST-") ||
@@ -205,7 +205,7 @@ if (Deno.args.includes("--bookings")) {
     ) ||
     !digest.includes("Đã trả vào tồn: 2 đêm phòng · 1 chỗ xe") ||
     !digest.includes("Đóng do đổi liên kết: 1") ||
-    !digest.includes("Bot đặt phòng: 1 đơn · 2 đêm · Chuyến xe: 1") ||
+    !digest.includes("Bot đặt phòng: 1 đơn · 2 đêm · Đơn xe: 1") ||
     !digest.includes("Hành trình kết hợp · Đủ 1 · Một phần 1 · Cần kiểm tra 0 · Hết hạn 2 · Đã hủy 1") ||
     !digest.includes("1 hành trình toàn CLB chưa phân bổ theo ngày") ||
     !digest.includes("Đơn cần kiểm tra khi xác nhận: 1") ||

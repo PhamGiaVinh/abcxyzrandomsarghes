@@ -394,7 +394,7 @@ export function BookingSummary({ value }: { value: z.infer<typeof bookings> }) {
       {nights} đêm phòng đã đặt. Tính theo ngày bot xử lý xác nhận, chưa đối soát thanh toán.
     </p>
     <JourneySupportSummary value={value} />
-    {([["Đơn phòng đã đặt", rooms], ["Chuyến xe đã đặt", value.rides],
+    {([["Đơn phòng đã đặt", rooms], ["Đơn xe đã đặt", value.rides],
       ["Đơn cần kiểm tra khi xác nhận", value.review]] as const).map(([label, orders]) => (
       <details key={label} className="border-t border-white/10">
         <summary className="cursor-pointer py-3">

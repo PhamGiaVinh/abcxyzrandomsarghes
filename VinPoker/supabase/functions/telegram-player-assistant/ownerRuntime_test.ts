@@ -145,7 +145,7 @@ Deno.test("owner report gates private commands and records mismatched receipt as
       await runtime.dispatch() !== (mode === "ok" ? "accepted" : "unknown") ||
       sends.length !== 2 || !sends[1].includes("Bot tạo: 1") ||
       !sends[1].includes("date=2026-12-01") ||
-      !sends[1].includes("1 đơn · 2 đêm · Chuyến xe: 3") ||
+      !sends[1].includes("1 đơn · 2 đêm · Đơn xe: 3") ||
       !sends[1].includes("khi xác nhận: 4") ||
       !sends[1].includes("Hủy phòng và xe · Chưa có dữ liệu") ||
       !sends[1].includes("Đóng do đổi liên kết: Chưa có dữ liệu") ||
@@ -1004,6 +1004,11 @@ Deno.test("check-ins count people separately from entries without inferring atte
 Deno.test("per-service accounts are distinct and old revisions have no invented split", () => {
   const row = { accounts: 2, rooms: 2, rides: 3, roomAccounts: 1, rideAccounts: 2, bothServices: 1 };
   if (!usageLine(row).includes("Tài khoản nhận phòng: 1 · Lên xe: 2 · Dùng cả hai: 1")) throw Error("overlap");
+  for (const rideSlots of [1,2,3,0,4,1.5,undefined]) {
+    const text=usageLine({...row,rideSlots});
+    if (text.includes("Lịch đón có xác nhận lên xe: "+rideSlots) !== [1,2,3].includes(rideSlots ?? 0))
+      throw Error("pickup slots");
+  }
   if (!usageLine({...row, accounts: 3, bothServices: 0}).includes("Dùng cả hai: 0")) throw Error("separate");
   for (const patch of [{roomAccounts: 0}, {rideAccounts: 3}, {bothServices: 2}, {rideAccounts: undefined},
     {roomAccounts: 1.5}, {bothServices: -1}, {rides: 1}]) {
@@ -1016,7 +1021,7 @@ Deno.test("room bookings cannot stand in for verified nights in a different coho
   for (const [roomNightsUsed, expected] of [[undefined, "—"], [0, "0"], [3, "3"], [-1, "—"], [0.5, "—"]] as const) {
     const { runtime, enable, sends } = fixture("ok", { roomNightsUsed });
     enable();
-    if (await runtime.dispatch() !== "accepted" || !sends[0].includes("1 đơn · 2 đêm · Chuyến xe: 3") ||
+    if (await runtime.dispatch() !== "accepted" || !sends[0].includes("1 đơn · 2 đêm · Đơn xe: 3") ||
       !sends[0].includes("Đêm lưu trú đã xác minh: " + expected + "\n")) throw Error("night evidence");
   }
 });
@@ -1101,7 +1106,7 @@ Deno.test("morning brief shows verified outcomes, effort, work and orders before
   for (const item of ["Tài khoản có tin CSKH xếp hàng: 3", "đủ điều kiện đo: 1",
     "Tốn thêm ước tính · 2 phút", "Chờ nhận: 1 · Đang xử lý: 0",
     "Lượt đăng ký tạo trong ngày (kể cả hủy): 2", "Bot tạo: 1 · Tổng re-entry:",
-    "Bot đặt phòng: 1 đơn · 2 đêm · Chuyến xe: 3"]) {
+    "Bot đặt phòng: 1 đơn · 2 đêm · Đơn xe: 3"]) {
     if (!brief.includes(item) || sends[0].split(item).length !== 2) throw Error(item);
   }
   if (!sends[0].includes("Lời mời phản hồi trong ngày: 5")) throw Error("lost survey");

@@ -475,13 +475,38 @@ function RoomNights({ value, start, end }: { value: unknown; start: string; end:
 }
 
 const usageSchema = z.object({
-  rooms: count, rides: count, accounts: count,
+  rooms: count, rides: count, accounts: count, rideSlots: z.unknown().optional(),
   roomAccounts: z.unknown().optional(), rideAccounts: z.unknown().optional(), bothServices: z.unknown().optional(),
   orders: z.array(z.object({
     id: z.string().uuid(), journey: z.string().uuid(), used: stamp,
-    kind: z.enum(["room", "ride"]), first: z.boolean(), firstOfKind: z.unknown().optional(),
+    kind: z.enum(["room", "ride"]), first: z.boolean(), firstOfKind: z.unknown().optional(), pickup:z.unknown().optional(),
   })),
 });
+
+function RidePickups({ usage }: { usage: z.infer<typeof usageSchema> }) {
+  if (!usage.rides) return null;
+  const missing=<p>Chưa đủ dữ liệu tách lịch đón.</p>;
+  const groups=new Map<string,string[]>();
+  for(const order of usage.orders) {
+    if(order.kind!=="ride") continue;
+    const slot=z.string().uuid().safeParse(order.pickup);
+    if(!slot.success) return missing;
+    const ids=groups.get(slot.data) ?? [];
+    ids.push(order.id);
+    groups.set(slot.data,ids);
+  }
+  if(groups.size!==usage.rideSlots) return missing;
+  return <details>
+    <summary className="cursor-pointer py-3">Lịch đón có xác nhận lên xe · {groups.size}</summary>
+    <p className="text-sm">Mỗi mã lịch đón tính một lần trong ngày, kể cả khi nhiều đơn cùng lịch. Số này không cho biết số xe đã chạy.</p>
+    <ul className="max-h-64 divide-y divide-white/10 overflow-auto text-xs [overflow-wrap:anywhere]">
+      {[...groups].map(([slot,ids])=><li key={slot} className="space-y-1 py-2">
+        <p className="font-semibold">Lịch {slot} · {ids.length} đơn</p>
+        {ids.map(id=><p key={id}>Đơn {id}</p>)}
+      </li>)}
+    </ul>
+  </details>;
+}
 
 function ServiceAccounts({ usage }: { usage: z.infer<typeof usageSchema> }) {
   const { orders, accounts, rooms, rides, roomAccounts, rideAccounts, bothServices } = usage;
@@ -536,6 +561,7 @@ function DailyUsage({ value, start, end }: { value: unknown; start: string; end:
   return <>
     <p>{accounts} tài khoản · {rooms} đơn nhận phòng · {rides} đơn lên xe</p>
     <ServiceAccounts usage={result.data} />
+    <RidePickups usage={result.data} />
     {orders.length > 0 && <details className="break-words">
       <summary>Đơn đã sử dụng · {orders.length}</summary>
       {orders.map(o => <p key={o.id} className="break-all">

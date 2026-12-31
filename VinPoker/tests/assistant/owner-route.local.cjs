@@ -408,6 +408,22 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.ok(box && box.y>=0 && box.y+box.height<=900,JSON.stringify(box));
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.screenshot({path:join(out,group+"-"+width+".png")});
+      if(local && group==="case-open") {
+        const usage=responses[0].data.serviceUsage;
+        assert.equal(usage.rideSlots,2);
+        const summary=page.getByText("Lịch đón có xác nhận lên xe · 2",{exact:true});
+        await summary.click({timeout:5000});
+        const rows=summary.locator("..").locator("li");
+        assert.equal(await rows.count(),2);
+        for(const order of usage.orders.filter(o=>o.kind==="ride")) {
+          const row=rows.filter({hasText:order.pickup});
+          assert.ok((await row.innerText()).includes(order.id));
+          assert.ok(await row.evaluate(el=>el.scrollWidth<=el.clientWidth));
+        }
+        await summary.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+        await page.screenshot({path:join(out,"ride-slots-"+width+".png")});
+        console.log("PASS two pickup slots and order sources",width);
+      }
       console.log("PASS revision and list after login",group,width);
       return;
     }

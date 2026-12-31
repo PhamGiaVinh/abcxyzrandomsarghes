@@ -1753,6 +1753,31 @@ it.each(["valid", "empty", "historical", "duplicate", "late", "early", "people",
   },
 );
 
+it.each(["shared","separate","legacy","missing","inflated","malformed"])("pickup slots · %s",async mode=>{
+  render(panel());
+  const slot=crypto.randomUUID(),other=crypto.randomUUID();
+  const orders=[slot,mode==="separate"?other:slot].map((pickup,i)=>({
+    id:crypto.randomUUID(),journey:crypto.randomUUID(),used:data.start,kind:"ride",first:true,firstOfKind:true,
+    ...(mode==="legacy" || mode==="missing" && i ? {} : {pickup:mode==="malformed"?"invalid":pickup}),
+  }));
+  rpc.mockResolvedValueOnce({data:{...data,serviceUsage:{accounts:2,rides:2,rooms:0,
+    rideAccounts:2,roomAccounts:0,bothServices:0,orders,
+    ...(mode==="legacy"?{}:{rideSlots:["inflated","separate"].includes(mode)?2:1})}}});
+  load();
+  await screen.findByText("Tài khoản lên xe · 2");
+  if(mode==="shared" || mode==="separate"){
+    const line=screen.getByText("Lịch đón có xác nhận lên xe · "+(mode==="shared"?1:2));
+    fireEvent.click(line);
+    const rows=line.closest("details")!.querySelectorAll("li");
+    expect(rows.length).toBe(mode==="shared"?1:2);
+    for(const order of orders) expect([...rows].some(row=>row.textContent?.includes(order.id) &&
+      row.textContent.includes(order.pickup!))).toBe(true);
+  } else {
+    expect(screen.queryByText(/Lịch đón có xác nhận lên xe ·/)).toBeNull();
+    expect(screen.getByText("Chưa đủ dữ liệu tách lịch đón.")).toBeTruthy();
+  }
+});
+
 it.each(["valid", "noOverlap", "old", "missing", "mismatch", "badFirst", "wrongOverlap"])(
   "counts individual accounts per verified service · %s", async mode => {
     render(panel());

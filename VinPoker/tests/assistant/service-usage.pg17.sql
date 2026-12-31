@@ -80,11 +80,32 @@ BEGIN
  OR r#>>'{serviceUsage,rooms}' IS DISTINCT FROM '0'
  OR r#>>'{serviceUsage,rides}' IS DISTINCT FROM '1'
  OR public.assistant_owner_support(a,d-7)#>>'{serviceUsage,orders,0,id}' IS DISTINCT FROM ids[1]::text
- OR public.assistant_owner_support(a,d-1)->'serviceUsage' IS DISTINCT FROM '{"orders":[],"rooms":0,"rides":0,"accounts":0,"roomAccounts":0,"rideAccounts":0,"bothServices":0}'::jsonb
+ OR public.assistant_owner_support(a,d-1)->'serviceUsage' IS DISTINCT FROM '{"orders":[],"rooms":0,"rides":0,"rideSlots":0,"accounts":0,"roomAccounts":0,"rideAccounts":0,"bothServices":0}'::jsonb
  THEN RAISE EXCEPTION 'daily usage mismatch'; END IF;
  IF r->>'returnScope' IS DISTINCT FROM 'services' OR r#>>'{returns,7,0,first}' IS DISTINCT FROM 'room:'||ids[1]::text
  OR r#>>'{returns,7,0,repeat}' IS DISTINCT FROM 'ride:'||ids[2]::text OR r::text LIKE '%CAR-01%'
  THEN RAISE EXCEPTION 'attribution mismatch %',r->'returns'; END IF;
+ -- A second receipt on the same pickup changes orders, not slots. Keep the original revision.
+ DECLARE second_id uuid:=gen_random_uuid(); extra jsonb; corrected jsonb;
+ BEGIN
+   RESET ROLE;
+   UPDATE public.assistant_inventory SET capacity=2,reserved=2 WHERE id=slots[2];
+   SELECT o||jsonb_build_object('id',second_id) INTO STRICT extra FROM jsonb_array_elements(orders) o
+     WHERE o->>'id'=ids[2]::text;
+   INSERT INTO public.assistant_journeys(binding,request_id,slots,quote,expires_at,result)
+     VALUES(l,991,ARRAY[slots[2]],'{}',t,jsonb_build_object('orders',jsonb_build_array(extra),'checked_at',t-interval '1 day'));
+   SET LOCAL ROLE authenticated;
+   PERFORM public.assistant_verify_usage(a,slots[2],second_id,t+interval '1 minute','TEST-SHARED');
+   corrected:=public.assistant_correct_support_day(a,d,1,gen_random_uuid(),'late_event');
+   IF corrected#>>'{serviceUsage,rideSlots}' IS DISTINCT FROM '1'
+     OR corrected#>>'{serviceUsage,rides}' IS DISTINCT FROM '2'
+     OR corrected#>>'{serviceUsage,rideAccounts}' IS DISTINCT FROM '1'
+     OR corrected#>>'{serviceUsage,orders,1,pickup}' IS DISTINCT FROM slots[2]::text
+     OR public.assistant_support_version(a,d,1)->'serviceUsage' IS DISTINCT FROM r->'serviceUsage'
+     THEN RAISE EXCEPTION 'shared pickup or original revision'; END IF;
+   RAISE SQLSTATE 'Z0082';
+ EXCEPTION WHEN SQLSTATE 'Z0082' THEN NULL;
+ END;
 END $$;
 COMMIT;
 SELECT 'PASS verified room and ride cohort, grants, cutoff, replay, cancellation and unique receipts';

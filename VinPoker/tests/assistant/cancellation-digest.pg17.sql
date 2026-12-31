@@ -39,6 +39,7 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/pending-migrations/20270129000159_assistant_service_accounts.sql
 \i supabase/pending-migrations/20270129000160_assistant_room_nights.sql
 \i supabase/pending-migrations/20270129000161_assistant_room_allotment.sql
+\i supabase/pending-migrations/20270130000082_assistant_ride_slots.sql
 DO $$
 DECLARE i jsonb:='{"sent":["77:1","77:2"],"confirmed":["77:1"],"unresolved":[],"unknown":["77:3"],"rated":["77:2"]}';
 BEGIN
@@ -280,7 +281,11 @@ BEGIN
    'proof',id,'order',order_id,'slot',slot,'start',starts_at)) FROM public.assistant_room_nights WHERE club_id=a)
  OR has_function_privilege('service_role','public.assistant_claim_before_nights(uuid,bigint)','EXECUTE')
  THEN RAISE EXCEPTION 'night sources, grants or privacy'; END IF;
- IF (v->'serviceUsage')-'orders' IS DISTINCT FROM '{"accounts":1,"rooms":1,"rides":2,"roomAccounts":1,"rideAccounts":1,"bothServices":1}'::jsonb
+ IF (v->'serviceUsage')-'orders' IS DISTINCT FROM '{"accounts":1,"rooms":1,"rides":2,"rideSlots":2,"roomAccounts":1,"rideAccounts":1,"bothServices":1}'::jsonb
+ OR v#>'{serviceUsage,orders,0,pickup}' IS NOT NULL
+ OR (SELECT count(DISTINCT o->>'pickup') FROM jsonb_array_elements(v#>'{serviceUsage,orders}') o
+     JOIN public.assistant_service_usage u ON u.order_id=(o->>'id')::uuid AND u.club_id=a AND u.kind='ride'
+       AND u.slot::text=o->>'pickup')<>2
  OR v#>>'{serviceUsage,orders,0,firstOfKind}' IS DISTINCT FROM 'true'
  OR v#>>'{serviceUsage,orders,1,firstOfKind}' IS DISTINCT FROM 'true'
  OR v#>>'{serviceUsage,orders,2,firstOfKind}' IS DISTINCT FROM 'false'
