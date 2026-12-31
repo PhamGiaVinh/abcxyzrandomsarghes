@@ -33,10 +33,11 @@ function Reader({ actor }: { actor: string }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [cursor, setCursor] = useState<Row>();
   const [status, setStatus] = useState<"loading" | "failed" | "empty" | "denied" | "ready">("loading");
+  const denied = status === "denied";
   const generation = useRef(0);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || denied) return;
     let connected = navigator.onLine;
     let busy = false;
     function clear() {
@@ -57,7 +58,12 @@ function Reader({ actor }: { actor: string }) {
         if (id !== generation.current) return;
         if (error) {
           setRows([]);
-          setStatus(error.code === "42501" ? "denied" : "failed");
+          if (error.code === "42501") {
+            setCursor(undefined);
+            setStatus("denied");
+          } else {
+            setStatus("failed");
+          }
           return;
         }
         const result = page.parse(data);
@@ -83,7 +89,7 @@ function Reader({ actor }: { actor: string }) {
       window.removeEventListener("online", online);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [open, actor, cursor]);
+  }, [open, actor, cursor, denied]);
 
   function navigate(next?: Row) {
     setRows([]);
@@ -120,6 +126,7 @@ function Reader({ actor }: { actor: string }) {
           </li>)}
         </ol>
         <div className="flex flex-wrap justify-end gap-2">
+          {denied && <Button variant="outline" onClick={() => navigate()}>{t("moderator.reload")}</Button>}
           {cursor && <Button variant="outline" onClick={() => navigate()}>{t("moderation.latest")}</Button>}
           {rows.length === 30 && <Button onClick={() => navigate(rows[29])}>{t("moderation.more")}</Button>}
           <Button variant="secondary" onClick={() => { setOpen(false); navigate(); }}>{t("chatReport.close")}</Button>
