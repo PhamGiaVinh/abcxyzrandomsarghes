@@ -1035,7 +1035,13 @@
       "verified": "Verified",
       "language": "Language",
       "signOut": "Sign out",
-      "tierValue": "Tier {{tier}}"
+      "tierValue": "Tier {{tier}}",
+      "pushOptIn": {
+        "title": "Shift notifications",
+        "denied": "Notifications are blocked. Enable them in your browser settings.",
+        "subtitle": "Get a reminder on your phone before your shift.",
+        "enable": "Enable"
+      }
     },
     "onboarding": {
       "identityTitle": "Profile & verification",
@@ -1063,7 +1069,10 @@
       "linked": "Linked",
       "invite": "Invite",
       "invited": "Invitation sent (demo)",
-      "noDealer": "No dealer found"
+      "noDealer": "No dealer found",
+      "codeMissing": "Enter your linking code.",
+      "codeFailed": "The code is invalid or has expired.",
+      "linkOk": "Account linked."
     },
     "notLinked": {
       "title": "Account not linked to a dealer",
@@ -1099,7 +1108,15 @@
       "hint": "First time? Open Telegram and tap the one-tap login link the bot sent, or send /setup to get your account.",
       "missing": "Enter account and password.",
       "failed": "Wrong account or password.",
-      "ok": "Signed in."
+      "ok": "Signed in.",
+      "codeMissing": "Enter your sign-in code.",
+      "codeFailed": "The code is invalid or has expired.",
+      "code": "Sign-in code",
+      "codePlaceholder": "Code from the bot",
+      "codeSubmit": "Sign in with code",
+      "codeHint": "Send /code on Telegram to get a sign-in code valid for 10 minutes.",
+      "usePassword": "Use account and password",
+      "useCode": "Use a code from /code on Telegram"
     },
     "leave": {
       "title": "Request leave / unavailable",

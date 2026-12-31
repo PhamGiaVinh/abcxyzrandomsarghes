@@ -1033,7 +1033,13 @@
       "verified": "Đã xác minh",
       "language": "Ngôn ngữ",
       "signOut": "Đăng xuất",
-      "tierValue": "Hạng {{tier}}"
+      "tierValue": "Hạng {{tier}}",
+      "pushOptIn": {
+        "title": "Bật thông báo ca làm",
+        "denied": "Trình duyệt đã chặn thông báo. Bạn có thể bật lại trong cài đặt trình duyệt.",
+        "subtitle": "Nhận lời nhắc trước giờ làm trên điện thoại.",
+        "enable": "Bật"
+      }
     },
     "onboarding": {
       "identityTitle": "Hồ sơ & xác minh",
@@ -1061,7 +1067,10 @@
       "linked": "Đã liên kết",
       "invite": "Mời",
       "invited": "Đã gửi lời mời (demo)",
-      "noDealer": "Không tìm thấy dealer"
+      "noDealer": "Không tìm thấy dealer",
+      "codeMissing": "Nhập mã liên kết.",
+      "codeFailed": "Mã không hợp lệ hoặc đã hết hạn.",
+      "linkOk": "Đã liên kết tài khoản."
     },
     "notLinked": {
       "title": "Tài khoản chưa liên kết dealer",
@@ -1097,7 +1106,15 @@
       "hint": "Lần đầu? Mở Telegram và bấm link đăng nhập 1 chạm bot đã gửi, hoặc gõ /setup để nhận tài khoản.",
       "missing": "Nhập tài khoản và mật khẩu.",
       "failed": "Sai tài khoản hoặc mật khẩu.",
-      "ok": "Đăng nhập thành công."
+      "ok": "Đăng nhập thành công.",
+      "codeMissing": "Nhập mã đăng nhập.",
+      "codeFailed": "Mã không hợp lệ hoặc đã hết hạn.",
+      "code": "Mã đăng nhập",
+      "codePlaceholder": "Mã do bot gửi",
+      "codeSubmit": "Đăng nhập bằng mã",
+      "codeHint": "Mở Telegram và gõ /code để nhận mã đăng nhập có hiệu lực trong 10 phút.",
+      "usePassword": "Dùng tài khoản và mật khẩu",
+      "useCode": "Dùng mã từ lệnh /code trên Telegram"
     },
     "leave": {
       "title": "Xin nghỉ / báo bận",

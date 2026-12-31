@@ -795,7 +795,34 @@
     },
     "onboarding": {
       "claimEntry": "关联荷官账号",
-      "staffEntry": "邀请荷官使用应用（员工）"
+      "staffEntry": "邀请荷官使用应用（员工）",
+      "codeMissing": "请输入关联码。",
+      "codeFailed": "关联码无效或已过期。",
+      "linkOk": "账号已关联。",
+      "claimTitle": "关联荷官账号",
+      "claimSub": "将登录账号与荷官档案关联。",
+      "byPhone": "手机号",
+      "byCode": "关联码",
+      "phoneLabel": "已登记的手机号",
+      "sendOtp": "发送验证码",
+      "otpLabel": "一次性验证码",
+      "confirmLink": "确认关联",
+      "phoneHint": "系统会将该号码与俱乐部创建的荷官档案进行匹配。",
+      "codeLabel": "俱乐部或 Telegram 提供的关联码",
+      "linkNow": "立即关联",
+      "codeHint": "向俱乐部经理索取关联码，或在 Telegram 发送 /setup。",
+      "staffTitle": "邀请荷官使用应用",
+      "staffSub": "将俱乐部的荷官档案与登录账号关联。",
+      "searchDealer": "按姓名或手机号搜索",
+      "linked": "已关联",
+      "invited": "已发送邀请（演示）",
+      "invite": "邀请",
+      "noDealer": "未找到荷官",
+      "identityTitle": "档案与认证",
+      "verified": "已认证",
+      "unverified": "未认证",
+      "region": "地区",
+      "verifyHint": "完成认证即可查看海外工作机会。"
     },
     "salary": {
       "reveal": "查看工资",
@@ -888,9 +915,9 @@
       "ready": "已到桌，准备就绪",
       "failed": "无法确认。请检查安排后重试。"
     },
-    "appTagline": "Dealer · Staff portal",
+    "appTagline": "荷官员工入口",
     "appEntry": "Dealer App",
-    "back": "Back to home",
+    "back": "返回首页",
     "nav": {
       "home": "首页",
       "day": "日程",
@@ -954,18 +981,18 @@
       "requestLeave": "请假"
     },
     "day": {
-      "title": "Daily schedule",
-      "today": "Today",
-      "tomorrow": "Tomorrow",
-      "checkinStatus": "Check-in status",
+      "title": "每日排班",
+      "today": "今天",
+      "tomorrow": "明天",
+      "checkinStatus": "签到状态",
       "readError": "无法加载工作排班。",
-      "noShifts": "No shift on this day"
+      "noShifts": "当天没有班次"
     },
     "week": {
       "title": "每周排班",
       "totalHours": "计划工时",
-      "remaining": "{{h}}h left to reach target",
-      "daysShort": "days",
+      "remaining": "还需 {{h}} 小时达标",
+      "daysShort": "天",
       "off": "暂无排班",
       "leave": "休假",
       "onCall": "待命",
@@ -978,11 +1005,59 @@
       "nextDay": "后一天"
     },
     "careers": {
-      "title": "Careers & Training",
-      "heroSmall": "Grow your career with",
-      "heroSub": "Open dealer market · Local & international",
-      "intl": "Intl",
-      "contactHr": "Contact HR"
+      "title": "招聘与培训",
+      "heroSmall": "职业发展平台",
+      "heroSub": "国内及海外荷官职位",
+      "intl": "海外",
+      "contactHr": "联系人力资源部",
+      "apply": {
+        "submitted": "申请已提交（演示）",
+        "title": "申请职位",
+        "noteLabel": "留言（选填）",
+        "notePlaceholder": "请简单介绍自己…",
+        "submit": "提交申请"
+      },
+      "hr": {
+        "phone": "电话",
+        "email": "电子邮件",
+        "zalo": "Zalo",
+        "title": "VBacker 人力资源部",
+        "subtitle": "荷官招聘及培训咨询",
+        "message": "发送消息"
+      },
+      "detail": {
+        "close": "关闭",
+        "requirements": "任职要求",
+        "apply": "申请"
+      },
+      "applications": {
+        "empty": "暂无申请",
+        "emptyHint": "请在“职位”中查看并申请职位。",
+        "appliedOn": "申请日期 {{date}}"
+      },
+      "applied": "已申请",
+      "training": {
+        "empty": "暂无培训安排",
+        "online": "线上"
+      },
+      "tabs": {
+        "opportunities": "职位",
+        "applications": "我的申请",
+        "training": "培训"
+      },
+      "appStatus": {
+        "applied": "已提交",
+        "screening": "筛选中",
+        "interview": "面试",
+        "offered": "已发录用邀请",
+        "hired": "已录用",
+        "rejected": "未通过"
+      },
+      "sessionStatus": {
+        "scheduled": "即将开始",
+        "done": "已结束",
+        "cancelled": "已取消"
+      }
     },
     "account": {
       "title": "账户",
@@ -993,16 +1068,22 @@
       "verified": "已验证",
       "language": "语言",
       "signOut": "退出登录",
-      "tierValue": "等级 {{tier}}"
+      "tierValue": "等级 {{tier}}",
+      "pushOptIn": {
+        "title": "班次提醒",
+        "denied": "浏览器已屏蔽通知。请在浏览器设置中开启。",
+        "subtitle": "开班前在手机上接收提醒。",
+        "enable": "开启"
+      }
     },
     "notLinked": {
-      "title": "Account not linked to a dealer",
-      "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.",
-      "cta": "View careers"
+      "title": "账号尚未关联荷官档案",
+      "body": "你的账号尚未关联荷官档案。你仍可浏览和申请职位。",
+      "cta": "查看职位"
     },
     "comingSoon": {
-      "title": "Dealer App coming soon",
-      "body": "The dealer portal will launch soon. Please check back later."
+      "title": "荷官应用正在完善中",
+      "body": "荷官入口即将开放，请稍后再来。"
     },
     "toast": {
       "noClub": "你的荷官资料尚未关联俱乐部。请联系经理。",
@@ -1020,7 +1101,26 @@
       "tooEarly": "尚未到签到时间。",
       "invalidState": "班次状态已变更，正在刷新。"
     },
-    "exitToMain": "返回主应用"
+    "exitToMain": "返回主应用",
+    "login": {
+      "codeMissing": "请输入登录码。",
+      "codeFailed": "登录码无效或已过期。",
+      "code": "登录码",
+      "codePlaceholder": "机器人发送的登录码",
+      "codeSubmit": "使用登录码登录",
+      "codeHint": "在 Telegram 发送 /code 获取登录码，有效期为 10 分钟。",
+      "usePassword": "使用账号和密码登录",
+      "useCode": "在 Telegram 发送 /code 获取登录码",
+      "ok": "登录成功。",
+      "missing": "请输入账号和密码。",
+      "failed": "账号或密码错误。",
+      "title": "荷官登录",
+      "account": "账号",
+      "accountPlaceholder": "机器人发送的账号",
+      "password": "密码",
+      "submit": "登录",
+      "hint": "首次登录请打开 Telegram，点击机器人发送的登录链接，或发送 /setup 获取账号。"
+    }
   },
   "nav": {
     "schedule": "赛程",

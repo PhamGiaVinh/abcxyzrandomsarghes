@@ -795,7 +795,34 @@
     },
     "onboarding": {
       "claimEntry": "ディーラーアカウントを連携",
-      "staffEntry": "ディーラーをアプリに招待（スタッフ用）"
+      "staffEntry": "ディーラーをアプリに招待（スタッフ用）",
+      "codeMissing": "連携コードを入力してください。",
+      "codeFailed": "コードが無効か期限切れです。",
+      "linkOk": "アカウントを連携しました。",
+      "claimTitle": "ディーラーアカウントを連携",
+      "claimSub": "ログインアカウントとディーラー情報を連携します。",
+      "byPhone": "電話番号",
+      "byCode": "連携コード",
+      "phoneLabel": "登録済みの電話番号",
+      "sendOtp": "認証コードを送信",
+      "otpLabel": "ワンタイムパスワード",
+      "confirmLink": "連携を確定",
+      "phoneHint": "クラブが登録したディーラー情報と電話番号を照合します。",
+      "codeLabel": "クラブまたは Telegram の連携コード",
+      "linkNow": "今すぐ連携",
+      "codeHint": "クラブ管理者からコードを受け取るか、Telegram で /setup を送信してください。",
+      "staffTitle": "ディーラーをアプリに招待",
+      "staffSub": "クラブのディーラー情報とログインアカウントを連携します。",
+      "searchDealer": "名前・電話番号で検索",
+      "linked": "連携済み",
+      "invited": "招待を送信しました（デモ）",
+      "invite": "招待",
+      "noDealer": "該当するディーラーがいません",
+      "identityTitle": "プロフィールと認証",
+      "verified": "認証済み",
+      "unverified": "未認証",
+      "region": "地域",
+      "verifyHint": "認証を完了すると海外の求人を閲覧できます。"
     },
     "salary": {
       "reveal": "給与を表示",
@@ -888,9 +915,9 @@
       "ready": "到着しました",
       "failed": "確認できませんでした。割り当てを確認して再試行してください。"
     },
-    "appTagline": "Dealer · Staff portal",
+    "appTagline": "ディーラー専用ポータル",
     "appEntry": "Dealer App",
-    "back": "Back to home",
+    "back": "ホームに戻る",
     "nav": {
       "home": "ホーム",
       "day": "日別",
@@ -954,18 +981,18 @@
       "requestLeave": "休暇申請"
     },
     "day": {
-      "title": "Daily schedule",
-      "today": "Today",
-      "tomorrow": "Tomorrow",
-      "checkinStatus": "Check-in status",
+      "title": "日別シフト",
+      "today": "今日",
+      "tomorrow": "明日",
+      "checkinStatus": "出勤状況",
       "readError": "勤務予定を読み込めませんでした。",
-      "noShifts": "No shift on this day"
+      "noShifts": "この日のシフトはありません"
     },
     "week": {
       "title": "週間シフト",
       "totalHours": "予定時間",
-      "remaining": "{{h}}h left to reach target",
-      "daysShort": "days",
+      "remaining": "目標まであと {{h}} 時間",
+      "daysShort": "日",
       "off": "シフトなし",
       "leave": "休暇",
       "onCall": "待機",
@@ -978,11 +1005,59 @@
       "nextDay": "翌日"
     },
     "careers": {
-      "title": "Careers & Training",
-      "heroSmall": "Grow your career with",
-      "heroSub": "Open dealer market · Local & international",
-      "intl": "Intl",
-      "contactHr": "Contact HR"
+      "title": "採用・研修",
+      "heroSmall": "キャリアを築く",
+      "heroSub": "国内外のディーラー求人",
+      "intl": "海外",
+      "contactHr": "人事部に問い合わせる",
+      "apply": {
+        "submitted": "応募しました（デモ）",
+        "title": "応募する",
+        "noteLabel": "メッセージ（任意）",
+        "notePlaceholder": "簡単な自己紹介…",
+        "submit": "応募を送信"
+      },
+      "hr": {
+        "phone": "電話",
+        "email": "メール",
+        "zalo": "Zalo",
+        "title": "VBacker 人事部",
+        "subtitle": "採用やディーラー研修に関するお問い合わせ",
+        "message": "メッセージを送信"
+      },
+      "detail": {
+        "close": "閉じる",
+        "requirements": "応募条件",
+        "apply": "応募する"
+      },
+      "applications": {
+        "empty": "応募履歴はありません",
+        "emptyHint": "「求人」から応募先を探せます。",
+        "appliedOn": "応募日 {{date}}"
+      },
+      "applied": "応募済み",
+      "training": {
+        "empty": "研修の予定はありません",
+        "online": "オンライン"
+      },
+      "tabs": {
+        "opportunities": "求人",
+        "applications": "応募履歴",
+        "training": "研修"
+      },
+      "appStatus": {
+        "applied": "応募済み",
+        "screening": "選考中",
+        "interview": "面接",
+        "offered": "内定通知済み",
+        "hired": "採用",
+        "rejected": "不採用"
+      },
+      "sessionStatus": {
+        "scheduled": "開催予定",
+        "done": "終了",
+        "cancelled": "中止"
+      }
     },
     "account": {
       "title": "アカウント",
@@ -993,16 +1068,22 @@
       "verified": "認証済み",
       "language": "言語",
       "signOut": "ログアウト",
-      "tierValue": "ランク {{tier}}"
+      "tierValue": "ランク {{tier}}",
+      "pushOptIn": {
+        "title": "シフト通知",
+        "denied": "ブラウザーで通知がブロックされています。設定で許可してください。",
+        "subtitle": "シフト開始前にスマートフォンに通知します。",
+        "enable": "有効にする"
+      }
     },
     "notLinked": {
-      "title": "Account not linked to a dealer",
-      "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.",
-      "cta": "View careers"
+      "title": "ディーラー情報が未連携です",
+      "body": "ディーラー情報と連携していなくても、求人の閲覧と応募ができます。",
+      "cta": "求人を見る"
     },
     "comingSoon": {
-      "title": "Dealer App coming soon",
-      "body": "The dealer portal will launch soon. Please check back later."
+      "title": "ディーラーアプリは準備中です",
+      "body": "まもなく公開します。しばらくしてからご確認ください。"
     },
     "toast": {
       "noClub": "ディーラー情報がクラブに紐付いていません。管理者にご連絡ください。",
@@ -1020,7 +1101,26 @@
       "tooEarly": "まだ出勤を記録できません。",
       "invalidState": "シフトの状態が変わりました。更新しています。"
     },
-    "exitToMain": "メインアプリ"
+    "exitToMain": "メインアプリ",
+    "login": {
+      "codeMissing": "ログインコードを入力してください。",
+      "codeFailed": "コードが無効か期限切れです。",
+      "code": "ログインコード",
+      "codePlaceholder": "ボットから届いたコード",
+      "codeSubmit": "コードでログイン",
+      "codeHint": "Telegram で /code を送信すると、10分間有効なコードが届きます。",
+      "usePassword": "アカウントとパスワードでログイン",
+      "useCode": "Telegram の /code で取得したコードを使用",
+      "ok": "ログインしました。",
+      "missing": "アカウントとパスワードを入力してください。",
+      "failed": "アカウントまたはパスワードが正しくありません。",
+      "title": "ディーラーログイン",
+      "account": "アカウント",
+      "accountPlaceholder": "ボットから届いたアカウントID",
+      "password": "パスワード",
+      "submit": "ログイン",
+      "hint": "初回は Telegram ボットから届いたリンクを開くか、/setup を送信してアカウントを取得してください。"
+    }
   },
   "nav": {
     "schedule": "配信予定",
