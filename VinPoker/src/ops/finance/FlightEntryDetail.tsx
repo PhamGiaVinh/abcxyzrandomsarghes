@@ -13,11 +13,14 @@ export function FlightEntryDetail({scope,drill}:{scope:Summary;drill?:Drill}){
   const {t}=useTranslation();
   const id=useId();
   const [open,setOpen]=useState(false);
-  const [initial,start]=useState<Drill>();
+  const [initial,start]=useState<Drill & {visit:number}>();
   const trigger=useRef<HTMLButtonElement>(null);
   useEffect(()=>{
     if(!drill)return;
-    start(drill);setOpen(true);
+    // Repeated taps on the same KPI must reset filters and pagination too.
+    // A background summary refresh keeps the same drill reference.
+    start(previous=>({...drill,visit:(previous?.visit??0)+1}));
+    setOpen(true);
     trigger.current?.focus({preventScroll:true});
     trigger.current?.scrollIntoView({block:"start"});
   },[drill]);
@@ -31,7 +34,7 @@ export function FlightEntryDetail({scope,drill}:{scope:Summary;drill?:Drill}){
       className={button+" flex w-full scroll-mt-20 items-center justify-between gap-2 border border-white/20 text-left text-[#ffda94]"}>
       {t("flightDetail.open")}<ChevronDown aria-hidden className={"size-4 shrink-0 "+(open?"rotate-180":"")}/>
     </button>
-    <div id={id}>{open && <DetailPage key={JSON.stringify(initial)} scope={scope} initial={initial}/>}</div>
+    <div id={id}>{open && <DetailPage key={initial?.visit} scope={scope} initial={initial}/>}</div>
   </div>;
 }
 
