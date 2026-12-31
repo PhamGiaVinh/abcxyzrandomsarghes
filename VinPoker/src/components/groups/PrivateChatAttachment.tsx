@@ -44,10 +44,14 @@ function SignedChatAttachment({path,type,name,size,imageRef,bookingIncoming}:Pro
   if(expiresAt.current>started)expire=setTimeout(()=>{if(active)setUrl(null);},expiresAt.current-started);
   else setUrl(null);
   const refresh=()=>{
-   if(!active||failed.current||inFlight.current||document.visibilityState!=='visible'||!navigator.onLine||Date.now()<expiresAt.current-5000)return;
+   if(!active)return;
+   // Mobile browsers may suspend expiry timers until after a page is restored.
+   const now=Date.now();
+   if(now>=expiresAt.current)setUrl(null);
+   if(failed.current||inFlight.current||document.visibilityState!=='visible'||!navigator.onLine||now<expiresAt.current-5000)return;
    inFlight.current=true;setAttempt(value=>value+1);
   };
-  document.addEventListener('visibilitychange',refresh);window.addEventListener('online',refresh);window.addEventListener('focus',refresh);
+  document.addEventListener('visibilitychange',refresh);window.addEventListener('online',refresh);window.addEventListener('focus',refresh);window.addEventListener('pageshow',refresh);
   void (async()=>{
    try{
     const response=await waitForManualPlayerResponse(supabase.storage.from(CHAT_ATTACHMENT_BUCKET).createSignedUrl(path,CHAT_ATTACHMENT_TTL_SECONDS));
@@ -55,8 +59,9 @@ function SignedChatAttachment({path,type,name,size,imageRef,bookingIncoming}:Pro
     const signed=safeChatAttachmentUrl(response.data?.signedUrl);
     if(response.error||!signed)throw new Error('PRIVATE_CHAT_SIGNED_READ_UNVERIFIED');
     expiresAt.current=started+CHAT_ATTACHMENT_TTL_SECONDS*1000;
-    setUrl(signed);
     const remaining=expiresAt.current-Date.now();
+    if(remaining<=0)throw new Error('PRIVATE_CHAT_SIGNED_READ_EXPIRED');
+    setUrl(signed);
     // Visibility/online guards stop background renewal; expiry still removes a
     // stale bearer URL. No URL is persisted into messages, logs or a journal.
     renew=setTimeout(refresh,Math.max(0,remaining-5000));
@@ -65,7 +70,7 @@ function SignedChatAttachment({path,type,name,size,imageRef,bookingIncoming}:Pro
    }catch{if(active){failed.current=true;setUrl(null);setError('access');}}
    finally{if(active){inFlight.current=false;setChecking(false);}}
   })();
-  return()=>{active=false;clearTimeout(renew);clearTimeout(expire);document.removeEventListener('visibilitychange',refresh);window.removeEventListener('online',refresh);window.removeEventListener('focus',refresh);};
+  return()=>{active=false;clearTimeout(renew);clearTimeout(expire);document.removeEventListener('visibilitychange',refresh);window.removeEventListener('online',refresh);window.removeEventListener('focus',refresh);window.removeEventListener('pageshow',refresh);};
  },[path,attempt]);
  if(url)return <MessageAttachment imageRef={imageRef} bookingIncoming={bookingIncoming} url={url} type={type} name={name} size={size} onLoadError={()=>{failed.current=true;setUrl(null);setError('image');}}/>;
  return <div className="space-y-2 px-2 py-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
