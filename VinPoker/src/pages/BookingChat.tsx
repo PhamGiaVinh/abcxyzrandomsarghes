@@ -34,6 +34,7 @@ import type {Tables} from '@/integrations/supabase/types';
 
 type Registration = {id:string;player_id:string;tournament_id:string;club_id:string|null;reference_code:string;status:string;committed_at:string};
 type Chat=Tables<'booking_chats'>;
+const acceptsMessages = (chat: Chat | null) => chat?.status === "open" && !chat.archived_at;
 type Message=Tables<'chat_messages'> & {reply_to_id?:string|null};
 type Club=Pick<Tables<'clubs'>,'id'|'name'|'owner_id'|'address'|'bot_enabled'|'bot_qr_url'|'bot_welcome_message'>;
 type Tour={id:string;club_id:string;name:string;club:Club|null};
@@ -66,6 +67,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   const nav = useNavigate();
   const { user, session, loading: authLoading, isAdmin } = useAuth();
   const [chat, setChat] = useState<Chat|null>(null);
+  const writable = acceptsMessages(chat);
   const [tournament, setTournament] = useState<Tour|null>(null);
   const [club, setClub] = useState<Club|null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -88,7 +90,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   const [messageError,setMessageError]=useState<string|null>(null);
   // Only restore when the send journal can reconcile an ambiguous prior submission.
   const draftKey = FEATURES.bookingSendRecovery && !authLoading && !loading && !setupError
-    && session && user && chat && club && tournament && chat.status !== "closed" && !chat.archived_at
+    && session && user && chat && club && tournament && writable
     ? bookingDraftKey(session, user.id, isAdmin, !!asReceptionistChatId,
         club.id, tournament.id, chat.id, chat.player_id)
     : null;
@@ -152,9 +154,9 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   const [page, setPage] = useState<"idle" | "busy" | "failed">("idle");
   const historyPaging = { more, busy: page === "busy", failed: page === "failed", load: () => loadOlder() };
   const reply = useThreadReply(messages, replyInput, scrollRef,
-    sending || uploading || !!pending || chat?.status === "closed", pending?.replyTo, { ...draftReply, paging: historyPaging });
+    sending || uploading || !!pending || !writable, pending?.replyTo, { ...draftReply, paging: historyPaging });
   const imageReady=useBookingSeen(scrollRef, user?.id, chat?.club_id,
-    !loading && !setupError && chat?.status === 'open' ? chat.id : undefined, messages, ()=>{
+    !loading && !setupError && writable ? chat?.id : undefined, messages, ()=>{
       discardDraft();
       onDenied();
     }, checkingChat);
@@ -286,7 +288,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   },[chat?.id,tournament?.id,club?.id,revision,setupError]);
 
   const markRead = async (c:Chat) => {
-    if (personalBookingReads || !c || !user||!mounted.current) return;
+    if (personalBookingReads || !acceptsMessages(c) || !user||!mounted.current) return;
     const isPlayer = c.player_id === user.id;
     const payload = isPlayer
       ? { player_last_read_at: new Date().toISOString() }
@@ -383,7 +385,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
           // Play sound + mark read for messages from the other party
           if (payload.new.sender_id !== user?.id) {
             if (user && !isQuiet({ actor: user.id, space: "booking", id: chat.id })) playNotifySound();
-            if (document.visibilityState === "visible") markRead(chat);
+            if (document.visibilityState === "visible" && chatRef.current) void markRead(chatRef.current);
           }
         })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "booking_chats", filter: `id=eq.${chat.id}` },
@@ -478,7 +480,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   async function publish(content: string, kind: "image" | "text") {
     if (verifying.current || !user || !chat || (kind === "image" && !FEATURES.bookingPrivateUploads)) return;
     const contentHash = await directTextHash(content);
-    if (verifying.current || !mounted.current || chatRef.current?.id !== chat.id || chatRef.current.status === "closed") return;
+    if (verifying.current || !mounted.current || chatRef.current?.id !== chat.id || !acceptsMessages(chatRef.current)) return;
     const saved = readDirectTextIntent(sessionStorage, user.id, chat.id, "booking");
     if (saved && (!missing || saved.messageId !== pending?.messageId ||
       (saved.kind ?? "text") !== kind || saved.contentHash !== contentHash ||
@@ -532,7 +534,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
 
   const send = async () => {
     if (verifying.current || locked || (recovery && text.trim().length > 2000)) return;
-    if (!text.trim() || !chat ||chat.status==='closed'||!mounted.current||messageFlight.current) return;
+    if (!text.trim() || !chat || !writable || !mounted.current || messageFlight.current) return;
     const submitted=text;messageFlight.current=true;setSending(true);setMessageError(null);
     try{
       if (recovery) return await publish(submitted.trim(), "text");
@@ -551,19 +553,19 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   };
 
   const handleImageUpload = async (raw: File) => {
-    if (verifying.current || !FEATURES.bookingPrivateUploads || !chat || !user||chat.status==='closed'||!mounted.current||messageFlight.current) return;
+    if (verifying.current || !FEATURES.bookingPrivateUploads || !chat || !user || !writable || !mounted.current || messageFlight.current) return;
     if (pending || journalError) return;
     if (!raw.type.startsWith("image/")) { toast.error(t("bookingChat.imagesOnly")); return; }
     if (raw.size > 10 * 1024 * 1024) { toast.error(t("bookingChat.max10")); return; }
     messageFlight.current=true;setUploading(true);setMessageError(null);
     try{
       const file = await compressImage(raw, { maxEdge: 1600, quality: 0.8 });
-      if(verifying.current || !FEATURES.bookingPrivateUploads || !mounted.current || chatRef.current?.id !== chat.id || chatRef.current.status==="closed") return;
+      if(verifying.current || !FEATURES.bookingPrivateUploads || !mounted.current || chatRef.current?.id !== chat.id || !acceptsMessages(chatRef.current)) return;
       if(!["image/jpeg","image/png"].includes(file.type)) { toast.error(t("supportImage.format")); return; }
       const ext = file.type === "image/png" ? "png" : "jpg";
       const path = `${user.id}/booking/${chat.id}/${crypto.randomUUID()}.${ext}`;
       const { error: upErr } = await supabase.storage.from(CHAT_ATTACHMENT_BUCKET).upload(path, file, { upsert: false, contentType: file.type });
-      if(verifying.current || !FEATURES.bookingPrivateUploads || !mounted.current || chatRef.current?.id !== chat.id || chatRef.current.status==="closed") return;
+      if(verifying.current || !FEATURES.bookingPrivateUploads || !mounted.current || chatRef.current?.id !== chat.id || !acceptsMessages(chatRef.current)) return;
       if(upErr)throw upErr;
       if (recovery) return await publish(privateChatAttachmentReference(path), "image");
       const { error: msgErr } = await supabase.from("chat_messages").insert<TablesInsert<"chat_messages">>({
@@ -656,8 +658,23 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
           <div className="text-xs text-muted-foreground mt-0.5">{profiles[chat.player_id]?.display_name&&t("bookingChat.playerLabel")} <span className="text-foreground font-medium">{playerName}</span>{playerPhone && ` · ${playerPhone}`}</div>
         )}
         <div className="text-xs text-muted-foreground mt-0.5">
-          {t("bookingChat.status")} <span className={chat?.status === "closed" ? "text-muted-foreground" : "text-primary"}>{chat?.status === "closed" ? t("bookingChat.closed") : t("bookingChat.active")}</span>
+          {(!chat.archived_at || chat.status === "closed") && <>{t("bookingChat.status")} <span className={chat?.status === "closed" ? "text-muted-foreground" : "text-primary"}>{chat?.status === "closed" ? t("bookingChat.closed") : t("bookingChat.active")}</span></>}
         </div>
+        {chat?.archived_at && (
+          <div className="mt-2 flex items-center justify-between gap-2 text-xs bg-muted/40 border border-dashed rounded-md px-2 py-1.5">
+            <span className="text-muted-foreground">{t("bookingChat.archivedNote")}</span>
+            {(isReceptionist || isAdmin) && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 px-2 text-[10px]"
+                onClick={unarchiveConversation} disabled={chatActionPending||!!chatActionError}
+              >
+                <ArchiveRestore className="w-3 h-3 mr-1" /> {t("bookingChat.unarchive")}
+              </Button>
+            )}
+          </div>
+        )}
         <div className={compact ? "mt-1 text-xs" : "mt-2 space-y-2 text-xs"}>
           <p>{t('bookingDesk.safety')}</p>
           {chat?.payment_confirmed&&<p className="text-muted-foreground">{t('bookingDesk.legacy')}</p>}
@@ -680,21 +697,6 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
             </div>
           </div>
           {chatActionError&&<div role="alert" className="text-sm space-y-2"><p>{t(chatActionError)}</p><Button variant="outline" size="sm" onClick={()=>setRevision(n=>n+1)}>{t('bookingDesk.check')}</Button></div>}
-          {chat?.archived_at && (
-            <div className="mt-2 flex items-center justify-between gap-2 text-xs bg-muted/40 border border-dashed rounded-md px-2 py-1.5">
-              <span className="text-muted-foreground">{t("bookingChat.archivedNote")}</span>
-              {(isReceptionist || isAdmin) && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-6 px-2 text-[10px]"
-                  onClick={unarchiveConversation} disabled={chatActionPending||!!chatActionError}
-                >
-                  <ArchiveRestore className="w-3 h-3 mr-1" /> {t("bookingChat.unarchive")}
-                </Button>
-              )}
-            </div>
-          )}
           {isReceptionist && chat?.status !== "closed" && (
             <div className="mt-2 shrink-0">
               <Button
@@ -743,7 +745,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
                   <div className="whitespace-pre-wrap break-words">{m.content}</div>
                 )}
               </div>
-              {chat.status !== "closed" && reply.action(m, mine)}
+              {writable && reply.action(m, mine)}
             </div>
           );
         })}
@@ -757,7 +759,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
         setNewBelow(false);
       }}>{t("bookingSupport.more")}</Button>}
 
-      {chat.status !== "closed" && reply.composer}
+      {writable && reply.composer}
       {checkingChat && <p role="status" className="text-xs text-muted-foreground">{t("dmResume.loading")}</p>}
       {journalError && <p role="alert">{t("bookingRetry.storage")}</p>}
       {pending && !sending && !uploading && (
@@ -765,7 +767,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
           <p>{t(missing ? pending.kind ? "bookingRetry.imageMissing" : "bookingRetry.missing" : "bookingRetry.wait")}</p>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => void resolvePending("check")}>{t("bookingRetry.check")}</Button>
-            {FEATURES.bookingPrivateUploads && missing && pending.kind && chat.status !== "closed" &&
+            {FEATURES.bookingPrivateUploads && missing && pending.kind && writable &&
               <Button onClick={() => void resolvePending("image")}>{t("bookingRetry.image")}</Button>}
             {missing && <Button variant="ghost" onClick={() => void resolvePending("discard")}>{t("bookingRetry.discard")}</Button>}
           </div>
@@ -777,6 +779,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
         <input
           ref={fileRef}
           type="file"
+          disabled={!writable || checkingChat || !!pending || journalError || uploading || sending}
           accept="image/*"
           className="hidden"
           onChange={(e) => e.target.files?.[0] && handleImageUpload(e.target.files[0])}
@@ -785,16 +788,16 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
           variant="outline"
           size="icon" className="size-11 shrink-0 rounded-full"
           onClick={() => fileRef.current?.click()}
-          disabled={checkingChat || !!pending || journalError || uploading || sending || chat?.status === "closed"}
+          disabled={checkingChat || !!pending || journalError || uploading || sending || !writable}
           aria-label={t("bookingChat.photoTip")} title={t("bookingChat.photoTip")}
         >
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
         </Button>
         </>}
         <Input className="h-11 min-w-0 rounded-full text-base" maxLength={recovery ? 2000 : undefined} ref={replyInput} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && isThreadShortcut(e.nativeEvent)) void send(); }}
-          placeholder={chat?.status === "closed" ? t("bookingChat.conversationClosed") : t("bookingChat.typeMsg")}
-          disabled={locked || chat?.status === "closed" || sending ||uploading} />
-        <Button className="size-11 shrink-0 rounded-full p-0" aria-label={t('bookingDesk.send')} onClick={send} disabled={checkingChat || locked || sending ||uploading|| !text.trim() || chat?.status === "closed"}>
+          placeholder={chat?.status === "closed" ? t("bookingChat.conversationClosed") : chat.archived_at ? t("bookingChat.archivedNote") : t("bookingChat.typeMsg")}
+          disabled={locked || !writable || sending ||uploading} />
+        <Button className="size-11 shrink-0 rounded-full p-0" aria-label={t('bookingDesk.send')} onClick={send} disabled={checkingChat || locked || sending ||uploading|| !text.trim() || !writable}>
           <Send className="w-4 h-4" />
         </Button>
       </div>
