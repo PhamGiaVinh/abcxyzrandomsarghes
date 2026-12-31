@@ -758,3 +758,71 @@ it('clears a reopened room on late access denial and keeps it empty on regrant',
   fireEvent.click(await screen.findByText('An A'));
   expect(await screen.findByRole('textbox')).toHaveValue('');
 });
+
+describe('server unread boundary',()=>{
+ function history(n:number,first:number|null){
+  const data=Array.from({length:n},(_,i)=>({...page[0],seq:11+i*3,body:'Post '+i,first_unread:first}));
+  const normal=h.rpc.getMockImplementation()!;
+  h.rpc.mockImplementation(async(name,args)=>name==='work_page_v1'
+    ?{data:data.filter(m=>args.p_before==null||m.seq<args.p_before).slice(-60)}
+    :normal(name,args));
+  return data;
+ }
+ async function open(){
+  render(<WorkChat club="A" actor="one"/>);
+  fireEvent.click(await screen.findByText('An A'));
+ }
+ it('opens the first unread across pages, ignoring a stale inbox count and sequence gaps',async()=>{
+  const data=history(125,17);
+  await open();
+  const line=await screen.findByText('workChat.unreadStart');
+  expect(line.closest('[data-find-id]')).toHaveAttribute('data-find-id','17');
+  expect(h.rpc.mock.calls.filter(([n])=>n==='work_page_v1').map(([,a])=>a.p_before)).toEqual([null,206,26]);
+  data.forEach(m=>m.first_unread=null);
+  await act(async()=>h.signal({new:{club_id:'A'}}));
+  expect(screen.getByText('workChat.unreadStart')).toBe(line);
+ });
+ it('limits automatic backfill and offers explicit continuation before acknowledging a large backlog',async()=>{
+  history(182,11);
+  await open();
+  const earlier=await screen.findByText('workChat.earlierUnread');
+  expect(h.rpc.mock.calls.filter(([n])=>n==='work_page_v1')).toHaveLength(3);
+  expect(h.rpc.mock.calls.some(([n])=>n==='work_seen_v1')).toBe(false);
+  fireEvent.click(earlier);
+  expect((await screen.findByText('workChat.unreadStart')).closest('[data-find-id]')).toHaveAttribute('data-find-id','11');
+  expect(screen.queryByText('workChat.earlierUnread')).toBeNull();
+ });
+ it('advances through visible incoming timestamps, ignoring exits, own posts and unobserved rows',async()=>{
+  const data=history(8,11);
+  data[2].mine=true;
+  let fire!:(events:Partial<IntersectionObserverEntry>[])=>void;
+  const targets:Element[]=[];
+  vi.stubGlobal('IntersectionObserver',class {
+   constructor(cb:typeof fire){fire=cb}
+   observe(el:Element){targets.push(el)}
+   disconnect(){}
+  });
+  try{
+   await open();await screen.findByText('workChat.unreadStart');
+   expect(targets.map(el=>el.closest('[data-find-id]')?.getAttribute('data-find-id'))).toEqual(['11','14','20','23','26','29','32']);
+   act(()=>fire([{target:targets[0],isIntersecting:true},{target:targets[1],isIntersecting:true},
+    {target:targets[2],isIntersecting:true},{target:targets[2],isIntersecting:false}]));
+   await waitFor(()=>expect(h.rpc.mock.calls.filter(([n])=>n==='work_seen_v1')).toEqual([
+    ['work_seen_v1',{p_club:'A',p_key:key,p_seq:14}]
+   ]));
+  }finally{vi.unstubAllGlobals()}
+ });
+ it('does not invent unread rows when a second device caught up',async()=>{
+  history(70,null);await open();await screen.findByText('Post 69');
+  expect(screen.queryByText('workChat.unreadStart')).toBeNull();
+  expect(h.rpc.mock.calls.filter(([n])=>n==='work_page_v1')).toHaveLength(1);
+ });
+ it('clears an interrupted unread backfill on permission loss',async()=>{
+  history(70,11);
+  const normal=h.rpc.getMockImplementation()!;
+  h.rpc.mockImplementation(async(name,args)=>args.p_before?{error:{code:'42501'}}:normal(name,args));
+  await open();await screen.findByText('clubTasks.retry');
+  expect(screen.queryByText('Post 69')).toBeNull();
+  expect(screen.queryByText('workChat.unreadStart')).toBeNull();
+ });
+});

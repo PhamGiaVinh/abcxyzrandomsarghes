@@ -17,7 +17,7 @@ import {TaskWorkspace,type TaskDraftSlot,type WorkRecipient} from './ClubTasks';
 const room=z.object({key:z.string(),label:z.string(),at:z.string().nullish(),last:z.string().nullable(),writable:z.boolean(),canAssign:z.boolean(),unread:z.number().int().nonnegative()});
 const seq=z.number().int().positive().safe();
 const quote=z.object({seq,body:z.string().max(320),name:z.string().nullable(),mine:z.boolean()}).strict();
-const message=z.object({seq,reply:quote.nullish(),body:z.string(),sent_at:z.string(),mine:z.boolean(),name:z.string().nullable(),request:z.string().uuid().nullable()});
+const message=z.object({seq,first_unread:seq.nullish(),reply:quote.nullish(),body:z.string(),sent_at:z.string(),mine:z.boolean(),name:z.string().nullable(),request:z.string().uuid().nullable()});
 type Room=z.infer<typeof room>;
 type Message=z.infer<typeof message>;
 type Position={seq:number;offset:number;latest:number};
@@ -251,6 +251,8 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
   const [messages,setMessages]=useState<Message[]>([]);
   // A thread can unmount on backgrounding while its send is still in flight.
   // The workspace owns the request and its state until the server settles it.
+  const [boundary,setBoundary]=useState<number>();
+  const jumpToBoundary=useRef(false);
   const [draft,setDraft]=useState(()=>drafts.get(key));
   useLayoutEffect(()=>{setDraft(drafts.get(key))},[drafts,key,tick]);
   const body=draft?.body??'';
@@ -283,11 +285,13 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
     },
   });
   const waitingForSource=!!draft?.replyTo&&!messages.some(m=>m.seq===draft.replyTo);
+  const earliest=messages[0]?.seq;
   const latest=messages.at(-1)?.seq;
   // The scroll position follows every message. Read receipts follow coworkers only.
   const incomingSeq=useMemo(()=>{
     for(let i=messages.length-1;i>=0;i--)if(!messages[i].mine)return messages[i].seq;
   },[messages]);
+  const firstUnread=messages.at(-1)?.first_unread;
   const args={p_club:club,p_key:key};
   async function load(before?:number){
     if(reading.current){
@@ -316,13 +320,25 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
       const readingSeq=restore.current?.seq??(!pinned.current?latest:undefined);
       const taskSeq=messages.length?undefined:taskDraft.draft?.origin?.seq;
       const replySeq=messages.length?undefined:drafts.get(key)?.replyTo;
+      // Pin one entry marker per visit. A receipt from another device may
+      // change the next snapshot, but must not scroll the current reader.
+      const opening=!before&&!messages.length&&!restore.current;
+      const entry=opening?head[0]?.first_unread??undefined:undefined;
+      const seek=before&&jumpToBoundary.current?boundary:entry;
       const target=[readingSeq,taskSeq,replySeq].reduce<number|undefined>((min,n)=>n?Math.min(n,min??n):min,undefined);
-      while(!before && target && part.length===60 && part[0].seq>target){
+      while(part.length===60 && (
+        (!before && target && part[0].seq>target) ||
+        (seek && part[0].seq>seek && pages.length<3)
+      )){
         part=await readPage(part[0].seq);
         if(epoch.current!==generation)return;
         pages.push(part);
       }
       const page=pages.reverse().flat();
+      if(opening){
+        setBoundary(entry);
+        jumpToBoundary.current=!!entry;
+      }
       setFailed(false);
       const draft=drafts.get(key);
       if(draft&&page.some(m=>m.mine&&m.request===draft.request)){
@@ -330,7 +346,7 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
       }
       if(before){
         if(page.length&&area.current)anchor.current=area.current.scrollHeight-area.current.scrollTop;
-        setMessages(old=>[...page,...old]);setOlder(page.length===60);
+        setMessages(old=>[...page,...old]);setOlder(part.length===60);
       }else{
         const overlap=messages.findIndex(m=>m.seq===page[0]?.seq);
         // An unchanged full page cannot undo a previous empty older-page result.
@@ -362,6 +378,7 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
   async function loadOlder(){
     if(older&&messages.length)await load(messages[0].seq);
   }
+  const earlierUnread=!!(older&&boundary&&messages.length&&messages[0].seq>boundary);
   useLayoutEffect(()=>{
     const el=area.current;
     if(!el||!latest)return;
@@ -377,25 +394,58 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
       }
       positions.delete(key);pinned.current=true;
     }
+    if(jumpToBoundary.current&&boundary){
+      jumpToBoundary.current=false;
+      anchor.current=null;
+      const row=el.querySelector<HTMLElement>('[data-unread-start]');
+      if(row||earlierUnread){
+        el.scrollTop=row?el.scrollTop+row.getBoundingClientRect().top-el.getBoundingClientRect().top:0;
+        remember(el);
+        return;
+      }
+    }
     if(anchor.current!==null){el.scrollTop=el.scrollHeight-anchor.current;anchor.current=null}
     else if(pinned.current)el.scrollTop=el.scrollHeight;
     else setMore(true);
-  },[latest,messages[0]?.seq]);
+  },[latest,earliest,boundary,earlierUnread]);
   useEffect(()=>{
-    if(!incomingTime.current||!incomingSeq||incomingSeq<=seen.current||typeof IntersectionObserver==='undefined')return;
+    if(earlierUnread||!incomingTime.current||!incomingSeq||incomingSeq<=seen.current||typeof IntersectionObserver==='undefined')return;
+    if(firstUnread===null)return;
     let active=true;
-    const observer=new IntersectionObserver(entries=>{
-      if(!active||entries.at(-1)?.isIntersecting!==true||document.hidden||!navigator.onLine||seen.current>=incomingSeq)return;
-      seen.current=incomingSeq;
-      void call('work_seen_v1',{...args,p_seq:incomingSeq}).catch(cause=>{
+    const visible=new Set<number>();
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    function acknowledge(value:number){
+      if(!active||document.hidden||!navigator.onLine||seen.current>=value)return;
+      seen.current=value;
+      void call('work_seen_v1',{...args,p_seq:value}).catch(cause=>{
         // A new tick can replace the observer while its receipt is in flight.
         // The keyed thread, not the observer, owns the authorization decision.
         if(mounted.current&&cause instanceof DeniedWorkError){denied();return}
-        if(seen.current===incomingSeq)seen.current=0;
+        if(seen.current===value)seen.current=0;
       });
+    }
+    const observer=new IntersectionObserver(entries=>{
+      if(!active)return;
+      if(firstUnread===undefined){
+        // Previous servers expose only the latest incoming receipt target.
+        if(entries.at(-1)?.isIntersecting)acknowledge(incomingSeq);
+        return;
+      }
+      for(const entry of entries){
+        const value=Number(entry.target.getAttribute('data-incoming'));
+        if(!Number.isSafeInteger(value)||value<firstUnread||value>incomingSeq)continue;
+        if(entry.isIntersecting)visible.add(value);
+        else visible.delete(value);
+      }
+      clearTimeout(timer);
+      if(visible.size)timer=setTimeout(()=>acknowledge(Math.max(...visible)),220);
     });
-    observer.observe(incomingTime.current);return ()=>{active=false;observer.disconnect()};
-  },[incomingSeq,tick]);
+    if(firstUnread===undefined)observer.observe(incomingTime.current);
+    else area.current?.querySelectorAll('time[data-incoming]').forEach(el=>{
+      if(Number(el.getAttribute('data-incoming'))>=firstUnread)observer.observe(el);
+    });
+    return ()=>{active=false;clearTimeout(timer);observer.disconnect()};
+  },[incomingSeq,tick,earlierUnread,firstUnread,earliest]);
   function remember(el:HTMLDivElement){
     pinned.current=el.scrollHeight-el.scrollTop-el.clientHeight<30;
     if(pinned.current){positions.delete(key);setMore(false);return}
@@ -450,14 +500,23 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
     </div>
     {failed?<Button variant="outline" onClick={()=>bump(n=>n+1)}>{t('clubTasks.retry')}</Button>:<>
       <div data-thread-history className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [overflow-anchor:none]" ref={area} onScroll={e=>remember(e.currentTarget)}>
-        {older?<Button variant="ghost" className="min-h-11" disabled={paging} onClick={()=>void loadOlder()}>{t('bookingSupport.older')}</Button>
+        {older?<Button variant="ghost" className="h-auto min-h-11 max-w-full whitespace-normal" disabled={paging} onClick={()=>{
+          if(reading.current)return;
+          jumpToBoundary.current=earlierUnread;
+          void loadOlder();
+        }}>{t(earlierUnread?'workChat.earlierUnread':'bookingSupport.older')}</Button>
           :messages.length>0&&<p role="status" className="flex min-h-11 items-center justify-center text-center text-xs text-muted-foreground">{t('threadFind.end')}</p>}
         {messages.map((m,i)=><div data-find-id={m.seq} key={m.seq} className={'w-fit max-w-[87%] '+(m.mine?'ml-auto text-right':'')}>
+          {!m.mine&&m.seq===boundary&&<div data-unread-start className="mb-3 flex items-center gap-2 py-2 text-xs font-semibold text-foreground">
+            <span className="h-px w-6 shrink-0 bg-primary" aria-hidden/>
+            {t('workChat.unreadStart')}
+            <span className="h-px min-w-6 flex-1 bg-primary" aria-hidden/>
+          </div>}
           {!m.mine&&<span className="block truncate px-1 text-xs text-muted-foreground">{m.name}</span>}
           {reply.quote(findRows[i])}
           <p className={'whitespace-pre-wrap rounded-2xl px-3 py-2 text-left [overflow-wrap:anywhere] '+(m.mine?'bg-[#b81029] text-white rounded-br-sm':'bg-muted dark:bg-[#302527] rounded-bl-sm')}>{m.body}</p>
           <div className={replies&&channel.writable?'flex items-center '+(m.mine?'justify-end':''):'contents'}>
-          <time ref={m.seq===incomingSeq?incomingTime:undefined} className="px-1 text-[10px] text-muted-foreground" dateTime={m.sent_at}>
+          <time data-incoming={m.mine?undefined:m.seq} ref={m.seq===incomingSeq?incomingTime:undefined} className="px-1 text-[10px] text-muted-foreground" dateTime={m.sent_at}>
             {Number.isFinite(Date.parse(m.sent_at))?dateFormat.format(new Date(m.sent_at)):''}
           </time>
           {channel.writable&&reply.action(findRows[i],m.mine)}

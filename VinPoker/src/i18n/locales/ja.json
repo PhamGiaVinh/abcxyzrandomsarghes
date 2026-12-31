@@ -2437,6 +2437,8 @@
     "retry": "もう一度開く"
   },
   "workChat": {
+    "unreadStart": "未読メッセージ",
+    "earlierUnread": "前の未読メッセージを表示",
     "peer": "チャットの相手",
     "findRoom": "同僚や部署を検索",
     "onlyUnread": "未読",

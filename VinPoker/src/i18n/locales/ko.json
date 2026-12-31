@@ -2383,6 +2383,8 @@
     "retry": "다시 열기"
   },
   "workChat": {
+    "unreadStart": "읽지 않은 메시지",
+    "earlierUnread": "이전 미확인 메시지 보기",
     "peer": "대화 상대",
     "findRoom": "동료 또는 부서 검색",
     "onlyUnread": "읽지 않음",

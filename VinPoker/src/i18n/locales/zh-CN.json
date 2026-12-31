@@ -2452,6 +2452,8 @@
     "retry": "重新打开"
   },
   "workChat": {
+    "unreadStart": "未读消息",
+    "earlierUnread": "查看更早的未读消息",
     "peer": "当前聊天对象",
     "findRoom": "搜索同事或部门",
     "onlyUnread": "未读",

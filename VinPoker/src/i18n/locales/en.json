@@ -2623,6 +2623,8 @@
     "retry": "Try opening again"
   },
   "workChat": {
+    "unreadStart": "Unread messages",
+    "earlierUnread": "Show earlier unread messages",
     "peer": "Chat participant",
     "findRoom": "Find people or teams",
     "onlyUnread": "Unread",
