@@ -1,5 +1,5 @@
 import { isThreadShortcut } from "@/lib/threadKeyboard";
-import { watchChatReceipt } from "@/lib/watchChatReceipt";
+import { watchChatReceipt, watchVisibleReceipts } from "@/lib/watchChatReceipt";
 import { useDirectBlock } from "@/components/groups/DirectBlock";
 import { MessageActions } from "@/components/groups/MessageActions";
 import {messageOrder, olderFilter} from "@/lib/chatOrder";
@@ -32,6 +32,20 @@ interface Message {
   content: string;
   kind: string;
   created_at: string;
+}
+
+// The existing DM cursor stores a timestamp, not a message ID.
+function compareTime(time:string,other:string){
+  return messageOrder({id:"",created_at:time},{id:"",created_at:other});
+}
+
+async function readDirectPage(chat:string,signal:AbortSignal,before?:Message){
+  let query=supabase.from("direct_messages").select("*").eq("chat_id",chat);
+  if(before)query=query.or(olderFilter(before));
+  const {data,error}=await query.order("created_at",{ascending:false}).order("id",{ascending:false})
+    .abortSignal(signal).limit(PAGE+1);
+  if(error||!Array.isArray(data)||data.some(m=>m.chat_id!==chat))throw error??new Error("invalid_dm_page");
+  return data;
 }
 
 function mergePage(previous: Message[], rows: Message[]) {
@@ -77,6 +91,9 @@ const DirectChatScope = () => {
   const fileRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const replyInput = useRef<HTMLTextAreaElement>(null);
+  const confirmedThrough=useRef<string>();
+  const [boundary,setBoundary]=useState<string>();
+  const jumpToBoundary=useRef(false);
   const [more,setMore]=useState(false);
   const [paging,setPaging]=useState(false);
   const [pageFailed,setPageFailed]=useState(false);
@@ -124,7 +141,7 @@ const DirectChatScope = () => {
       const [a, b] = [userId, otherId].sort();
       const existingRead = await supabase
         .from("direct_chats")
-        .select("id")
+        .select("id,user_a_last_read_at,user_b_last_read_at")
         .eq("user_a", a)
         .eq("user_b", b)
         .abortSignal(initialAbort.signal)
@@ -136,14 +153,14 @@ const DirectChatScope = () => {
         const { data: created, error } = await supabase
           .from("direct_chats")
           .insert({ user_a: a, user_b: b })
-          .select("id")
+          .select("id,user_a_last_read_at,user_b_last_read_at")
           .abortSignal(initialAbort.signal)
           .single();
         if(!active)return;
         if(error?.code==='23505'){
           // Another tab won the unique pair insert. Resolve that exact pair;
           // do not turn a transport failure into another create attempt.
-          const resolved=await supabase.from('direct_chats').select('id').eq('user_a',a).eq('user_b',b).abortSignal(initialAbort.signal).maybeSingle();
+          const resolved=await supabase.from('direct_chats').select('id,user_a_last_read_at,user_b_last_read_at').eq('user_a',a).eq('user_b',b).abortSignal(initialAbort.signal).maybeSingle();
           if(!active)return;
           if(resolved.error)throw resolved.error;
           existing=resolved.data;
@@ -154,20 +171,38 @@ const DirectChatScope = () => {
       }
       if(!existing?.id)throw new Error('chat_missing');
 
-      const { data: m,error:messageError } = await supabase
-        .from("direct_messages")
-        .select("*")
-        .eq("chat_id", existing!.id)
-        .order("created_at", { ascending: false })
-        .order("id", { ascending: false })
-        .abortSignal(initialAbort.signal)
-        .limit(PAGE+1);
+      const stamp=userId===a?existing.user_a_last_read_at:existing.user_b_last_read_at;
+      const unread=(m:Message)=>stamp===null||compareTime(m.created_at,stamp)>0;
+      let entry:string|undefined;
+      if(stamp!==undefined&&stamp!==null&&!Number.isFinite(Date.parse(stamp)))throw new Error("dm_cursor");
+      let batch=await readDirectPage(existing.id,initialAbort.signal);
       if(!active)return;
-      if(messageError||!Array.isArray(m))throw messageError??new Error('messages_missing');
-      checkpoint.current=m[0]?.created_at;
+      const newest=batch.slice(0,PAGE);
+      checkpoint.current=newest[0]?.created_at;
+      if(stamp!==undefined){
+        if(batch.length>PAGE&&unread(batch[PAGE])){
+          // An older incoming post may be hidden behind many outgoing ones.
+          let first=supabase.from("direct_messages").select("id").eq("chat_id",existing.id).eq("sender_id",otherId);
+          if(stamp!==null)first=first.gt("created_at",stamp);
+          const {data,error}=await first.order("created_at",{ascending:true}).order("id",{ascending:true})
+            .abortSignal(initialAbort.signal).limit(1);
+          if(!active)return;
+          if(error||!Array.isArray(data))throw error??new Error("dm_boundary");
+          entry=data[0]?.id;
+        }else{
+          entry=[...newest].reverse().find(m=>m.sender_id===otherId&&unread(m))?.id;
+        }
+        while(entry&&batch.length>PAGE&&newest.length<PAGE*3&&!newest.some(m=>m.id===entry)){
+          batch=await readDirectPage(existing.id,initialAbort.signal,newest.at(-1));
+          if(!active)return;
+          newest.push(...batch.slice(0,PAGE));
+        }
+      }
+      jumpToBoundary.current=!!entry;
+      setBoundary(entry);
       setChatId(existing.id);
-      setMore(m.length>PAGE);
-      setMsgs(m.slice(0,PAGE).reverse() as Message[]);
+      setMore(batch.length>PAGE);
+      setMsgs(newest.reverse());
       setBusy(false);
 
       })());
@@ -325,7 +360,8 @@ const DirectChatScope = () => {
     };
   }, [chatId, userId, otherId]);
 
-  const loadOlder=async()=>{
+  const earlierUnread=!!(more&&boundary&&!msgs.some(m=>m.id===boundary));
+  const loadOlder=async(seek=false)=>{
     const first=msgs[0];
     if(!first||!chatId||pageFlight.current||!more)return;
     const controller=new AbortController();
@@ -333,13 +369,10 @@ const DirectChatScope = () => {
     setPaging(true);
     setPageFailed(false);
     try {
-      const {data,error}=await waitForManualPlayerResponse(supabase.from("direct_messages").select("*").eq("chat_id",chatId)
-        .or(olderFilter(first))
-        .order("created_at",{ascending:false}).order("id",{ascending:false})
-        .abortSignal(controller.signal).limit(PAGE+1));
+      const data=await waitForManualPlayerResponse(readDirectPage(chatId,controller.signal,first));
       if(controller.signal.aborted)return;
-      if(error || !Array.isArray(data) || data.some(m => m.chat_id !== chatId)) throw error;
       const rows=data.slice(0,PAGE).reverse();
+      jumpToBoundary.current=seek&&rows.length>0;
       const el=scrollRef.current;
       if(el){
         const top=el.getBoundingClientRect().top;
@@ -385,6 +418,15 @@ const DirectChatScope = () => {
     anchor.current=null;
     const changed=latest?.id!==lastDisplayed.current;
     lastDisplayed.current=latest?.id;
+    if(jumpToBoundary.current&&boundary){
+      jumpToBoundary.current=false;
+      const mark=el.querySelector<HTMLElement>("[data-unread-start]");
+      if(mark||earlierUnread){
+        el.scrollTop=mark?el.scrollTop+mark.getBoundingClientRect().top-el.getBoundingClientRect().top:0;
+        follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<32;
+        return;
+      }
+    }
     if(before && el.contains(before.row)){
       el.scrollTop+=before.row.getBoundingClientRect().top-el.getBoundingClientRect().top-before.offset;
     }
@@ -392,23 +434,40 @@ const DirectChatScope = () => {
       if(follow.current&&!before)jumpToLatest();
       else setUnseen(true);
     }
-  },[msgs,busy,userId,latest]);
+  },[msgs,busy,userId,latest,boundary,earlierUnread]);
 
   useEffect(()=>{
     const el=scrollRef.current;
     const photo=incoming?.kind==="image";
     const end=photo ? incomingImage : incomingTime.current;
-    if (photo && (!incomingImage || incomingImage.closest<HTMLElement>("[data-find-id]")?.dataset.findId!==incoming?.id)) return;
-    if(disconnected||sync!=="ready"||!el||!end||!chatId||!incoming||!userId||!otherId||typeof IntersectionObserver==="undefined")return;
+    if(earlierUnread||disconnected||sync!=="ready"||!el||!chatId||!incoming||!userId||!otherId||typeof IntersectionObserver==="undefined")return;
     const column=userId<otherId?"user_a_last_read_at":"user_b_last_read_at";
     const time=incoming.created_at;
     if (!Number.isFinite(Date.parse(time))) return;
-    return watchChatReceipt(el, end, !!photo,
-      () => current.current && !syncing.current,
-      signal => supabase.from("direct_chats").update(column==="user_a_last_read_at"
-        ? {user_a_last_read_at:time} : {user_b_last_read_at:time})
-        .eq("id",chatId).or(`${column}.is.null,${column}.lt.${time}`).abortSignal(signal));
-  },[busy,chatId,incoming,incomingImage,otherId,userId,sync,disconnected]);
+    const save=(stamp:string,signal:AbortSignal)=>supabase.from("direct_chats").update(column==="user_a_last_read_at"
+      ? {user_a_last_read_at:stamp} : {user_b_last_read_at:stamp})
+      .eq("id",chatId).or(`${column}.is.null,${column}.lt.${stamp}`).abortSignal(signal);
+    const ready=()=>current.current&&!syncing.current;
+    if(boundary)return watchVisibleReceipts(el,
+      stamp=>ready()&&(!confirmedThrough.current||compareTime(stamp,confirmedThrough.current)>0),
+      save,stamp=>{confirmedThrough.current=stamp});
+    if(!end||photo&&end.closest<HTMLElement>("[data-find-id]")?.dataset.findId!==incoming.id)return;
+    return watchChatReceipt(el,end,photo,ready,signal=>save(time,signal));
+  },[busy,chatId,incoming,incomingImage,otherId,userId,sync,disconnected,boundary,earlierUnread,msgs]);
+
+  // Only the last received row for an identical server timestamp can move that cursor.
+  const receipts=new Set<string>();
+  if(boundary){
+    let previous:string|undefined;
+    for(let i=msgs.length-1;i>=0;i--){
+      const m=msgs[i];
+      if(m.sender_id===otherId){
+        if(!previous||compareTime(previous,m.created_at)>0)receipts.add(m.id);
+        previous=m.created_at;
+      }
+      if(m.id===boundary)break;
+    }
+  }
 
   const acceptMessage = async(intent:DirectTextIntent,value:unknown)=>{
     const receipt=await matchDirectTextReceipt(intent,value);
@@ -583,9 +642,9 @@ const DirectChatScope = () => {
           follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<32;
           if(follow.current)setUnseen(false);
         }}>
-        {more&&<Button className="mx-auto flex h-auto min-h-11 whitespace-normal" variant="ghost" disabled={paging} onClick={loadOlder}>
+        {more&&<Button className="mx-auto flex h-auto min-h-11 whitespace-normal" variant="ghost" disabled={paging} onClick={()=>void loadOlder(earlierUnread)}>
           {paging&&<Loader2 className="size-4 animate-spin"/>}
-          {t(pageFailed?"directChat.retryOlder":"directChat.older")}
+          {t(pageFailed?"directChat.retryOlder":earlierUnread?"workChat.earlierUnread":"directChat.older")}
         </Button>}
         {msgs.length === 0 ? (
           <div className="text-center text-sm text-muted-foreground py-10">{t("directChat.noMessages")}</div>
@@ -593,15 +652,20 @@ const DirectChatScope = () => {
           const mine = m.sender_id === user.id;
           const isImage = m.kind === "image";
           return (
-            <div data-find-id={m.id} key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+            <div data-find-id={m.id} data-dm-photo={isImage&&receipts.has(m.id)?m.created_at:undefined} key={m.id} className={`flex flex-wrap ${mine ? "justify-end" : "justify-start"}`}>
+              {m.id===boundary&&!mine&&<div data-unread-start className="mb-3 flex basis-full items-center gap-3 py-2 text-center text-xs font-semibold text-foreground">
+                <span aria-hidden className="h-px flex-1 bg-primary"/>
+                {t("workChat.unreadStart")}
+                <span aria-hidden className="h-px flex-1 bg-primary"/>
+              </div>}
               <div className={`max-w-[82%] [overflow-wrap:anywhere] rounded-2xl ${isImage ? "p-1" : "px-3.5 py-2"} text-sm ${mine ? "bg-[#b81029] rounded-br-sm text-white" : "bg-muted dark:bg-[#302527] rounded-bl-sm"}`}>
                 {reply.quote(m)}
                 {isImage ? (
-                  <PrivateChatAttachment imageRef={m===incoming ? setIncomingImage : undefined} reference={m.content} scope={{kind:'dm',id:chatId??''}} type="image" name={t('directChat.noMsgImg')}/>
+                  <PrivateChatAttachment imageRef={!boundary&&m===incoming ? setIncomingImage : undefined} reference={m.content} scope={{kind:'dm',id:chatId??''}} type="image" name={t('directChat.noMsgImg')}/>
                 ) : (
                   <div className="whitespace-pre-wrap break-words">{m.content}</div>
                 )}
-                <div ref={m === incoming ? incomingTime : undefined} className={`text-[10px] mt-1 ${isImage ? "px-2 pb-1" : ""} ${mine ? "text-white/80" : "text-muted-foreground"}`}>
+                <div data-dm-receipt={!isImage&&receipts.has(m.id)?m.created_at:undefined} ref={m === incoming ? incomingTime : undefined} className={`text-[10px] mt-1 ${isImage ? "px-2 pb-1" : ""} ${mine ? "text-white/80" : "text-muted-foreground"}`}>
                   {new Date(m.created_at).toLocaleTimeString(timeLocale, { hour: "2-digit", minute: "2-digit" })}
                 </div>
               </div>

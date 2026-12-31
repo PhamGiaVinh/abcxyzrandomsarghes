@@ -13,7 +13,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{
  rpc:h.rpc,
  storage:{from:()=>({upload:h.upload,getPublicUrl:(path:string)=>({data:{publicUrl:`https://test.invalid/${path}`}})})},
  from:(table:string)=>{let action='read',values:unknown;const filters:Record<string,string>={};const q={
-  select:()=>q,gte:(_:string,stamp:string)=>{filters.since=stamp;return q;},eq:(key:string,value:string)=>{filters[key]=value;return q;},order:(key:string,o:{ascending:boolean})=>{filters.order=(filters.order||"")+key+":"+o.ascending+";";return q;},or:(v:string)=>{filters.or=v;return q;},limit:(n:number)=>{filters.limit=String(n);return q;},abortSignal:(signal:AbortSignal)=>{initialSignals.push(signal);return q;},
+  select:()=>q,gt:(_:string,stamp:string)=>{filters.after=stamp;return q;},gte:(_:string,stamp:string)=>{filters.since=stamp;return q;},eq:(key:string,value:string)=>{filters[key]=value;return q;},order:(key:string,o:{ascending:boolean})=>{filters.order=(filters.order||"")+key+":"+o.ascending+";";return q;},or:(v:string)=>{filters.or=v;return q;},limit:(n:number)=>{filters.limit=String(n);return q;},abortSignal:(signal:AbortSignal)=>{initialSignals.push(signal);return q;},
   insert:(value:unknown)=>{action='insert';values=value;return q;},update:(v:unknown)=>{values=v;action='update';return q;},
   maybeSingle:()=>h.read(table,filters),single:()=>h.write(table,action,filters,values),
   then:(resolve:(value:unknown)=>unknown,reject:(error:unknown)=>unknown)=>Promise.resolve(action==='read'?h.read(table,filters):h.write(table,action,filters,values)).then(resolve,reject),
@@ -28,7 +28,7 @@ describe('DirectChat scope and read failures',()=>{
   sessionStorage.clear();
   initialSignals.length=0;
   Object.defineProperty(HTMLElement.prototype,'scrollTo',{configurable:true,value:vi.fn()});
-  h.actor='actor-a';h.session={access_token:'session-a'};h.realtime=null;h.status=null;h.recipient='person-a';h.read.mockReset().mockImplementation((table,filters)=>({data:table==='profiles'?{display_name:filters.user_id}:table==='direct_chats'?{id:'chat-a'}:[{id:'message-a',sender_id:'person-a',kind:'text',content:'PRIVATE OLD MESSAGE',created_at:'2026-10-18T00:00:00Z'}],error:null}));
+  h.actor='actor-a';h.session={access_token:'session-a'};h.realtime=null;h.status=null;h.recipient='person-a';h.read.mockReset().mockImplementation((table,filters)=>({data:table==='profiles'?{display_name:filters.user_id}:table==='direct_chats'?{id:'chat-a'}:[{chat_id:'chat-a',id:'message-a',sender_id:'person-a',kind:'text',content:'PRIVATE OLD MESSAGE',created_at:'2026-10-18T00:00:00Z'}],error:null}));
   h.write.mockReset().mockResolvedValue({data:null,error:null});h.error.mockReset();h.nav.mockReset();
   h.upload.mockReset().mockResolvedValue({data:null,error:null});
  });
@@ -271,6 +271,80 @@ describe('DirectChat scope and read failures',()=>{
   await act(async()=>pending.resolve({data:[row(9)]}));
   expect(screen.queryByText('Resume 9')).toBeNull();
  });
+ describe('entry at the personal read cursor',()=>{
+  function scenario(total:number,seen:number|null){
+   const rows=Array.from({length:total},(_,i)=>({...row(i+1),created_at:'2026-10-18T00:00:00.'+String(i+1).padStart(6,'0')+'Z'}));
+   const normal=h.read.getMockImplementation()!;
+   h.read.mockImplementation((table,f)=>{
+    if(table==='direct_chats')return {data:{id:'chat-a',user_a_last_read_at:seen?rows[seen-1].created_at:null,user_b_last_read_at:rows.at(-1)!.created_at}};
+    if(table!=='direct_messages')return normal(table,f);
+    const before=f.or?.split('id.lt.')[1]?.split(')')[0];
+    const list=rows.filter(m=>(!f.sender_id||m.sender_id===f.sender_id)&&(!f.after||m.created_at>f.after)&&(!before||m.id<before));
+    if(f.order==='created_at:false;id:false;')list.reverse();
+    return {data:list.slice(0,+f.limit)};
+   });
+   return rows;
+  }
+  const mountChat=()=>render(<MemoryRouter><DirectChat/></MemoryRouter>);
+  it('opens 501 messages at the first incoming after the actor cursor, including sub-millisecond differences',async()=>{
+   const rows=scenario(501,376);rows[376].sender_id='actor-a';
+   mountChat();await screen.findByText('Resume 501');
+   expect((await screen.findByText('workChat.unreadStart')).closest('[data-find-id]')).toHaveAttribute('data-find-id',rows[377].id);
+   expect(h.read).toHaveBeenCalledWith('direct_messages',expect.objectContaining({chat_id:'chat-a',sender_id:'person-a',after:rows[375].created_at,limit:'1'}));
+   expect(h.write).not.toHaveBeenCalled();
+  });
+  it('limits automatic history to three pages and continues on demand',async()=>{
+   scenario(201,null);mountChat();
+   const earlier=await screen.findByText('Resume 22');
+   expect(earlier).toBeVisible();
+   expect(screen.queryByText('Resume 21')).toBeNull();
+   expect(h.write).not.toHaveBeenCalled();
+   fireEvent.click(screen.getByText('workChat.earlierUnread'));
+   expect((await screen.findByText('workChat.unreadStart')).closest('[data-find-id]')).toHaveAttribute('data-find-id',row(1).id);
+  });
+  it('does not open at the other participant’s cursor when signed in as user B',async()=>{
+   h.actor='new-scope';h.recipient='actor-a';
+   const rows=scenario(61,null);rows.forEach(r=>r.sender_id='actor-a');
+   mountChat();await screen.findByText('Resume 61');
+   expect(screen.queryByText('workChat.unreadStart')).toBeNull();
+   expect(h.read.mock.calls.filter(([n])=>n==='direct_messages')).toHaveLength(1);
+  });
+  it('advances only through a loaded visible photo, then sends one receipt for the last visible text',async()=>{
+   const rows=scenario(4,1);rows[1].kind='image';rows[1].content='https://test.invalid/photo.jpg';
+   const watchers=new Map<Element,(events:Partial<IntersectionObserverEntry>[])=>void>();
+   vi.stubGlobal('IntersectionObserver',class {
+    constructor(private callback:(events:Partial<IntersectionObserverEntry>[])=>void){}
+    observe(node:Element){watchers.set(node,this.callback)}
+    disconnect(){}
+   });
+   try{
+    mountChat();await screen.findByText('Resume 4');
+    const image=document.querySelector('img[loading=lazy]')!;
+    expect(image).toBeTruthy();expect(watchers.has(image)).toBe(false);
+    fireEvent.load(image);await waitFor(()=>expect(watchers.has(image)).toBe(true));
+    const show=(target:Element)=>({target,isIntersecting:true,intersectionRatio:0.8});
+    const first=watchers.get(image)!;
+    act(()=>first([show(image)]));
+    await waitFor(()=>expect(watchers.get(image)).not.toBe(first));
+    act(()=>watchers.get(image)!([show(image)]));
+    await waitFor(()=>expect(h.write).toHaveBeenCalledTimes(1));
+    const texts=Array.from(document.querySelectorAll('[data-dm-receipt]')).filter(el=>el.tagName!=='IMG');
+    expect(texts).toHaveLength(2);
+    const end=texts[1];
+    act(()=>first(texts.map(show)));
+    await waitFor(()=>expect(watchers.get(end)).not.toBe(first));
+    act(()=>watchers.get(end)!([show(end)]));
+    await waitFor(()=>expect(h.write).toHaveBeenCalledTimes(2));
+    expect(h.write.mock.calls.map(c=>c[3].user_a_last_read_at)).toEqual([rows[1].created_at,rows[3].created_at]);
+   }finally{vi.unstubAllGlobals()}
+  });
+  it('does not acknowledge a partial timestamp group as fully seen',async()=>{
+   const rows=scenario(4,1);rows[2].created_at=rows[1].created_at;
+   mountChat();await screen.findByText('Resume 4');
+   expect(screen.getByText('Resume 2').closest('[data-find-id]')!.querySelector('[data-dm-receipt]')).toBeNull();
+   expect(screen.getByText('Resume 3').closest('[data-find-id]')!.querySelector('[data-dm-receipt]')).toBeTruthy();
+  });
+ });
  it('follows a reply from message 501 to the first tied message using the chat history cursor',async()=>{
   const previous=FEATURES.chatReplies;
   Object.assign(FEATURES,{chatReplies:true});
@@ -415,7 +489,7 @@ it('waits for the incoming photo itself before observing a read receipt',async()
   const normal=h.read.getMockImplementation()!;
   const time='2026-10-18T00:00:00Z';
   h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters):{data:[
-    {id:'incoming-photo',sender_id:'person-a',created_at:time,kind:'image',content:'https://test.invalid/demo.jpg'},
+    {chat_id:'chat-a',id:'incoming-photo',sender_id:'person-a',created_at:time,kind:'image',content:'https://test.invalid/demo.jpg'},
   ]});
   const observe=vi.fn();
   let notify!:(rows:{isIntersecting:boolean;intersectionRatio:number}[])=>void;
@@ -443,8 +517,8 @@ it('observes the incoming timestamp even when another device has already replied
   const normal=h.read.getMockImplementation()!;
   const time='2026-10-18T00:00:00Z';
   h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters):{data:[
-    {id:'reply',kind:'text',sender_id:'actor-a',content:'My reply',created_at:'2026-10-18T00:01:00Z'},
-    {id:'incoming',kind:'text',sender_id:'person-a',content:'Peer question',created_at:time},
+    {chat_id:'chat-a',id:'reply',kind:'text',sender_id:'actor-a',content:'My reply',created_at:'2026-10-18T00:01:00Z'},
+    {chat_id:'chat-a',id:'incoming',kind:'text',sender_id:'person-a',content:'Peer question',created_at:time},
   ]});
   let notify!: (entries:{isIntersecting:boolean;intersectionRatio:number}[])=>void;
   let target:Element|undefined;
@@ -474,7 +548,7 @@ it('observes the incoming timestamp even when another device has already replied
  it('does not advance read receipts for an outgoing-only page',async()=>{
   const normal=h.read.getMockImplementation()!;
   h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters):{data:[
-    {id:'reply',kind:'text',sender_id:'actor-a',content:'Only reply',created_at:'2026-10-18T00:01:00Z'},
+    {chat_id:'chat-a',id:'reply',kind:'text',sender_id:'actor-a',content:'Only reply',created_at:'2026-10-18T00:01:00Z'},
   ]});
   const observe=vi.fn();
   vi.stubGlobal('IntersectionObserver',class {observe=observe;disconnect(){}});
