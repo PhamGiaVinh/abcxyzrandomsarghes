@@ -10529,6 +10529,12 @@
       "filename": "20270129004866_task_recipient_identity_v1.sql",
       "sha256": "99743f9ba856857adda03b91705533fa3aa563d175527c70c9c07f0c31ef5e98",
       "domain": "task-history-identity"
+    },
+    {
+      "version": "20270129004867",
+      "filename": "20270129004867_work_unread_boundary_v1.sql",
+      "sha256": "9cedbc86e67ec9891079242a87d87bde537343f6152088761e63311b27a840c5",
+      "domain": "work-unread-boundary"
     }
   ],
   "floorActiveAllowlist": [
