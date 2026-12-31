@@ -237,6 +237,8 @@
   "20270130000074_assistant_tour_expense_chain.sql": "9fe9f001d546ef38bed73c24fec7ba6ada85e72c47a8f5d0514aa033024f8efb",
   "20270130000075_assistant_daily_zone.sql": "2a099888c37e91d73e680ce17c3c82c39a3bed0ffd9f0ea26e69de45f96f5ee2",
   "20270130000076_assistant_shift_rest.sql": "08f0d5088804118115138e7a7ed90f4924f2eac11bf185b8d6de82162162cfd7",
+  "20270130000077_assistant_sold_out.sql": "7871d8e1638ab94fea3c0eb9437d5d3614dac5a054da0c0ffb01695ed9a9be85",
+  "20270130000078_assistant_draft_help.sql": "d98dda60da3abdf8843cca522ddf411dbf5fba728a0064a3a0327df660adf4c5",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -312,5 +314,7 @@
   "ROLLBACK_20270130000073_assistant_tour_prior_expense.sql": "3622f2246ed974f4a36bb711e08e5d578ec37d43663ab9cb7a912b87874bdf62",
   "ROLLBACK_20270130000074_assistant_tour_expense_chain.sql": "f6dff46c304b575c4bae31fa6067396afb8c125d45f8afd203f697e2a1648e6b",
   "ROLLBACK_20270130000075_assistant_daily_zone.sql": "b85dcd19b7206f9248ad138c9ccff08dc4f2c2674e058f05ebe31beac5c73a98",
-  "ROLLBACK_20270130000076_assistant_shift_rest.sql": "cef79baf7c9c647a4354a6f12b3b29eb9fab55b1f33417fdd163908b22256170"
+  "ROLLBACK_20270130000076_assistant_shift_rest.sql": "cef79baf7c9c647a4354a6f12b3b29eb9fab55b1f33417fdd163908b22256170",
+  "ROLLBACK_20270130000077_assistant_sold_out.sql": "8566145774122f121c1615ee4955a5ddba5d62a69ac21682bdffe806484e6cc5",
+  "ROLLBACK_20270130000078_assistant_draft_help.sql": "cf1fc954e37752bce9c0d020e37c1d9bdc489452a4b91755b1e6bf162e1e73a9"
 }

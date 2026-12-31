@@ -39,15 +39,18 @@ const sql = (query, db = "vp_ai_00") => run("psql", [
   "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,
   "-U", clusterOwner, "-d", db,
 ], query, true);
-function loadJourney() {
+function scopedJourneyFixture(file) {
   // The isolated schema has no Cashier or F&B RPCs. Install the journey
   // portion of 043 before 050 wraps it, then 081 updates only the inner writer.
   const scope = readFileSync(join(root,"supabase/pending-migrations/20270129000043_assistant_bundle_confirmation_scope.sql"),"utf8");
   const end = scope.indexOf("ALTER FUNCTION public.assistant_register_confirm(");
-  const setup = readFileSync(join(root,"tests/assistant/journey.pg17.sql"),"utf8");
+  const setup = readFileSync(join(root,"tests/assistant",file),"utf8");
   const boundary = "-- Install journey confirmation scope here.";
   if (end < 0 || setup.split(boundary).length !== 2) throw Error("missing journey wrapper boundary");
-  const output = sql(setup.replace(boundary, () => scope.slice(0,end) + "COMMIT;"));
+  return setup.replace(boundary, () => scope.slice(0,end) + "COMMIT;");
+}
+function loadJourney() {
+  const output = sql(scopedJourneyFixture("journey.pg17.sql"));
   const records = {};
   for (const line of output.split(/\r?\n/)) {
     if (line.startsWith("JOURNEY=")) Object.assign(records, JSON.parse(line.slice(8)));
@@ -145,12 +148,20 @@ try {
       native("native_baseline");
       console.log("PASS native Tournament, Cashier, Floor, Dealer Swing, F&B, reentry access and intent conflicts before assistant migrations");
       const all = [...selected, ...next];
-      const rest=all.at(-1);
+      const journeyChanges=all.slice(-2);
+      if(journeyChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql") throw Error("Unexpected journey migrations");
+      const rest=all.at(-3);
       if(rest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
-      sql(all.slice(0,-1).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
+      sql(all.slice(0,-3).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
       const reader=()=>sql("SELECT pg_get_functiondef('public.assistant_shift_review_state(uuid,date)'::regprocedure)",db);
       const priorReader=reader();
       sql("\\i supabase/pending-migrations/"+rest,db);
+      // Git on Windows can check out the baseline SQL with CRLF.
+      const journeyDefinitions=()=>sql("SELECT replace(pg_get_functiondef(oid),chr(13)||chr(10),chr(10)),proacl,proowner FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('assistant_journey_confirm_item','assistant_request_journey_help') ORDER BY proname",db);
+      const priorJourney=journeyDefinitions();
+      for(const file of journeyChanges) sql("\\i supabase/pending-migrations/"+file,db);
+      if(sql("SELECT bool_or(has_function_privilege(r,'public.assistant_journey_confirm_item(uuid,bigint,bigint,uuid)','EXECUTE')) FROM unnest(ARRAY['authenticated','anon','service_role']) r",db).trim()!=="f")
+        throw Error("Unexpected direct confirmation grant");
       if(sql("SELECT bool_or(has_function_privilege(r,'public.assistant_shift_review_before_rest(uuid,date)','EXECUTE')) FROM unnest(ARRAY['authenticated','anon','service_role']) r",db).trim()!=="f")
         throw Error("Unexpected direct reader grant");
       const { withAssistantLocks } = await import("./assistant-locks.mjs");
@@ -166,6 +177,9 @@ try {
       const draft = await automaticShift(root,day,previous);
       console.log(sql("SET fixture.shift='" + JSON.stringify(draft).replaceAll("'","''") +
         "';\n\\i tests/assistant/archived-shifts.pg17.sql",db).trim());
+      for(const file of journeyChanges.toReversed()) sql("\\i supabase/pending-migrations/ROLLBACK_"+file,db);
+      if(journeyDefinitions()!==priorJourney) throw Error("Journey rollback drift");
+      console.log("PASS journey confirmation and help definitions, owners and grants restored");
       sql("\\i supabase/pending-migrations/ROLLBACK_"+rest,db);
       if(reader()!==priorReader || sql("SELECT has_function_privilege('authenticated','public.assistant_shift_review_state(uuid,date)','EXECUTE') AND to_regprocedure('public.assistant_shift_review_before_rest(uuid,date)') IS NULL",db).trim()!=="t")
         throw Error("Review reader rollback drift");
@@ -193,6 +207,8 @@ try {
       if (!ownerTiming && !reminderMode && !ownerMargin && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const journeyChanges=next.splice(-2);
+      if(journeyChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql") throw Error("Unexpected journey migrations");
       const shiftRest=next.pop();
       if(shiftRest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
       const dailyZone=next.pop();
@@ -454,6 +470,7 @@ try {
       if(!ownerTiming){
         applyZone();
         sql("\\i supabase/pending-migrations/"+shiftRest,db);
+        for(const file of journeyChanges) sql("\\i supabase/pending-migrations/"+file,db);
       }
       const rollbackZone=()=>{
         sql("\\i supabase/pending-migrations/ROLLBACK_"+dailyZone,db);
@@ -466,6 +483,7 @@ try {
           throw Error("Daily zone rollback drift");
       };
       const stopRecovery = () => {
+        for(const file of journeyChanges.toReversed()) sql("\\i supabase/pending-migrations/ROLLBACK_"+file,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_"+shiftRest,db);
         rollbackZone();
         sql("\\i supabase/pending-migrations/ROLLBACK_" + expenseChain,db);
@@ -988,7 +1006,7 @@ RESET ROLE;
   } else if (process.argv[2] === "--registration-digest") {
     console.log(sql(String.raw`\i tests/assistant/registration-digest.pg17.sql`));
   } else if (process.argv[2] === "--journey-help-http") {
-    console.log(sql(String.raw`\i tests/assistant/journey-help-http.pg17.sql
+    console.log(sql(scopedJourneyFixture("journey-help-http.pg17.sql")+String.raw`
 \i tests/assistant/staff-authorize.pg17.sql`));
     const tripHelp=sql("SELECT id FROM public.assistant_journeys WHERE request_id=99").trim();
     if(!/^[a-f0-9-]{36}$/.test(tripHelp)) throw Error("missing journey");
@@ -1423,6 +1441,8 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
       const {registrationLinkRace}=await import("./registration-link-race.mjs");
       await registrationLinkRace({sql,root,env,password,port});
     } else if(["--food-http","--keep-bundle-http","--ticket-http","--service-http","--trip-http","--trip-loss-http","--trip-switch-http"].includes(process.argv[2])){
+      if (process.argv[2] === "--trip-loss-http") sql(String.raw`\i supabase/pending-migrations/20270129000081_assistant_split_room_guard.sql
+\i supabase/pending-migrations/20270130000077_assistant_sold_out.sql`);
       const food=sql("SELECT upper(reference_code) FROM public.tournament_registrations WHERE status='confirmed' AND club_id='92000000-0000-4000-8000-000000000001';").trim();
       if(!/^VINREG[A-Z0-9]{8}$/.test(food)) throw Error("missing test registration");
       const {httpFixture}=await import("./http-fixture.mjs");

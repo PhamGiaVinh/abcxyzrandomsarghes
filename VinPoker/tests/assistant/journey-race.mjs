@@ -53,7 +53,7 @@ export async function raceJourneys({ sql, port, env, password }) {
   assert.deepEqual(JSON.parse(sql(cmd("cancel",a.read().id))),a.read());
   assert.equal(a.read().status, "CONFIRMED");
   assert.equal(a.read().confirmed_total, 1081);
-  assert.equal(b.read().status, "NEEDS_REVIEW");
+  assert.equal(b.read().status, "DRAFT");
   assert.equal(b.read().confirmed_total, 0);
   assert.deepEqual(JSON.parse(sql(first)), a.read());
   assert.deepEqual(JSON.parse(sql(second)), b.read());
@@ -62,9 +62,10 @@ export async function raceJourneys({ sql, port, env, password }) {
   assert.deepEqual(sold,[2,2,2]);
   for (const [receipt,state] of [[a.read(),"CONFIRMED"],[b.read(),"NEEDS_REVIEW"]]) {
     const original=JSON.parse(sql(`SELECT quote FROM public.assistant_journeys WHERE id='${receipt.id}';`));
-    assert.deepEqual(receipt.orders,original.orders.map(item=>({...item,status:state})));
+    assert.deepEqual(receipt.orders,original.orders.map(item=>({...item,status:state,...(state==="CONFIRMED"?{}:{reason:"SOLD_OUT"})})));
   }
   sql(`UPDATE public.assistant_inventory SET capacity=3 WHERE club_id=${club};`);
+  assert.deepEqual(JSON.parse(sql(second)), b.read());
   const extra=quote(82,105);
   const [winner,late]=await overlap(cmd("confirm",extra,82),cmd("cancel",extra,82));
   assert.equal(winner.read().status,"CONFIRMED");

@@ -18,6 +18,7 @@ CREATE TABLE public.assistant_fnb_quotes(id uuid PRIMARY KEY);
 \i supabase/pending-migrations/20270129000050_assistant_service_receipts.sql
 \i supabase/pending-migrations/20270129000080_assistant_room_continuity.sql
 \i supabase/pending-migrations/20270129000081_assistant_split_room_guard.sql
+\i supabase/pending-migrations/20270130000077_assistant_sold_out.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';
@@ -96,7 +97,8 @@ BEGIN
  IF r->>'status' IS DISTINCT FROM 'PARTIALLY_CONFIRMED' OR r->>'confirmed_total' IS DISTINCT FROM '1000'
  OR public.assistant_journey_confirm(a,411,81,j) IS DISTINCT FROM r THEN RAISE EXCEPTION 'partial %',r; END IF;
  IF r->'orders' IS DISTINCT FROM (SELECT jsonb_agg(o||jsonb_build_object('status',
-   CASE o->>'kind' WHEN 'room' THEN 'CONFIRMED' ELSE 'NEEDS_REVIEW' END) ORDER BY n)
+   CASE o->>'kind' WHEN 'room' THEN 'CONFIRMED' ELSE 'NEEDS_REVIEW' END)||
+   CASE WHEN o->>'kind'='ride' THEN '{"reason":"SOLD_OUT"}'::jsonb ELSE '{}'::jsonb END ORDER BY n)
    FROM jsonb_array_elements(q->'orders') WITH ORDINALITY AS lines(o,n))
  THEN RAISE EXCEPTION 'T238 item ID, quoted detail or outcome changed'; END IF;
  actual:=public.assistant_journey_options(a,411,81,sent);
@@ -115,7 +117,7 @@ BEGIN
  UPDATE public.assistant_inventory SET price=501 WHERE id=ids[3];
  actual:=public.assistant_journey_confirm(a,411,81,j);
  IF actual->>'status' IS DISTINCT FROM 'NEEDS_REVIEW' OR actual->>'confirmed_total' IS DISTINCT FROM '0'
- OR (SELECT sum(reserved) FROM public.assistant_inventory)<>3 THEN RAISE EXCEPTION 'repriced room'; END IF;
+ OR (SELECT sum(reserved) FROM public.assistant_inventory)<>3 OR (actual#>'{orders,0}') ? 'reason' THEN RAISE EXCEPTION 'repriced room'; END IF;
  checks:=checks||jsonb_build_object('T241',actual->'status');
  q:=public.assistant_journey_quote(a,411,81,5,sent,ids);
  j:=(q->>'id')::uuid;

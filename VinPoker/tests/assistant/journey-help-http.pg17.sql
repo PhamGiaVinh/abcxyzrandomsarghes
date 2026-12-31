@@ -1,5 +1,9 @@
 \i tests/assistant/journey-help.pg17.sql
 \i supabase/pending-migrations/20270129000026_assistant_journey_status.sql
+-- Install journey confirmation scope here.
+\i supabase/pending-migrations/20270129000081_assistant_split_room_guard.sql
+\i supabase/pending-migrations/20270130000077_assistant_sold_out.sql
+\i supabase/pending-migrations/20270130000078_assistant_draft_help.sql
 RESET ROLE;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; j uuid;
@@ -49,8 +53,8 @@ BEGIN
  SELECT (public.assistant_journey_quote(a,111,81,101,sent,array_agg(id))->>'id')::uuid
  INTO j FROM public.assistant_inventory WHERE club_id=a AND kind='ride';
  UPDATE public.assistant_inventory SET capacity=0 WHERE club_id=a AND kind='ride';
- IF public.assistant_journey_confirm(a,111,81,j)->>'status' IS DISTINCT FROM 'NEEDS_REVIEW'
- THEN RAISE EXCEPTION 'expected review'; END IF;
+ IF public.assistant_journey_confirm(a,111,81,j)->>'status' IS DISTINCT FROM 'DRAFT'
+ THEN RAISE EXCEPTION 'expected draft'; END IF;
  SET LOCAL ROLE service_role;
  IF public.assistant_request_journey_help(a,111,81,j,301,404,101,sent,'vi')
  THEN RAISE EXCEPTION 'old consent accepted'; END IF;

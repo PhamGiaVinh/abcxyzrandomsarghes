@@ -106,6 +106,15 @@ export function verifyOrderTerms(quoted: QuotedOrder[], actual?: QuotedOrder[]) 
   }
 }
 
+const soldOut = {
+  vi: "Hết chỗ. Dùng /book để chọn lại riêng dịch vụ này.",
+  en: "Sold out. Use /book to replace only this service.",
+  ja: "満席・満室です。/book でこのサービスだけ選び直してください。",
+  ko: "예약이 마감되었습니다. /book 에서 이 서비스만 다시 선택하세요.",
+  th: "เต็มแล้ว ใช้ /book เพื่อเลือกใหม่เฉพาะบริการนี้",
+  "zh-CN": "已满。请用 /book 仅重新选择此项服务。",
+};
+
 export function receipt(value: unknown, id: string, code: string) {
   const c = words[language(code)], v = value as Record<string, unknown>;
   if (!v || v.id !== id) return [c[5]];
@@ -129,7 +138,7 @@ export function receipt(value: unknown, id: string, code: string) {
     v.currency !== "VND" || !Array.isArray(v.orders) || !v.orders.length ||
     v.orders.length > 32
   ) return [c[5]];
-  let amount = 0, booked = 0, released = 0;
+  let amount = 0, booked = 0, released = 0, unavailable = 0;
   const lines: string[] = [], ids = new Set<string>();
   const seen = new Set<string>();
   for (const o of v.orders) {
@@ -139,6 +148,10 @@ export function receipt(value: unknown, id: string, code: string) {
       /[\r\n]/.test(o.label) || !validOrderSlots(o, seen)
     ) return [c[5]];
     ids.add(o.id);
+    if ("reason" in o) {
+      if (o.reason !== "SOLD_OUT" || o.status !== "NEEDS_REVIEW") return [c[5]];
+      unavailable++;
+    }
     if (o.status === "CONFIRMED") {
       amount += o.price;
       booked++;
@@ -151,7 +164,7 @@ export function receipt(value: unknown, id: string, code: string) {
     }
     if (o.cancellation === "CANCELLED") released += o.price;
     lines.push(
-      o.label + " · " + (change ?? c[o.status === "CONFIRMED" ? 2 : 3]) + "\n" +
+      o.label + " · " + (o.reason === "SOLD_OUT" ? soldOut[language(code)] : change ?? c[o.status === "CONFIRMED" ? 2 : 3]) + "\n" +
         o.id + "\n" + o.slots.map((s: { start: number }) => time(s.start)).join(" · ") +
         (o.status === "CONFIRMED" && !change
           ? "\n/cancelservice " + o.id
@@ -162,7 +175,7 @@ export function receipt(value: unknown, id: string, code: string) {
           : ""),
     );
   }
-  const status = booked === 0
+  const status = unavailable === lines.length ? "DRAFT" : booked === 0
     ? "NEEDS_REVIEW"
     : booked === lines.length
     ? "CONFIRMED"

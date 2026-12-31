@@ -77,7 +77,7 @@ export function helpLink(
   state?: unknown,
   code = "vi",
 ) {
-  return status === "PARTIALLY_CONFIRMED" || status === "NEEDS_REVIEW"
+  return status === "PARTIALLY_CONFIRMED" || status === "NEEDS_REVIEW" || status === "DRAFT"
     ? "\n/triphelp " + id +
       (state === "recorded"
         ? "\n" + keepCopy[language(code)][2]

@@ -10,6 +10,23 @@ const rideTerms = {
   kind: "ride", resource: crypto.randomUUID(),
   slots: [{ id: crypto.randomUUID(), start: 1893459600, price: 80 }],
 };
+Deno.test("only verified stock loss offers reselection, in all six languages", () => {
+  const id = crypto.randomUUID();
+  const ride = { ...rideTerms, id: crypto.randomUUID(), label: "Airport", price: 80,
+    status: "NEEDS_REVIEW", reason: "SOLD_OUT" };
+  const draft = { id, orders: [ride], status: "DRAFT", confirmed_total: 0, currency: "VND" };
+  for (const code of ["vi", "en", "ja", "ko", "th", "zh-CN"]) {
+    const lines = receipt(draft, id, code);
+    if (!lines[0].includes(ride.id) || !lines[0].includes("/book") || !lines[1]?.includes("0 VND")) {
+      throw Error(code);
+    }
+    for (const patch of [{ status: "NEEDS_REVIEW" }, { orders: [{ ...ride, reason: null }] },
+      { status: "CONFIRMED", confirmed_total: 80, orders: [{ ...ride, status: "CONFIRMED" }] }]) {
+      if (receipt({ ...draft, ...patch }, id, code).length !== 1) throw Error("conflict");
+    }
+  }
+});
+
 Deno.test("six locales, partial recovery and mismatched totals", () => {
   const id = crypto.randomUUID(),
     r = {

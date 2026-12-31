@@ -173,5 +173,5 @@ export function checkJourney(rows) {
   assert.deepEqual(race.stock,[2,2,2],"T270");
   // Either contender can win. Only one may take the final slots.
   assert.deepEqual(race.results.map(({status,total})=>[status,total]).sort(),
-    [["CONFIRMED",1081],["NEEDS_REVIEW",0]],"T270");
+    [["CONFIRMED",1081],["DRAFT",0]],"T270");
 }

@@ -65,7 +65,7 @@ if (Deno.args[0] === "--lost-edit") {
 if (Deno.args[0] === "--partial-replay") {
   const callback = JSON.parse(Deno.args[1]);
   await send(Number(Deno.args[2]), callback);
-  if (!text.includes("Twin · Đã đặt") || !text.includes("Airport · Cần nhân viên kiểm tra") ||
+  if (!text.includes("Twin · Đã đặt") || !text.includes("Airport · Hết chỗ. Dùng /book") ||
       !text.includes("1,001 VND") || text.includes("/arrival ")) throw Error("partial receipt");
   console.log(JSON.stringify(text));
   Deno.exit(0);

@@ -192,7 +192,7 @@ if (tripMode) {
     }
     if (
       !text.includes("VINREG") || !/Twin.* · Đã đặt/.test(text) ||
-      !/Airport TEST.* · Cần nhân viên kiểm tra/.test(text) ||
+      !/Airport TEST.* · Hết chỗ.*\/book/.test(text) ||
       text.includes("/arrival ")
     ) {
       throw Error("partial receipt " + text);

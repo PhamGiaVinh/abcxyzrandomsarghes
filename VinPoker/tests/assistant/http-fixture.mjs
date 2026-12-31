@@ -633,7 +633,7 @@ export async function httpFixture(
           const original=receipt(), partial=JSON.parse(original);
           if(partial.status!=="PARTIALLY_CONFIRMED" || partial.registration.status!=="pending" ||
              partial.services.confirmed_total!==1000 || partial.services.orders.length!==2 ||
-             !partial.services.orders.some(o=>o.kind==="ride" && o.status==="NEEDS_REVIEW")) throw Error("ride loss");
+             !partial.services.orders.some(o=>o.kind==="ride" && o.status==="NEEDS_REVIEW" && o.reason==="SOLD_OUT")) throw Error("ride loss");
           sql(`INSERT INTO public.assistant_inventory(club_id,resource,kind,label,starts_at,capacity,price)
             SELECT club_id,gen_random_uuid(),'ride','Later TEST',now()+interval '25 hours',1,95
             FROM public.assistant_inventory WHERE kind='ride'`);
