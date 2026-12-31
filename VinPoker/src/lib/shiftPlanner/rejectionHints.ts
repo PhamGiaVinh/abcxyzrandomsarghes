@@ -27,7 +27,7 @@ export const REJECTION_HINTS: Record<RejectionReason, string> = {
   marked_unavailable: "Dealer báo bận khung này — chọn khung khác hoặc người khác.",
   missing_required_skill: "Chọn dealer có kỹ năng phù hợp, hoặc bỏ yêu cầu kỹ năng ở Quản lý ca.",
   exceeds_weekly_max_hours: "Dealer sắp vượt giờ/tuần — chọn người còn quỹ giờ.",
-  insufficient_rest: "Chọn dealer khác hoặc khung ca bắt đầu muộn hơn.",
+  insufficient_rest: "Chọn dealer khác hoặc đổi khung giờ để đủ thời gian nghỉ giữa các ca.",
   needs_lead: "Chọn dealer Lead/Senior (hạng A), hoặc tắt yêu cầu Lead ở Quản lý ca.",
   inactive: "Dealer đang tắt hoạt động — bật lại ở Quản lý Dealer nếu cần.",
 };
