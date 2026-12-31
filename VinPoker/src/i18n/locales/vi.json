@@ -274,6 +274,8 @@
     "matched": "Đã đối soát két",
     "outstanding": "Chờ đối soát két",
     "legacy": "Phiếu tiền mặt chưa rõ nguồn, chưa cộng vào hai quỹ",
+    "missingReference": "Nhập mã phiếu xuất két.",
+    "amountMismatch": "Số tiền không khớp. Kiểm tra lại phiếu xuất két.",
     "unknown": "Chưa xác nhận. Kiểm tra số tiền và lịch sử trước khi thử lại.",
     "error": "Chưa xác minh được dữ liệu.",
     "loading": "Đang kiểm tra chứng từ…",

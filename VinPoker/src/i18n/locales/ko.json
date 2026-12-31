@@ -274,6 +274,8 @@
     "matched": "대사 완료",
     "outstanding": "대사 대기",
     "legacy": "출처 미확인 현금 전표는 합계 제외",
+    "missingReference": "출금 전표 번호를 입력해 주세요.",
+    "amountMismatch": "금액이 일치하지 않습니다. 출금 전표를 확인해 주세요.",
     "unknown": "금액과 기록을 확인하세요.",
     "error": "자료 확인 불가",
     "loading": "전표 확인 중…",

@@ -41,3 +41,26 @@ it('does not show the matching form to an accountant',async()=>{
  await screen.findByText('ptCash.matched');
  expect(screen.queryByText('ptCash.match')).toBeNull();
 });
+
+it('keeps local validation beside the receipt and reserves unknown for an unconfirmed request',async()=>{
+ render(<PtCashSources club={club} actor={actor}/>);
+ const submit=await screen.findByText('ptCash.match');
+ const ref=screen.getByLabelText('ptCash.ref'),amount=screen.getByLabelText('ptCash.actual');
+ fireEvent.change(ref,{target:{value:'   '}});
+ fireEvent.change(amount,{target:{value:'119999'}});
+ fireEvent.click(submit);
+ expect(screen.getByRole('alert').textContent).toBe('ptCash.missingReference');
+ expect(document.activeElement).toBe(ref);
+ fireEvent.change(ref,{target:{value:'V-01'}});
+ fireEvent.click(submit);
+ expect(screen.getByRole('alert').textContent).toBe('ptCash.amountMismatch');
+ expect(document.activeElement).toBe(amount);
+ expect(amount.getAttribute('aria-invalid')).toBe('true');
+ expect(rpc).toHaveBeenCalledTimes(1);
+ fireEvent.change(amount,{target:{value:'120000'}});
+ expect(screen.queryByRole('alert')).toBeNull();
+ rpc.mockRejectedValueOnce(new Error('offline'));
+ fireEvent.click(submit);
+ await screen.findByText('ptCash.unknown');
+ expect(rpc.mock.calls.map(c=>c[0])).toEqual(['pt_cash_report_v1','pt_cash_match_v1','pt_cash_report_v1']);
+});

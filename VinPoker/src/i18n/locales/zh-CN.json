@@ -274,6 +274,8 @@
     "matched": "金库已核对",
     "outstanding": "金库待核对",
     "legacy": "未分类现金凭证未计入总额",
+    "missingReference": "请输入金库出款凭证编号。",
+    "amountMismatch": "金额不符，请核对金库出款凭证。",
     "unknown": "未确认，请检查金额和记录。",
     "error": "数据未确认",
     "loading": "正在核对凭证…",
