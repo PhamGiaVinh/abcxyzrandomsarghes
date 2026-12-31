@@ -130,7 +130,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const group = ["backlog","seat-waiting"].includes(scenario) ? scenario : null;
+  const group = ["backlog","seat-waiting","case-open"].includes(scenario) ? scenario : null;
   const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
     : scoped) + (group ? "&supportGroup="+group : "");
@@ -389,7 +389,9 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     if(group) {
       const list=page.locator('details[open][data-morning="'+group+'"]');
       await list.locator("summary").waitFor();
-      const expected=local ? Object.entries(responses[0].data.registrations.seatCheck.states)
+      const expected=group==="case-open" ? Object.entries(responses[0].data.standaloneCases)
+        .filter(([,row])=>row.outcome==="open").map(([id])=>id)
+        :local ? Object.entries(responses[0].data.registrations.seatCheck.states)
         .filter(([,state])=>state==="waiting").map(([id])=>id)
         :group==="backlog"?[ticket]:[registrations[0],registrations[5]];
       if(local) assert.equal(expected.length,1);
@@ -1642,6 +1644,9 @@ async function checkRoute(directory, local) {
       return;
     }
     if (local?.seatRefresh && process.env.VINPOKER_TEST_SHORTCUTS==="1") {
+      assert.ok(local.aiPath);
+      for (const width of [390,820,1440]) await run(browser,width,root,
+        {...local,destination:local.aiPath},"owner","case-open");
       assert.ok(local.waitingPath);
       for (const width of [390,820,1440]) await run(browser,width,root,
         {...local,destination:local.waitingPath},"owner","seat-waiting");

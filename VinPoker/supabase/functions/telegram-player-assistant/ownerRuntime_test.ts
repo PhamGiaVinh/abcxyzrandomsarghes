@@ -852,7 +852,7 @@ Deno.test("independent requests use the frozen intake denominator, not votes or 
   };
   for (const patch of [{}, { intakeTotal: 155 }, { intakeOpen: null }, { intakeStaff: 30, intakeOpen: 7 },
     { intakeVerified: 120, intakeOpen: 7 }, { intakeUnknown: -1, intakeOpen: 9 }]) {
-    const { runtime, sends, enable } = fixture("ok", {
+    const { runtime, sends, buttons, enable } = fixture("ok", {
       opened: 30, closed: 26, waiting: 5, assigned: 3, verifiedCases: 119, resolved: 122,
       queue: { ...queue, ...patch },
     });
@@ -860,6 +860,11 @@ Deno.test("independent requests use the frozen intake denominator, not votes or 
     if (await runtime.dispatch() !== "accepted") throw Error("dispatch");
     const digest = sends[0];
     if (!digest.includes("Còn tồn lúc 06:00: 8")) throw Error("missing staff queue");
+    const action = JSON.stringify(buttons);
+    const eligible = Object.keys(patch).length === 0;
+    if (action.includes("Phía AI còn mở · 8") !== eligible ||
+        action.includes("&supportRevision=1&supportGroup=case-open#support-day") !== eligible)
+      throw Error("incorrect AI open shortcut");
     if (Object.keys(patch).length) {
       if (digest.includes("Yêu cầu độc lập qua Telegram: 156") ||
         digest.includes("Yêu cầu độc lập qua Telegram: 155")) throw Error("invalid cohort");

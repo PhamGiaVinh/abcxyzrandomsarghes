@@ -962,6 +962,7 @@ export async function httpFixture(
           END $$;
           COMMIT;`);
         await checkRoute(process.env.VINPOKER_OWNER_BUILD,{
+          aiPath:result.stdout.split(/\r?\n/).find(line=>line.startsWith("AI_PATH "))?.slice(8),
           waitingPath:result.stdout.split(/\r?\n/).find(line=>line.startsWith("WAITING_PATH "))?.slice(13),
           ...delivery,destination,seatRefresh:true,closeSession:()=>states(true),restoreSession:()=>states(false),
           read:async(method,payload,denied)=>{

@@ -345,6 +345,10 @@ export function createOwnerRuntime(
         url: link.replace("#support-day","&supportGroup=backlog#support-day") });
       if (seats.count > 0) actions.push({ text: "Chờ ghế · " + seats.count,
         url: link.replace("#support-day","&supportGroup=seat-waiting#support-day") });
+      // Keep AI requests separate from the staff ticket backlog, even when the counts agree.
+      const openAI = intake.length ? job.queue.intakeOpen : 0;
+      const aiRow = openAI > 0 ? [[{ text: "Phía AI còn mở · " + openAI,
+        url: link.replace("#support-day","&supportGroup=case-open#support-day") }]] : [];
       let message = null;
       if (enabled() && current()) {
         try {
@@ -360,7 +364,7 @@ export function createOwnerRuntime(
               protect_content: true,
               link_preview_options: { is_disabled: true },
               reply_markup: {
-                inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : [])],
+                inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []), ...aiRow],
               },
             },
           );

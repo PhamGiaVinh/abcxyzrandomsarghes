@@ -21,6 +21,7 @@ const bot = new Bot("test", {
 const club = "92000000-0000-4000-8000-000000000001";
 const sent: string[] = [];
 let waitingPath = "";
+let aiPath = "";
 bot.api.config.use((_prev, method, payload) => {
   if (
     method !== "sendMessage" || !("text" in payload) ||
@@ -40,14 +41,21 @@ bot.api.config.use((_prev, method, payload) => {
     const url = "https://vinpoker.vercel.app/club/admin/daily-digest?club=" + club +
       "&date=" + scope[1] + "&supportRevision=" + scope[2] + "#support-day";
     const actions = [];
+    const ai = text.match(/Còn mở phía AI: ([1-9]\d*)/);
+    const aiRow = ai ? [[{ text:"Phía AI còn mở · "+ai[1], url:url.replace("#","&supportGroup=case-open#") }]] : [];
     const pending = text.match(/Còn tồn lúc 06:00: ([1-9]\d*)/);
     const seats = text.match(/Có ghế \d+ · Chờ ghế ([1-9]\d*)/);
     if (pending) actions.push({ text:"Phiếu còn mở · "+pending[1], url:url.replace("#","&supportGroup=backlog#") });
     if (seats) actions.push({ text:"Chờ ghế · "+seats[1], url:url.replace("#","&supportGroup=seat-waiting#") });
     if (!text.endsWith(url) || !("reply_markup" in payload) ||
         JSON.stringify(payload.reply_markup) !== JSON.stringify({
-          inline_keyboard: [[{ text: "Mở báo cáo CLB", url }], ...(actions.length ? [actions] : [])],
+          inline_keyboard: [[{ text: "Mở báo cáo CLB", url }], ...(actions.length ? [actions] : []), ...aiRow],
         })) throw Error("unmatched digest revision");
+    if (ai) {
+      const keyboard = payload.reply_markup as {inline_keyboard:{url:string}[][]};
+      const shortcut = new URL(keyboard.inline_keyboard.at(-1)![0].url);
+      aiPath = shortcut.pathname + shortcut.search + shortcut.hash;
+    }
     if (seats) {
       const keyboard = payload.reply_markup as {inline_keyboard:{url:string}[][]};
       const shortcut = new URL(keyboard.inline_keyboard[1].at(-1)!.url);
@@ -149,6 +157,8 @@ if (Deno.args.includes("--bookings")) {
   const digest = sent[1];
   const link = new URL(digest.split("\n").at(-1)!);
   if (!waitingPath) throw Error("missing paid waiting link");
+  if (!aiPath) throw Error("missing open AI request link");
+  console.log("AI_PATH " + aiPath);
   console.log("WAITING_PATH " + waitingPath);
   console.log("BOOKING_PATH " + link.pathname + link.search + link.hash);
   const [brief] = digest.split("Lời mời phản hồi trong ngày");
