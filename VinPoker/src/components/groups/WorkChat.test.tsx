@@ -826,3 +826,62 @@ describe('server unread boundary',()=>{
   expect(screen.queryByText('workChat.unreadStart')).toBeNull();
  });
 });
+
+describe('work read acknowledgements',()=>{
+ async function visibleThread(){
+  let fire!:()=>void;
+  vi.stubGlobal('IntersectionObserver',class {
+   constructor(cb:(entries:{isIntersecting:boolean}[])=>void){fire=()=>cb([{isIntersecting:true}]);}
+   observe(){}
+   disconnect(){}
+  });
+  await draftThread();
+  return async()=>{await act(async()=>fire());};
+ }
+ it.each([null,0,0.5,'1',Number.MAX_SAFE_INTEGER+1])('requires a fresh visible row after an unverified result %j',async data=>{
+  try{
+   const show=await visibleThread();
+   h.rpc.mockResolvedValueOnce({data});
+   await show();
+   expect(h.rpc.mock.calls.filter(([n])=>n==='work_seen_v1')).toHaveLength(1);
+   await act(async()=>h.signal({new:{club_id:'A'}}));
+   expect(h.rpc.mock.calls.filter(([n])=>n==='work_seen_v1')).toHaveLength(1);
+   h.rpc.mockResolvedValueOnce({data:1});
+   await show();
+   await show();
+   expect(h.rpc.mock.calls.filter(([n])=>n==='work_seen_v1')).toEqual(
+    Array(2).fill(['work_seen_v1',{p_club:'A',p_key:key,p_seq:1}]));
+  }finally{vi.unstubAllGlobals()}
+ });
+ it('respects a later confirmed cursor from a second device when the next page arrives',async()=>{
+  try{
+   const show=await visibleThread();
+   h.rpc.mockResolvedValueOnce({data:7});
+   await show();
+   const normal=h.rpc.getMockImplementation()!;
+   h.rpc.mockImplementation((n,args)=>n==='work_page_v1'?{data:[...page,{...page[0],seq:7,body:'Already read'}]}:normal(n,args));
+   await act(async()=>h.signal({new:{club_id:'A'}}));
+   await screen.findByText('Already read');
+   await show();
+   expect(h.rpc.mock.calls.filter(([n])=>n==='work_seen_v1')).toHaveLength(1);
+  }finally{vi.unstubAllGlobals()}
+ });
+ it('does not let an older failed read erase a newer confirmation or retry an in-flight row',async()=>{
+  try{
+   const show=await visibleThread();
+   let finish!:(value:unknown)=>void;
+   h.rpc.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));
+   await show();
+   await show();
+   const normal=h.rpc.getMockImplementation()!;
+   h.rpc.mockImplementation((n,args)=>n==='work_page_v1'?{data:[...page,{...page[0],seq:5,body:'New arrival'}]}:normal(n,args));
+   await act(async()=>h.signal({new:{club_id:'A'}}));
+   await screen.findByText('New arrival');
+   h.rpc.mockResolvedValueOnce({data:5});
+   await show();
+   await act(async()=>finish({error:{},status:503}));
+   await show();
+   expect(h.rpc.mock.calls.filter(([n])=>n==='work_seen_v1').map(([,args])=>args.p_seq)).toEqual([1,5]);
+  }finally{vi.unstubAllGlobals()}
+ });
+});

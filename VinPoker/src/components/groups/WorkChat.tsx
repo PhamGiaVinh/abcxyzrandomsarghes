@@ -267,6 +267,7 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
   const mounted=useRef(false);
   const reading=useRef(false),pinned=useRef(true);
   const restore=useRef<Position|undefined>(positions.get(key));
+  const pendingReads=useRef(new Set<number>());
   const seen=useRef(0),anchor=useRef<number|null>(null),epoch=useRef(0);
   const [paging,setPaging]=useState(false);
   const refreshQueued=useRef(false);
@@ -416,13 +417,18 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
     let timer:ReturnType<typeof setTimeout>|undefined;
     function acknowledge(value:number){
       if(!active||document.hidden||!navigator.onLine||seen.current>=value)return;
-      seen.current=value;
-      void call('work_seen_v1',{...args,p_seq:value}).catch(cause=>{
+      for(const pending of pendingReads.current)if(pending>=value)return;
+      pendingReads.current.add(value);
+      void call('work_seen_v1',{...args,p_seq:value}).then(result=>{
+        // A concurrent device may have advanced the cursor beyond this row.
+        // Unconfirmed reads become eligible only on another visibility event.
+        const cursor=seq.safeParse(result);
+        if(cursor.success&&cursor.data>=value)seen.current=Math.max(seen.current,cursor.data);
+      }).catch(cause=>{
         // A new tick can replace the observer while its receipt is in flight.
         // The keyed thread, not the observer, owns the authorization decision.
         if(mounted.current&&cause instanceof DeniedWorkError){denied();return}
-        if(seen.current===value)seen.current=0;
-      });
+      }).finally(()=>pendingReads.current.delete(value));
     }
     const observer=new IntersectionObserver(entries=>{
       if(!active)return;
