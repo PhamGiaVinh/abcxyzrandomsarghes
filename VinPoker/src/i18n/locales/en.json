@@ -2623,6 +2623,7 @@
     "retry": "Try opening again"
   },
   "workChat": {
+    "peer": "Chat participant",
     "findRoom": "Find people or teams",
     "onlyUnread": "Unread",
     "noMatch": "No conversations match.",

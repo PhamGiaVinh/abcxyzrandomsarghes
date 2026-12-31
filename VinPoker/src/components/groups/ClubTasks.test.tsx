@@ -572,3 +572,26 @@ it('separates identical names for delegation and transfer even with a shared sho
   expect(transfer).toHaveValue('');
   expect(screen.queryByRole('button',{name:'clubTasks.transfer'})).toBeNull();
 });
+
+it('marks only the active DM participant and requires a manual role choice before assigning',async()=>{
+ const second='00000000-0000-4000-8000-000000000003';
+ const other='00000000-0000-4000-8000-000000000004';
+ const first=data.people[0];
+ const people=[first,{...first,id:second,dept:'dealer'},{...first,id:other,user:other}];
+ rpc.mockImplementation(async name=>name==='club_task_board_v1'?{data:{...data,people}}:{data:booking});
+ render(<TaskWorkspace club={club} origin={{room:'dm:'+booking,seq:12}}/>);
+ fireEvent.click(await screen.findByText('clubTasks.create'));
+ const picker=screen.getByLabelText('clubTasks.recipient') as HTMLSelectElement;
+ expect(picker.value).toBe('');
+ expect(Array.from(picker.options,o=>o.textContent?.includes('workChat.peer'))).toEqual([false,true,true,false]);
+ expect(screen.getByText('clubTasks.assign')).toBeDisabled();
+ fireEvent.change(picker,{target:{value:second}});
+ expect(screen.getByRole('status')).toHaveTextContent('workChat.peer');
+ expect(screen.getByRole('status')).toHaveTextContent('clubTasks.dealer');
+ fireEvent.change(screen.getByLabelText('clubTasks.description'),{target:{value:'Check seats'}});
+ fireEvent.click(screen.getByText('clubTasks.assign'));
+ await screen.findByText('clubTasks.saved');
+ expect(rpc.mock.calls.filter(([name])=>name==='club_task_create_v2')).toEqual([
+   ['club_task_create_v2',expect.objectContaining({p_member:second,p_user:booking,p_dept:'dealer',p_key:'dm:'+booking,p_seq:12,p_description:'Check seats'})],
+ ]);
+});
