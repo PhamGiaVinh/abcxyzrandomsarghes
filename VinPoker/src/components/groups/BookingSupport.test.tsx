@@ -467,3 +467,31 @@ it('withdraws stale commands if the revision changes during history refresh',asy
   expect(rpc.mock.calls.filter(([n])=>n==='booking_support_act_v1')).toEqual([
     ['booking_support_act_v1',expect.objectContaining({p_revision:2,p_action:'resolve'})]]);
 });
+
+it('retires a competing claim alert when the confirmed handler transfers the ticket to me',async()=>{
+ const {ticket}=await supportHandoff(false,false);
+ fireEvent.click(screen.getByText('bookingSupport.claim'));
+ await screen.findByText('bookingSupport.claimTaken');
+ await pollQueue();
+ expect(screen.getByRole('alert')).toHaveTextContent('bookingSupport.claimTaken');
+ Object.assign(ticket,{mine:true,assignee:club,revision:2});
+ await pollQueue();
+ expect(await screen.findByRole('textbox')).toHaveValue('');
+ expect(screen.queryByRole('alert')).toBeNull();
+ Object.assign(ticket,{mine:false,assignee:other,revision:3});
+ await pollQueue();
+ expect(screen.queryByRole('textbox')).toBeNull();
+ expect(screen.queryByRole('alert')).toBeNull();
+ expect(rpc.mock.calls.filter(([name])=>name==='booking_support_act_v1')).toHaveLength(1);
+});
+
+it('keeps a genuinely unconfirmed reply warning while the ticket remains mine',async()=>{
+ await supportHandoff(false);
+ fireEvent.change(screen.getByRole('textbox'),{target:{value:'Pending confirmation'}});
+ rpc.mockResolvedValueOnce({error:{code:'timeout'}});
+ fireEvent.click(screen.getByRole('button',{name:'bookingSupport.reply'}));
+ await screen.findByText('bookingSupport.changed');
+ await pollQueue();
+ expect(screen.getByRole('alert')).toHaveTextContent('bookingSupport.changed');
+ expect(screen.getByRole('textbox')).toHaveValue('Pending confirmation');
+});

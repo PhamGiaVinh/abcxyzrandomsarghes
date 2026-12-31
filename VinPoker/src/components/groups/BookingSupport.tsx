@@ -264,6 +264,8 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
       if(!lastPage.current)setOlder(batch.more);
       lastPage.current=page.at(-1);
       setData(result);setFailed(false);
+      // A confirmed handoff supersedes the old claim conflict, never an uncertain reply.
+      if(active?.mine)setChanged(prior=>prior==='claimConflict'?false:prior);
       const sent=pendingReply.current;
       if(sent&&sent.chat===selected&&page.some(m=>m.request===sent.key)){
         const confirmed=sent.body;
