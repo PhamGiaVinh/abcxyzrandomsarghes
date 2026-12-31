@@ -67,3 +67,58 @@ export function watchChatReceipt(
     flight?.abort();
   };
 }
+
+/** Observe the last visible incoming row after scrolling settles. A thumbnail
+ * becomes eligible only when its current URL has actually loaded. */
+export function watchVisibleReceipts(
+  root:HTMLElement, ready:(stamp:string)=>boolean,
+  save:(stamp:string,signal:AbortSignal)=>PromiseLike<Receipt>,
+  confirmed:(stamp:string)=>void,
+){
+  const visible=new Set<Element>();
+  const watched=new Set<HTMLElement>();
+  let stop:(()=>void)|undefined;
+  let timer:number|undefined;
+  let active=true;
+  const latest=()=>{
+    const nodes=root.querySelectorAll<HTMLElement>("[data-dm-receipt], [data-dm-photo] img[data-chat-loaded]");
+    for(let i=nodes.length-1;i>=0;i--){
+      const node=nodes[i];
+      if(!visible.has(node))continue;
+      const stamp=node.dataset.dmReceipt??node.closest<HTMLElement>("[data-dm-photo]")?.dataset.dmPhoto;
+      if(!stamp||!Number.isFinite(Date.parse(stamp)))continue;
+      stop?.();
+      stop=watchChatReceipt(root,node,node.tagName==="IMG",()=>ready(stamp)&&root.contains(node)&&(node.tagName!=="IMG"||node.hasAttribute("data-chat-loaded")),signal=>save(stamp,signal),()=>confirmed(stamp));
+      break;
+    }
+  };
+  const observer=new IntersectionObserver(entries=>{
+    if(!active)return;
+    for(const e of entries){
+      const threshold=e.target.tagName==="IMG"?0.25:0.5;
+      if(e.isIntersecting&&e.intersectionRatio>=threshold)visible.add(e.target);
+      else visible.delete(e.target);
+    }
+    window.clearTimeout(timer);
+    if(visible.size)timer=window.setTimeout(latest,220);
+  },{threshold:[0.25,0.5]});
+  function reconcile(){
+    for(const node of watched){
+      if(root.contains(node)&&(node.tagName!=="IMG"||node.hasAttribute("data-chat-loaded")))continue;
+      observer.unobserve(node);
+      visible.delete(node);
+      watched.delete(node);
+    }
+    root.querySelectorAll<HTMLElement>("[data-dm-receipt], [data-dm-photo] img[data-chat-loaded]").forEach(node=>{
+      if(watched.has(node))return;
+      watched.add(node);
+      observer.observe(node);
+    });
+  }
+  const images=new MutationObserver(reconcile);
+  if(root.querySelector("[data-dm-photo]")){
+    images.observe(root,{attributes:true,attributeFilter:["data-chat-loaded"],childList:true,subtree:true});
+  }
+  reconcile();
+  return ()=>{active=false;window.clearTimeout(timer);images.disconnect();observer.disconnect();stop?.()};
+}

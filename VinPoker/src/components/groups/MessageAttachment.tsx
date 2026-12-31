@@ -35,7 +35,7 @@ const iconFor = (name?: string | null) => {
 // A signed URL may renew while the dialog stays open. Reset only the thumbnail.
 function Thumbnail({url, name, imageRef, bookingIncoming, onLoadError}: Props) {
   const [ready,setReady]=useState(false);
-  return <img ref={ready ? imageRef : undefined} data-booking-incoming={ready ? bookingIncoming : undefined}
+  return <img data-chat-loaded={ready?true:undefined} ref={ready ? imageRef : undefined} data-booking-incoming={ready ? bookingIncoming : undefined}
     src={url} alt={name ?? ""} onLoad={()=>setReady(true)}
     onError={()=>{setReady(false);onLoadError?.()}} loading="lazy" className="block size-full object-contain"/>;
 }
