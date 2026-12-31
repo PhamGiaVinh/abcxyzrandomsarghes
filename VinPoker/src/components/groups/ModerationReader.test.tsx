@@ -55,3 +55,23 @@ it("rejects unexpected private fields", async () => {
   await screen.findByText("moderation.failed");
   expect(screen.queryByText(page[0].receipt)).toBeNull();
 });
+
+it("retires the previous cursor and waits for manual retry after permission loss", async () => {
+  rpc.mockResolvedValueOnce({data:page}).mockResolvedValueOnce({error:{code:"42501"}})
+    .mockResolvedValueOnce({data:page.slice(0,1)});
+  render(<ModerationReader actor="a"/>);
+  open();
+  fireEvent.click(await screen.findByText("moderation.more"));
+  await screen.findByText("moderation.denied");
+  expect(screen.queryByText("moderation.latest")).toBeNull();
+  expect(screen.queryByText("moderation.more")).toBeNull();
+  fireEvent(window, new Event("online"));
+  fireEvent(document, new Event("visibilitychange"));
+  expect(rpc).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByText("moderator.reload"));
+  await screen.findByText(page[0].receipt);
+  expect(rpc).toHaveBeenCalledTimes(3);
+  expect(rpc).toHaveBeenLastCalledWith("chat_report_page_v1", {
+    p_actor:"a", p_before:null, p_receipt:null
+  });
+});
