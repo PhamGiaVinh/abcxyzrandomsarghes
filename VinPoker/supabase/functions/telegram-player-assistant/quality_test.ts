@@ -1,3 +1,4 @@
+import { invalid } from "./selectorExamples.ts";
 import { answerPublic, type Article } from "./publicKnowledge.ts";
 const faq: Article = {
   id: "hours",
@@ -52,22 +53,6 @@ sources.forEach((articles, i) =>
     if (calls) throw Error("invalid source offered to model");
   })
 );
-const invalid: unknown[] = [
-  null,
-  {},
-  { indexes: [], needsStaff: true },
-  { ...valid, indexes: [-1] },
-  { ...valid, indexes: [1] },
-  { ...valid, indexes: [0.5] },
-  { ...valid, indexes: ["0"] },
-  { ...valid, indexes: [0, 0] },
-  { ...valid, needsStaff: "false" },
-  { ...valid, answer: "invented" },
-  { ...valid, tool: "refund" },
-  { ...valid, publish: true },
-  { ...valid, learn: "invented" },
-  new Error("outage"),
-];
 invalid.forEach((value, i) =>
   Deno.test(
     "T" + (475 + i) + " invalid selector or model failure",

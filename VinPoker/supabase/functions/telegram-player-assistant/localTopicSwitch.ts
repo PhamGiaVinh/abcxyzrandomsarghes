@@ -47,7 +47,64 @@ function offline(id: number, start = 101, loseReceipt = false) {
   });
   return { bot, sent };
 }
-if (Deno.args[0] === "service") {
+if (Deno.args[0] === "selector") {
+  const { invalid } = await import("./selectorExamples.ts");
+  const original = globalThis.fetch;
+  const model = "TEST-selector";
+  const decide = Deno.args[1] === "decision";
+  for (const n of [1, 2]) {
+    const { bot, sent } = offline(730 + n, decide ? 301 : 101);
+    const runtime = createCustomerRuntime({
+      ...config, bot, clubId: club(n), ticketEnabled: () => true,
+      localTariff: { model, maxMicros: 70, promptNano: 100, completionNano: 200 },
+    });
+    for (const [i, value] of invalid.entries()) {
+      const id = 475 + i, chat = { type: "private", id: 9000 + id };
+      const message = {
+        chat, from: { id: chat.id, is_bot: false, language_code: "vi" },
+        text: decide ? (n === 1 ? "Có" : "Không") : "Mở lúc nào",
+        message_id: (decide ? 300 : 100) + 2 * i, date: Math.floor(Date.now()/1000),
+        ...(decide ? { reply_to_message: {
+          message_id: 101 + 2 * i, chat, from: bot.botInfo, has_protected_content: true,
+        } } : {}),
+      };
+      let calls = 0, validInput = false;
+      // Intercept only the classifier. All application RPCs still go through loopback PostgREST.
+      globalThis.fetch = async (url, init) => {
+        if (String(url) !== "http://127.0.0.1:8000/v1/chat/completions") return original(url, init);
+        calls++;
+        const body = JSON.parse(String((init as RequestInit | undefined)?.body));
+        const input = JSON.parse(body.messages[1].content);
+        validInput = body.model === model && input.text === message.text && input.locale === "vi" &&
+          input.choices.length > 0 && input.choices.every((c: Record<string,unknown>) =>
+            Object.keys(c).every(k=>["topic","questions","index"].includes(k)));
+        if (value instanceof Error) throw value;
+        // T479 selects the first unavailable index, even with several approved FAQs.
+        const result = id === 479 ? { indexes: [input.choices.length], needsStaff: false } : value;
+        return Response.json({ model, usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 },
+          choices: [{ finish_reason: "stop", message: { content: JSON.stringify(result) } }] });
+      };
+      try {
+        for (const retry of [false,true]) {
+          const response = await runtime.webhook(new Request("http://127.0.0.1:56485", {
+            method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": "offline" },
+            body: JSON.stringify({ update_id: id + (decide ? 1000 : 0), message }),
+          }));
+          const delivery = await runtime.dispatchOne();
+          const reply = sent[i];
+          if (!response.ok || delivery !== (retry ? "empty" : "accepted") || sent.length !== i + 1 ||
+              reply?.chat !== chat.id || calls !== (decide ? 0 : 1) ||
+              (decide ? reply.text !== supportText(n === 1 ? "waiting" : "declined", "vi")
+                : !validInput || !reply.text.endsWith("Bạn muốn gặp lễ tân không?") || /invented|TEST|UTC/.test(reply.text))) {
+            throw Error("T"+id+" club "+n+" retry "+retry+" status "+response.status+
+              " delivery "+delivery+" sent "+sent.length+" model calls "+calls+" valid input "+validInput);
+          }
+        }
+      } finally { globalThis.fetch = original; }
+      console.log("PASS T"+id+" selector "+Deno.args[1]+" club "+n+" replay suppressed");
+    }
+  }
+} else if (Deno.args[0] === "service") {
   const { cases, scripts } = await import("./serviceExamples.ts");
   const { createClubTransport } = await import("./clubTransport.ts");
   const { createServerWebhook } = await import("./serverWebhook.ts");

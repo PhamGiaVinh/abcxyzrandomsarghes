@@ -207,6 +207,15 @@ export async function httpFixture(
         },
         encoding: "utf8",
       });
+    if(topicSwitch==="selector"){
+      for(const phase of ["offer","decision"]){
+        const run=runWebhook("selector",phase);
+        if(run.error) throw Error("selector "+phase+" process "+run.error.code);
+        if(run.status!==0) throw Error((run.stderr||"selector stopped").replaceAll(token,"[hidden]").slice(-900));
+        console.log(run.stdout.trim());
+      }
+      return;
+    }
     if(topicSwitch==="service"){
       const {serviceMatrix}=await import("./service-http.mjs");
       serviceMatrix(sql,(...args)=>{

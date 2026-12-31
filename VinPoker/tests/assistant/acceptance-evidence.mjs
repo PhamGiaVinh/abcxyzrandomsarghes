@@ -96,6 +96,27 @@ for (const [path,lo,hi] of [[dialog,1,12],[calendar,13,18],[service,19,30]]) {
 }
 assert.equal(turns.size,180);
 
+// Preserve the unit result and require both club decisions plus the PG17 source checks.
+const selector = log("selectorflow-", []);
+const lines = files.get(selector).split(/\r?\n/);
+const expectedSelector = [];
+for (let n=475; n<=488; n++) {
+  const id = "T"+n;
+  assert.equal(records.get(id)?.layer,"Deno",id);
+  const expected = ["offer","decision"].flatMap(phase=>[1,2].map(club=>
+    "PASS "+id+" selector "+phase+" club "+club+" replay suppressed"));
+  expected.push("PASS "+id+" both clubs, FAQ unchanged, consent and Owner cost source verified");
+  expectedSelector.push(...expected);
+  const pointers = expected.map(item=>{
+    const i=lines.indexOf(item);
+    assert(i>=0 && i===lines.lastIndexOf(item), item);
+    return "L"+(i+1);
+  });
+  turns.set(id,{path:selector,line:pointers.join(", ")});
+}
+assert.deepEqual(lines.filter(line=>line.startsWith("PASS T")).sort(),expectedSelector.sort());
+assert.equal(turns.size,194);
+
 // Eight distinct assertions per frozen Owner day. Check actual outputs independently of SQL.
 const days = [
   ["Asia/Ho_Chi_Minh", "2024-01-02", "2024-01-01T23:00Z", 24],
