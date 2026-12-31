@@ -150,7 +150,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
   const dateFormat=useMemo(()=>new Intl.DateTimeFormat(i18n?.language,{dateStyle:'short',timeStyle:'medium'}),[i18n?.language]);
   const [filter,setFilter]=useState<'mine'|'new'|'working'|'waiting'|'history'|'unread'>();
   const [query,setQuery]=useState('');
-  const [data,setData]=useState<Queue>();
+  const [data,setData]=useState<Queue & {checkingRevision?:boolean}>();
   const [selected,select]=useState('');
   const [messages,setMessages]=useState<Message[]>([]);
   // This ref only exists when the server grants recipients in the active club.
@@ -185,13 +185,16 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
     }else if(pinned.current)area.scrollTop=area.scrollHeight;
     else setUnseen(true);
   },[lastId,messages[0]?.id]);
-  const [busy,setBusy]=useState(false);
+  const [acting,setBusy]=useState(false);
+  const busy=acting||!!data?.checkingRevision;
   const [failed,setFailed]=useState(false);
   const [changed,setChanged]=useState<false|true|'claimConflict'>(false);
   const [body,setBody]=useState('');
   const [handoff,setHandoff]=useState<{user:string;staff:string;label:string;revision:number}>();
   const target=handoff?.user??'';
   const mounted=useRef(false),epoch=useRef(0),locked=useRef(false);
+  const queuePoll=useRef(0);
+  const historyRead=useRef<{scope:string;result:ReturnType<typeof bookingWindow<Message>>}>();
   const retry=useRef({payload:'',key:''});
   // A workflow change must not replace the identity of a reply awaiting confirmation.
   const pendingReply=useRef<{chat:string;body:string;revision:number;key:string}>();
@@ -203,6 +206,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
     retry.current={payload:'',key:''};
   },[]);
   const hideQueue=useCallback((cause:unknown)=>{
+    historyRead.current=undefined;
     setData(undefined);setMessages([]);setFailed(true);setHandoff(undefined);
     lastPage.current=undefined;anchor.current=null;setOlder(false);
     if(!(cause instanceof TemporarySupportError)){
@@ -214,11 +218,12 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
   const item=data?.items.find(i=>i.id===selected);
   useBookingSeen(list,actor,club,item?.id,messages,onDenied);
   const refresh=useCallback(async()=>{
-    const stamp=++epoch.current;
+    const stamp=epoch.current, poll=++queuePoll.current;
+    const current=()=>mounted.current&&stamp===epoch.current&&poll===queuePoll.current;
     try{
       const result=queue.parse(await request(personalBookingReads?'booking_support_queue_v2':'booking_support_queue_v1',{p_club:club}));
       if(result.club!==club||(personalBookingReads&&result.items.some(i=>i.unread===undefined)))throw new Error('support_scope');
-      if(!mounted.current||stamp!==epoch.current)return;
+      if(!current())return;
       result.agents=recipientLabels(result.agents);
       const active=result.items.find(i=>i.id===selected);
       const writable=new Set(result.items.filter(i=>i.mine&&(i.state==='working'||i.state==='waiting')).map(i=>i.id));
@@ -235,16 +240,26 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
         const prior=previous?.items.find(i=>i.id===selected);
         if(!prior)return previous;
         return !active||prior.mine!==active.mine||prior.canManage!==active.canManage||
-          prior.assignee!==active.assignee||prior.state!==active.state?undefined:{...previous,agents:result.agents};
+          prior.assignee!==active.assignee||prior.state!==active.state?undefined:
+            {...previous,agents:result.agents,checkingRevision:prior.revision!==active.revision};
       });
-      const valid=()=>mounted.current&&stamp===epoch.current;
-      const batch=active?await bookingWindow<Message>(lastPage.current,async before=>{
-        const rows=thread.parse(await request('booking_support_thread_v1',{
-          p_club:club,p_chat:selected,...(before?{p_before:before.id}:{})
-        }));
-        return {rows,more:rows.length===60};
-      },valid):{rows:[],more:false};
-      if(!batch||!valid())return;
+      // Check authority on every poll. Only share the paged read for the same
+      // assignment and revision, so a slow catch-up can finish between polls.
+      const scope=active&&JSON.stringify([stamp,selected,active.revision,active.assignee,
+        active.mine,active.canManage,active.state]);
+      if(scope&&historyRead.current?.scope!==scope){
+        const valid=():boolean=>mounted.current&&stamp===epoch.current&&historyRead.current?.result===result;
+        const result:ReturnType<typeof bookingWindow<Message>>=Promise.resolve().then(()=>bookingWindow<Message>(lastPage.current,async before=>{
+          const rows=thread.parse(await request('booking_support_thread_v1',{
+            p_club:club,p_chat:selected,...(before?{p_before:before.id}:{})
+          }));
+          return {rows,more:rows.length===60};
+        },valid));
+        historyRead.current={scope,result};
+      }
+      const batch=scope?await historyRead.current?.result:{rows:[],more:false};
+      if(!batch||!current())return;
+      historyRead.current=undefined;
       const page=batch.rows;
       if(!lastPage.current)setOlder(batch.more);
       lastPage.current=page.at(-1);
@@ -264,7 +279,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
       });
 
     }catch(cause){
-      if(mounted.current&&stamp===epoch.current)hideQueue(cause);
+      if(current())hideQueue(cause);
     }
   },[club,selected,clearReply,hideQueue]);
   useEffect(()=>{
@@ -277,6 +292,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
     mounted.current=true;
     const check=()=>{
       if(document.visibilityState!=='visible'||!navigator.onLine){
+        historyRead.current=undefined;
         epoch.current++;lastPage.current=undefined;anchor.current=null;setOlder(false);setMessages([]);setData(undefined);setFailed(!navigator.onLine);
       }else if(!locked.current)void refresh();
     };
@@ -286,7 +302,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
       window.addEventListener('online',check);window.addEventListener('offline',check);
       document.addEventListener('visibilitychange',check);
     }
-    return ()=>{mounted.current=false;epoch.current++;clearInterval(timer);
+    return ()=>{historyRead.current=undefined;mounted.current=false;epoch.current++;clearInterval(timer);
       window.removeEventListener('online',check);window.removeEventListener('offline',check);
       document.removeEventListener('visibilitychange',check)};
   },[refresh,visible,embedded]);
@@ -305,7 +321,8 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
     setUnseen(false);select(chat);setMessages([]);setHandoff(undefined);setBody(draft?.body??'');setChanged(false);setOlder(false);
   }
   async function mutate(action:Action|'grant',agent?:Queue['agents'][number]){
-    if(locked.current||(!item&&!agent))return;
+    if(locked.current||data?.checkingRevision||(!item&&!agent))return;
+    historyRead.current=undefined;
     locked.current=true;setBusy(true);setChanged(false);epoch.current++;
     try{
       if(agent){
@@ -349,7 +366,8 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
     }
   }
   async function loadOlder(){
-    if(!messages.length||locked.current)return;
+    if(!messages.length||locked.current||data?.checkingRevision)return;
+    historyRead.current=undefined;
     const stamp=++epoch.current;
     locked.current=true;setBusy(true);
     try{
