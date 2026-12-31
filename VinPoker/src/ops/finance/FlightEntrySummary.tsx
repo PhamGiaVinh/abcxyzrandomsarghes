@@ -19,19 +19,15 @@ function FlightReadings({clubId,tournamentId,revision}:Props) {
   const [syncing,setSyncing] = useState(false);
   const [stale,setStale] = useState(false);
   const refresh = useRef<() => void>();
-  const asOf = data && data !== "error" ? data.asOf : undefined;
-  useEffect(()=>{
-    setStale(false);
-    if (!asOf) return;
-    const timer = window.setTimeout(()=>setStale(true), 15000);
-    return ()=>window.clearTimeout(timer);
-  },[asOf]);
 
   // A revenue revision is a refresh hint. A five-second poll must not restart
   // the ten-second deadline or starve a slower flight query.
   useEffect(()=>{
     let active = true;
     let queued = false;
+    // Keep the server watermark even while an error hides the last reading.
+    let latest: string | undefined;
+    let expiry: number | undefined;
     let cancel: (() => void) | undefined;
     const request = () => {
       if (cancel) {
@@ -69,8 +65,15 @@ function FlightReadings({clubId,tournamentId,revision}:Props) {
           if(response.data===null){setData(null);return;}
           const value=summary.parse(response.data);
           if(value.clubId!==clubId||value.tournamentId!==tournamentId)throw Error("SCOPE_MISMATCH");
-          setData(previous => previous && previous !== "error" &&
-            compareEntryTime(previous.asOf,value.asOf) > 0 ? previous : value);
+          const order = latest ? compareEntryTime(value.asOf, latest) : 1;
+          if (order < 0) return;
+          if (order > 0) {
+            latest = value.asOf;
+            window.clearTimeout(expiry);
+            setStale(false);
+            expiry = window.setTimeout(()=>setStale(true), 15000);
+          }
+          setData(value);
         }catch{
           if(!controller.signal.aborted)setData("error");
         }finally{
@@ -81,6 +84,7 @@ function FlightReadings({clubId,tournamentId,revision}:Props) {
     refresh.current = request;
     return () => {
       active = false;
+      window.clearTimeout(expiry);
       refresh.current = undefined;
       cancel?.();
     };
@@ -98,10 +102,10 @@ function FlightReadings({clubId,tournamentId,revision}:Props) {
       <button type="button" className="min-h-11 rounded-lg px-3 font-semibold text-[#ffda94] underline"
         disabled={syncing} onClick={()=>refresh.current?.()}>{t("flightDetail.refresh")}</button>
     </div>;
-  return <FlightMetrics key={JSON.stringify([data.eventId,!!data.event])} data={data} status={status}/>;
+  return <FlightMetrics key={JSON.stringify([data.eventId,!!data.event])} data={data} status={status} stale={stale}/>;
 }
 
-function FlightMetrics({data,status}:{data:Summary;status:React.ReactNode}) {
+function FlightMetrics({data,status,stale}:{data:Summary;status:React.ReactNode;stale:boolean}) {
   const {t,i18n} = useTranslation();
   const {clubId,tournamentId} = data;
   const [drill, setDrill] = useState<{selected:string|null;kind:Kind}>();
@@ -124,7 +128,7 @@ function FlightMetrics({data,status}:{data:Summary;status:React.ReactNode}) {
                   {t("flightKpi."+k)}
                 </button> : t("flightKpi."+k)}
             </dt>
-            <dd className="text-xl font-semibold tabular-nums"><MetricValue value={values[k]} live={{amount:values[k], scope:[clubId,tournamentId,data.eventId,group,k].join(":")}}/></dd></div>)}
+            <dd className="text-xl font-semibold tabular-nums"><MetricValue value={values[k]} live={{amount:values[k], scope:[clubId,tournamentId,data.eventId,group,k,stale].join(":")}}/></dd></div>)}
         </dl>}
       </div>;
     })}

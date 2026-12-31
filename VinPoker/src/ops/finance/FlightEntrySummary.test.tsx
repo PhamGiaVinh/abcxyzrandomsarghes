@@ -135,3 +135,55 @@ it("allows a paid re-entry when the first seat was a free ticket",async()=>{
   expect(await screen.findByText("flightKpi.event")).toBeVisible();
   expect(screen.getAllByText("0")).toHaveLength(2);
 });
+
+it("keeps the flight timestamp boundary across a failed read and a retry",async()=>{
+  const {reads,refresh}=slowReads();
+  await act(async()=>reads[0].respond(data));
+  refresh("2");
+  await act(()=>vi.advanceTimersByTimeAsync(10000));
+  expect(screen.getByRole("alert")).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"flightDetail.refresh"}));
+  await act(async()=>reads[2].respond({...data,asOf:"2026-12-29T11:59:59Z",event:data.flight}));
+  expect(screen.getByRole("alert")).toBeVisible();
+  refresh("3");
+  await act(async()=>reads[3].respond({...data,asOf:"2026-12-29T12:00:25Z"}));
+  expect(screen.getByText("3")).toBeVisible();
+});
+
+it("does not reset freshness on an equivalent timestamp with a different offset",async()=>{
+  const {reads,refresh}=slowReads();
+  await act(async()=>reads[0].respond(data));
+  await act(()=>vi.advanceTimersByTimeAsync(12000));
+  refresh("2");
+  await act(async()=>reads[1].respond({...data,asOf:"2026-12-29T19:00:00+07:00"}));
+  await act(()=>vi.advanceTimersByTimeAsync(3000));
+  expect(screen.getByRole("status")).toHaveTextContent("rakePanel.stale");
+});
+
+it("shows the recovered total immediately without announcing missed buys as new activity",async()=>{
+  const {reads,refresh}=slowReads();
+  await act(async()=>reads[0].respond(data));
+  await act(()=>vi.advanceTimersByTimeAsync(15000));
+  refresh("2");
+  await act(async()=>reads[1].respond({...data,asOf:"2026-12-29T12:00:17Z",event:{...data.event,buys:5,reentries:3}}));
+  expect(screen.getByText("5")).toBeVisible();
+  await act(()=>vi.advanceTimersByTimeAsync(300));
+  expect(screen.queryAllByText("+2")).toHaveLength(0);
+  refresh("3");
+  await act(async()=>reads[2].respond({...data,asOf:"2026-12-29T12:00:22Z",event:{...data.event,buys:6,reentries:4}}));
+  await act(()=>vi.advanceTimersByTimeAsync(300));
+  expect(screen.getAllByText("+1")).toHaveLength(2);
+});
+
+it("keeps the original freshness deadline while a failed poll hides the totals",async()=>{
+  const {reads,refresh}=slowReads();
+  await act(async()=>reads[0].respond(data));
+  await act(()=>vi.advanceTimersByTimeAsync(4000));
+  refresh("2");
+  await act(()=>vi.advanceTimersByTimeAsync(10000));
+  expect(screen.getByRole("alert")).toBeVisible();
+  refresh("3");
+  await act(async()=>reads[2].respond(data));
+  await act(()=>vi.advanceTimersByTimeAsync(1000));
+  expect(screen.getByRole("status")).toHaveTextContent("rakePanel.stale");
+});
