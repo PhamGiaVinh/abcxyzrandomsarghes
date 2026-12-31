@@ -22,8 +22,54 @@ BEGIN
  IF public.assistant_digest_payroll_sources(a) IS NOT NULL THEN RAISE EXCEPTION 'partial payroll sources'; END IF;
  UPDATE public.payment_records SET total_net_vnd=450000,dealer_count=2 WHERE club_id=a;
  IF public.assistant_digest_dealer_due(a) IS NOT NULL THEN RAISE EXCEPTION 'dealer count drift'; END IF;
- UPDATE public.payment_records SET dealer_count=1,status='paid',paid_at=now() WHERE club_id=a;
- UPDATE public.payroll_periods SET status='paid',paid_at=now() WHERE club_id=a;
+ -- A terminal status alone cannot prove that no wages remain outstanding.
+ DECLARE payer uuid:='91000000-0000-4000-8000-000000000001';
+   reviewer uuid:='91000000-0000-4000-8000-000000000002';
+   stage text;
+ BEGIN
+   UPDATE public.payment_records SET dealer_count=1,status='paid',paid_at=now(),paid_by=payer,
+     payment_ref='TEST-PAID-01' WHERE club_id=a;
+   UPDATE public.payroll_periods SET status='paid',paid_at=now(),paid_by=payer WHERE club_id=a;
+   BEGIN
+   FOREACH stage IN ARRAY ARRAY['paid','reconciled'] LOOP
+     IF stage='reconciled' THEN
+       UPDATE public.payment_records SET status=stage,reconciled_by=reviewer,reconciled_at=now() WHERE club_id=a;
+       UPDATE public.payroll_periods SET status=stage,reconciled_by=reviewer,reconciled_at=now() WHERE club_id=a;
+     END IF;
+     IF public.assistant_digest_dealer_due(a) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'valid %',stage; END IF;
+     BEGIN
+       UPDATE public.payment_records SET total_net_vnd=449999 WHERE club_id=a;
+       IF public.assistant_digest_payroll_sources(a) IS NOT NULL THEN RAISE EXCEPTION 'amount drift %',stage; END IF;
+       SET LOCAL ROLE authenticated;
+       PERFORM set_config('request.jwt.claim.sub',payer::text,true);
+       PERFORM public.assistant_correct_support_day(a,d,1,gen_random_uuid(),'source_fix');
+       v2:=public.assistant_owner_digest_v2(a,d,2);
+       IF v2#>>'{content_payload,metrics,dealer_payroll_outstanding_vnd,state}' IS DISTINCT FROM 'UNAVAILABLE'
+          OR NOT coalesce(v2#>'{content_payload,warning_codes}' ? 'PAYROLL_AMOUNT_UNAVAILABLE',false)
+          OR public.assistant_owner_payroll_sources(a,d,2) IS NOT NULL
+          OR public.assistant_owner_digest_v2(a,d,1) IS DISTINCT FROM first_report
+       THEN RAISE EXCEPTION 'conflicting % leaked a total or changed original',stage; END IF;
+       RAISE SQLSTATE 'Z0080';
+     EXCEPTION WHEN SQLSTATE 'Z0080' THEN NULL; END;
+     BEGIN
+       UPDATE public.payment_records SET dealer_count=2 WHERE club_id=a;
+       IF public.assistant_digest_dealer_due(a) IS NOT NULL THEN RAISE EXCEPTION 'count drift %',stage; END IF;
+       UPDATE public.payment_records SET dealer_count=1,paid_at=now()-interval '1 minute' WHERE club_id=a;
+       IF public.assistant_digest_dealer_due(a) IS NOT NULL THEN RAISE EXCEPTION 'time drift %',stage; END IF;
+       UPDATE public.payment_records SET paid_at=now(),paid_by=reviewer WHERE club_id=a;
+       IF public.assistant_digest_dealer_due(a) IS NOT NULL THEN RAISE EXCEPTION 'payer drift %',stage; END IF;
+       UPDATE public.payment_records SET paid_by=payer,payment_ref=' ' WHERE club_id=a;
+       IF public.assistant_digest_dealer_due(a) IS NOT NULL THEN RAISE EXCEPTION 'blank payment ref %',stage; END IF;
+       UPDATE public.payment_records SET payment_ref='TEST-PAID-01',reconciled_by=payer,reconciled_at=now() WHERE club_id=a;
+       UPDATE public.payroll_periods SET reconciled_by=payer,reconciled_at=now() WHERE club_id=a;
+       IF public.assistant_digest_dealer_due(a) IS NOT NULL THEN RAISE EXCEPTION 'self reconciliation %',stage; END IF;
+       RAISE SQLSTATE 'Z0080';
+     EXCEPTION WHEN SQLSTATE 'Z0080' THEN NULL; END;
+   END LOOP;
+   -- Roll back the simulated reconciliation for the original paid revision checks.
+   RAISE SQLSTATE 'Z0081';
+   EXCEPTION WHEN SQLSTATE 'Z0081' THEN NULL; END;
+ END;
  IF public.assistant_digest_dealer_due(a) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'paid period counted'; END IF;
  IF EXISTS(SELECT FROM unnest(ARRAY['anon','service_role','authenticated']) role_name
    WHERE has_function_privilege(role_name,'public.assistant_digest_metrics_v2(uuid,timestamptz,timestamptz)','EXECUTE')
@@ -80,6 +126,7 @@ BEGIN
 END $$;
 ROLLBACK;
 SELECT 'PASS V2 scheduled capture, cashier exclusion, V1 coexistence, historical correction replay and disable';
+SELECT 'PASS paid and reconciled payroll conflicts withheld in V2, old artifact retained';
 SELECT 'PASS payroll evidence frozen at preparation, same receipt paid in revision two, cashier and disabled reads refused';
 
 BEGIN;
