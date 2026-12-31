@@ -350,3 +350,54 @@ it('distinguishes staff namesakes and invalidates a handoff when the displayed i
  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'bookingSupport.transfer'}))});
  expect(rpc.mock.calls.filter(([n])=>n==='booking_support_act_v1')).toEqual([['booking_support_act_v1',expect.objectContaining({p_target:user,p_action:'transfer'})]]);
 });
+
+const replyCommands=()=>rpc.mock.calls.filter(([name,args])=>name==='booking_support_act_v1'&&args.p_action==='reply').map(([,args])=>args);
+async function sendReply(){
+  await act(async()=>fireEvent.click(screen.getByRole('button',{name:'bookingSupport.reply'})));
+}
+it('replays the original reply when a lost confirmation has fallen outside the newest page',async()=>{
+  await prepareReply();
+  const normal=rpc.getMockImplementation()!;
+  const committed=new Map<string,number>();
+  rpc.mockImplementation(async(name,args)=>{
+    if(name!=='booking_support_act_v1'||args.p_action!=='reply')return normal(name,args);
+    const prior=committed.get(args.p_request);
+    if(prior)return {data:prior};
+    committed.set(args.p_request,++revision);
+    return {status:503,error:{}};
+  });
+  await sendReply();
+  expect(screen.getByRole('textbox')).toHaveValue('Draft A');
+  await act(async()=>fireEvent.click(screen.getByText('bookingSupport.wait')));
+  fireEvent.click(screen.getByRole('button',{name:'common.back'}));
+  fireEvent.click(await screen.findByText('Lan'));
+  await screen.findByRole('textbox');
+  expect(replyCommands()).toHaveLength(1);
+  await sendReply();
+  expect(replyCommands()[1]).toEqual(replyCommands()[0]);
+  expect(committed.size).toBe(1);
+  expect(screen.getByRole('textbox')).toHaveValue('');
+});
+it('only rebases an uncertain reply after an explicit server revision conflict and manual confirmation',async()=>{
+  await prepareReply();
+  rpc.mockImplementationOnce(async()=>{revision=2;return {error:{},status:503}});
+  await sendReply();
+  rpc.mockResolvedValueOnce({error:{code:'40001',message:'booking_changed'}});
+  await sendReply();
+  const [first,second]=replyCommands();
+  expect(second).toEqual(first);
+  expect(screen.getByRole('textbox')).toHaveValue('Draft A');
+  await sendReply();
+  expect(replyCommands()[2].p_revision).toBe(2);
+  expect(replyCommands()[2].p_request).not.toBe(first.p_request);
+});
+it('assigns a fresh request to a changed reply after a lost response',async()=>{
+  await prepareReply();
+  rpc.mockRejectedValueOnce(new TypeError('offline'));
+  await sendReply();
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'Draft B'}});
+  await sendReply();
+  const [first,second]=replyCommands();
+  expect(second.p_request).not.toBe(first.p_request);
+  expect(second.p_body).toBe('Draft B');
+});

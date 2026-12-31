@@ -193,10 +193,13 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
   const target=handoff?.user??'';
   const mounted=useRef(false),epoch=useRef(0),locked=useRef(false);
   const retry=useRef({payload:'',key:''});
+  // A workflow change must not replace the identity of a reply awaiting confirmation.
+  const pendingReply=useRef<{chat:string;body:string;revision:number;key:string}>();
   // Memory only. Each queue instance belongs to one actor and one club.
-  const drafts=useRef(new Map<string,{body:string;command:typeof retry.current}>());
+  const drafts=useRef(new Map<string,{body:string;command:typeof pendingReply.current}>());
   const clearReply=useCallback(()=>{
     setBody('');
+    pendingReply.current=undefined;
     retry.current={payload:'',key:''};
   },[]);
   const hideQueue=useCallback((cause:unknown)=>{
@@ -246,12 +249,13 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
       if(!lastPage.current)setOlder(batch.more);
       lastPage.current=page.at(-1);
       setData(result);setFailed(false);
-      if(retry.current.key&&page.some(m=>m.request===retry.current.key)){
-        const confirmed=JSON.parse(retry.current.payload).p_body;
+      const sent=pendingReply.current;
+      if(sent&&sent.chat===selected&&page.some(m=>m.request===sent.key)){
+        const confirmed=sent.body;
         setBody(draft=>draft.trim()===confirmed?'':draft);
         drafts.current.delete(selected);
         setChanged(false);
-        retry.current={payload:'',key:''};
+        pendingReply.current=undefined;
       }
       if(!active){delete taskDraft.current.draft;setMessages([]);setOlder(false);if(selected){select('');setBody('');}}
       else setMessages(previous=>{
@@ -289,13 +293,14 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
   function open(chat:string){
     if(locked.current)return;
     if(selected&&body.trim()&&item?.mine){
-      drafts.current.set(selected,{body,command:retry.current});
+      drafts.current.set(selected,{body,command:pendingReply.current});
     }
     if(chat!==selected)delete taskDraft.current.draft;
     if(chat)setData(undefined);
     const draft=drafts.current.get(chat);
     drafts.current.delete(chat);
-    retry.current=draft?.command??{payload:'',key:''};
+    pendingReply.current=draft?.command;
+    retry.current={payload:'',key:''};
     epoch.current++;lastPage.current=undefined;anchor.current=null;pinned.current=true;
     setUnseen(false);select(chat);setMessages([]);setHandoff(undefined);setBody(draft?.body??'');setChanged(false);setOlder(false);
   }
@@ -308,15 +313,33 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
       }else if(item){
         const args={p_club:club,p_chat:item.id,p_revision:item.revision,p_action:action,
           p_target:action==='transfer'?target:null,p_body:action==='reply'?body.trim():null};
-        const payload=JSON.stringify(args);
-        if(retry.current.payload!==payload)retry.current={payload,key:crypto.randomUUID()};
-        const rev=await request('booking_support_act_v1',{...args,p_request:retry.current.key});
-        if(rev!==item.revision+1)throw new Error('revision');
+        let key:string;
+        if(action==='reply'){
+          const text=body.trim();
+          const prior=pendingReply.current;
+          const command=prior&&prior.chat===item.id&&prior.body===text?prior:
+            {chat:item.id,body:text,revision:item.revision,key:crypto.randomUUID()};
+          pendingReply.current=command;
+          // The server checks replay before comparing the current revision.
+          args.p_revision=command.revision;
+          key=command.key;
+        }else{
+          const payload=JSON.stringify(args);
+          if(retry.current.payload!==payload)retry.current={payload,key:crypto.randomUUID()};
+          key=retry.current.key;
+        }
+        const rev=await request('booking_support_act_v1',{...args,p_request:key});
+        if(rev!==args.p_revision+1)throw new Error('revision');
         retry.current={payload:'',key:''};
-        if(action==='reply'){pinned.current=true;setBody('');setUnseen(false)}
+        if(action==='reply'){pendingReply.current=undefined;pinned.current=true;setBody('');setUnseen(false)}
         setHandoff(undefined);
       }
     }catch(error){
+      if(action==='reply'&&typeof error==='object'&&error!==null&&
+        'code' in error&&error.code==='40001'&&'message' in error&&error.message==='booking_changed'){
+        // No matching event exists. Keep the draft for a new manual send.
+        pendingReply.current=undefined;
+      }
       const conflict=action==='claim'&&typeof error==='object'&&error!==null&&'code' in error&&error.code==='40001';
       setChanged(conflict?'claimConflict':true);
     }
