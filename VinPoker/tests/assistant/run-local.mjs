@@ -154,7 +154,11 @@ try {
           check();
           console.log("PASS native operations, move replay, corrected seat, reentry, access, changed intent rejection and payment replay after",all.length,"migrations,",count,"assistant tables locked");
         });
-      console.log(sql(String.raw`\i tests/assistant/archived-shifts.pg17.sql`,db).trim());
+      const { automaticShift } = await import("./automatic-shift.mjs");
+      const [day, previous] = sql("SELECT current_date+3,current_date+2",db).trim().split("|");
+      const draft = await automaticShift(root,day,previous);
+      console.log(sql("SET fixture.shift='" + JSON.stringify(draft).replaceAll("'","''") +
+        "';\n\\i tests/assistant/archived-shifts.pg17.sql",db).trim());
       break archive;
     }
     sql(selected.map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);

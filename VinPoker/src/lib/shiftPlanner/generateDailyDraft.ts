@@ -30,7 +30,7 @@ import { computeCoverageByHour } from "./coverage";
 import { classifyShiftWindow, preferenceScore } from "./preference";
 import { hoursBetween, isNightShift, shiftDurationHours } from "./time";
 
-export const SOLVER_VERSION = "shift-planner-v2.1";
+export const SOLVER_VERSION = "shift-planner-v2.1.1";
 
 /** A dealer must have ≥1 of the slot's required skills (none required → ok). */
 function hasRequiredSkill(dealer: SchedulerDealer, template: ShiftTemplate): boolean {
@@ -76,7 +76,7 @@ export function hardRejectReasons(
 
   if (dealer.lastShiftEndAt) {
     const rest = hoursBetween(dealer.lastShiftEndAt, template.startAt);
-    if (rest >= 0 && rest < config.minRestHours) reasons.push("insufficient_rest");
+    if (rest < 0 || rest < config.minRestHours) reasons.push("insufficient_rest");
   }
 
   return reasons;

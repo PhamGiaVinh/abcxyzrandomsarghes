@@ -15,9 +15,12 @@ CREATE FUNCTION net.http_post(url text,body jsonb DEFAULT '{}',params jsonb DEFA
  RETURNS bigint LANGUAGE sql AS 'SELECT 1::bigint';
 DO $$
 DECLARE
- a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); manager uuid:=gen_random_uuid();
- planner uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); worker uuid:=gen_random_uuid();
- template uuid:=gen_random_uuid(); request uuid:=gen_random_uuid(); d date:=current_date+3;
+ draft jsonb:=current_setting('fixture.shift')::jsonb;
+ a uuid:=(draft->>'p_club_id')::uuid; b uuid:=gen_random_uuid(); manager uuid:=gen_random_uuid();
+ planner uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); worker uuid:=(draft#>>'{p_assignments,0,dealer_id}')::uuid;
+ template uuid:=(draft#>>'{p_assignments,0,template_id}')::uuid; request uuid:=gen_random_uuid();
+ d date:=(draft->>'p_work_date')::date;
+ early uuid:=gen_random_uuid(); next_request uuid:=gen_random_uuid();
  agenda uuid:=gen_random_uuid(); post uuid:=gen_random_uuid(); inbox jsonb;
  starts timestamptz:=(d+time '21:00') AT TIME ZONE 'Asia/Ho_Chi_Minh';
  ends timestamptz:=starts+interval '6 hours'; payload jsonb; state jsonb; receipt jsonb; saved uuid;
@@ -34,11 +37,14 @@ BEGIN
  INSERT INTO public.dealers(id,club_id,user_id,full_name,status) VALUES(worker,a,NULL,'TEST dealer','active');
  INSERT INTO public.dealer_shift_templates(id,club_id,label,scheduled_start_at,scheduled_end_at)
  VALUES(template,a,'Night',starts,ends);
- payload:=jsonb_build_array(jsonb_build_object('dealer_id',worker,'template_id',template,'role','Dealer',
-   'scheduled_start_at',starts,'scheduled_end_at',ends));
+ payload:=draft->'p_assignments';
+ IF jsonb_array_length(payload)<>1 OR payload#>>'{0,role}' IS DISTINCT FROM 'Dealer'
+ OR (payload#>>'{0,scheduled_start_at}')::timestamptz IS DISTINCT FROM starts
+ OR (payload#>>'{0,scheduled_end_at}')::timestamptz IS DISTINCT FROM ends
+ THEN RAISE EXCEPTION 'unexpected solver output'; END IF;
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub',planner::text,true);
- PERFORM public.assistant_propose_shifts(a,d,'fixture','{}',payload,0,request);
+ PERFORM public.assistant_propose_shifts(a,d,draft->>'p_solver_version',draft->'p_params',payload,0,request);
  PERFORM public.assistant_propose_agenda(a,0,agenda,jsonb_build_array(jsonb_build_object('club_id',a,
   'name','TEST event','start_time',to_char(starts AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'),
   'buy_in',0,'starting_stack',20000,'game_type','nlh','location',null)),now()+interval '1 hour');
@@ -73,15 +79,35 @@ BEGIN
  RESET ROLE;
  IF EXISTS(SELECT FROM public.dealer_schedule_runs) OR EXISTS(SELECT FROM public.dealer_shift_events)
  THEN RAISE EXCEPTION 'approved but already published'; END IF;
+ -- Approve both dates before publishing either. The second date goes stale at publication.
+ INSERT INTO public.dealer_shift_templates(id,club_id,label,scheduled_start_at,scheduled_end_at)
+ VALUES(early,a,'Early',ends-interval '2 hours',ends+interval '4 hours');
  SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub',planner::text,true);
+ PERFORM public.assistant_propose_shifts(a,d+1,'fixture','{}',jsonb_build_array(jsonb_build_object(
+   'dealer_id',worker,'template_id',early,'role','Dealer',
+   'scheduled_start_at',ends-interval '2 hours','scheduled_end_at',ends+interval '4 hours')),0,next_request);
+ PERFORM set_config('request.jwt.claim.sub',manager::text,true);
+ PERFORM public.assistant_review_shifts(a,d+1,next_request,1,'approved');
  receipt:=public.assistant_publish_shifts(a,d,request,1);
  saved:=(receipt->>'run_id')::uuid;
- IF jsonb_array_length(public.assistant_approval_inbox(a)->'items')<>1 THEN RAISE EXCEPTION 'published still pending'; END IF;
+ BEGIN
+   PERFORM public.assistant_publish_shifts(a,d+1,next_request,1);
+   RAISE EXCEPTION 'overlap published across midnight';
+ EXCEPTION WHEN serialization_failure THEN
+   IF SQLERRM<>'schedule conflict' THEN RAISE; END IF;
+ END;
+ inbox:=public.assistant_approval_inbox(a);
+ IF jsonb_array_length(inbox->'items')<>2 OR NOT (inbox->'items' @> jsonb_build_array(
+   jsonb_build_object('kind','shift','id',next_request,'stage','publish'),
+   jsonb_build_object('kind','campaign','id',post,'stage','preview')))
+ THEN RAISE EXCEPTION 'wrong queue after schedule conflict'; END IF;
  IF receipt IS DISTINCT FROM public.assistant_publish_shifts(a,d,request,1)
  OR receipt IS DISTINCT FROM public.assistant_shift_review_state(a,d)->'publication'
  THEN RAISE EXCEPTION 'receipt mismatch'; END IF;
  RESET ROLE;
- IF (SELECT count(*) FROM public.dealer_schedule_runs)<>1
+ IF (SELECT count(*) FROM public.assistant_shift_publications)<>1
+ OR (SELECT count(*) FROM public.dealer_schedule_runs)<>1
  OR (SELECT count(*) FROM public.dealer_shift_assignments)<>1
  OR (SELECT count(*) FROM public.dealer_shift_events)<>1
  OR NOT EXISTS(SELECT FROM public.dealer_schedule_runs r
@@ -93,6 +119,8 @@ BEGIN
  THEN RAISE EXCEPTION 'native publication mismatch'; END IF;
 END $$;
 ROLLBACK;
+SELECT 'PASS approved next-day overlap rejected at publication, original run and one receipt retained';
+SELECT 'PASS automatic shift draft excludes overlapping slot and publishes only the overnight assignment';
 SELECT 'PASS native shift approval, overnight deadline, two clubs, single published assignment and event on replay';
 SELECT 'PASS owner approval inbox, three workflows, isolated clubs, no message body, rejection and publication';
 \i supabase/pending-migrations/ROLLBACK_20270130000039_assistant_approval_inbox.sql

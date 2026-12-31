@@ -44,6 +44,35 @@ describe("requirementFromTemplates", () => {
 });
 
 describe("buildLiveScenario", () => {
+  it.each([
+    ["01:00", 0, false], // overlaps the previous night, even without a rest policy
+    ["02:00", 0, true],
+    ["11:59", 10, false],
+    ["12:00", 10, true],
+  ] as const)("checks Sunday night before Monday %s with %i hours of rest", (clock, minRestHours, eligible) => {
+    const workDate = "2026-06-15";
+    const scenario = buildLiveScenario({
+      clubId: "c1", workDate, tzOffsetMinutes: TZ, policy: { minRestHours },
+      dealerRows: [{ id: "d1", club_id: "c1", full_name: "TEST", tier: "B", status: "active", skills: [] }],
+      skillRows: [], availabilityRows: [],
+      templateRows: [{
+        id: "t1", club_id: "c1", label: "TEST", scheduled_start_at: `${workDate}T${clock}:00${OFF}`,
+        scheduled_end_at: `${workDate}T16:00:00${OFF}`, default_hours: 8, required_skills: [], needs_lead: false, need_count: 1,
+      }],
+      weekAssignmentRows: [
+        { dealerId: "d1", scheduledStartAt: `2026-06-14T18:00:00${OFF}`, scheduledEndAt: `${workDate}T02:00:00${OFF}` },
+        { dealerId: "d1", scheduledStartAt: `2026-06-13T08:00:00${OFF}`, scheduledEndAt: `2026-06-13T16:00:00${OFF}` },
+        { dealerId: "d1", scheduledStartAt: `2026-06-16T12:00:00${OFF}`, scheduledEndAt: `2026-06-16T20:00:00${OFF}` },
+      ],
+    });
+    for (const finalDesignations of [{}, { t1: ["d1"] }]) {
+      const result = generateDailyDraft({ ...scenario, workDate, finalDesignations });
+      expect(result.assignments).toHaveLength(eligible ? 1 : 0);
+      if (!eligible && finalDesignations.t1) expect(result.finalShortages?.[0].reason).toBe("insufficient_rest");
+    }
+    expect(scenario.dealers[0].lastShiftEndAt).toBe("2026-06-14T19:00:00.000Z");
+  });
+
   it("maps DB rows → scenario (skills merge, template projection, availability) and runs the core", () => {
     const scenario = buildLiveScenario({
       clubId: "c1",

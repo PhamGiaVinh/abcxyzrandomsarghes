@@ -71,8 +71,8 @@ export function computeWeeklyAggregates(
       row.nightShiftsThisWeek += 1;
     }
 
-    // Most recent shift ending before the planned day → drives rest-between-days.
-    if (ae <= dayStart) {
+    // A prior day's shift can end after midnight or overlap the first planned slot.
+    if (as < dayStart) {
       const prev = row.lastShiftEndAt ? Date.parse(row.lastShiftEndAt) : -Infinity;
       if (ae > prev) row.lastShiftEndAt = new Date(ae).toISOString();
     }
