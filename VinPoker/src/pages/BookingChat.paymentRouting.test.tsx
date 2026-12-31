@@ -194,6 +194,18 @@ describe('booking retry identity',()=>{
     expect(h.upload).toHaveBeenCalledOnce();
     expect(inserts()).toHaveLength(1);
   });
+  it('can check a pending receipt but cannot republish its image after archiving',async()=>{
+    const view=render(<BookingChat/>);
+    await screen.findByPlaceholderText('bookingChat.typeMsg');
+    fireEvent.change(view.container.querySelector('input[type="file"]')!,{target:{files:[new File(['TEST'],'test.png',{type:'image/png'})]}});
+    const check=await screen.findByText('bookingRetry.check');
+    await act(async()=>{h.update({new:{id:h.chat,club_id:h.club,player_id:h.player,tournament_id:h.tour,archived_at:'2026-10-21T12:00:00Z'}});});
+    fireEvent.click(check);
+    expect(await screen.findByText('bookingRetry.discard')).toBeEnabled();
+    expect(screen.queryByText('bookingRetry.image')).toBeNull();
+    expect(h.upload).toHaveBeenCalledOnce();
+    expect(inserts()).toHaveLength(1);
+  });
   it('retries an uploaded private image without uploading twice',async()=>{
     const view=render(<BookingChat/>);await screen.findByPlaceholderText('bookingChat.typeMsg');
     fireEvent.change(view.container.querySelector('input[type="file"]')!,{target:{files:[new File(['TEST'],'test.png',{type:'image/png'})]}});
@@ -368,6 +380,7 @@ describe('BookingChat canonical registration routing',()=>{
     fireEvent.click(await screen.findByRole('button',{name:'bookingChat.unarchive'}));
     expect(await screen.findByRole('alert')).toHaveTextContent('Chưa xác minh được việc khôi phục chat');
     expect(screen.getByRole('button',{name:'bookingChat.unarchive'})).toBeDisabled();
+    expect(screen.getByRole('textbox')).toBeDisabled();
   });
   it('unarchives once only after matching acknowledgement, with exact original archived timestamp and scope',async()=>{
     h.archivedAt='2026-10-18T00:00:00Z';h.closeReply={data:{id:h.chat,archived_at:null},error:null};render(<BookingChat/>);
@@ -376,6 +389,7 @@ describe('BookingChat canonical registration routing',()=>{
     await waitFor(()=>expect(screen.queryByRole('button',{name:'bookingChat.unarchive'})).toBeNull());
     expect(h.write.mock.calls.filter(([,operation,payload])=>operation==='update'&&Object.prototype.hasOwnProperty.call(payload,'archived_at'))).toHaveLength(1);
     expect(h.mutationFilters).toHaveBeenCalledWith('booking_chats',{id:h.chat,tournament_id:h.tour,club_id:h.club,archived_at:h.archivedAt});
+    expect(screen.getByRole('textbox')).toBeEnabled();
   });
   it('keeps a failed message draft and releases busy state without auto resending',async()=>{
     h.messageReply={data:null,error:{message:'503 private diagnostics'}};render(<BookingChat/>);
@@ -418,6 +432,39 @@ describe('booking reconnect identity',()=>{
   expect(h.history).not.toHaveBeenCalled();
   expect(screen.queryByText(row.content)).toBeNull();
   expect(screen.getByText('bookingSupport.unavailable')).toBeVisible();
+  expect(h.write).not.toHaveBeenCalled();
+ });
+
+
+ it('keeps archived history readable without enabling text or image sends after reconnect',async()=>{
+  render(<BookingChat/>);
+  await screen.findByText(row.content);
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'Pending draft'}});
+  h.metadata={data:{...current,archived_at:'2026-10-21T12:00:00Z'}};
+  await act(async()=>{fireEvent(window,new Event('online'));});
+  expect(screen.getByText(row.content)).toBeVisible();
+  expect(screen.getByRole('textbox')).toBeDisabled();
+  expect(screen.queryByText('bookingChat.active')).toBeNull();
+  expect(screen.getByText('bookingChat.archivedNote')).toBeVisible();
+  expect(screen.getByRole('button',{name:'bookingChat.photoTip'})).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Gửi tin nhắn'})).toBeDisabled();
+  fireEvent.keyDown(screen.getByRole('textbox'),{key:'Enter'});
+  expect(h.write).not.toHaveBeenCalled();
+  await act(async()=>{h.update({new:current});});
+  expect(screen.getByRole('textbox')).toBeEnabled();
+ });
+
+ it('stops before uploading if the conversation is archived during compression',async()=>{
+  let finish!:(file:File)=>void;
+  h.compress.mockImplementation(()=>new Promise(resolve=>{finish=resolve}));
+  const view=render(<BookingChat/>);
+  await screen.findByText(row.content);
+  const file=new File(['TEST'],'test.png',{type:'image/png'});
+  fireEvent.change(view.container.querySelector('input[type="file"]')!,{target:{files:[file]}});
+  await waitFor(()=>expect(h.compress).toHaveBeenCalledOnce());
+  await act(async()=>{h.update({new:{...current,archived_at:'2026-10-21T12:00:00Z'}});});
+  await act(async()=>finish(file));
+  expect(h.upload).not.toHaveBeenCalled();
   expect(h.write).not.toHaveBeenCalled();
  });
 
