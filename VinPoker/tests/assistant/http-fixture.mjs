@@ -846,6 +846,9 @@ export async function httpFixture(
       const recovered = restart("--lost-edit",JSON.stringify(no));
       if (recovered !== receipt.replace("\n/journey " + journeyId, "") || evidence() !== before)
         throw Error("lost edit changed receipt or stock");
+      if (restart("--recent",journeyId) !== recovered || evidence() !== before)
+        throw Error("recent lookup changed receipt or stock");
+      console.log("PASS recent list after restart recovered identical partial receipt and stock");
       console.log("PASS deleted Telegram quote, protected lookup and unchanged partial booking after restart");
       console.log("PASS final ride taken, room retained, stale cancel and confirm after restart preserve receipt and inventory");
       console.log("PASS private withdrawal after restart and refreshed owner list");

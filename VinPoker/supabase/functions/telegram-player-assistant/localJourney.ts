@@ -15,7 +15,7 @@ const bot = new Bot("fixture", {
     has_main_web_app: false,
   },
 });
-let rows: { callback_data: string }[][] = [];
+let rows: { callback_data: string; copy_text?: { text: string } }[][] = [];
 let text = "", active = true, stopAfterAck = false, lateEdits = 0;
 bot.api.config.use((_prev, method, payload) => {
   const p = JSON.parse(JSON.stringify(payload));
@@ -53,6 +53,14 @@ async function send(update_id: number, data: object) {
 }
 const date = Math.floor(Date.now() / 1000);
 const message = { from, chat, date, message_id: 9, text: "/book" };
+if (Deno.args[0] === "--recent") {
+  await send(40, {message:{...message,message_id:40,text:"/journeys"}});
+  const command = rows.flat().find(b => b.copy_text?.text === "/journey " + Deno.args[1]);
+  if (!command?.copy_text) throw Error("missing journey command");
+  await send(41, {message:{...message,message_id:41,text:command.copy_text.text}});
+  console.log(JSON.stringify(text));
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--lost-edit") {
   const callback = JSON.parse(Deno.args[1]);
   const id = callback.callback_query.data.slice(6);

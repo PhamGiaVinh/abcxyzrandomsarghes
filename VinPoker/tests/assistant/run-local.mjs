@@ -148,18 +148,20 @@ try {
       native("native_baseline");
       console.log("PASS native Tournament, Cashier, Floor, Dealer Swing, F&B, reentry access and intent conflicts before assistant migrations");
       const all = [...selected, ...next];
-      const finalChanges=all.slice(-6);
-      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql") throw Error("Unexpected final migrations");
-      const rest=all.at(-7);
+      const finalChanges=all.slice(-7);
+      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql") throw Error("Unexpected final migrations");
+      const rest=all.at(-8);
       if(rest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
-      sql(all.slice(0,-7).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
+      sql(all.slice(0,-8).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
       const reader=()=>sql("SELECT pg_get_functiondef('public.assistant_shift_review_state(uuid,date)'::regprocedure)",db);
       const priorReader=reader();
       sql("\\i supabase/pending-migrations/"+rest,db);
       // Git on Windows can check out the baseline SQL with CRLF.
-      const journeyDefinitions=()=>sql("SELECT replace(pg_get_functiondef(oid),chr(13)||chr(10),chr(10)),proacl,proowner FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('assistant_journey_confirm_item','assistant_request_journey_help','assistant_tour_expenses','assistant_digest_payroll_sources','assistant_snapshot_service_usage','assistant_claim_before_seat_counts') ORDER BY proname",db);
+      const journeyDefinitions=()=>sql("SELECT replace(pg_get_functiondef(oid),chr(13)||chr(10),chr(10)),proacl,proowner FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('assistant_journey_recent','assistant_journey_confirm_item','assistant_request_journey_help','assistant_tour_expenses','assistant_digest_payroll_sources','assistant_snapshot_service_usage','assistant_claim_before_seat_counts') ORDER BY proname",db);
       const priorJourney=journeyDefinitions();
       for(const file of finalChanges) sql("\\i supabase/pending-migrations/"+file,db);
+      const { checkToolCatalog } = await import("./tool-catalog.mjs");
+      checkToolCatalog(query => sql(query, db));
       if(sql("SELECT bool_or(has_function_privilege(r,'public.assistant_journey_confirm_item(uuid,bigint,bigint,uuid)','EXECUTE')) FROM unnest(ARRAY['authenticated','anon','service_role']) r",db).trim()!=="f")
         throw Error("Unexpected direct confirmation grant");
       if(sql("SELECT bool_or(has_function_privilege(r,'public.assistant_shift_review_before_rest(uuid,date)','EXECUTE')) FROM unnest(ARRAY['authenticated','anon','service_role']) r",db).trim()!=="f")
@@ -207,8 +209,8 @@ try {
       if (!ownerTiming && !reminderMode && !ownerMargin && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
-      const finalChanges=next.splice(-6);
-      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql") throw Error("Unexpected final migrations");
+      const finalChanges=next.splice(-7);
+      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql") throw Error("Unexpected final migrations");
       const shiftRest=next.pop();
       if(shiftRest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
       const dailyZone=next.pop();
@@ -437,7 +439,9 @@ try {
       const beforeFollowup = claimDefinition(), beforeWork = workDefinition();
       sql("\\i supabase/pending-migrations/" + followupEffort,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
+      sql("\\i supabase/pending-migrations/"+finalChanges.at(-1),db);
       checkToolCatalog(query => sql(query, db));
+      sql("\\i supabase/pending-migrations/ROLLBACK_"+finalChanges.at(-1),db);
       const netDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_food_revenue(jsonb)'::regprocedure)",db);
       const beforeBreakdown = netDefinition();
       sql("\\i supabase/pending-migrations/" + foodReversals,db);
@@ -970,7 +974,32 @@ SET fixture.bot='isolated';
     console.log("PASS pending quote scope, repeat rejected, rollback and reapply");
     sql("INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES('92000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000001',12,81,now()-interval '1 minute');");
     const { httpFixture } = await import("./http-fixture.mjs");
+    sql("\\i supabase/pending-migrations/20270130000083_assistant_journey_recent.sql");
     await httpFixture({root,password,port,sql,journey:true});
+    sql(`BEGIN;
+      DO $$ DECLARE c uuid:='92000000-0000-4000-8000-000000000001';
+        sent bigint:=floor(extract(epoch FROM now())); a uuid; items jsonb;
+      BEGIN
+        items:=public.assistant_journey_recent(c,12,81,sent);
+        IF coalesce(jsonb_array_length(items),0) NOT BETWEEN 1 AND 5 OR EXISTS (
+          SELECT FROM jsonb_array_elements(items) x WHERE NOT EXISTS (
+            SELECT FROM public.assistant_journeys j JOIN public.assistant_links l ON l.id=j.binding
+            WHERE j.id=(x->>'id')::uuid AND l.chat=81 AND l.bot=12 AND l.club_id=c))
+          OR public.assistant_journey_recent(gen_random_uuid(),12,81,sent) IS NOT NULL
+          OR public.assistant_journey_recent(c,13,81,sent) IS NOT NULL
+          OR public.assistant_journey_recent(c,12,83,sent) IS NOT NULL
+          OR public.assistant_journey_recent(c,12,81,sent-121) IS NOT NULL
+        THEN RAISE EXCEPTION 'recent scope'; END IF;
+        UPDATE public.assistant_links SET revoked_at=now() WHERE club_id=c AND chat=81 AND bot=12
+          AND revoked_at IS NULL RETURNING actor INTO a;
+        IF public.assistant_journey_recent(c,12,81,sent) IS NOT NULL THEN RAISE EXCEPTION 'revoked'; END IF;
+        INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES(c,a,12,81,now()-interval '2 seconds');
+        IF public.assistant_journey_recent(c,12,81,sent) IS DISTINCT FROM '[]'::jsonb
+          OR public.assistant_journey_recent(c,12,81,sent-10) IS NOT NULL THEN RAISE EXCEPTION 'relink'; END IF;
+      END $$;
+      ROLLBACK;`);
+    sql("\\i supabase/pending-migrations/ROLLBACK_20270130000083_assistant_journey_recent.sql");
+    console.log("PASS recent journey scope, stale request, revoke, fresh link and rollback");
   } else if (process.argv[2] === "--recovery") {
     loadJourney();
     const { recovery } = await import("./recovery.mjs");

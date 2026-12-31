@@ -61,6 +61,14 @@ export const copy = {
     "取消报价",
   ],
 };
+const recentCopy = {
+  vi: ["Chọn giờ bắt đầu dịch vụ để sao chép lệnh, rồi gửi lại để xem hành trình.", "Chưa có hành trình để xem."],
+  en: ["Tap a service start time to copy the command, then send it to view the journey.", "No journeys to show."],
+  ja: ["利用開始時刻を押してコマンドをコピーし、送信すると旅程を確認できます。", "表示できる旅程はありません。"],
+  ko: ["서비스 시작 시간을 눌러 명령어를 복사한 후 전송하면 일정을 볼 수 있습니다.", "표시할 일정이 없습니다."],
+  th: ["แตะเวลาเริ่มบริการเพื่อคัดลอกคำสั่ง แล้วส่งเพื่อดูแผนการเดินทาง", "ไม่มีแผนการเดินทางให้แสดง"],
+  "zh-CN": ["点击服务开始时间复制命令，再发送命令查看行程。", "暂无可查看的行程。"],
+};
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const money = (n: number) => Number.isSafeInteger(n) && n >= 0;
 function line(kind: string, label: string, start: number, price: number) {
@@ -154,13 +162,44 @@ export function bindBooking(
     const m = ctx.message;
     const inherited = serviceReply(ctx, "journey");
     const [command, id, ...rest] = (inherited ?? m.text.trim()).split(/\s+/);
-    if (command.toLowerCase() !== "/journey") return next();
+    const recent = command.toLowerCase() === "/journeys";
+    if (!recent && command.toLowerCase() !== "/journey") return next();
     if (
       !enabled() || m.chat.type !== "private" || m.from.id !== m.chat.id ||
       m.from.is_bot !== false || m.forward_origin ||
       !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0
     ) return;
     const code = m.from.language_code || "vi";
+    if (recent) {
+      if (id !== undefined || !Number.isSafeInteger(m.date)) return;
+      const labels = recentCopy[language(code)];
+      let rows: { text: string; copy_text: { text: string } }[][] | undefined;
+      try {
+        const list = await rpc("recent", m.chat.id, { p_sent: m.date });
+        if (!Array.isArray(list) || list.length > 5) throw Error("invalid list");
+        const seen = new Set<string>();
+        rows = list.map(item => {
+          if (typeof item.id !== "string" || !uuid.test(item.id) || seen.has(item.id) ||
+            typeof item.bundle !== "boolean") throw Error("invalid journey");
+          seen.add(item.id);
+          const prefix = item.bundle && bundleEnabled() ? "/bundle " : "/journey ";
+          return [{
+            text: time(item.start) + " · " + item.id.slice(0, 8),
+            copy_text: { text: prefix + item.id },
+          }];
+        });
+      } catch {
+        rows = undefined;
+      }
+      if (!enabled()) return;
+      const response = await ctx.reply(rows ? labels[rows.length ? 0 : 1] : receipt(null, "", code)[0], {
+        protect_content: true,
+        disable_notification: true,
+        reply_markup: rows?.length ? { inline_keyboard: rows } : undefined,
+      });
+      if (rows?.length) await recordLookup?.(ctx, "journey", response);
+      return;
+    }
     let value;
     if (uuid.test(id) && !rest.length) {
       try {
@@ -191,6 +230,7 @@ export function bindBooking(
       }
     }
     const lines = receipt(value, id, code);
+    if (!id) lines[0] += "\n/journeys";
     if (lines.length > 1) {
       lines[lines.length - 1] += helpLink(
         value.status,
