@@ -12,10 +12,9 @@ import { setSelectedStaffId, useSelectedStaffId } from "@/lib/staffApp/selectedC
 import type { StaffDataSource, StaffProfileView } from "@/types/staffApp";
 
 const clubName = z.object({name:z.string()});
-const amount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).nullish();
 const membershipRows = z.array(z.object({id:z.string().min(1),club_id:z.string().min(1),user_id:z.string().min(1),
   full_name:z.string(),phone:z.string().nullish(),department:z.enum(['floor','cashier','tracker','service','security']),
-  employment_type:z.enum(['full_time','part_time']).nullish(),monthly_salary_vnd:amount,hourly_rate_vnd:amount,
+  employment_type:z.enum(['full_time','part_time']).nullish(),
   standard_hours_per_shift:z.number().finite().nonnegative().nullish(),status:z.string(),
   clubs:z.union([clubName,z.array(clubName)]).nullable(),
 }));
@@ -32,13 +31,14 @@ export interface UseStaffLinkResult {
   setSelectedStaffId: (id: string) => void;
   isStaff: boolean;
   loading: boolean;
+  selectionLost: boolean;
   source: StaffDataSource;
   error: string | null;
   isFetching: boolean;
   refetch: () => Promise<unknown>;
 }
 
-export function useStaffLink(): UseStaffLinkResult {
+export function useStaffLink(monitor = false): UseStaffLinkResult {
   const { user, session, loading: authLoading } = useAuth();
   const source = staffDataSource();
   const selectedId = useSelectedStaffId();
@@ -47,6 +47,8 @@ export function useStaffLink(): UseStaffLinkResult {
     queryKey: [...staffKeys.link(user?.id),source,sessionReadEpoch(session)],
     enabled: !authLoading && (source === "mock" || !!user),
     staleTime: 60_000,
+    refetchInterval: monitor && source === "live" ? 30_000 : false,
+    refetchOnWindowFocus: monitor && source === "live" ? "always" : true,
     retry: false,
     queryFn: async (): Promise<StaffProfileView[]> => {
       if (source === "mock") return mockStaffMemberships();
@@ -55,7 +57,7 @@ export function useStaffLink(): UseStaffLinkResult {
       const { data, error } = await observeTrackerContextRead(supabase
         .from("staff")
         .select(
-          "id, club_id, user_id, full_name, phone, department, employment_type, monthly_salary_vnd, hourly_rate_vnd, standard_hours_per_shift, status, clubs(name)"
+          "id, club_id, user_id, full_name, phone, department, employment_type, standard_hours_per_shift, status, clubs(name)"
         )
         .eq("user_id", user.id)
         .is("deleted_at", null)
@@ -75,8 +77,6 @@ export function useStaffLink(): UseStaffLinkResult {
           phone: s.phone ?? null,
           department: s.department,
           employmentType: s.employment_type ?? "full_time",
-          monthlySalaryVnd: s.monthly_salary_vnd ?? null,
-          hourlyRateVnd: s.hourly_rate_vnd ?? null,
           standardHoursPerShift: s.standard_hours_per_shift ?? null,
           status: s.status,
         })
@@ -84,26 +84,28 @@ export function useStaffLink(): UseStaffLinkResult {
     },
   });
 
-  const memberships = useMemo(()=>!authLoading && (source==='mock'||!!user?.id) && !q.isError ? q.data ?? [] : [],
-    [authLoading,source,user?.id,q.isError,q.data]);
-  const staff = memberships.find((m) => m.staffId === selectedId) ?? memberships[0] ?? null;
+  const memberships = useMemo(()=>!authLoading && (source==='mock'||!!user?.id) && !q.isError && !q.isPaused ? q.data ?? [] : [],
+    [authLoading,source,user?.id,q.isError,q.isPaused,q.data]);
+  // A revoked selection is not permission to enter another club, even if only one remains.
+  const match = memberships.find(m => m.staffId === selectedId);
+  const selectionLost = !!selectedId && !match && memberships.length > 0;
+  const staff = match ?? (source === "mock" || (!selectedId && memberships.length === 1)
+    ? memberships[0] ?? null : null);
 
   useEffect(() => {
-    if (memberships.length === 0) return;
-    if (!selectedId || !memberships.some((m) => m.staffId === selectedId)) {
-      setSelectedStaffId(memberships[0].staffId);
-    }
-  }, [memberships, selectedId]);
+    if (source === "live" && !selectedId && staff) setSelectedStaffId(staff.staffId);
+  }, [staff, selectedId, source]);
 
   return {
     staff,
     memberships,
     selectedStaffId: staff?.staffId ?? null,
     setSelectedStaffId,
-    isStaff: memberships.length > 0,
+    isStaff: !!staff,
+    selectionLost,
     loading: authLoading || q.isLoading,
     source,
-    error:q.isError?'Không xác minh được hồ sơ nhân viên. Hãy kiểm tra kết nối và tải lại.':null,
+    error:q.isError||q.isPaused?'Không xác minh được hồ sơ nhân viên. Hãy kiểm tra kết nối và tải lại.':null,
     isFetching:q.isFetching,
     refetch:q.refetch,
   };
