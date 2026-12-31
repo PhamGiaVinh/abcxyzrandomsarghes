@@ -776,6 +776,9 @@
     "selectClub": "Chọn câu lạc bộ"
   },
   "dealer": {
+    "pool": {
+      "pendingToast": "出勤を記録しました。{{time}} に待機リストへ入る予定です。"
+    },
     "pref": {
       "early": "早番",
       "late": "遅番",
@@ -1006,7 +1009,16 @@
       "availabilitySaved": "勤務可能な時間を保存しました。",
       "failed": "操作に失敗しました。もう一度お試しください。",
       "leaveRequested": "休暇申請を送信しました。",
-      "previewOnly": "Preview only — actions enable on rollout"
+      "previewOnly": "プレビューです。公開後に操作できます。",
+      "preferenceSaved": "希望シフトを保存しました。",
+      "preferenceUnknown": "希望シフトの保存を確認できませんでした。再送する前に内容をご確認ください。",
+      "shiftUnknown": "シフトの変更を確認できませんでした。勤務予定を確認してから再度お試しください。",
+      "confirmed": "シフトを確認しました",
+      "checkedIn": "出勤を記録しました。",
+      "checkedInLate": "出勤を記録しました（遅刻）",
+      "checkedOut": "退勤を記録しました。勤務終了です。",
+      "tooEarly": "まだ出勤を記録できません。",
+      "invalidState": "シフトの状態が変わりました。更新しています。"
     },
     "exitToMain": "メインアプリ"
   },
@@ -2545,6 +2557,7 @@
   },
   "inboxSummary": {"offline":"オフラインです。再接続すると受信トレイが同期されます。","unavailable":"未読件数を確認できませんでした。もう一度お試しください。","groups":"グループ","totals":"未読 {{count}} 件 · {{conversations}} チャット","attachment":"添付ファイル"},
   "chatInbox": {
+    "unarchiving": "アーカイブを解除中…",
     "unarchiveUnknown": "アーカイブを解除できたか確認できません。一覧を再読み込みして確認してください。自動再試行は行いません。",
     "titleAdmin": "スタック予約ボックス",
     "titleUser": "私のメッセージ",

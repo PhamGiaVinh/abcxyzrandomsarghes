@@ -1085,7 +1085,10 @@
       "invalidState": "Shift status changed. Refreshed.",
       "failed": "Action failed. Please try again.",
       "availabilitySaved": "Availability saved.",
-      "leaveRequested": "Leave request sent."
+      "leaveRequested": "Leave request sent.",
+      "preferenceSaved": "Shift preference saved.",
+      "preferenceUnknown": "Could not confirm your preference. Check it before submitting again.",
+      "shiftUnknown": "Could not confirm the change. Check your schedule before trying again."
     },
     "login": {
       "title": "Dealer sign-in",
@@ -1109,7 +1112,7 @@
       "submit": "Send request"
     },
     "pool": {
-      "pendingToast": "Checked in. You join the pool at {{time}}."
+      "pendingToast": "Checked in. Expected to join the dealer pool at {{time}}."
     },
     "exitToMain": "Main app"
   },

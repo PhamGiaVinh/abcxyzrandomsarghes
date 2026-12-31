@@ -1083,7 +1083,10 @@
       "invalidState": "Trạng thái ca đã thay đổi. Đã làm mới.",
       "failed": "Thao tác không thành công. Vui lòng thử lại.",
       "availabilitySaved": "Đã lưu lịch rảnh.",
-      "leaveRequested": "Đã gửi yêu cầu nghỉ."
+      "leaveRequested": "Đã gửi yêu cầu nghỉ.",
+      "preferenceSaved": "Đã lưu ca ưa thích.",
+      "preferenceUnknown": "Chưa xác nhận được ca ưa thích. Kiểm tra lại trước khi gửi lần nữa.",
+      "shiftUnknown": "Chưa xác nhận được thay đổi ca. Kiểm tra lịch làm trước khi thử lại."
     },
     "login": {
       "title": "Đăng nhập dealer",
@@ -1107,7 +1110,7 @@
       "submit": "Gửi yêu cầu"
     },
     "pool": {
-      "pendingToast": "Đã check-in. Vào pool lúc {{time}}."
+      "pendingToast": "Đã check-in. Dự kiến vào danh sách chờ lúc {{time}}."
     },
     "exitToMain": "Về app chính"
   },
