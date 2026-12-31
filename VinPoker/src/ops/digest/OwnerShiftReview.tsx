@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import type { ApprovalRow } from "./OwnerSupportDayApprovals";
+import { ShiftRestWarning } from "@/components/cashier/shift-planner-v2/ShiftRestWarning";
 import { proposal } from "@/components/cashier/shift-planner-v2/shiftProposalSchema";
 
 const detail=proposal.extend({
@@ -94,6 +95,7 @@ export default function OwnerShiftReview({club,viewer,row,onDenied,onChanged}:Pr
           {value.roster.map(r=><li key={r.id} className="flex flex-wrap justify-between gap-1 py-2">
             <span>{r.full_name} · {r.label} · {r.role}</span>
             <span>{fmt.format(new Date(r.starts))} → {fmt.format(new Date(r.ends))}</span>
+            <ShiftRestWarning rest={r.rest} />
           </li>)}
         </ul>
         <div className="flex flex-wrap gap-2">

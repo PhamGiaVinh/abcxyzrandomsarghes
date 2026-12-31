@@ -11,6 +11,8 @@ const emptyPublication=z.object({proposal_id:z.null(),run_id:z.null(),publisher:
   .strict().transform(()=>null);
 const emptyReview=z.object({proposal_id:z.null(),decision:z.null(),reviewer:z.null(),reviewed_at:z.null()})
   .strict().transform(()=>null);
+const gap = z.number().int().safe().nonnegative().nullable();
+export const shiftRest = z.object({before:gap,after:gap,overlap:z.boolean()}).strict();
 export const proposal = version.extend({
   publication:receipt.or(emptyPublication).nullish(),can_publish:z.boolean().optional(),
   can_review:z.boolean().optional(),
@@ -19,6 +21,7 @@ export const proposal = version.extend({
   created_at: z.string().datetime({offset:true}),
   roster: z.array(z.object({
     id: z.string().uuid(), full_name: z.string(), label: z.string(), role: z.enum(["Dealer","Lead"]),
+    rest: shiftRest.optional(),
     starts: z.string().datetime({offset:true}), ends: z.string().datetime({offset:true}),
   })).min(1),
 });

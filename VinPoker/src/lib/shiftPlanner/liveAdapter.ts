@@ -64,7 +64,7 @@ export interface LiveScenarioInput {
   policy?: Partial<Pick<SchedulerConfig, "weeklyTargetHours" | "weeklyMaxHours" | "minRestHours" | "maxNightShiftsPerWeek">>;
 }
 
-const DEFAULT_POLICY = {
+export const DEFAULT_POLICY = {
   weeklyTargetHours: 40,
   weeklyMaxHours: 48,
   minRestHours: 10,

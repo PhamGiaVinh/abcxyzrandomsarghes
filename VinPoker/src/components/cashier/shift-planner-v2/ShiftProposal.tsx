@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { SaveRunArgs } from "@/lib/shiftPlanner/savePayload";
 import { Button } from "@/components/ui/button";
 
+import { ShiftRestWarning } from "./ShiftRestWarning";
 import { version, receipt, proposal } from "./shiftProposalSchema";
 type Props = {payload: SaveRunArgs; disabled: boolean; onPublished?:()=>void};
 export function ShiftProposal(props: Props) {
@@ -121,6 +122,7 @@ function Panel({payload,disabled,onPublished}:Props) {
             {current.roster.map(r=><li className="flex flex-wrap justify-between gap-1 py-2" key={r.id}>
               <span>{r.full_name} · {r.label} · {r.role}</span>
               <span>{fmt.format(new Date(r.starts))} → {fmt.format(new Date(r.ends))}</span>
+              {(current.can_review || current.can_publish) && <ShiftRestWarning rest={r.rest} />}
             </li>)}
           </ul>
           {current.review ? <p>{current.review.decision==="approved"?"Đã duyệt":"Đã từ chối"} · {current.review.reviewer}</p> :

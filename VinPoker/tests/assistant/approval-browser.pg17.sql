@@ -23,6 +23,10 @@ BEGIN
  INSERT INTO public.dealers(id,club_id,user_id,full_name,status) VALUES(worker,a,NULL,'TEST dealer','active');
  INSERT INTO public.dealer_shift_templates(id,club_id,label,scheduled_start_at,scheduled_end_at)
  VALUES(tpl,a,'Night',starts,starts+interval '6 hours');
+ -- The review needs both adjacent dates. These shifts never overlap the proposed roster.
+ INSERT INTO public.dealer_shift_assignments(club_id,dealer_id,work_date,scheduled_start_at,scheduled_end_at,status)
+ VALUES(a,worker,d-1,starts-interval '23 hours',starts-interval '9 hours 59 minutes 59 seconds','published'),
+       (a,worker,d+1,starts+interval '14 hours 1 minute',starts+interval '21 hours','confirmed');
  INSERT INTO public.club_channel_integrations(club_id,channel,enabled,target_ref) VALUES(a,'telegram',true,'TEST_A');
  INSERT INTO public.marketing_posts(id,club_id,source_kind,channels,body,created_by)
  VALUES(post,a,'auto_event','["telegram"]','TEST draft',planner),

@@ -13,6 +13,14 @@ const initial={club_id:club,work_date:day,revision:0};
 const saved={...initial,id:crypto.randomUUID(),actor:crypto.randomUUID(),solver:"test",zone:"Asia/Ho_Chi_Minh",
  revision:1,created_at:start,roster:[{id:dealer,full_name:"Test Dealer",role:"Dealer",label:"Night",starts:start,ends:end}]};
 beforeEach(()=>rpc.mockReset());
+it("shows the server rest warning on the planner decision path",async()=>{
+ rpc.mockResolvedValueOnce({data:{...saved,can_review:true,
+   roster:[{...saved.roster[0],rest:{before:null,after:481,overlap:false}}]}});
+ render(<ShiftProposal payload={payload} disabled={false}/>);
+ fireEvent.click(screen.getByText(/Đề xuất phân ca/));
+ await screen.findByText("Nghỉ sau ca 8 giờ 1 phút · Dưới 10 giờ");
+ expect(rpc).toHaveBeenCalledTimes(1);
+});
 it("submits a single scoped proposal and never calls the publication or notification path",async()=>{
  rpc.mockResolvedValueOnce({data:initial}).mockImplementationOnce(async(_,args)=>({data:{...saved,id:args.p_request}}));
  render(<ShiftProposal payload={payload} disabled={false}/>);

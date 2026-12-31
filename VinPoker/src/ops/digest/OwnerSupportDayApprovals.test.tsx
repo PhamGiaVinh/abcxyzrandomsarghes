@@ -32,13 +32,31 @@ async function openShift(value:unknown,stage="review"){
   const show=await screen.findByRole("button",{name:"Xem phân ca"});
   await act(async()=>{fireEvent.click(show);});
 }
+it.each(["review","publish"])("shows both short gaps against the current roster at %s",async stage=>{
+  const v=stage==="review"?state:approvedShift;
+  await openShift({data:{...v,roster:[{...state.roster[0],rest:{before:599,after:0,overlap:false}}]}},stage);
+  screen.getByText("Nghỉ trước ca 9 giờ 59 phút · Dưới 10 giờ");
+  screen.getByText("Nghỉ sau ca 0 giờ 0 phút · Dưới 10 giờ");
+  expect(rpc).toHaveBeenCalledTimes(2);
+});
+it("keeps overlap separate from a sufficient adjacent gap",async()=>{
+  await openShift({data:{...state,roster:[{...state.roster[0],rest:{before:600,after:null,overlap:true}}]}});
+  screen.getByText("Trùng ca trong lịch hiện tại. Không thể công bố khi còn trùng giờ.");
+  expect(screen.queryByText(/Dưới 10 giờ/)).toBeNull();
+});
+it("identifies an older reader without claiming the schedule was checked",async()=>{
+  await openShift({data:state});
+  screen.getByText("Chưa đối chiếu thời gian nghỉ giữa các ca.");
+});
 const emptyReview={proposal_id:null,decision:null,reviewer:null,reviewed_at:null};
 const emptyPublication={proposal_id:null,run_id:null,publisher:null,published_at:null};
 it("reads the empty PostgreSQL records returned before review",async()=>{
   await openShift({data:{...state,review:emptyReview,publication:emptyPublication}});
   expect(screen.getByRole("button",{name:"Duyệt bản 2"})).toBeEnabled();
 });
-it.each([{review:{...emptyReview,reviewer:viewer}},{publication:{...emptyPublication,run_id:crypto.randomUUID()}},
+it.each([{roster:[{...state.roster[0],rest:{before:-1,after:null,overlap:false}}]},
+  {roster:[{...state.roster[0],rest:{before:1,after:2}}]},
+  {review:{...emptyReview,reviewer:viewer}},{publication:{...emptyPublication,run_id:crypto.randomUUID()}},
   {club_id:crypto.randomUUID()},{id:crypto.randomUUID()},{revision:3},{work_date:"2031-01-02"},
   {actor:viewer},{solver:"changed"},{expired:true},{can_review:false},{expires_at:"2031-01-01T13:00:01Z"}])(
   "hides an unverified roster %#",async change=>{

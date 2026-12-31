@@ -451,6 +451,9 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         await openShift.click();
         await roster.getByText(/TEST dealer/).waitFor();
         await roster.getByText(/21:00.*03:00/).waitFor();
+        await roster.getByText("Nghỉ trước ca 9 giờ 59 phút · Dưới 10 giờ",{exact:true}).waitFor();
+        await roster.getByText("Nghỉ sau ca 8 giờ 1 phút · Dưới 10 giờ",{exact:true}).waitFor();
+        console.log("PASS current adjacent shifts in approval inbox",width);
         await roster.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
         await approveShift.click({trial:true});
         await roster.getByRole("button",{name:"Từ chối"}).click({trial:true});
@@ -497,6 +500,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         await panel.getByText(/Phân ca · Chờ công bố/).waitFor();
         await openShift.click();
         const publishShift=roster.getByRole("button",{name:"Công bố bản 1"});
+        await roster.getByText("Nghỉ sau ca 8 giờ 1 phút · Dưới 10 giờ",{exact:true}).waitFor();
         page.once("dialog",dialog=>dialog.dismiss());
         await publishShift.click();
         assert.deepEqual(shiftWrites,["assistant_review_shifts"]);

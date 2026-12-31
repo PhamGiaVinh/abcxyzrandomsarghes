@@ -50,6 +50,7 @@ BEGIN
   'buy_in',0,'starting_stack',20000,'game_type','nlh','location',null)),now()+interval '1 hour');
  BEGIN PERFORM public.assistant_approval_inbox(a); RAISE EXCEPTION 'staff saw approval center';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ IF (public.assistant_shift_review_state(a,d)#>'{roster,0}') ? 'rest' THEN RAISE EXCEPTION 'author received reviewer context'; END IF;
  BEGIN PERFORM public.assistant_review_shifts(a,d,request,1,'approved'); RAISE EXCEPTION 'self approval';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM set_config('request.jwt.claim.sub',outsider::text,true);
@@ -69,7 +70,22 @@ BEGIN
  PERFORM public.assistant_decide_agenda(a,agenda,1,'reject');
  BEGIN PERFORM public.assistant_publish_shifts(a,d,request,1); RAISE EXCEPTION 'unreviewed';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ -- Review reads only current same-club assignments, with fractional minutes rounded down.
+ RESET ROLE;
+ INSERT INTO public.dealer_shift_assignments(club_id,dealer_id,work_date,scheduled_start_at,scheduled_end_at,status)
+ VALUES(a,worker,d-1,starts-interval '24 hours',starts-interval '10 hours','closed'),
+       (a,worker,d+1,ends+interval '9 hours 59 minutes 59 seconds',ends+interval '18 hours','confirmed'),
+       (a,worker,d+2,ends+interval '23 hours',ends+interval '29 hours','cancelled');
+ SET LOCAL ROLE authenticated;
+ state:=public.assistant_shift_review_state(a,d);
+ IF state#>'{roster,0,rest}' IS DISTINCT FROM '{"before":600,"after":599,"overlap":false}'::jsonb
+ THEN RAISE EXCEPTION 'missing reviewer rest context'; END IF;
+ RESET ROLE;
+ UPDATE public.dealer_shift_assignments SET status='cancelled' WHERE dealer_id=worker AND work_date=d+1;
+ SET LOCAL ROLE authenticated;
  state:=public.assistant_review_shifts(a,d,request,1,'approved');
+ IF state#>'{roster,0,rest}' IS DISTINCT FROM '{"before":600,"after":null,"overlap":false}'::jsonb
+ THEN RAISE EXCEPTION 'stale rest after cancellation'; END IF;
  inbox:=public.assistant_approval_inbox(a);
  IF jsonb_array_length(inbox->'items')<>2 OR NOT (inbox->'items' @> jsonb_build_array(
    jsonb_build_object('kind','shift','id',request,'stage','publish')))
@@ -77,6 +93,7 @@ BEGIN
  IF (state->>'expires_at')::timestamptz IS DISTINCT FROM starts OR state->>'can_publish' IS DISTINCT FROM 'true'
  THEN RAISE EXCEPTION 'deadline mismatch'; END IF;
  RESET ROLE;
+ DELETE FROM public.dealer_shift_assignments WHERE dealer_id=worker AND work_date<>d;
  IF EXISTS(SELECT FROM public.dealer_schedule_runs) OR EXISTS(SELECT FROM public.dealer_shift_events)
  THEN RAISE EXCEPTION 'approved but already published'; END IF;
  -- Approve both dates before publishing either. The second date goes stale at publication.
@@ -91,6 +108,9 @@ BEGIN
  PERFORM public.assistant_review_shifts(a,d+1,next_request,1,'approved');
  receipt:=public.assistant_publish_shifts(a,d,request,1);
  saved:=(receipt->>'run_id')::uuid;
+ IF public.assistant_shift_review_state(a,d+1)#>>'{roster,0,rest,overlap}' IS DISTINCT FROM 'true'
+ OR (public.assistant_shift_review_state(a,d)#>'{roster,0}') ? 'rest'
+ THEN RAISE EXCEPTION 'stale approved shift or published history'; END IF;
  BEGIN
    PERFORM public.assistant_publish_shifts(a,d+1,next_request,1);
    RAISE EXCEPTION 'overlap published across midnight';
@@ -119,6 +139,7 @@ BEGIN
  THEN RAISE EXCEPTION 'native publication mismatch'; END IF;
 END $$;
 ROLLBACK;
+SELECT 'PASS current rest before and after, cancellation, overlap, author and published history excluded';
 SELECT 'PASS approved next-day overlap rejected at publication, original run and one receipt retained';
 SELECT 'PASS automatic shift draft excludes overlapping slot and publishes only the overnight assignment';
 SELECT 'PASS native shift approval, overnight deadline, two clubs, single published assignment and event on replay';

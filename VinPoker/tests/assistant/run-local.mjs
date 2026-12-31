@@ -145,7 +145,14 @@ try {
       native("native_baseline");
       console.log("PASS native Tournament, Cashier, Floor, Dealer Swing, F&B, reentry access and intent conflicts before assistant migrations");
       const all = [...selected, ...next];
-      sql(all.map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
+      const rest=all.at(-1);
+      if(rest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
+      sql(all.slice(0,-1).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
+      const reader=()=>sql("SELECT pg_get_functiondef('public.assistant_shift_review_state(uuid,date)'::regprocedure)",db);
+      const priorReader=reader();
+      sql("\\i supabase/pending-migrations/"+rest,db);
+      if(sql("SELECT bool_or(has_function_privilege(r,'public.assistant_shift_review_before_rest(uuid,date)','EXECUTE')) FROM unnest(ARRAY['authenticated','anon','service_role']) r",db).trim()!=="f")
+        throw Error("Unexpected direct reader grant");
       const { withAssistantLocks } = await import("./assistant-locks.mjs");
       await withAssistantLocks({sql:q=>sql(q,db),port,env,password},
         ["links","registration_quotes","replies","shift_publications","owner_support_days","lookup_receipts"],
@@ -159,6 +166,10 @@ try {
       const draft = await automaticShift(root,day,previous);
       console.log(sql("SET fixture.shift='" + JSON.stringify(draft).replaceAll("'","''") +
         "';\n\\i tests/assistant/archived-shifts.pg17.sql",db).trim());
+      sql("\\i supabase/pending-migrations/ROLLBACK_"+rest,db);
+      if(reader()!==priorReader || sql("SELECT has_function_privilege('authenticated','public.assistant_shift_review_state(uuid,date)','EXECUTE') AND to_regprocedure('public.assistant_shift_review_before_rest(uuid,date)') IS NULL",db).trim()!=="t")
+        throw Error("Review reader rollback drift");
+      console.log("PASS exact shift review definition restored and private reader removed");
       break archive;
     }
     sql(selected.map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
@@ -182,6 +193,8 @@ try {
       if (!ownerTiming && !reminderMode && !ownerMargin && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const shiftRest=next.pop();
+      if(shiftRest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
       const dailyZone=next.pop();
       if(dailyZone!=="20270130000075_assistant_daily_zone.sql")throw Error("Unexpected daily timezone migration");
       const expenseChain = next.pop();
@@ -438,7 +451,10 @@ try {
       const dailyDefinitions=()=>sql("SELECT pg_get_functiondef('public.assistant_build_day(uuid,date)'::regprocedure),pg_get_functiondef('public.assistant_run_daily()'::regprocedure)",db);
       const beforeZone=dailyDefinitions();
       const applyZone=()=>sql("\\i supabase/pending-migrations/"+dailyZone,db);
-      if(!ownerTiming)applyZone();
+      if(!ownerTiming){
+        applyZone();
+        sql("\\i supabase/pending-migrations/"+shiftRest,db);
+      }
       const rollbackZone=()=>{
         sql("\\i supabase/pending-migrations/ROLLBACK_"+dailyZone,db);
         const restored=dailyDefinitions();
@@ -450,6 +466,7 @@ try {
           throw Error("Daily zone rollback drift");
       };
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_"+shiftRest,db);
         rollbackZone();
         sql("\\i supabase/pending-migrations/ROLLBACK_" + expenseChain,db);
         if(sql("SELECT to_regprocedure('public.assistant_tour_expense_chain(uuid,date,integer,uuid,uuid)') IS NULL",db).trim()!=="t")
