@@ -329,6 +329,10 @@ export async function httpFixture(
             LEFT JOIN public.assistant_registration_quotes q ON q.registration_id=r.id
             WHERE r.club_id='92000000-0000-4000-8000-000000000001'
               AND r.reference_code IN ('TESTFEE0','TESTFEE1','TESTFEE2','TESTFEE3')`)) : null;
+          if(archivedOwner && process.env.VINPOKER_PT_OVERLAP==="1") {
+            sql(String.raw`\i tests/assistant/pt-overlap.pg17.sql`);
+            console.log("PASS two overlapping PT pairs, adjacent shifts excluded, unchanged receipt sum and replay");
+          }
           if(approvals) sql(String.raw`\i tests/assistant/approval-browser.pg17.sql`);
           await checkRoute(process.env.VINPOKER_OWNER_BUILD, {
             renewMarketing:approvals?()=>sql(String.raw`\i tests/assistant/approval-marketing.pg17.sql`):null,

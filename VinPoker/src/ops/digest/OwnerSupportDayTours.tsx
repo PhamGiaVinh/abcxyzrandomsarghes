@@ -164,6 +164,7 @@ const expenses = z.object({
   club:z.string(), day:z.string().date(), revision:z.number().int(), tour:z.string().uuid(),
   asOf:z.string().datetime({offset:true}), paid:signed.nullable(), unpaid:signed.nullable(),
   ptPaid:signed.positive().nullable(),
+  ptOverlaps:z.array(z.tuple([z.string().uuid(),z.string().uuid()])).optional(),
   ptReceipts:z.array(z.object({
     id:z.string().uuid(), sessions:z.array(z.string().uuid()).min(1).refine(ids=>new Set(ids).size===ids.length), at:z.string().datetime({offset:true}), amount:signed.positive(),
   }).strict()),
@@ -256,6 +257,7 @@ function PriorExpense({journal,row,start,zone,onDenied}:ExpenseReviewProps & {ro
 type ExpenseReviewProps={journal:z.infer<typeof expenses>;zone:string;start:string;onDenied:()=>void};
 function ExpenseReview(props:ExpenseReviewProps) {
   const {journal,zone}=props;
+  const byReceipt=new Map(journal.ptReceipts.map(w=>[w.id,w]));
   const inDay=new Set(journal.rows.map(x=>x.id));
   const issues=correctionIssues(journal.rows);
   const pending=journal.rows.filter(x=>issues.get(x.id));
@@ -308,6 +310,19 @@ function ExpenseReview(props:ExpenseReviewProps) {
     supplements.every(x=>linked.has(x.id) && !issues.get(x.id)) &&
     supplements.reduce((sum,x)=>sum+BigInt(x.amount),BigInt(0))===BigInt(journal.ptPaid);
   return <>
+    {!!journal.ptOverlaps?.length && <section aria-label="Phiếu lương có giờ giao nhau"
+      className="space-y-2 rounded-lg border border-amber-200/30 p-3">
+      <h4 className="font-semibold text-amber-200">Cần kiểm tra · {journal.ptOverlaps.length} cặp phiếu lương có giờ giao nhau</h4>
+      <p>Hai phiếu trong mỗi cặp ghi nhận một phần thời gian làm việc của cùng dealer trong cùng ca. Chưa đủ căn cứ kết luận trả trùng. Tổng đã trả vẫn tính mỗi phiếu một lần.</p>
+      <ol className="max-h-64 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
+        {journal.ptOverlaps.map(pair=><li key={pair.join(":")} className="py-2">
+          {pair.map((id:string)=>{
+            const receipt=byReceipt.get(id)!;
+            return <p key={id}>{receipt.amount.toLocaleString("vi-VN")} ₫ · <ClubTime at={receipt.at} zone={zone} /> · {id}</p>;
+          })}
+        </li>)}
+      </ol>
+    </section>}
     {pending.length>0 && <section aria-label="Điều chỉnh cần kiểm tra" className="rounded-lg border border-amber-200/30 p-3">
       <h4 className="font-semibold text-amber-200">Cần kiểm tra {pending.length} điều chỉnh đã trả</h4>
       <p>Sổ chi vẫn giữ các khoản này. Hãy tra chứng từ liên quan trước khi so với lương dealer.</p>
@@ -465,6 +480,17 @@ function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}:
         r.ptReceipts.some(x=>Date.parse(x.at)<Date.parse(start) || Date.parse(x.at)>=Date.parse(endExclusive)) ||
         (r.ptReceipts.length ? r.ptPaid===null || BigInt(r.ptPaid)!==ptSum : r.ptPaid!==null))
         throw Error("Invalid PT receipts");
+      if (r.ptOverlaps) {
+        const byId=new Map(r.ptReceipts.map(x=>[x.id,new Set(x.sessions)]));
+        const seen=new Set<string>();
+        for (const [a,b] of r.ptOverlaps) {
+          const key=a+":"+b;
+          if (a>=b || seen.has(key) || !byId.has(a) || !byId.has(b) ||
+            ![...byId.get(a)!].some(session=>byId.get(b)!.has(session)))
+            throw Error("Invalid PT overlap");
+          seen.add(key);
+        }
+      }
       for (const key of ["paid","unpaid"] as const) {
         const total=r[key];
         const sum=r.rows.reduce((n,x)=>x.paid===(key==="paid")?n+BigInt(x.amount):n,BigInt(0));

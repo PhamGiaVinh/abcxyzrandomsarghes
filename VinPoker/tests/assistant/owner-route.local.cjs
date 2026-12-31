@@ -571,6 +571,39 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     }
     await page.getByText("Xem báo cáo CSKH · Bản " + revision, { exact: true })
       .click();
+    if(local?.ptOverlap) {
+      const tour=local.feeReceipts[0].tour;
+      const summary=page.getByText("Giải "+tour+" · 2 lượt qua bot",{exact:true});
+      await summary.click();
+      const panel=summary.locator("..");
+      await panel.getByText("Xem sổ chi theo giải trong ngày",{exact:true}).click();
+      const alert=panel.getByRole("region",{name:"Phiếu lương có giờ giao nhau"});
+      await alert.waitFor();
+      const args={p_club:club,p_day:reportDay,p_revision:revision,p_tour:tour};
+      assert.deepEqual(calls.slice(1),[["assistant_tour_expense_groups",args]]);
+      const journal=responses[1].data;
+      assert.equal(journal.ptPaid,213003);
+      const base=journal.ptReceipts.find(r=>r.amount===71000).id;
+      const pairs=journal.ptReceipts.filter(r=>r.id!==base).map(r=>[base,r.id].sort()).sort();
+      assert.deepEqual(journal.ptOverlaps,pairs);
+      assert.equal(await alert.locator("li").count(),2);
+      for(const [i,pair] of pairs.entries()) for(const id of pair)
+        assert.ok((await alert.locator("li").nth(i).innerText()).includes(id));
+      await panel.getByText("Lương dealer bán thời gian đã trả · 213.003 ₫",{exact:true}).waitFor();
+      assert.equal((await local.read("assistant_tour_expense_groups",args,true)).status,403);
+      assert.equal(await alert.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+      for(const receipt of await alert.locator("li p").all()) {
+        await receipt.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+        assert.ok(await receipt.evaluate(el=>{
+          const r=el.getBoundingClientRect();
+          return [r.top+2,r.bottom-2].every(y=>el.contains(document.elementFromPoint(r.left+r.width/2,y)));
+        }),"PT receipt obscured");
+      }
+      await alert.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+      await page.screenshot({path:join(out,"pt-pairs-"+width+".png")});
+      console.log("PASS paid pairs and gross total, foreign denied",width);
+      return;
+    }
     if(v2) {
       const invalid=changedTotal;
       if(invalid) {
@@ -1592,6 +1625,12 @@ async function checkRoute(directory, local) {
   );
   const browser = await chromium.launch({ headless: true });
   try {
+    if(local?.archivedOwner && process.env.VINPOKER_PT_OVERLAP==="1") {
+      for(const width of [390,820,1440]) await run(browser,width,root,{
+        ...local,ptOverlap:true,day:local.supportDay,revision:1,
+        destination:path+"?club="+club+"&date="+local.supportDay+"&supportRevision=1#support-day"});
+      return;
+    }
     if (local?.seatRefresh && process.env.VINPOKER_TEST_SHORTCUTS==="1") {
       assert.ok(local.waitingPath);
       for (const width of [390,820,1440]) await run(browser,width,root,

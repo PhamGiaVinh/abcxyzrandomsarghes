@@ -148,18 +148,18 @@ try {
       native("native_baseline");
       console.log("PASS native Tournament, Cashier, Floor, Dealer Swing, F&B, reentry access and intent conflicts before assistant migrations");
       const all = [...selected, ...next];
-      const journeyChanges=all.slice(-2);
-      if(journeyChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql") throw Error("Unexpected journey migrations");
-      const rest=all.at(-3);
+      const finalChanges=all.slice(-3);
+      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql") throw Error("Unexpected final migrations");
+      const rest=all.at(-4);
       if(rest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
-      sql(all.slice(0,-3).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
+      sql(all.slice(0,-4).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
       const reader=()=>sql("SELECT pg_get_functiondef('public.assistant_shift_review_state(uuid,date)'::regprocedure)",db);
       const priorReader=reader();
       sql("\\i supabase/pending-migrations/"+rest,db);
       // Git on Windows can check out the baseline SQL with CRLF.
-      const journeyDefinitions=()=>sql("SELECT replace(pg_get_functiondef(oid),chr(13)||chr(10),chr(10)),proacl,proowner FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('assistant_journey_confirm_item','assistant_request_journey_help') ORDER BY proname",db);
+      const journeyDefinitions=()=>sql("SELECT replace(pg_get_functiondef(oid),chr(13)||chr(10),chr(10)),proacl,proowner FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('assistant_journey_confirm_item','assistant_request_journey_help','assistant_tour_expenses') ORDER BY proname",db);
       const priorJourney=journeyDefinitions();
-      for(const file of journeyChanges) sql("\\i supabase/pending-migrations/"+file,db);
+      for(const file of finalChanges) sql("\\i supabase/pending-migrations/"+file,db);
       if(sql("SELECT bool_or(has_function_privilege(r,'public.assistant_journey_confirm_item(uuid,bigint,bigint,uuid)','EXECUTE')) FROM unnest(ARRAY['authenticated','anon','service_role']) r",db).trim()!=="f")
         throw Error("Unexpected direct confirmation grant");
       if(sql("SELECT bool_or(has_function_privilege(r,'public.assistant_shift_review_before_rest(uuid,date)','EXECUTE')) FROM unnest(ARRAY['authenticated','anon','service_role']) r",db).trim()!=="f")
@@ -177,9 +177,9 @@ try {
       const draft = await automaticShift(root,day,previous);
       console.log(sql("SET fixture.shift='" + JSON.stringify(draft).replaceAll("'","''") +
         "';\n\\i tests/assistant/archived-shifts.pg17.sql",db).trim());
-      for(const file of journeyChanges.toReversed()) sql("\\i supabase/pending-migrations/ROLLBACK_"+file,db);
+      for(const file of finalChanges.toReversed()) sql("\\i supabase/pending-migrations/ROLLBACK_"+file,db);
       if(journeyDefinitions()!==priorJourney) throw Error("Journey rollback drift");
-      console.log("PASS journey confirmation and help definitions, owners and grants restored");
+      console.log("PASS tour expenses, journey confirmation and help definitions, owners and grants restored");
       sql("\\i supabase/pending-migrations/ROLLBACK_"+rest,db);
       if(reader()!==priorReader || sql("SELECT has_function_privilege('authenticated','public.assistant_shift_review_state(uuid,date)','EXECUTE') AND to_regprocedure('public.assistant_shift_review_before_rest(uuid,date)') IS NULL",db).trim()!=="t")
         throw Error("Review reader rollback drift");
@@ -207,8 +207,8 @@ try {
       if (!ownerTiming && !reminderMode && !ownerMargin && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
-      const journeyChanges=next.splice(-2);
-      if(journeyChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql") throw Error("Unexpected journey migrations");
+      const finalChanges=next.splice(-3);
+      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql") throw Error("Unexpected final migrations");
       const shiftRest=next.pop();
       if(shiftRest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
       const dailyZone=next.pop();
@@ -470,7 +470,7 @@ try {
       if(!ownerTiming){
         applyZone();
         sql("\\i supabase/pending-migrations/"+shiftRest,db);
-        for(const file of journeyChanges) sql("\\i supabase/pending-migrations/"+file,db);
+        for(const file of finalChanges) sql("\\i supabase/pending-migrations/"+file,db);
       }
       const rollbackZone=()=>{
         sql("\\i supabase/pending-migrations/ROLLBACK_"+dailyZone,db);
@@ -483,7 +483,7 @@ try {
           throw Error("Daily zone rollback drift");
       };
       const stopRecovery = () => {
-        for(const file of journeyChanges.toReversed()) sql("\\i supabase/pending-migrations/ROLLBACK_"+file,db);
+        for(const file of finalChanges.toReversed()) sql("\\i supabase/pending-migrations/ROLLBACK_"+file,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_"+shiftRest,db);
         rollbackZone();
         sql("\\i supabase/pending-migrations/ROLLBACK_" + expenseChain,db);

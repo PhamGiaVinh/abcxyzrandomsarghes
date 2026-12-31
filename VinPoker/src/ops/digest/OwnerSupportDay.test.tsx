@@ -1161,6 +1161,36 @@ it("matches paid corrections across a chain once, keeping original and unpaid am
   expect(screen.queryByRole("region",{name:"Đối chiếu sổ chi và lương dealer"})).toBeNull();
 });
 
+it.each(["verified","unrelated","repeated","same","disjoint","legacy"])(
+  "overlapping paid shifts · %s",async mode=>{
+    render(panel());
+    const tour=crypto.randomUUID(),session=crypto.randomUUID();
+    rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
+    load();
+    fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+    const [a,b]=[crypto.randomUUID(),crypto.randomUUID()].sort();
+    const ptReceipts=[a,b].map((id,i)=>({id,sessions:[i && mode==="disjoint"?crypto.randomUUID():session],amount:71000+i,at:data.start}));
+    const ptOverlaps=mode==="legacy"?undefined:mode==="repeated"?[[a,b],[b,a]]:
+      [[a,mode==="same"?a:mode==="unrelated"?crypto.randomUUID():b]];
+    rpc.mockResolvedValueOnce({data:{club:"a",day,revision:1,tour,asOf:data.generatedAt,
+      paid:null,unpaid:null,ptPaid:142001,ptReceipts,...(ptOverlaps?{ptOverlaps}:{}),rows:[]}});
+    fireEvent.click(screen.getByText("Xem sổ chi theo giải trong ngày"));
+    if (mode==="verified" || mode==="legacy") {
+      await screen.findByText("Lương dealer bán thời gian đã trả · 142.001 ₫");
+      const alert=screen.queryByRole("region",{name:"Phiếu lương có giờ giao nhau"});
+      if(mode==="legacy") expect(alert).toBeNull();
+      else {
+        expect(alert?.textContent).toContain(a);
+        expect(alert?.textContent).toContain(b);
+        expect(alert?.textContent).toContain("71.001 ₫");
+      }
+    } else {
+      await screen.findByText("Chưa xác minh được sổ chi theo giải.");
+      expect(screen.queryByText(/142.001 ₫/)).toBeNull();
+    }
+  },
+);
+
 it("groups equal paid amounts without pairing receipts, hiding adjustments or counting unpaid rows", async () => {
   render(panel());
   const tour=crypto.randomUUID();
