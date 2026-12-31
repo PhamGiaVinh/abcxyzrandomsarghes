@@ -184,6 +184,8 @@ export default function OperatingSources({data,state,load,registrations,foodMarg
     {state && typeof state==="object" && <div className="space-y-2">
       <p>Gồm mọi kênh đăng ký đã xác nhận cho các giải bắt đầu trong ngày nghiệp vụ. Mỗi khách chỉ tính một lần dù đăng ký lại.</p>
       <DailyBotReceipts source={state} daily={registrations} />
+      {state.food && <FoodOriginCheck margins={foodMargins} costs={foodCosts} artifact={state.artifact}
+        ledger={state.food} value={foodSales} assisted={assistedFoodSales} />}
       {state.finance?.length ? <details>
         <summary className="cursor-pointer py-2">Đối chiếu phí với Tài chính &amp; Đối soát</summary>
         <p>Tạm tính theo ngày bắt đầu giải, kể cả đăng ký từ ngày trước. Phí qua bot đã nằm trong tổng phí. Chưa trừ chi phí và chưa tính biên đóng góp.</p>
@@ -227,7 +229,6 @@ export default function OperatingSources({data,state,load,registrations,foodMarg
       {state.food===null?<p>Chưa có nguồn F&B để đối chiếu.</p>:<details>
         <summary className="cursor-pointer py-2">F&B sau hủy · {vnd(data.fnbAmount!)}</summary>
         <p>Tính khoản thu và khoản hủy theo ngày phát sinh, loại món tặng.</p>
-        <FoodOriginCheck margins={foodMargins} costs={foodCosts} artifact={state.artifact} ledger={state.food} value={foodSales} assisted={assistedFoodSales} />
         <ul className="max-h-64 overflow-auto">{state.food.map(x=><li key={x.id} className="py-2">
           <p>Đơn · {x.id}</p><p>Thu · {vnd(x.paid)} · Hủy · {vnd(x.cancelled)}</p>
         </li>)}</ul>

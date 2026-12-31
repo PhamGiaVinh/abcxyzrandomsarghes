@@ -164,7 +164,7 @@ function ReceiptChecks({data,report,onDenied}:{data:OwnerDailyDigestReport;repor
   const checks=[
     ["Đăng ký, tham dự và chấm công",ops.state,true],
     ["Rake và phí dịch vụ",ops.state,data.rakeAmount!==null && data.snapshot!.serviceFee!==null],
-    ["F&B sau hủy",ops.state,data.fnbAmount!==null],
+    ["Tổng F&B toàn CLB sau hủy",ops.state,data.fnbAmount!==null],
     ["Payout",due.state,data.outstandingPayoutAmount!==null],
     ["Lương dealer",wages.state,data.provisionalPayrollAmount!==null],
   ] as const;

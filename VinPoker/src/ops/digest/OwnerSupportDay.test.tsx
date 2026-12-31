@@ -99,7 +99,7 @@ it.each(["ok","missing","wrong","retry","denied","stale","newRevision"])(
     }
     const region=within(screen.getByRole("region",{name:"Tiến độ đối chiếu nguồn"}));
     await region.findByText("Đăng ký, tham dự và chấm công · Đã khớp");
-    await region.findByText(mode==="missing"?"F&B sau hủy · Thiếu nguồn":"F&B sau hủy · Đã khớp");
+    await region.findByText(mode==="missing"?"Tổng F&B toàn CLB sau hủy · Thiếu nguồn":"Tổng F&B toàn CLB sau hủy · Đã khớp");
     await region.findByText(mode==="missing"?"Lương dealer · Thiếu nguồn":"Lương dealer · Đã khớp");
     await region.findByText("Rake và phí dịch vụ · Đã khớp");
     const failed=mode==="wrong"||mode==="retry";
@@ -860,7 +860,10 @@ it.each(["ok","moved","missing","duplicate","wrongPayment","unresolved","noReply
       {id:counter,paid:moved?24999:25000,cancelled:0},
     ]}});
     fireEvent.click(screen.getByText("Xem đăng ký, chấm công và F&B"));
-    const result=within(await screen.findByRole("region",{name:"Nguồn đơn F&B",hidden:true}));
+    const origin=await screen.findByRole("region",{name:"Nguồn đơn F&B",hidden:true});
+    expect(origin.closest("details")?.dataset.morning).toBe("finance");
+    screen.getByText("Tổng F&B toàn CLB sau hủy · Đã khớp");
+    const result=within(origin);
     if(mode==="ok"){
       expect(result.getByText("Khớp từng khoản thu và hủy · 2/2 đơn")).toBeTruthy();
       expect(result.getByText("Ngoài hai nhóm · 1 đơn")).toBeTruthy();

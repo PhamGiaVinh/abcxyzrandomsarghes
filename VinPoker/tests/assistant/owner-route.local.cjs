@@ -619,9 +619,10 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         await scope.locator("summary").first().click();
         await trigger.click();
         const checkProgress=scope.getByRole("region",{name:"Tiến độ đối chiếu nguồn"});
-        await checkProgress.getByText("F&B sau hủy · Đã khớp",{exact:true}).waitFor();
+        await checkProgress.getByText("Tổng F&B toàn CLB sau hủy · Đã khớp",{exact:true}).waitFor();
         await checkProgress.getByText("Payout · Chưa kiểm tra",{exact:true}).waitFor();
-        await scope.getByText("F&B sau hủy · -25.000 ₫",{exact:true}).click();
+        const ledger=scope.getByText("F&B sau hủy · -25.000 ₫",{exact:true});
+        assert.equal(await ledger.evaluate(el=>el.closest("details").open),false);
         const origin=scope.getByRole("region",{name:"Nguồn đơn F&B"});
         await origin.getByText("Khớp từng khoản thu và hủy · 1/1 đơn",{exact:true}).waitFor();
         await origin.getByText("Ngoài hai nhóm · 1 đơn",{exact:true}).waitFor();
@@ -661,6 +662,9 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         assert.equal(await origin.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
         await origin.screenshot({path:join(out,"food-origin-"+width+".png")});
         console.log("PASS CRM and Digest V2 paid and cancelled amounts by order, counter excluded",width);
+        await ledger.click();
+        await scope.getByText("Đơn · "+meal.order,{exact:true}).waitFor();
+        console.log("PASS Owner sees AI margins before expanding club ledger",width);
         const dailyFees=scope.getByRole("region",{name:"Đối chiếu đăng ký bot tạo trong ngày"});
         await dailyFees.getByText("Đã khớp 2/2 đăng ký · 2 khách · 1 đăng ký lại",{exact:true}).waitFor();
         await dailyFees.getByText("Phí của nhóm đã khớp · Rake 24.000 ₫ · Dịch vụ 10.000 ₫",{exact:true}).waitFor();
@@ -1062,12 +1066,12 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         if(pgV2) {
           const checks=sources.getByRole("region",{name:"Tiến độ đối chiếu nguồn"});
           await checks.getByText("Payout · Chưa kiểm tra",{exact:true}).waitFor();
-          await checks.getByText("F&B sau hủy · Thiếu nguồn",{exact:true}).waitFor();
+          await checks.getByText("Tổng F&B toàn CLB sau hủy · Thiếu nguồn",{exact:true}).waitFor();
           await checks.getByRole("button",{name:"Kiểm tra các nguồn cùng phiên bản"}).click();
           for (const metric of ["Đăng ký, tham dự và chấm công","Rake và phí dịch vụ","Payout","Lương dealer"]) {
             await checks.getByText(metric+" · Đã khớp",{exact:true}).waitFor();
           }
-          await checks.getByText("F&B sau hủy · Thiếu nguồn",{exact:true}).waitFor();
+          await checks.getByText("Tổng F&B toàn CLB sau hủy · Thiếu nguồn",{exact:true}).waitFor();
           assert.equal(await checks.evaluate(el=>el.scrollWidth>el.clientWidth),false);
           await checks.screenshot({path:join(out,"joint-checks-"+width+".png")});
           console.log("PASS same revision CRM, operations, fees, payout and payroll, F&B unavailable",width);
