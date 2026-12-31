@@ -51,8 +51,9 @@ export function ShiftActionButton({ shift, className }: { shift: DealerShiftView
 
   const onClick = () => {
     if (!cta.action || isPending) return;
-    if (cta.action === "confirm") void confirm(shift);
-    else if (cta.action === "checkIn") void checkIn(shift);
+    // The hook reports uncertain results and refreshes the server state.
+    const request = cta.action === "confirm" ? confirm(shift) : cta.action === "checkIn" ? checkIn(shift) : null;
+    void request?.catch(() => undefined);
   };
 
   return (

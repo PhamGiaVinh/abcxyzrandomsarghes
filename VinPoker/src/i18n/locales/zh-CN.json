@@ -776,6 +776,9 @@
     "selectClub": "Chọn câu lạc bộ"
   },
   "dealer": {
+    "pool": {
+      "pendingToast": "已签到。预计 {{time}} 进入候岗名单。"
+    },
     "pref": {
       "early": "早班",
       "late": "晚班",
@@ -1006,7 +1009,16 @@
       "availabilitySaved": "已保存可上班时间。",
       "failed": "操作失败，请重试。",
       "leaveRequested": "请假申请已提交。",
-      "previewOnly": "Preview only — actions enable on rollout"
+      "previewOnly": "仅供预览，功能上线后可用。",
+      "preferenceSaved": "已保存班次偏好。",
+      "preferenceUnknown": "无法确认班次偏好是否已保存。请核实后再提交。",
+      "shiftUnknown": "无法确认班次变更。请核对排班后再试。",
+      "confirmed": "班次已确认",
+      "checkedIn": "已签到。祝工作顺利！",
+      "checkedInLate": "已签到（迟到）",
+      "checkedOut": "已签退，班次结束。",
+      "tooEarly": "尚未到签到时间。",
+      "invalidState": "班次状态已变更，正在刷新。"
     },
     "exitToMain": "返回主应用"
   },
@@ -2560,6 +2572,7 @@
   },
   "inboxSummary": {"offline":"当前离线。重新联网后将同步收件箱。","unavailable":"无法确认未读消息数，请重试。","groups":"群聊","totals":"{{conversations}} 个会话 · {{count}} 条未读消息","attachment":"附件"},
   "chatInbox": {
+    "unarchiving": "正在取消归档…",
     "unarchiveUnknown": "无法确认是否已取消归档。请刷新列表查看，系统不会自动重试。",
     "titleAdmin": "预订对话",
     "titleUser": "我的消息",
