@@ -69,6 +69,32 @@ describe('private attachment signed read lifetime',()=>{
   fireEvent(document,new Event('visibilitychange'));await act(async()=>vi.advanceTimersByTimeAsync(1));
   expect(h.sign).toHaveBeenCalledTimes(2);expect(screen.getByAltText('TEST resolved attachment')).toBeInTheDocument();
  });
+ it.each(['pageshow','focus','visibilitychange'])('drops an expired booking image on %s before suspended timers run',async event=>{
+  vi.useFakeTimers();
+  render(<PrivateChatAttachment {...props} reference={privateChatAttachmentReference(path.replace('/dm/','/booking/'))} scope={{kind:'booking',id:chat}}/>);
+  await act(async()=>vi.advanceTimersByTimeAsync(1));
+  expect(screen.getByAltText('TEST resolved attachment')).toBeInTheDocument();
+  Object.defineProperty(navigator,'onLine',{configurable:true,value:false});
+  vi.setSystemTime(Date.now()+61000);
+  fireEvent(event==='visibilitychange'?document:window,new Event(event));
+  expect(screen.queryByAltText('TEST resolved attachment')).toBeNull();
+  expect(h.sign).toHaveBeenCalledTimes(1);
+  Object.defineProperty(navigator,'onLine',{configurable:true,value:true});
+  h.sign.mockResolvedValueOnce({data:null,error:{message:'denied'}});
+  fireEvent(window,new Event('online'));
+  await act(async()=>vi.advanceTimersByTimeAsync(1));
+  expect(screen.getByRole('alert')).toHaveTextContent('Không xác minh');
+  expect(h.sign).toHaveBeenCalledTimes(2);
+ });
+ it('never renders an expired signing response after the phone resumes',async()=>{
+  vi.useFakeTimers();
+  const delayed=deferred();h.sign.mockReturnValueOnce(delayed.promise);
+  render(<PrivateChatAttachment {...props}/>);
+  vi.setSystemTime(Date.now()+61000);
+  await act(async()=>delayed.resolve({data:{signedUrl:'https://test.invalid/expired'},error:null}));
+  expect(screen.queryByAltText('TEST resolved attachment')).toBeNull();
+  expect(screen.getByRole('alert')).toHaveTextContent('Không xác minh');
+ });
  it('does not keep an expired URL while foreground renewal hangs',async()=>{
   vi.useFakeTimers();render(<PrivateChatAttachment {...props}/>);await act(async()=>vi.advanceTimersByTimeAsync(1));
   h.sign.mockReturnValueOnce(new Promise(()=>{}));
