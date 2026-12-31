@@ -127,6 +127,13 @@ export function buildPayrollPreviewHtml(
     ["Điều chỉnh", "Theo quyết định kỳ lương", single.total_adjustments_vnd],
   ].filter(([, , amount]) => amount !== 0) : [];
 
+  const deductions = single ? ([
+    ["BHXH", single.bhxh_deduction_vnd],
+    ["BHYT", single.bhyt_deduction_vnd],
+    ["BHTN", single.bhtn_deduction_vnd],
+    ["Thuế thu nhập cá nhân (PIT)", single.pit_deduction_vnd],
+  ] as const).filter(([, amount]) => Number.isFinite(amount) && amount !== 0) : [];
+
   const singleIncomeTable = single ? `
     <table class="payroll-table payroll-table--single">
       <thead><tr><th>Khoản mục</th><th>Số lượng / cách tính</th><th>Thành tiền (đ)</th></tr></thead>
@@ -208,6 +215,15 @@ export function buildPayrollPreviewHtml(
       ${singleIdentity}
       <h2 class="payroll-section">I. Thu nhập</h2>
       ${singleIncomeTable || multiIncomeTable}
+      ${deductions.length ? `
+        <h2 class="payroll-section">II. Khấu trừ</h2>
+        <table class="payroll-table">
+          <thead><tr><th>Khoản khấu trừ</th><th class="right">Số tiền (đ)</th></tr></thead>
+          <tbody>
+            ${deductions.map(([label, amount]) => `<tr><td>${label}</td><td class="right">${formatVND(amount)}</td></tr>`).join("")}
+          </tbody>
+        </table>
+      ` : ""}
       ${single ? `<section class="payroll-net"><span>THỰC LĨNH</span><strong>${formatVND(single.net_pay_vnd)}</strong></section>` : ""}
       <footer class="payroll-note"><span class="payroll-draft">Tạm tính:</span> Bản này chỉ dùng để xem trước. Phiếu đã chốt bất biến được tạo qua luồng server.</footer>
     </article>
