@@ -61,7 +61,7 @@ export function FinanceWorkspaceView({
       ) : (
         <>
           <div className="text-[#d9c3b7]"><ReportFreshness loading={loading} updatedAt={updatedAt} /></div>
-          <FinanceCards scope={JSON.stringify([clubName, range.from, range.to])} summary={summary}
+          <FinanceCards updatedAt={updatedAt} scope={JSON.stringify([clubName, range.from, range.to])} summary={summary}
             recordedCost={summary.cost.payrollNet + summary.cost.fnbCogs + summary.cost.compCogs + summary.cost.clubExpenses} />
           <div className="grid gap-3 lg:grid-cols-2">
             <Breakdown title={t("opsReport.sources")} rows={[

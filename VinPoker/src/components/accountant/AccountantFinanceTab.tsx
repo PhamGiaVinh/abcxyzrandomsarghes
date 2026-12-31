@@ -73,7 +73,7 @@ export function AccountantFinanceTab({ clubId, cashActor }: { clubId: string | n
       ) : s ? (
         <>
           <ReportFreshness loading={q.isFetching} updatedAt={q.dataUpdatedAt} />
-          <FinanceCards scope={JSON.stringify([clubId, from, to])} summary={s}
+          <FinanceCards updatedAt={q.dataUpdatedAt} scope={JSON.stringify([clubId, from, to])} summary={s}
             recordedCost={recordedCost} />
 
           <div className="grid gap-3 lg:grid-cols-2">

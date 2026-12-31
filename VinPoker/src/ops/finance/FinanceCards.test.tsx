@@ -125,3 +125,52 @@ it("preserves verified zero amounts without dividing by zero",()=>{
   expect(screen.getByRole("region").querySelectorAll("details")).toHaveLength(4);
   expect(screen.getByRole("region").innerHTML).not.toMatch(/NaN|Infinity/);
 });
+
+it.each(["offline","hidden","stale"])("resumes live feedback only after a new baseline following %s", reason => {
+  vi.useFakeTimers();
+  const online = vi.spyOn(navigator,"onLine","get").mockReturnValue(true);
+  const hidden = vi.spyOn(document,"hidden","get").mockReturnValue(false);
+  const cards = (n:number, scope="club-a:dec") => <FinanceCards scope={scope} updatedAt={Date.now()}
+    summary={{...summary, revenue:{...summary.revenue,total:2000+n*100}, net:1300+n*60}}
+    recordedCost={700+n*40}/>;
+  const {container,rerender} = render(cards(0));
+  const badges=()=>Array.from(container.querySelectorAll("button small"),node=>node.textContent?.replace(/\s/g,' '));
+  const income=screen.getAllByRole("button")[0];
+  fireEvent.click(income);
+  if(reason==="offline"){
+    online.mockReturnValue(false);
+    fireEvent(window,new Event("offline"));
+    online.mockReturnValue(true);
+    fireEvent(window,new Event("online"));
+  } else if(reason==="hidden"){
+    hidden.mockReturnValue(true);
+    fireEvent(document,new Event("visibilitychange"));
+    hidden.mockReturnValue(false);
+    fireEvent(document,new Event("visibilitychange"));
+  } else act(()=>vi.advanceTimersByTime(15000));
+  act(()=>vi.advanceTimersByTime(1000));
+  rerender(cards(1));
+  expect(income).toHaveTextContent("2.100 ₫");
+  expect(income).toHaveAttribute("aria-expanded","true");
+  act(()=>vi.advanceTimersByTime(300));
+  expect(badges()).toEqual([]);
+  rerender(cards(2));
+  act(()=>vi.advanceTimersByTime(300));
+  expect(badges()).toEqual(["+100 ₫","+40 ₫","+60 ₫"]);
+  rerender(cards(3,"club-a:jan"));
+  act(()=>vi.advanceTimersByTime(300));
+  expect(badges()).toEqual([]);
+  expect(screen.getAllByRole("button")[0]).toHaveAttribute("aria-expanded","false");
+});
+
+it("expires exactly fifteen seconds after a refresh between clock ticks",()=>{
+  vi.useFakeTimers();
+  const view=()=> <ReportFreshness loading={false} updatedAt={Date.now()} />;
+  const {rerender}=render(view());
+  act(()=>vi.advanceTimersByTime(2300));
+  rerender(view());
+  act(()=>vi.advanceTimersByTime(14999));
+  expect(screen.queryByText(/Dữ liệu cũ/)).toBeNull();
+  act(()=>vi.advanceTimersByTime(1));
+  expect(screen.getByText(/Dữ liệu cũ/)).toBeVisible();
+});

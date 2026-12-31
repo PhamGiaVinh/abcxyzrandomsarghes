@@ -239,7 +239,7 @@ const ClubFinanceDashboard = () => {
       ) : (
         <>
           <ReportFreshness loading={loading} updatedAt={updatedAt} />
-          <FinanceCards scope={JSON.stringify([clubFilter, from, to, summary.perClub.map(c => c.clubId).sort()])}
+          <FinanceCards updatedAt={updatedAt} scope={JSON.stringify([clubFilter, from, to, summary.perClub.map(c => c.clubId).sort()])}
             summary={summary} recordedCost={summary.perClub.length ? summary.perClub.reduce((sum, row) => sum + row.cost, 0) : null} />
           <PeriodComparison clubFilter={clubFilter} from={from} to={to} summary={summary} loading={loading} updatedAt={updatedAt}/>
           <div key={JSON.stringify([clubFilter, from, to])} className="grid gap-3 sm:grid-cols-3">
