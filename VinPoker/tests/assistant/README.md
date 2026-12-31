@@ -4513,3 +4513,11 @@ Tra VP-AI-07, Storage và sổ tới d44116ef1. Migration 075 chỉ dùng lại 
 - PostgreSQL 17 cô lập, node tests/assistant/run-local.mjs --archived-owner-timing. Hai CLB khác múi giờ, cùng cụm trước, sau, hoàn tác lần lượt 2.314,22 / 1.399,43 / 1.959,94 ms. Khi đã có báo cáo 369,51 / 434,47 / 380,68 ms. Thời gian thay đổi theo tải, chưa chứng minh hết lỗi quá hạn. Cập nhật fixture dùng chủ riêng cho 12 CLB. Kiểm phục hồi, hủy nhận, quyền, giờ chưa đến hạn, xung đột đọc thủ công, không lặp ngày. Đồng bộ xuống dòng với SQL gốc, kiểm định nghĩa hai hàm sau rollback và giữ hai bản V2.
 - Thứ tự 2/2. Nghiệp vụ gốc trước và sau 232 migration với 69 bảng AI khóa. Lần đầu luồng web dừng sau khi kiểm lịch, đã chạy lại với bản TEST 1798679929726, PostgreSQL và PostgREST cục bộ, Auth và Telegram mô phỏng. Ba lần gọi câu lệnh lịch tạo một bản. Chưa chạy cron thật, UAT hoặc production. Không thay Edge, cờ hay frontend.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-65336a8e8.sha256, SHA-256 5583DAB8016AB51E2E7E55DC687B8A4CAB62FE0EFBE9407A7F48D9601596AD5C. Ảnh tại C:/Users/Lenovo/AppData/Local/VinPokerEvidence/ai-1231/vp-owner-route-VQ69GU.
+
+### VP-AI-07 · Đối chiếu F&B trên báo cáo sáng · c35c4412d
+
+Tra VP-AI-07, Storage và sổ tới 65336a8e8. Khi kiểm tra nguồn vận hành cùng kỳ và phiên bản, chủ CLB thấy ngay kết quả đối chiếu đơn AI trước khi mở sổ F&B toàn CLB. Hai khoản sai lệch bù nhau có thể giữ nguyên tổng CLB. Nếu sai thu hoặc hủy từng đơn thì vẫn cảnh báo và ẩn chênh lệch theo nguồn. Giữ riêng chi phí AI, vận hành và lương chưa phân bổ. Không thay cách tính, quyền, SQL, Edge hay cờ.
+
+- Trước sửa 14 ca không đạt. Sau sửa 411/411 OwnerSupportDay, typecheck assistant-owner và build TEST 1798681359187 đạt.
+- PostgreSQL 17 và PostgREST 14.1 cô lập, Auth và Telegram mô phỏng. Chromium 390/820/1440 kiểm tra đơn bot hủy từ kỳ trước, thu sau hủy −70.000 ₫, giá vốn sau hoàn −10.000 ₫, chênh lệch −60.000 ₫ khi sổ đang đóng. Tổng CLB −25.000 ₫ gồm cả đơn tại quầy. Mở sổ kiểm tra lại mã đơn. Chưa UAT hay phát hành.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-c35c4412d.sha256, SHA-256 F18204B963A539757CC9CE0A4709710A27B8DDA1AD562E42FD69DC1E48F7D23D. Ảnh tại C:/Users/Lenovo/AppData/Local/VinPokerEvidence/ai-1231/vp-owner-route-84zlYW.
