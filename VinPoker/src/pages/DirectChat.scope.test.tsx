@@ -328,7 +328,7 @@ describe('DirectChat scope and read failures',()=>{
     await waitFor(()=>expect(watchers.get(image)).not.toBe(first));
     act(()=>watchers.get(image)!([show(image)]));
     await waitFor(()=>expect(h.write).toHaveBeenCalledTimes(1));
-    const texts=Array.from(document.querySelectorAll('[data-dm-receipt]')).filter(el=>el.tagName!=='IMG');
+    const texts=Array.from(document.querySelectorAll('[data-chat-receipt]')).filter(el=>el.tagName!=='IMG');
     expect(texts).toHaveLength(2);
     const end=texts[1];
     act(()=>first(texts.map(show)));
@@ -341,8 +341,8 @@ describe('DirectChat scope and read failures',()=>{
   it('does not acknowledge a partial timestamp group as fully seen',async()=>{
    const rows=scenario(4,1);rows[2].created_at=rows[1].created_at;
    mountChat();await screen.findByText('Resume 4');
-   expect(screen.getByText('Resume 2').closest('[data-find-id]')!.querySelector('[data-dm-receipt]')).toBeNull();
-   expect(screen.getByText('Resume 3').closest('[data-find-id]')!.querySelector('[data-dm-receipt]')).toBeTruthy();
+   expect(screen.getByText('Resume 2').closest('[data-find-id]')!.querySelector('[data-chat-receipt]')).toBeNull();
+   expect(screen.getByText('Resume 3').closest('[data-find-id]')!.querySelector('[data-chat-receipt]')).toBeTruthy();
   });
  });
  it('follows a reply from message 501 to the first tied message using the chat history cursor',async()=>{

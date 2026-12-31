@@ -14,3 +14,7 @@ export function olderFilter(row: TimedRow) {
       !Number.isFinite(Date.parse(time))) throw new Error("invalid_message_cursor");
   return `created_at.lt.${time},and(created_at.eq.${time},id.lt.${id})`;
 }
+
+export function compareTime(time:string,other:string){
+  return messageOrder({id:"",created_at:time},{id:"",created_at:other});
+}

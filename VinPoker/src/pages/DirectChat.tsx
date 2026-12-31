@@ -2,7 +2,7 @@ import { isThreadShortcut } from "@/lib/threadKeyboard";
 import { watchChatReceipt, watchVisibleReceipts } from "@/lib/watchChatReceipt";
 import { useDirectBlock } from "@/components/groups/DirectBlock";
 import { MessageActions } from "@/components/groups/MessageActions";
-import {messageOrder, olderFilter} from "@/lib/chatOrder";
+import {compareTime, messageOrder, olderFilter} from "@/lib/chatOrder";
 import { ThreadSound } from "@/components/groups/ThreadSound";
 import type { TablesInsert } from "@/integrations/supabase/types";
 import { useThreadReply, replyFields } from "@/components/groups/ThreadReply";
@@ -32,11 +32,6 @@ interface Message {
   content: string;
   kind: string;
   created_at: string;
-}
-
-// The existing DM cursor stores a timestamp, not a message ID.
-function compareTime(time:string,other:string){
-  return messageOrder({id:"",created_at:time},{id:"",created_at:other});
 }
 
 async function readDirectPage(chat:string,signal:AbortSignal,before?:Message){
@@ -652,7 +647,7 @@ const DirectChatScope = () => {
           const mine = m.sender_id === user.id;
           const isImage = m.kind === "image";
           return (
-            <div data-find-id={m.id} data-dm-photo={isImage&&receipts.has(m.id)?m.created_at:undefined} key={m.id} className={`flex flex-wrap ${mine ? "justify-end" : "justify-start"}`}>
+            <div data-find-id={m.id} data-chat-photo={isImage&&receipts.has(m.id)?m.created_at:undefined} key={m.id} className={`flex flex-wrap ${mine ? "justify-end" : "justify-start"}`}>
               {m.id===boundary&&!mine&&<div data-unread-start className="mb-3 flex basis-full items-center gap-3 py-2 text-center text-xs font-semibold text-foreground">
                 <span aria-hidden className="h-px flex-1 bg-primary"/>
                 {t("workChat.unreadStart")}
@@ -665,7 +660,7 @@ const DirectChatScope = () => {
                 ) : (
                   <div className="whitespace-pre-wrap break-words">{m.content}</div>
                 )}
-                <div data-dm-receipt={!isImage&&receipts.has(m.id)?m.created_at:undefined} ref={m === incoming ? incomingTime : undefined} className={`text-[10px] mt-1 ${isImage ? "px-2 pb-1" : ""} ${mine ? "text-white/80" : "text-muted-foreground"}`}>
+                <div data-chat-receipt={!isImage&&receipts.has(m.id)?m.created_at:undefined} ref={m === incoming ? incomingTime : undefined} className={`text-[10px] mt-1 ${isImage ? "px-2 pb-1" : ""} ${mine ? "text-white/80" : "text-muted-foreground"}`}>
                   {new Date(m.created_at).toLocaleTimeString(timeLocale, { hour: "2-digit", minute: "2-digit" })}
                 </div>
               </div>

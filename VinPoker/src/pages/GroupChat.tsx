@@ -1,8 +1,8 @@
 import { isThreadShortcut } from "@/lib/threadKeyboard";
-import { watchChatReceipt } from "@/lib/watchChatReceipt";
+import { watchChatReceipt, watchVisibleReceipts } from "@/lib/watchChatReceipt";
 import { MessageActions } from "@/components/groups/MessageActions";
-import { readGroupMembership, resumeGroup } from "@/lib/groupResume";
-import { messageOrder, olderFilter } from "@/lib/chatOrder";
+import { readGroupMembership, resumeGroup, verifyGroupMember } from "@/lib/groupResume";
+import { compareTime, messageOrder, olderFilter } from "@/lib/chatOrder";
 import { useGroupPin } from "@/components/groups/GroupPin";
 import type { TablesInsert } from "@/integrations/supabase/types";
 import { useThreadReply, replyFields } from "@/components/groups/ThreadReply";
@@ -89,6 +89,8 @@ const GroupChatScope = () => {
   const [sending, setSending] = useState(false);
   const sendingRef=useRef(false);
   const deletingRef=useRef(false);
+  const [entry,setEntry]=useState<Pick<Msg,"id"|"created_at">>();
+  const seek=useRef(false);
   const [hasMore, setHasMore] = useState(true);
   const olderFlight=useRef(false);
   const [olderLoading,setOlderLoading]=useState(false);
@@ -160,16 +162,32 @@ const GroupChatScope = () => {
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const lastTypingSent = useRef(0);
 
+  // Keep the entry position stable across read signals. If the entry was
+  // withdrawn, use the next surviving incoming post, never an outgoing row.
+  const earlierUnread=!!(entry&&hasMore&&msgs.length&&messageOrder(msgs[0],entry)>0);
+  const boundary=entry&&!earlierUnread?msgs.find(m=>!m.deleted_at&&!m._optimistic&&m.sender_id!==user?.id&&messageOrder(m,entry)>=0)?.id:undefined;
+  useLayoutEffect(()=>{
+    const el=scrollRef.current;
+    if(!seek.current||!el||olderLoading)return;
+    seek.current=false;
+    const mark=el.querySelector<HTMLElement>("[data-unread-start]");
+    el.scrollTop=mark?el.scrollTop+mark.getBoundingClientRect().top-el.getBoundingClientRect().top:0;
+  },[msgs,olderLoading]);
   // Anchor only after the first page replaces the skeleton. Incoming messages
   // and older pages use their own scroll rules, preserving the reading position.
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (busy || forbidden || loadError || !el) return;
-    el.scrollTop = el.scrollHeight;
+    const mark=el.querySelector<HTMLElement>("[data-unread-start]");
+    const align=()=>{
+      if(mark&&el.contains(mark))el.scrollTop+=mark.getBoundingClientRect().top-el.getBoundingClientRect().top;
+      else el.scrollTop=entry?0:el.scrollHeight;
+    };
+    align();
     const initial = el.scrollTop;
     let cancelled = false;
     const settle = () => {
-      if (!cancelled && el.scrollTop === initial) el.scrollTop = el.scrollHeight;
+      if (!cancelled && el.scrollTop === initial) align();
     };
     // Web fonts can reflow a long list after the initial scroll.
     const frame = requestAnimationFrame(() => {
@@ -177,7 +195,7 @@ const GroupChatScope = () => {
       if (document.fonts) void document.fonts.ready.then(settle);
     });
     return () => { cancelled = true; cancelAnimationFrame(frame); };
-  }, [busy, forbidden, loadError]);
+  }, [busy, forbidden, loadError, entry]);
 
   const scrollToBottom = (smooth = true) => {
     requestAnimationFrame(() => {
@@ -223,29 +241,58 @@ const GroupChatScope = () => {
       if (!g) { revoke(); return; }
       if (g.deleted_at) { toast.error(t("groupChat.chat.deleted")); nav("/inbox"); return; }
 
-      const count = await readGroupMembership(groupId,user.id,initial.signal);
+      const membership = await readGroupMembership(groupId,user.id,initial.signal,true);
       if (cancelled) return;
-      if (count === null) { revoke(); return; }
+      if (!membership) { revoke(); return; }
+      const {count,stamp}=membership;
+      if(stamp!==undefined&&!Number.isFinite(Date.parse(stamp)))throw new Error("group_cursor");
       setMemberCount(count);
       setGroup(g as Group);
-      const { data: m,error:messageError } = await supabase
-        .from("chat_group_messages")
-        .select("*")
-        .eq("group_id", groupId)
-        .is("deleted_at", null)
-        .order("created_at", { ascending: false })
-        .order("id", { ascending: false })
-        .limit(PAGE);
+      const readPage=async(before?:Msg)=>{
+        let query=supabase.from("chat_group_messages").select("*").eq("group_id",groupId).is("deleted_at",null);
+        if(before)query=query.or(olderFilter(before));
+        const {data,error}=await query.order("created_at",{ascending:false}).order("id",{ascending:false})
+          .abortSignal(initial.signal).limit(PAGE);
+        if(error||!Array.isArray(data)||data.some(m=>m.group_id!==groupId||m.deleted_at||
+          (before&&messageOrder(m,before)>=0)))throw error??new Error("group_messages_unavailable");
+        return data as Msg[];
+      };
+      let page=await readPage();
       if(cancelled)return;
-      if(messageError||!Array.isArray(m))throw messageError??new Error('group_messages_unavailable');
-      const list = ((m ?? []) as Msg[]).reverse();
+      const newest=[...page];
+      let first:Pick<Msg,"id"|"created_at">|undefined;
+      if(stamp!==undefined){
+        if(page.length===PAGE&&compareTime(page[PAGE-1].created_at,stamp)>0){
+          const {data,error}=await supabase.from("chat_group_messages").select("id,created_at")
+            .eq("group_id",groupId).is("deleted_at",null).neq("sender_id",user.id).gt("created_at",stamp)
+            .order("created_at",{ascending:true}).order("id",{ascending:true}).abortSignal(initial.signal).limit(1);
+          if(cancelled)return;
+          if(error||!Array.isArray(data))throw error??new Error("group_boundary");
+          first=data[0];
+        }else{
+          first=[...page].reverse().find(m=>m.sender_id!==user.id&&compareTime(m.created_at,stamp)>0);
+        }
+        while(first&&page.length===PAGE&&newest.length<PAGE*3&&messageOrder(page[PAGE-1],first)>0){
+          page=await readPage(page[PAGE-1]);
+          if(cancelled)return;
+          newest.push(...page);
+        }
+      }
+      if(!page.length&&newest.length){
+        const present=await verifyGroupMember(groupId,user.id,initial.signal);
+        if(cancelled)return;
+        if(!present){revoke();return}
+      }
+      const list=newest.reverse();
+      setEntry(first&&{id:first.id,created_at:first.created_at});
       setMsgs(list);
-      setHasMore((m ?? []).length === PAGE);
+      setHasMore(page.length===PAGE);
       await loadProfiles(Array.from(new Set(list.map((x) => x.sender_id))), () => !cancelled && current.current);
       if(cancelled)return;
       setBusy(false);
       })());
-      }catch{
+      }catch(error){
+        if(!cancelled&&(error as {code?:string})?.code==="42501"){revoke();return}
         if(!cancelled){initial.abort();setLoadError(true);setMsgs([]);setGroup(null);setBusy(false);cancelled=true;}
       }finally{if(!cancelled)setBusy(false);}
     })();
@@ -270,15 +317,30 @@ const GroupChatScope = () => {
   useEffect(() => {
     const photo=incoming?.attachment_type==="image" && incoming.attachment_url;
     const node=photo ? incomingImage : incomingTime.current;
-    if (photo && (!incomingImage || incomingImage.closest<HTMLElement>("[data-find-id]")?.dataset.findId!==incoming?.id)) return;
-    if (disconnected || sync !== "ready" || !node || !scrollRef.current || !user || !groupId || !readTime || busy || forbidden || loadError ||
+    if (earlierUnread || disconnected || sync !== "ready" || !scrollRef.current || !user || !groupId || !readTime || busy || forbidden || loadError ||
         !Number.isFinite(Date.parse(readTime)) || typeof IntersectionObserver === "undefined") return;
-    return watchChatReceipt(scrollRef.current, node, !!photo,
-      () => current.current && !interrupted.current && !syncing.current && acknowledged.current !== readTime,
-      signal => supabase.from("chat_group_members").update({ last_read_at: readTime })
-        .eq("group_id", groupId).eq("user_id", user.id).lt("last_read_at", readTime).abortSignal(signal),
-      () => { acknowledged.current = readTime; });
-  }, [groupId, user?.id, readTime, busy, forbidden, loadError, sync, incoming, incomingImage, disconnected]);
+    const ready=(stamp:string)=>current.current&&!interrupted.current&&!syncing.current&&
+      (!acknowledged.current||compareTime(stamp,acknowledged.current)>0);
+    const save=(stamp:string,signal:AbortSignal)=>supabase.from("chat_group_members").update({last_read_at:stamp})
+      .eq("group_id",groupId).eq("user_id",user.id).lt("last_read_at",stamp).abortSignal(signal);
+    if(boundary)return watchVisibleReceipts(scrollRef.current,ready,save,stamp=>{acknowledged.current=stamp});
+    if(!node||photo&&node.closest<HTMLElement>("[data-find-id]")?.dataset.findId!==incoming?.id)return;
+    return watchChatReceipt(scrollRef.current,node,!!photo,()=>ready(readTime),
+      signal=>save(readTime,signal),()=>{acknowledged.current=readTime});
+  }, [groupId, user?.id, readTime, busy, forbidden, loadError, sync, incoming, incomingImage, disconnected, earlierUnread, boundary, msgs]);
+
+  const receipts=new Set<string>();
+  if(boundary){
+    let previous:string|undefined;
+    for(let i=msgs.length-1;i>=0;i--){
+      const m=msgs[i];
+      if(!m.deleted_at&&!m._optimistic&&m.sender_id!==user?.id){
+        if(!previous||compareTime(previous,m.created_at)>0)receipts.add(m.id);
+        previous=m.created_at;
+      }
+      if(m.id===boundary)break;
+    }
+  }
 
   // Realtime: messages + members + group + typing broadcast
   useEffect(() => {
@@ -314,14 +376,9 @@ const GroupChatScope = () => {
       const request = new AbortController();
       membership = request;
       try {
-        const { data, error } = await waitForManualPlayerResponse(Promise.resolve(
-          supabase.from("chat_group_members").select("user_id")
-            .eq("group_id", groupId).eq("user_id", user.id).abortSignal(request.signal).limit(1)
-        ));
-        if (request.signal.aborted || !active || !current.current) return;
-        if (error || !Array.isArray(data)) throw new Error("membership_unavailable");
-        if (!data.length) revoke();
-        else if (data.length !== 1 || data[0]?.user_id !== user.id) throw new Error("membership_mismatch");
+        const present=await verifyGroupMember(groupId,user.id,request.signal);
+        if(request.signal.aborted||!active||!current.current)return;
+        if(!present)revoke();
       } catch {
         if (request.signal.aborted || !active || !current.current) return;
         // A transport error is not proof of removal. Hide content and preserve the draft.
@@ -720,8 +777,8 @@ const GroupChatScope = () => {
     }finally{sendingRef.current=false;if(current.current)setSending(false);}
   };
 
-  const loadOlder = async () => {
-    if (interrupted.current || syncing.current || !groupId || msgs.length === 0 || !hasMore || busy || forbidden || loadError || olderFlight.current || !current.current) return;
+  const loadOlder = async (continueUnread=false) => {
+    if (interrupted.current || syncing.current || !user || !groupId || msgs.length === 0 || !hasMore || busy || forbidden || loadError || olderFlight.current || !current.current) return;
     olderFlight.current=true;setOlderLoading(true);setOlderError(false);
     const epoch = connectionEpoch.current;
     const oldest = msgs[0];
@@ -741,11 +798,20 @@ const GroupChatScope = () => {
       .order("id", { ascending: false })
       .limit(PAGE)));
     if(!current.current || epoch !== connectionEpoch.current)return;
-    if(error||!Array.isArray(data)||data.some(m=>m.group_id!==groupId||typeof m.id!=='string'
+    if(error?.code==="42501"){revoke();return}
+    if(error||!Array.isArray(data)||data.some(m=>m.group_id!==groupId||m.deleted_at||typeof m.id!=='string'
       ||typeof m.created_at!=='string'||!Number.isFinite(Date.parse(m.created_at))))throw error??new Error('older_messages_unavailable');
     const older = (data as Msg[]).slice().reverse();
-    if (older.length === 0) { setHasMore(false); return; }
-    if (el) savePosition(el);
+    if(!older.length){
+      const present=await verifyGroupMember(groupId,user.id).catch(()=>null);
+      if(!current.current||epoch!==connectionEpoch.current)return;
+      if(present===false){revoke();return}
+      if(present===null){setSync("failed");return}
+      setHasMore(false);
+      return;
+    }
+    seek.current=continueUnread;
+    if (el&&!continueUnread) savePosition(el);
     setMsgs((prev) => [...older.filter(m=>!prev.some(existing=>existing.id===m.id)), ...prev]);
     void loadProfiles(Array.from(new Set(older.map((x) => x.sender_id))));
     if (older.length < PAGE) setHasMore(false);
@@ -757,7 +823,7 @@ const GroupChatScope = () => {
     const el = scrollRef.current;
     if (!el) return;
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 8) setNewBelow(false);
-    if (el.scrollTop < 80 && hasMore && !busy && !olderError) void loadOlder();
+    if (!earlierUnread && el.scrollTop < 80 && hasMore && !busy && !olderError) void loadOlder();
   };
 
   const deleteGroup = async () => {
@@ -829,16 +895,16 @@ const GroupChatScope = () => {
         <Button asChild variant="ghost" size="icon" className="size-11 shrink-0">
           <Link aria-label={t("groupChat.chat.back")} to="/inbox"><ArrowLeft className="w-4 h-4" /></Link>
         </Button>
-        <Avatar className="h-10 w-10">
+        <Avatar className="hidden h-10 w-10 min-[380px]:flex">
           <AvatarImage src={group?.avatar_url ?? undefined} />
           <AvatarFallback className="bg-primary/20 text-primary"><Users className="w-4 h-4" /></AvatarFallback>
         </Avatar>
         <button className="flex-1 min-w-0 text-left" disabled={verifying} onClick={() => setOpenMembers(true)}>
           <div className="font-semibold text-sm flex items-center gap-1.5">
-            <span className="truncate">{group?.name ?? "..."}</span>
+            <span className="min-w-0 max-h-20 overflow-y-auto [overflow-wrap:anywhere]">{group?.name ?? "..."}</span>
             {group && (group.is_public ? <Globe className="w-3 h-3 text-muted-foreground" /> : <Lock className="w-3 h-3 text-muted-foreground" />)}
           </div>
-          <div className="truncate text-xs text-muted-foreground">{t("groupChat.chat.membersN", { n: memberCount })}</div>
+          <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{t("groupChat.chat.membersN", { n: memberCount })}</div>
         </button>
         <Button variant="ghost" size="icon" className="size-11 shrink-0" disabled={verifying} onClick={() => setOpenInvite(true)} title={t("groupChat.chat.inviteTitle")}>
           <Link2 className="w-4 h-4" />
@@ -862,14 +928,14 @@ const GroupChatScope = () => {
       <div data-thread-history ref={scrollRef} onScroll={handleScroll} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-2 [overflow-anchor:none]">
         {hasMore && !busy && !olderError && <div className="flex justify-center">
           <Button type="button" variant="ghost" disabled={verifying || olderLoading} aria-busy={olderLoading}
-            className="min-h-11 h-auto whitespace-normal text-sm" onClick={()=>void loadOlder()}>
+            className="min-h-11 h-auto whitespace-normal text-sm" onClick={()=>void loadOlder(earlierUnread)}>
             {olderLoading && <Loader2 aria-hidden className="mr-2 size-4 motion-safe:animate-spin" />}
-            {t(olderLoading ? "groupPaging.loading" : "directChat.older")}
+            {t(olderLoading ? "groupPaging.loading" : earlierUnread ? "workChat.earlierUnread" : "directChat.older")}
           </Button>
         </div>}
         {olderError&&<div role="alert" className="text-sm space-y-1">
           <p>{t("groupPaging.error")}</p>
-          <Button variant="outline" className="min-h-11 h-auto whitespace-normal" onClick={()=>void loadOlder()} disabled={verifying || olderLoading}>{t("directChat.retryOlder")}</Button>
+          <Button variant="outline" className="min-h-11 h-auto whitespace-normal" onClick={()=>void loadOlder(earlierUnread)} disabled={verifying || olderLoading}>{t("directChat.retryOlder")}</Button>
         </div>}
         {busy ? (
           <div className="space-y-3">
@@ -890,11 +956,17 @@ const GroupChatScope = () => {
             const pinAction = pin.action(m);
             const isMe = m.sender_id === user.id;
             const prev = msgs[i - 1];
-            const showAvatar = !prev || prev.sender_id !== m.sender_id;
+            const photo=m.attachment_type==="image"&&!!m.attachment_url;
+            const showAvatar = m.id===boundary || !prev || prev.sender_id !== m.sender_id;
             const prof = profiles[m.sender_id];
             const hasText = !!(m.content && m.content.trim());
             return (
-              <div data-find-id={m.id} key={m.id} className={`flex gap-2 ${isMe ? "flex-row-reverse" : ""}`}>
+              <div data-find-id={m.id} key={m.id} data-chat-photo={photo&&receipts.has(m.id)?m.created_at:undefined}>
+                {boundary===m.id&&<div data-unread-start className="mb-3 flex items-center gap-3 py-2 text-center text-xs font-semibold text-foreground">
+                  <span aria-hidden className="h-px flex-1 bg-primary"/>{t("workChat.unreadStart")}
+                  <span aria-hidden className="h-px flex-1 bg-primary"/>
+                </div>}
+                <div className={`flex gap-2 ${isMe ? "flex-row-reverse" : ""}`}>
                 {!isMe && (showAvatar ? (
                   <Avatar className="h-7 w-7 shrink-0">
                     <AvatarImage src={prof?.avatar_url ?? undefined} />
@@ -908,7 +980,7 @@ const GroupChatScope = () => {
                   {reply.quote(m)}
                   {m.attachment_url && (
                     <div className={`${m._optimistic ? "opacity-60" : ""} mb-1`}>
-                      <PrivateChatAttachment imageRef={m===incoming ? setIncomingImage : undefined} reference={m.attachment_url} scope={{kind:'groups',id:groupId??''}} type={m.attachment_type ?? null} name={m.attachment_name} size={m.attachment_size} />
+                      <PrivateChatAttachment imageRef={!boundary&&m===incoming ? setIncomingImage : undefined} reference={m.attachment_url} scope={{kind:'groups',id:groupId??''}} type={m.attachment_type ?? null} name={m.attachment_name} size={m.attachment_size} />
                     </div>
                   )}
                   {hasText && (
@@ -918,10 +990,11 @@ const GroupChatScope = () => {
                       {m.content}
                     </div>
                   )}
-                  <span ref={m === incoming ? incomingTime : undefined} className="text-[11px] text-muted-foreground mt-0.5 px-1">{fmtTime(m.created_at)}</span>
+                  <span data-chat-receipt={!photo&&receipts.has(m.id)?m.created_at:undefined} ref={m === incoming ? incomingTime : undefined} className="text-[11px] text-muted-foreground mt-0.5 px-1">{fmtTime(m.created_at)}</span>
                 </div>
                 <MessageActions actor={user.id} sender={m.sender_id} space="group" thread={groupId} message={m.id}
                   deleted={!!m.deleted_at} pending={m._optimistic} reply={reply.action(m, false)} pin={pinAction} />
+                </div>
               </div>
             );
           })
