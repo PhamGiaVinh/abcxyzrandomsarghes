@@ -601,7 +601,17 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       }
       await alert.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
       await page.screenshot({path:join(out,"pt-pairs-"+width+".png")});
-      console.log("PASS paid pairs and gross total, foreign denied",width);
+      const monthly=panel.getByRole("region",{name:"Phiếu bán thời gian cần đối chiếu với lương tháng"});
+      await monthly.waitFor();
+      assert.equal(journal.ptMonths.length,1);
+      assert.deepEqual(journal.ptMonths[0].receipts,journal.ptReceipts.map(r=>r.id).sort());
+      const detail=await monthly.innerText();
+      for(const value of ["Đã khóa",journal.ptMonths[0].id,...journal.ptMonths[0].receipts])
+        assert.ok(detail.includes(value));
+      assert.equal(await monthly.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+      await monthly.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+      await page.screenshot({path:join(out,"pt-month-"+width+".png")});
+      console.log("PASS monthly PT evidence, paid pairs and gross total, foreign denied",width);
       return;
     }
     if(v2) {

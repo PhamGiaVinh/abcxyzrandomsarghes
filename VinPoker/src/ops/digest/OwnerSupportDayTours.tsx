@@ -159,11 +159,20 @@ function BotFees({ onDenied, club, day, revision, tour, ids, reentries, start, e
 }
 const signed = z.number().int().safe();
 const category = z.enum(EXPENSE_CATEGORIES as [ExpenseCategory,...ExpenseCategory[]]);
+const periodLabels={
+  draft:"Bản nháp",rejected:"Đã từ chối",submitted:"Đã trình",approved:"Đã duyệt",
+  locked:"Đã khóa",payment_prepared:"Đã lập chứng từ",paid:"Đã trả",reconciled:"Đã đối soát",
+};
 const expenses = z.object({
   categories:z.record(category,z.object({paid:signed,unpaid:signed,count:signed.positive()}).strict()).optional(),
   club:z.string(), day:z.string().date(), revision:z.number().int(), tour:z.string().uuid(),
   asOf:z.string().datetime({offset:true}), paid:signed.nullable(), unpaid:signed.nullable(),
   ptPaid:signed.positive().nullable(),
+  ptMonths:z.array(z.object({
+    id:z.string().uuid(),from:z.string().date(),to:z.string().date(),
+    status:z.enum(["draft","rejected","submitted","approved","locked","payment_prepared","paid","reconciled"]).nullable(),
+    receipts:z.array(z.string().uuid()).min(1),
+  }).strict()).optional(),
   ptOverlaps:z.array(z.tuple([z.string().uuid(),z.string().uuid()])).optional(),
   ptReceipts:z.array(z.object({
     id:z.string().uuid(), sessions:z.array(z.string().uuid()).min(1).refine(ids=>new Set(ids).size===ids.length), at:z.string().datetime({offset:true}), amount:signed.positive(),
@@ -310,6 +319,17 @@ function ExpenseReview(props:ExpenseReviewProps) {
     supplements.every(x=>linked.has(x.id) && !issues.get(x.id)) &&
     supplements.reduce((sum,x)=>sum+BigInt(x.amount),BigInt(0))===BigInt(journal.ptPaid);
   return <>
+    {!!journal.ptMonths?.length && <section aria-label="Phiếu bán thời gian cần đối chiếu với lương tháng"
+      className="space-y-2 rounded-lg border border-amber-200/30 p-3">
+      <h4 className="font-semibold text-amber-200">Phiếu bán thời gian cần đối chiếu với lương tháng</h4>
+      <p>Giờ làm trên phiếu nằm một phần hoặc toàn bộ trong kỳ lương của cùng dealer theo giờ Việt Nam. Đối chiếu theo giờ làm, không theo ngày trả. Chưa đủ căn cứ kết luận trả trùng. Tổng đã trả giữ nguyên.</p>
+      <ol className="max-h-64 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
+        {journal.ptMonths.map(m=><li key={m.id} className="py-2">
+          <p>Kỳ {m.from} – {m.to} · {m.status?periodLabels[m.status]:"Chưa rõ trạng thái"} · {m.id}</p>
+          {m.receipts.map(id=><p key={id}>Phiếu {id} · {byReceipt.get(id)!.amount.toLocaleString("vi-VN")} ₫</p>)}
+        </li>)}
+      </ol>
+    </section>}
     {!!journal.ptOverlaps?.length && <section aria-label="Phiếu lương có giờ giao nhau"
       className="space-y-2 rounded-lg border border-amber-200/30 p-3">
       <h4 className="font-semibold text-amber-200">Cần kiểm tra · {journal.ptOverlaps.length} cặp phiếu lương có giờ giao nhau</h4>
@@ -480,6 +500,12 @@ function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}:
         r.ptReceipts.some(x=>Date.parse(x.at)<Date.parse(start) || Date.parse(x.at)>=Date.parse(endExclusive)) ||
         (r.ptReceipts.length ? r.ptPaid===null || BigInt(r.ptPaid)!==ptSum : r.ptPaid!==null))
         throw Error("Invalid PT receipts");
+      if (r.ptMonths) {
+        const ids=new Set(r.ptReceipts.map(x=>x.id));
+        if (new Set(r.ptMonths.map(m=>m.id)).size!==r.ptMonths.length ||
+          r.ptMonths.some(m=>m.from>m.to || new Set(m.receipts).size!==m.receipts.length ||
+            m.receipts.some(id=>!ids.has(id)))) throw Error("Invalid PT month");
+      }
       if (r.ptOverlaps) {
         const byId=new Map(r.ptReceipts.map(x=>[x.id,new Set(x.sessions)]));
         const seen=new Set<string>();

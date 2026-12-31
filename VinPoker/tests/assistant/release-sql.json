@@ -241,6 +241,7 @@
   "20270130000078_assistant_draft_help.sql": "d98dda60da3abdf8843cca522ddf411dbf5fba728a0064a3a0327df660adf4c5",
   "20270130000079_assistant_pt_overlap.sql": "5d2436d547fb48482f6c1780bf8dce53debcf91e06c654715eeef9b9a79210f0",
   "20270130000080_assistant_paid_payroll_evidence.sql": "9cce6dccecca97faecebad8eca84fefb617ed1597378f47f24af38df55eee202",
+  "20270130000081_assistant_pt_monthly_overlap.sql": "da7483313a1508f2af1fdcb4fd71046481185cf7a0472dbf004b7b2023e5c360",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -320,5 +321,6 @@
   "ROLLBACK_20270130000077_assistant_sold_out.sql": "8566145774122f121c1615ee4955a5ddba5d62a69ac21682bdffe806484e6cc5",
   "ROLLBACK_20270130000078_assistant_draft_help.sql": "cf1fc954e37752bce9c0d020e37c1d9bdc489452a4b91755b1e6bf162e1e73a9",
   "ROLLBACK_20270130000079_assistant_pt_overlap.sql": "d324cddd4903b4bcd08eec97885fddcad0474e8bfeabbd642edd08bb70fbb51a",
-  "ROLLBACK_20270130000080_assistant_paid_payroll_evidence.sql": "2e90fef1977b943cb2ebecebf94815e249fd47ab9274cf7656e535ef96caac0f"
+  "ROLLBACK_20270130000080_assistant_paid_payroll_evidence.sql": "2e90fef1977b943cb2ebecebf94815e249fd47ab9274cf7656e535ef96caac0f",
+  "ROLLBACK_20270130000081_assistant_pt_monthly_overlap.sql": "e4222be366b77d1e4e6b736d6dd3aacebc93dcf9109e1950cff70a043708096c"
 }

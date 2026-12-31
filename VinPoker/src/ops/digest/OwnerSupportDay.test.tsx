@@ -1161,6 +1161,28 @@ it("matches paid corrections across a chain once, keeping original and unpaid am
   expect(screen.queryByRole("region",{name:"Đối chiếu sổ chi và lương dealer"})).toBeNull();
 });
 
+it.each(["valid","missing","repeat","duplicate","reversed","legacy"])("monthly PT · %s",async mode=>{
+  render(panel());
+  const tour=crypto.randomUUID(),session=crypto.randomUUID(),period=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
+  load();
+  fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+  const [a,b]=[crypto.randomUUID(),crypto.randomUUID()];
+  const ptReceipts=[a,b].map((id,i)=>({id,sessions:[session],amount:71000+i,at:data.start}));
+  const month={id:period,from:"2026-12-01",to:mode==="reversed"?"2026-11-30":"2026-12-31",
+    status:"locked",receipts:[a,mode==="missing"?crypto.randomUUID():mode==="repeat"?a:b]};
+  rpc.mockResolvedValueOnce({data:{club:"a",day,revision:1,tour,asOf:data.generatedAt,
+    paid:null,unpaid:null,ptPaid:142001,ptReceipts,rows:[],
+    ...(mode==="legacy"?{}:{ptMonths:mode==="duplicate"?[month,month]:[month]})}});
+  fireEvent.click(screen.getByText("Xem sổ chi theo giải trong ngày"));
+  if (mode==="valid" || mode==="legacy") {
+    await screen.findByText("Lương dealer bán thời gian đã trả · 142.001 ₫");
+    const alert=screen.queryByRole("region",{name:"Phiếu bán thời gian cần đối chiếu với lương tháng"});
+    if(mode==="legacy") expect(alert).toBeNull();
+    else for(const value of [a,b,period,"Đã khóa","71.001 ₫"]) expect(alert?.textContent).toContain(value);
+  } else await screen.findByText("Chưa xác minh được sổ chi theo giải.");
+});
+
 it.each(["verified","unrelated","repeated","same","disjoint","legacy"])(
   "overlapping paid shifts · %s",async mode=>{
     render(panel());
