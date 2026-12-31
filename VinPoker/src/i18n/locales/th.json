@@ -795,7 +795,34 @@
     },
     "onboarding": {
       "claimEntry": "เชื่อมบัญชีดีลเลอร์",
-      "staffEntry": "เชิญดีลเลอร์เข้าแอป (สำหรับพนักงาน)"
+      "staffEntry": "เชิญดีลเลอร์เข้าแอป (สำหรับพนักงาน)",
+      "codeMissing": "กรอกรหัสเชื่อมบัญชี",
+      "codeFailed": "รหัสไม่ถูกต้องหรือหมดอายุแล้ว",
+      "linkOk": "เชื่อมบัญชีแล้ว",
+      "claimTitle": "เชื่อมบัญชีดีลเลอร์",
+      "claimSub": "เชื่อมบัญชีที่ใช้เข้าสู่ระบบกับโปรไฟล์ดีลเลอร์",
+      "byPhone": "หมายเลขโทรศัพท์",
+      "byCode": "รหัสเชื่อมบัญชี",
+      "phoneLabel": "หมายเลขที่ลงทะเบียนไว้",
+      "sendOtp": "ส่งรหัสยืนยัน",
+      "otpLabel": "รหัส OTP",
+      "confirmLink": "ยืนยันการเชื่อมบัญชี",
+      "phoneHint": "ระบบจะตรวจสอบหมายเลขนี้กับโปรไฟล์ดีลเลอร์ที่คลับสร้างไว้",
+      "codeLabel": "รหัสจากคลับหรือ Telegram",
+      "linkNow": "เชื่อมบัญชีทันที",
+      "codeHint": "ขอรหัสจากผู้จัดการคลับหรือส่ง /setup ใน Telegram",
+      "staffTitle": "เชิญดีลเลอร์เข้าแอป",
+      "staffSub": "เชื่อมโปรไฟล์ดีลเลอร์ของคลับกับบัญชีเข้าสู่ระบบ",
+      "searchDealer": "ค้นหาชื่อหรือเบอร์โทร",
+      "linked": "เชื่อมแล้ว",
+      "invited": "ส่งคำเชิญแล้ว (ตัวอย่าง)",
+      "invite": "เชิญ",
+      "noDealer": "ไม่พบดีลเลอร์",
+      "identityTitle": "โปรไฟล์และการยืนยัน",
+      "verified": "ยืนยันแล้ว",
+      "unverified": "ยังไม่ยืนยัน",
+      "region": "ภูมิภาค",
+      "verifyHint": "ยืนยันตัวตนเพื่อดูงานในต่างประเทศ"
     },
     "salary": {
       "reveal": "แสดงค่าจ้าง",
@@ -888,9 +915,9 @@
       "ready": "พร้อมแล้ว ถึงโต๊ะแล้ว",
       "failed": "ยืนยันไม่ได้ ตรวจสอบงานแล้วลองอีกครั้ง"
     },
-    "appTagline": "Dealer · Staff portal",
+    "appTagline": "พอร์ทัลพนักงานดีลเลอร์",
     "appEntry": "Dealer App",
-    "back": "Back to home",
+    "back": "กลับหน้าหลัก",
     "nav": {
       "home": "หน้าแรก",
       "day": "รายวัน",
@@ -954,18 +981,18 @@
       "requestLeave": "ขอลา"
     },
     "day": {
-      "title": "Daily schedule",
-      "today": "Today",
-      "tomorrow": "Tomorrow",
-      "checkinStatus": "Check-in status",
+      "title": "ตารางรายวัน",
+      "today": "วันนี้",
+      "tomorrow": "พรุ่งนี้",
+      "checkinStatus": "สถานะเช็กอิน",
       "readError": "โหลดตารางงานไม่สำเร็จ",
-      "noShifts": "No shift on this day"
+      "noShifts": "วันนี้ไม่มีกะงาน"
     },
     "week": {
       "title": "ตารางรายสัปดาห์",
       "totalHours": "ชั่วโมงตามตาราง",
-      "remaining": "{{h}}h left to reach target",
-      "daysShort": "days",
+      "remaining": "เหลืออีก {{h}} ชม. จึงจะถึงเป้าหมาย",
+      "daysShort": "วัน",
       "off": "ไม่มีกะ",
       "leave": "ลา",
       "onCall": "รอเรียก",
@@ -978,11 +1005,59 @@
       "nextDay": "วันถัดไป"
     },
     "careers": {
-      "title": "Careers & Training",
-      "heroSmall": "Grow your career with",
-      "heroSub": "Open dealer market · Local & international",
-      "intl": "Intl",
-      "contactHr": "Contact HR"
+      "title": "งานและการฝึกอบรม",
+      "heroSmall": "เติบโตในสายอาชีพกับ",
+      "heroSub": "งานดีลเลอร์ในประเทศและต่างประเทศ",
+      "intl": "ต่างประเทศ",
+      "contactHr": "ติดต่อฝ่ายบุคคล",
+      "apply": {
+        "submitted": "ส่งใบสมัครแล้ว (ตัวอย่าง)",
+        "title": "สมัครงาน",
+        "noteLabel": "ข้อความ (ไม่บังคับ)",
+        "notePlaceholder": "แนะนำตัวสั้น ๆ…",
+        "submit": "ส่งใบสมัคร"
+      },
+      "hr": {
+        "phone": "โทรศัพท์",
+        "email": "อีเมล",
+        "zalo": "Zalo",
+        "title": "ฝ่ายบุคคล VBacker",
+        "subtitle": "สอบถามเรื่องการรับสมัครและการฝึกอบรมดีลเลอร์",
+        "message": "ส่งข้อความ"
+      },
+      "detail": {
+        "close": "ปิด",
+        "requirements": "คุณสมบัติ",
+        "apply": "สมัครงาน"
+      },
+      "applications": {
+        "empty": "ยังไม่มีใบสมัคร",
+        "emptyHint": "ดูตำแหน่งงานและสมัครได้ในแท็บงานว่าง",
+        "appliedOn": "สมัครเมื่อ {{date}}"
+      },
+      "applied": "สมัครแล้ว",
+      "training": {
+        "empty": "ยังไม่มีกำหนดการฝึกอบรม",
+        "online": "ออนไลน์"
+      },
+      "tabs": {
+        "opportunities": "งานว่าง",
+        "applications": "ใบสมัคร",
+        "training": "ฝึกอบรม"
+      },
+      "appStatus": {
+        "applied": "ส่งแล้ว",
+        "screening": "กำลังพิจารณา",
+        "interview": "สัมภาษณ์",
+        "offered": "เสนองานแล้ว",
+        "hired": "รับเข้าทำงาน",
+        "rejected": "ไม่ผ่าน"
+      },
+      "sessionStatus": {
+        "scheduled": "เร็ว ๆ นี้",
+        "done": "เสร็จสิ้น",
+        "cancelled": "ยกเลิก"
+      }
     },
     "account": {
       "title": "บัญชี",
@@ -993,16 +1068,22 @@
       "verified": "ยืนยันแล้ว",
       "language": "ภาษา",
       "signOut": "ออกจากระบบ",
-      "tierValue": "ระดับ {{tier}}"
+      "tierValue": "ระดับ {{tier}}",
+      "pushOptIn": {
+        "title": "การแจ้งเตือนกะงาน",
+        "denied": "เบราว์เซอร์ปิดกั้นการแจ้งเตือน โปรดอนุญาตในการตั้งค่าเบราว์เซอร์",
+        "subtitle": "รับการแจ้งเตือนบนโทรศัพท์ก่อนเริ่มกะ",
+        "enable": "เปิด"
+      }
     },
     "notLinked": {
-      "title": "Account not linked to a dealer",
-      "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.",
-      "cta": "View careers"
+      "title": "ยังไม่ได้เชื่อมโปรไฟล์ดีลเลอร์",
+      "body": "แม้ยังไม่ได้เชื่อมโปรไฟล์ คุณก็ดูตำแหน่งงานและสมัครได้",
+      "cta": "ดูตำแหน่งงาน"
     },
     "comingSoon": {
-      "title": "Dealer App coming soon",
-      "body": "The dealer portal will launch soon. Please check back later."
+      "title": "แอปดีลเลอร์อยู่ระหว่างเตรียมเปิดใช้",
+      "body": "พอร์ทัลดีลเลอร์จะเปิดให้ใช้เร็ว ๆ นี้ โปรดกลับมาใหม่ภายหลัง"
     },
     "toast": {
       "noClub": "โปรไฟล์ดีลเลอร์ยังไม่ได้เชื่อมกับคลับ โปรดติดต่อผู้จัดการ",
@@ -1020,7 +1101,26 @@
       "tooEarly": "ยังไม่ถึงเวลาเช็กอิน",
       "invalidState": "สถานะกะเปลี่ยนไป กำลังโหลดข้อมูลใหม่"
     },
-    "exitToMain": "แอปหลัก"
+    "exitToMain": "แอปหลัก",
+    "login": {
+      "codeMissing": "กรอกรหัสเข้าสู่ระบบ",
+      "codeFailed": "รหัสไม่ถูกต้องหรือหมดอายุแล้ว",
+      "code": "รหัสเข้าสู่ระบบ",
+      "codePlaceholder": "รหัสที่บอตส่งให้",
+      "codeSubmit": "เข้าสู่ระบบด้วยรหัส",
+      "codeHint": "ส่ง /code ใน Telegram เพื่อรับรหัสเข้าสู่ระบบที่ใช้ได้ 10 นาที",
+      "usePassword": "ใช้บัญชีและรหัสผ่าน",
+      "useCode": "ใช้รหัสจากคำสั่ง /code ใน Telegram",
+      "ok": "เข้าสู่ระบบแล้ว",
+      "missing": "กรอกบัญชีและรหัสผ่าน",
+      "failed": "บัญชีหรือรหัสผ่านไม่ถูกต้อง",
+      "title": "เข้าสู่ระบบดีลเลอร์",
+      "account": "บัญชี",
+      "accountPlaceholder": "รหัสบัญชีที่บอตส่งให้",
+      "password": "รหัสผ่าน",
+      "submit": "เข้าสู่ระบบ",
+      "hint": "หากเข้าใช้ครั้งแรก ให้เปิดลิงก์ที่บอตส่งใน Telegram หรือส่ง /setup เพื่อรับบัญชี"
+    }
   },
   "nav": {
     "schedule": "ตารางแข่งขัน",
