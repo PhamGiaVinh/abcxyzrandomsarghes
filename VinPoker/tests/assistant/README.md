@@ -4623,3 +4623,10 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - --quality-http kiểm thêm T489–T500 qua sáu ngôn ngữ với bộ đếm trước khi cấp ngân sách. Không yêu cầu nào tới cổng model. Đối chiếu 12 phiếu có đồng ý, 12 từ chối, 12 biên nhận nhân viên, 0 AI tự giải quyết. Kiểm dừng, mở lại và giữ biên nhận.
 - D:/wt/vp-ai-deno-cache/continue-1230/kbflow-matrix-20261231105619.csv đối chiếu 500 mã, 220 mã có dòng webhook riêng, 5 dòng cho từng mã T461–T500. Cả 500 chưa UAT. Báo cáo sáng dùng giờ TEST dịch sang ngày trước. Chưa chạy kênh thật. Thay đổi Edge telegram-player-assistant chưa phát hành, không thêm migration hay cờ.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-e95f2ce5a.sha256 gồm 9 tệp, SHA-256 776FAA44FA9A5700C27EA51D893F6576CD7109A82BF30FDA4E09E4F43685207D.
+
+## VP-AI-05 · a2e68cd4c · 31/12/2026 · Tìm lại mã hành trình
+
+- Chat riêng /journeys chọn tối đa năm báo giá còn hạn hoặc hành trình đã có kết quả của liên kết hiện tại, xếp theo hạn báo giá. Nút ghi giờ bắt đầu dịch vụ sớm nhất theo UTC và tám ký tự đầu của mã. Sao chép rồi gửi /journey hoặc /bundle để tra cứu. Khi tắt bundle chỉ tra phần phòng và xe. Danh sách có kết quả dùng chỉ số tra cứu nếu bật, không phải đơn mới.
+- Deno thất bại trước sửa, sau sửa kiểu đạt 14/14 ca liên quan. Kiểm kê SQL 2/2. PostgreSQL 17 và PostgREST cục bộ qua --journey-http khôi phục đúng biên nhận một phần sau khởi động lại, giữ nguyên tồn. Kiểm thêm sai CLB, bot, chat, tin cũ, thu hồi và liên kết lại. Telegram mô phỏng gửi lại lệnh từ copy_text, chưa UAT thao tác sao chép trên thiết bị thật.
+- --archived-off kiểm 65 RPC và lịch, 240 migration, 69 bảng AI bị khóa và hoàn tác định nghĩa. Pending 20270130000083_assistant_journey_recent.sql và ROLLBACK tương ứng, Edge telegram-player-assistant, không thêm cờ. Không thao tác production.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-a2e68cd4c.sha256 gồm sáu log, SHA-256 48C804B52DAACD7F93A1E535175E15F91469CA34AD969F9F4A31D64FDB85C1B1.
