@@ -490,13 +490,20 @@ export async function httpFixture(
           ? (await import("./ticket-web.mjs")).webReceipt(sql) : null;
         const ticket = (state, n) => check("--ticket", food, state, String(n));
         sql(String.raw`\i tests/assistant/ticket-partial.pg17.sql`);
+        if (ticketMode === true) {
+          check("--ticket", "VINREGWAIT0001", "trip-unpaid", "897");
+          console.log("PASS T181 ticket webhook unverified");
+        }
+        sql(String.raw`\i tests/assistant/ticket-first-payment.pg17.sql`);
         await web?.("VINREGWAIT0001", "partial", 400000, 600000);
         check("--ticket", "VINREGWAIT0001", "partial", "898");
+        if (ticketMode === true) console.log("PASS T182 ticket webhook partial");
         sql(`INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,shift_id,
           direction,method,purpose,amount,applied_amount,actor_id,idempotency_key)
           SELECT club_id,tournament_id,registration_id,shift_id,'in','cash','buyin',600000,600000,actor_id,'ticket-balance'
           FROM public.cashier_buyin_movements WHERE idempotency_key='ticket-partial'`);
         check("--ticket", "VINREGWAIT0001", "waiting", "899");
+        if (ticketMode === true) console.log("PASS T184 ticket webhook waiting");
         await web?.("VINREGWAIT0001", "paid_waiting_seat", 1000000, 0);
         if (ticketMode === "service") {
           const ref = "VINREGWAIT0001";
@@ -551,6 +558,9 @@ export async function httpFixture(
         await web?.(food, "confirmed", 1000000, null);
         check("--ticket", "REENTRY-12345678", "cancelled", "912");
         ticket("original", 901);
+        console.log("PASS T185 ticket webhook original");
+        const { ticketDrift } = await import("./ticket-drift.mjs");
+        ticketDrift(sql,ticket);
         sql(String.raw`\i tests/assistant/ticket-move.pg17.sql`);
         ticket("review", 902);
         sql(String.raw`\i tests/assistant/ticket-proof.pg17.sql`);
@@ -581,6 +591,7 @@ export async function httpFixture(
         refundStep("pay");
         await web?.("VINREGWAIT0001", "refunded", 1000000, null);
         check("--ticket", "VINREGWAIT0001", "refunded", "910");
+        if (ticketMode === true) console.log("PASS T183 ticket webhook refunded");
         console.log("PASS protected Telegram ticket: partial, paid waiting, original seat, missing proof, dual active, moved seat, closed session, excess collection, unrelated chat, refund states");
         return;
       }
@@ -695,6 +706,17 @@ export async function httpFixture(
           END $$;`);
           check("--ticket",ref,...(amount===400000?["trip-partial","1101"]:["waiting","1102"]),id);
         }
+        // Replay both updates in a fresh process. Only the first delivery of each counts.
+        const recentEvidence=()=>sql(`SELECT id,update_id,binding,message_id FROM public.assistant_lookup_receipts
+          WHERE bot=111 AND update_id IN (1501,1502) ORDER BY update_id`).trim();
+        if(recentEvidence()) throw Error("recent fixture update collision");
+        const recoverRecent=()=>check("--recent-trip",id,ref,...result.services.orders.map(o=>o.id));
+        recoverRecent();
+        const accepted=recentEvidence();
+        recoverRecent();
+        if(accepted.split(/\r?\n/).length!==2 || recentEvidence()!==accepted || receipt()!==before)
+          throw Error("recent bundle replay changed receipt or metrics");
+        console.log("PASS recent bundle command and replay after restart, two accepted lookup receipts");
         const ownerTrip=(file)=>"SET fixture.trip_reference='"+ref+"';\n\\i tests/assistant/"+file+".pg17.sql";
         sql(ownerTrip("trip-owner-waiting"));
         check("--trip-owner","lost",ref);

@@ -20,7 +20,13 @@ BEGIN
  OR snap#>'{registrations,seatCheck,botPaid}' IS DISTINCT FROM jsonb_build_array(rid)
  THEN RAISE EXCEPTION 'missing paid waiting trip'; END IF;
  IF jsonb_array_length(snap#>'{privateLookups,ticket}') IS DISTINCT FROM 15
- OR jsonb_array_length(snap#>'{privateLookups,journey}') IS DISTINCT FROM 4
+ OR jsonb_array_length(snap#>'{privateLookups,journey}') IS DISTINCT FROM 6
  OR jsonb_array_length(snap#>'{privateLookups,accounts}') IS DISTINCT FROM 1
  THEN RAISE EXCEPTION 'missing private receipts in frozen report, count %', (SELECT count(*) FROM public.assistant_lookup_receipts); END IF;
+ IF (SELECT count(*) FROM public.assistant_lookup_receipts e
+     JOIN public.assistant_links l ON l.id=e.binding AND l.club_id=e.club_id AND l.bot=e.bot
+     JOIN public.tournament_registrations r ON r.id=rid AND r.player_id=l.actor AND r.club_id=l.club_id
+     WHERE e.bot=111 AND l.chat=81 AND e.kind='journey' AND e.update_id IN (1501,1502)
+       AND (snap#>'{privateLookups,journey}') ? e.id::text)<>2
+ THEN RAISE EXCEPTION 'missing linked recent journey sources'; END IF;
 END $$;

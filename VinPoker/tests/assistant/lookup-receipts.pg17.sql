@@ -3,7 +3,7 @@ DECLARE club uuid:='92000000-0000-4000-8000-000000000001'; other uuid:='92000000
  ts bigint:=floor(extract(epoch FROM clock_timestamp())); snap jsonb; cutoff timestamptz;
 BEGIN
  IF (SELECT count(*) FROM public.assistant_lookup_receipts WHERE kind='ticket')<>20
- OR (SELECT count(*) FROM public.assistant_lookup_receipts WHERE kind='journey')<>7
+ OR (SELECT count(*) FROM public.assistant_lookup_receipts WHERE kind='journey')<>9
  THEN RAISE EXCEPTION 'unexpected private lookup counts %',(SELECT count(*) FROM public.assistant_lookup_receipts); END IF;
  IF has_function_privilege('authenticated','public.assistant_lookup_accepted(uuid,bigint,bigint,bigint,bigint,bigint,text)','EXECUTE')
  OR has_table_privilege('service_role','public.assistant_lookup_receipts','INSERT')
@@ -22,7 +22,7 @@ BEGIN
  VALUES(club,current_date-9,jsonb_build_object('start',cutoff-interval '1 day','endExclusive',cutoff))
  RETURNING report->'privateLookups' INTO snap;
  IF jsonb_array_length(snap->'food') IS DISTINCT FROM 0 OR jsonb_array_length(snap->'accounts') IS DISTINCT FROM 1
- OR jsonb_array_length(snap->'ticket') IS DISTINCT FROM 20 OR jsonb_array_length(snap->'journey') IS DISTINCT FROM 7
+ OR jsonb_array_length(snap->'ticket') IS DISTINCT FROM 20 OR jsonb_array_length(snap->'journey') IS DISTINCT FROM 9
  THEN RAISE EXCEPTION 'cutoff mismatch'; END IF;
  INSERT INTO public.assistant_owner_support_days(club_id,business_day,report)
  VALUES(club,current_date-8,jsonb_build_object('start',cutoff,'endExclusive',cutoff+interval '1 day'))
@@ -34,7 +34,7 @@ END $$;
 DO $$
 BEGIN
  IF to_regprocedure('public.assistant_lookup_accepted(uuid,bigint,bigint,bigint,bigint,bigint,text)') IS NOT NULL
- OR (SELECT count(*) FROM public.assistant_lookup_receipts)<>28
+ OR (SELECT count(*) FROM public.assistant_lookup_receipts)<>30
  OR (SELECT count(*) FROM public.assistant_owner_support_days WHERE report ? 'privateLookups')<>4
  OR NOT has_function_privilege('service_role','public.assistant_owner_claim(uuid,bigint)','EXECUTE')
  THEN RAISE EXCEPTION 'lookup rollback'; END IF;

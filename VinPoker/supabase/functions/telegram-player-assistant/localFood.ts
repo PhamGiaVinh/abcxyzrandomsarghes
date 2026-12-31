@@ -15,7 +15,7 @@ const bot = new Bot("fixture", {
     has_main_web_app: false,
   },
 });
-let rows: { callback_data: string }[][] = [];
+let rows: { callback_data: string; copy_text?: {text:string} }[][] = [];
 let text = "";
 let deliveries = 0, deleteQuote = false;
 bot.api.config.use((_prev, method, payload) => {
@@ -42,7 +42,7 @@ bot.api.config.use((_prev, method, payload) => {
     result: method === "sendMessage" ? { message_id: 123, chat: { id: p.chat_id, type: "private" } } : true,
   }) as never;
 });
-const tripMode = ["--trip", "--recover-trip", "--confirm-trip", "--replace-ride", "--recover-ride"].includes(Deno.args[0]);
+const tripMode = ["--recent-trip", "--trip", "--recover-trip", "--confirm-trip", "--replace-ride", "--recover-ride"].includes(Deno.args[0]);
 let registrationEnabled = tripMode || (Deno.args[0] === "--ticket" && !!Deno.args[4]) || Deno.args[0] === "--kept";
 const app = createCustomerRuntime({
   bot,
@@ -196,6 +196,24 @@ if (tripMode) {
       text.includes("/arrival ")
     ) {
       throw Error("partial receipt " + text);
+    }
+    Deno.exit(0);
+  }
+  if (Deno.args[0] === "--recent-trip") {
+    seq = 1500;
+    await say("/journeys");
+    const commands = rows.flat().map(button => button.copy_text?.text);
+    const expected = "/bundle " + Deno.args[1];
+    if (commands.filter(command => command === expected).length !== 1 ||
+      commands.includes("/journey " + Deno.args[1]) || text.includes(Deno.args[2])) {
+      throw Error("bundle missing or exposed in recent list");
+    }
+    rows = [];
+    text = "";
+    await say(commands.find(command => command === expected)!);
+    if (!Deno.args.slice(2).every(id => text.includes(id)) ||
+      rows.flat().some(button => button.callback_data?.startsWith("bundle:"))) {
+      throw Error("recent bundle did not restore original receipt");
     }
     Deno.exit(0);
   }

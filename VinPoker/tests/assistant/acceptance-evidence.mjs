@@ -127,6 +127,21 @@ qualityLines(log("kbflow-http-",[]),461,488,true);
 qualityLines(log("kbflow-handoff-",["PASS T489-T500 12 consented handoffs, 12 refusals",
   "PASS 12 protected staff deliveries", "12 linked receipts and zero AI resolutions"]),489,500,true);
 assert.equal(turns.size,220);
+const ticketTrace = log("tickettrace-http-",["PASS protected Telegram ticket: partial, paid waiting",
+  "PASS receipt refunded vi en zh-CN ja ko th"]);
+const ticketLines = files.get(ticketTrace).split(/\r?\n/);
+const outcomes = ["unverified","partial","refunded","waiting","original",
+  ...Array(10).fill("review restored original")];
+for (const [offset,state] of outcomes.entries()) {
+  const id = "T"+(181+offset);
+  const expected = "PASS "+id+" ticket webhook "+state;
+  const line = ticketLines.indexOf(expected);
+  assert(line>=0 && line===ticketLines.lastIndexOf(expected) && !turns.has(id), id);
+  assert.equal(matrix.data[180+offset]["Bộ chạy"],"--reentry + --ticket-http");
+  turns.set(id,{path:ticketTrace,line:"L"+(line+1)});
+}
+assert.equal(ticketLines.filter(line=>/^PASS T\d{3} /.test(line)).length,15);
+assert.equal(turns.size,235);
 
 // Eight distinct assertions per frozen Owner day. Check actual outputs independently of SQL.
 const days = [
