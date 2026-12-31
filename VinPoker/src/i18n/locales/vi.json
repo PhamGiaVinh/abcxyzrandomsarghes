@@ -2619,6 +2619,8 @@
     "retry": "Thử mở tệp riêng"
   },
   "workChat": {
+    "unreadStart": "Tin nhắn chưa đọc",
+    "earlierUnread": "Xem tin chưa đọc trước đó",
     "peer": "Đang trò chuyện",
     "findRoom": "Tìm người hoặc bộ phận",
     "onlyUnread": "Chưa đọc",
