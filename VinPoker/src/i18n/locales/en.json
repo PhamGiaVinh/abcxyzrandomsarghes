@@ -775,6 +775,13 @@
     "selectClub": "Select club"
   },
   "dealer": {
+    "pref": {
+      "early": "Early",
+      "late": "Late",
+      "flexible": "Flexible",
+      "title": "Preferred shift",
+      "hint": "Your manager will consider your preference when scheduling shifts. Your assigned shift may differ."
+    },
     "salary": {
       "reveal": "Show pay",
       "hide": "Hide pay",
@@ -1027,7 +1034,8 @@
       "role": "Dealer",
       "verified": "Verified",
       "language": "Language",
-      "signOut": "Sign out"
+      "signOut": "Sign out",
+      "tierValue": "Tier {{tier}}"
     },
     "onboarding": {
       "identityTitle": "Profile & verification",
@@ -1067,6 +1075,7 @@
       "body": "The dealer portal will launch soon. Please check back later."
     },
     "toast": {
+      "noClub": "Your dealer profile is not linked to a club. Contact your manager.",
       "previewOnly": "Preview only — actions enable on rollout",
       "confirmed": "Shift confirmed",
       "checkedIn": "Checked in. Have a great shift!",

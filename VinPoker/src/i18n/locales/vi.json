@@ -775,6 +775,13 @@
     "selectClub": "Chọn câu lạc bộ"
   },
   "dealer": {
+    "pref": {
+      "early": "Ca sớm",
+      "late": "Ca muộn",
+      "flexible": "Linh hoạt",
+      "title": "Ca ưa thích",
+      "hint": "Quản lý sẽ cân nhắc nguyện vọng của bạn khi xếp ca. Lịch thực tế có thể khác."
+    },
     "salary": {
       "reveal": "Xem lương",
       "hide": "Ẩn lương",
@@ -1025,7 +1032,8 @@
       "role": "Dealer",
       "verified": "Đã xác minh",
       "language": "Ngôn ngữ",
-      "signOut": "Đăng xuất"
+      "signOut": "Đăng xuất",
+      "tierValue": "Hạng {{tier}}"
     },
     "onboarding": {
       "identityTitle": "Hồ sơ & xác minh",
@@ -1065,6 +1073,7 @@
       "body": "Cổng dealer sẽ sớm ra mắt. Vui lòng quay lại sau."
     },
     "toast": {
+      "noClub": "Hồ sơ dealer chưa liên kết với CLB. Vui lòng liên hệ quản lý.",
       "previewOnly": "Bản xem trước — thao tác sẽ bật khi triển khai",
       "confirmed": "Đã xác nhận ca",
       "checkedIn": "Đã check-in. Chúc ca làm việc suôn sẻ!",
