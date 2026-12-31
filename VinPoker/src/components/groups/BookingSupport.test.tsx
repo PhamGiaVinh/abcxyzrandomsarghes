@@ -401,3 +401,69 @@ it('assigns a fresh request to a changed reply after a lost response',async()=>{
   expect(second.p_request).not.toBe(first.p_request);
   expect(second.p_body).toBe('Draft B');
 });
+
+it.each(['unchanged','transferred','denied'])('checks assignment during a slow multi-page history window (%s)',async mode=>{
+  vi.useFakeTimers();
+  revision=1;
+  const normal=rpc.getMockImplementation()!;
+  const rows=Array.from({length:201},(_,i)=>({id:club.slice(0,-3)+String(i+1).padStart(3,'0'),
+    guest:true,kind:'text',body:'Guest '+i,created_at:'2026-12-21T12:00:00Z'}));
+  let slow=false,checks=0,pages=0;
+  rpc.mockImplementation(async(name,args)=>{
+    if(name==='booking_support_queue_v1'&&slow&&++checks===2){
+      if(mode==='denied')return {error:{code:'42501'}};
+      if(mode==='transferred')return {data:{club,owner:false,agents:[],items:[
+        {id:club,guest:'Lan',tour:'Day one',state:'working',revision:2,assignee:other,mine:false,canManage:false}]}};
+    }
+    if(name!=='booking_support_thread_v1')return normal(name,args);
+    if(!slow)return {data:rows.slice(0,1)};
+    pages++;
+    const end=args.p_before?rows.findIndex(row=>row.id===args.p_before):rows.length;
+    await new Promise(resolve=>setTimeout(resolve,4200));
+    return {data:rows.slice(0,end).slice(-60)};
+  });
+  const view=render(<BookingSupport/>);
+  try{
+    await act(async()=>{});
+    await act(async()=>{fireEvent.click(screen.getByText('Lotus'))});
+    await act(async()=>{fireEvent.click(screen.getByText('Lan'))});
+    expect(screen.getByText('Guest 0')).toBeVisible();
+    fireEvent.change(screen.getByRole('textbox'),{target:{value:'Private draft'}});
+    slow=true;
+    await pollQueue();
+    await act(()=>vi.advanceTimersByTimeAsync(15000));
+    expect(checks).toBe(2);
+    if(mode!=='unchanged')expect(screen.queryByRole('textbox')).toBeNull();
+    await act(()=>vi.advanceTimersByTimeAsync(2000));
+    if(mode==='unchanged'){
+      expect(screen.getByText('Guest 200')).toBeVisible();
+      expect(screen.getByRole('textbox')).toHaveValue('Private draft');
+      expect(view.container.querySelectorAll('[data-find-id]')).toHaveLength(201);
+      expect(pages).toBe(4);
+    }else{
+      expect(screen.queryByText('Guest 200')).toBeNull();
+      expect(screen.queryByRole('textbox')).toBeNull();
+    }
+    expect(rpc.mock.calls.some(([n])=>n==='booking_support_act_v1')).toBe(false);
+  }finally{view.unmount();vi.useRealTimers()}
+});
+
+it('withdraws stale commands if the revision changes during history refresh',async()=>{
+  const {ticket}=await supportHandoff(false);
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'Keep this'}});
+  ticket.revision++;
+  const current=rpc.getMockImplementation()!;
+  let finish!:()=>void;
+  rpc.mockImplementation((n,a)=>n==='booking_support_thread_v1'
+    ?new Promise(resolve=>{finish=()=>resolve(current(n,a))}):current(n,a));
+  await pollQueue();
+  expect(screen.getByText('bookingSupport.resolve')).toBeDisabled();
+  expect(screen.getByRole('textbox')).toHaveValue('Keep this');
+  fireEvent.submit(screen.getByRole('textbox').closest('form')!);
+  expect(rpc.mock.calls.some(([name])=>name==='booking_support_act_v1')).toBe(false);
+  await act(async()=>finish());
+  expect(screen.getByRole('textbox')).toHaveValue('Keep this');
+  await act(async()=>{fireEvent.click(screen.getByText('bookingSupport.resolve'))});
+  expect(rpc.mock.calls.filter(([n])=>n==='booking_support_act_v1')).toEqual([
+    ['booking_support_act_v1',expect.objectContaining({p_revision:2,p_action:'resolve'})]]);
+});
