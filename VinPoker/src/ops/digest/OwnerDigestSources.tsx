@@ -1,4 +1,4 @@
-import OperatingSources from "./OwnerOperatingSources";
+import OperatingSources, { verifyOperations } from "./OwnerOperatingSources";
 import { useState } from "react";
 import { z } from "zod";
 import type { OwnerDailyDigestReport } from "./ownerDailyDigestReadAdapter";
@@ -28,32 +28,23 @@ const payout=z.object({
   ])).min(1),
 }).strict();
 
-function PayoutSources({data,onDenied}:{data:OwnerDailyDigestReport;onDenied:()=>void}) {
-  const [state,setState]=useState<z.infer<typeof payout>|"loading"|"failed"|null>(null);
-  async function load() {
-    setState("loading");
-    try {
-      const {supabase}=await import("@/integrations/supabase/client");
-      const response=await supabase.rpc("assistant_owner_payout_sources" as never,{
-        p_club_id:data.clubId,p_business_date:data.reportDate,p_revision:data.snapshot!.revision,
-      } as never);
-      if(response.status===401 || response.status===403 || response.error?.code==="42501") return onDenied();
-      if(response.error) throw response.error;
-      const r=payout.parse(response.data);
-      const awards=r.rows.flatMap(x=>x.basis==="individual"?x.awards:[]);
-      const payments=awards.flatMap(a=>a.payment?[a.payment]:[]);
-      if(r.artifact!==data.digestId || r.total!==data.outstandingPayoutAmount ||
-        new Set(r.rows.map(x=>x.tour)).size!==r.rows.length ||
-        new Set(r.rows.map(x=>x.basis==="ordinary"?x.run:x.event)).size!==r.rows.length ||
-        new Set(awards.map(a=>a.receipt)).size!==awards.length || new Set(payments).size!==payments.length ||
-        awards.some(a=>!(compareDigestTime(a.at,data.snapshot!.asOf)<=0)) ||
-        r.rows.some(x=>x.basis==="individual" &&
-          x.awards.reduce((s,a)=>a.payment?s:s+BigInt(a.amount),BigInt(0))!==BigInt(x.due)) ||
-        r.rows.some(x=>x.basis==="global" && !(compareDigestTime(x.closed,data.snapshot!.asOf)<=0)) ||
-        r.rows.reduce((s,x)=>s+BigInt(x.due),BigInt(0))!==BigInt(r.total)) throw Error("Payout source mismatch");
-      setState(r);
-    } catch {setState("failed");}
-  }
+function verifyPayout(raw:unknown,data:OwnerDailyDigestReport) {
+  const r=payout.parse(raw);
+  const awards=r.rows.flatMap(x=>x.basis==="individual"?x.awards:[]);
+  const payments=awards.flatMap(a=>a.payment?[a.payment]:[]);
+  if(r.artifact!==data.digestId || r.total!==data.outstandingPayoutAmount ||
+    new Set(r.rows.map(x=>x.tour)).size!==r.rows.length ||
+    new Set(r.rows.map(x=>x.basis==="ordinary"?x.run:x.event)).size!==r.rows.length ||
+    new Set(awards.map(a=>a.receipt)).size!==awards.length || new Set(payments).size!==payments.length ||
+    awards.some(a=>!(compareDigestTime(a.at,data.snapshot!.asOf)<=0)) ||
+    r.rows.some(x=>x.basis==="individual" &&
+      x.awards.reduce((s,a)=>a.payment?s:s+BigInt(a.amount),BigInt(0))!==BigInt(x.due)) ||
+    r.rows.some(x=>x.basis==="global" && !(compareDigestTime(x.closed,data.snapshot!.asOf)<=0)) ||
+    r.rows.reduce((s,x)=>s+BigInt(x.due),BigInt(0))!==BigInt(r.total)) throw Error("Payout source mismatch");
+  return r;
+}
+
+function PayoutSources({data,state,load}:Check<z.infer<typeof payout>> & {data:OwnerDailyDigestReport}) {
   return <section className="pb-3">
     <button type="button" className="py-3 underline" onClick={load} disabled={state==="loading"}>
       {state==="loading"?"Đang đối chiếu…":"Xem payout theo giải"}
@@ -104,28 +95,19 @@ const payroll=z.object({
   }).strict()).min(1),
 }).strict();
 
-function PayrollSources({data,onDenied}:{data:OwnerDailyDigestReport;onDenied:()=>void}) {
-  const [state,setState]=useState<z.infer<typeof payroll>|"loading"|"failed"|null>(null);
-  async function load() {
-    setState("loading");
-    try {
-      const {supabase}=await import("@/integrations/supabase/client");
-      const response=await supabase.rpc("assistant_owner_payroll_sources" as never,{
-        p_club_id:data.clubId,p_business_date:data.reportDate,p_revision:data.snapshot!.revision,
-      } as never);
-      if(response.status===401 || response.status===403 || response.error?.code==="42501") return onDenied();
-      if(response.error) throw response.error;
-      const r=payroll.parse(response.data);
-      const receipts=r.rows.flatMap(x=>x.receipt?[x.receipt]:[]);
-      if(r.artifact!==data.digestId || r.total!==data.provisionalPayrollAmount ||
-        new Set(r.rows.map(x=>x.id)).size!==r.rows.length || new Set(receipts).size!==receipts.length ||
-        r.rows.some(x=>x.from>x.to ||
-          (["payment_prepared","paid","reconciled"].includes(x.status)!==(x.receipt!==null)) ||
-          (["paid","reconciled"].includes(x.status) && x.due!==0)) ||
-        r.rows.reduce((s,x)=>s+BigInt(x.due),BigInt(0))!==BigInt(r.total)) throw Error("Payroll source mismatch");
-      setState(r);
-    } catch {setState("failed");}
-  }
+function verifyPayroll(raw:unknown,data:OwnerDailyDigestReport) {
+  const r=payroll.parse(raw);
+  const receipts=r.rows.flatMap(x=>x.receipt?[x.receipt]:[]);
+  if(r.artifact!==data.digestId || r.total!==data.provisionalPayrollAmount ||
+    new Set(r.rows.map(x=>x.id)).size!==r.rows.length || new Set(receipts).size!==receipts.length ||
+    r.rows.some(x=>x.from>x.to ||
+      (["payment_prepared","paid","reconciled"].includes(x.status)!==(x.receipt!==null)) ||
+      (["paid","reconciled"].includes(x.status) && x.due!==0)) ||
+    r.rows.reduce((s,x)=>s+BigInt(x.due),BigInt(0))!==BigInt(r.total)) throw Error("Payroll source mismatch");
+  return r;
+}
+
+function PayrollSources({state,load}:Check<z.infer<typeof payroll>>) {
   return <section className="pb-3">
     <button type="button" className="py-3 underline" onClick={load} disabled={state==="loading"}>
       {state==="loading"?"Đang đọc kỳ lương…":"Xem lương dealer theo kỳ"}
@@ -142,6 +124,72 @@ function PayrollSources({data,onDenied}:{data:OwnerDailyDigestReport;onDenied:()
       </li>)}</ul>
     </>}
   </section>;
+}
+
+type CheckState<T> = T | "loading" | "failed" | null;
+type Check<T> = {state:CheckState<T>;load:()=>void};
+
+// A combined check starts several reads together. Share only the in-flight module import.
+const importClient=()=>import("@/integrations/supabase/client");
+let importing:ReturnType<typeof importClient>|undefined;
+function useSourceCheck<T>(data:OwnerDailyDigestReport,onDenied:()=>void,
+  method:"assistant_owner_operating_sources"|"assistant_owner_payout_sources"|"assistant_owner_payroll_sources",
+  verify:(raw:unknown,data:OwnerDailyDigestReport)=>T):Check<T> {
+  const [state,setState]=useState<CheckState<T>>(null);
+  async function load() {
+    setState("loading");
+    try {
+      const {supabase}=await (importing??=importClient().finally(()=>{importing=undefined;}));
+      const response=await supabase.rpc(method as never,{
+        p_club_id:data.clubId,p_business_date:data.reportDate,p_revision:data.snapshot!.revision,
+      } as never);
+      if(response.status===401 || response.status===403 || response.error?.code==="42501") return onDenied();
+      if(response.error) throw response.error;
+      setState(verify(response.data,data));
+    } catch {setState("failed");}
+  }
+  return {state,load};
+}
+
+function ReceiptChecks({data,report,onDenied}:{data:OwnerDailyDigestReport;report:Daily;onDenied:()=>void}) {
+  const ops=useSourceCheck(data,onDenied,"assistant_owner_operating_sources",verifyOperations);
+  const due=useSourceCheck(data,onDenied,"assistant_owner_payout_sources",verifyPayout);
+  const wages=useSourceCheck(data,onDenied,"assistant_owner_payroll_sources",verifyPayroll);
+  const busy=[ops,due,wages].some(x=>x.state==="loading");
+  function checkAll() {
+    ops.load();
+    if(data.outstandingPayoutAmount!==null) due.load();
+    if(data.provisionalPayrollAmount!==null) wages.load();
+  }
+  const checks=[
+    ["Đăng ký, tham dự và chấm công",ops.state,true],
+    ["Rake và phí dịch vụ",ops.state,data.rakeAmount!==null && data.snapshot!.serviceFee!==null],
+    ["F&B sau hủy",ops.state,data.fnbAmount!==null],
+    ["Payout",due.state,data.outstandingPayoutAmount!==null],
+    ["Lương dealer",wages.state,data.provisionalPayrollAmount!==null],
+  ] as const;
+  return <>
+    <section aria-label="Tiến độ đối chiếu nguồn" className="mb-3 border-y border-white/15 py-3">
+      <h4 className="font-semibold">Đối chiếu chứng từ · Bản {report.revision}</h4>
+      <p>CRM &amp; AI · Khớp kỳ và thời điểm đọc với Digest V2</p>
+      <ul aria-live="polite" className="my-2 space-y-1">
+        {checks.map(([name,state,available])=>{
+          const text=!available?"Thiếu nguồn":state==="failed"?"Cần kiểm tra":
+            state==="loading"?"Đang kiểm tra":state?"Đã khớp":"Chưa kiểm tra";
+          return <li key={name} className={!available||state==="failed"?"text-amber-200":state&&typeof state==="object"?"text-emerald-200":""}>
+            {name} · {text}
+          </li>;
+        })}
+      </ul>
+      <p className="text-white/75">Đối chiếu từng chỉ số với chứng từ của bản này. Số tiền vẫn là tạm tính.</p>
+      <button type="button" className="mt-3 min-h-11 rounded-xl bg-emerald-300 px-4 font-semibold text-emerald-950 disabled:opacity-60"
+        disabled={busy} onClick={checkAll}>Kiểm tra các nguồn cùng phiên bản</button>
+    </section>
+    <OperatingSources data={data} registrations={report.registrations} {...ops}
+      foodMargins={report.foodMargins} foodCosts={report.foodCosts} foodSales={report.foodSales} assistedFoodSales={report.assistedFoodSales} />
+    {data.outstandingPayoutAmount!==null && <PayoutSources data={data} {...due} />}
+    {data.provisionalPayrollAmount!==null && <PayrollSources {...wages} />}
+  </>;
 }
 
 export default function OwnerDigestSources({club,report,digest,onDenied}:{
@@ -179,12 +227,8 @@ export default function OwnerDigestSources({club,report,digest,onDenied}:{
         </> : <dd>Thiếu báo cáo cùng CLB và ngày</dd>}</div>
     </dl>
     {data && snapshot && source && source.revision===snapshot.revision && snapshot.timezone===report.timezone &&
-      sameWindow && sameInstant(snapshot.asOf,source.readAt) && <>
-        <OperatingSources key={data.digestId} data={data} registrations={report.registrations}
-          foodMargins={report.foodMargins} foodCosts={report.foodCosts} foodSales={report.foodSales} assistedFoodSales={report.assistedFoodSales} onDenied={onDenied} />
-        {data.outstandingPayoutAmount!==null && <PayoutSources key={"p"+data.digestId} data={data} onDenied={onDenied} />}
-        {data.provisionalPayrollAmount!==null && <PayrollSources key={"w"+data.digestId} data={data} onDenied={onDenied} />}
-      </>}
+      sameWindow && sameInstant(snapshot.asOf,source.readAt) &&
+      <ReceiptChecks key={[club,report.day,report.revision,snapshot.asOf,data.digestId].join("/")} data={data} report={report} onDenied={onDenied} />}
     <p className="pb-3 text-white/75">Số liệu từng nguồn được trình bày riêng. Chưa ghép tỷ lệ hoặc tính đóng góp khi chưa đối chiếu nhóm khách và chứng từ.</p>
   </details>;
 }

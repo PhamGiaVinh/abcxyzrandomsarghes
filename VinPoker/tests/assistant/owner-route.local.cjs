@@ -618,6 +618,9 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         const scope=trigger.locator("xpath=ancestor::details[1]");
         await scope.locator("summary").first().click();
         await trigger.click();
+        const checkProgress=scope.getByRole("region",{name:"Tiến độ đối chiếu nguồn"});
+        await checkProgress.getByText("F&B sau hủy · Đã khớp",{exact:true}).waitFor();
+        await checkProgress.getByText("Payout · Chưa kiểm tra",{exact:true}).waitFor();
         await scope.getByText("F&B sau hủy · -25.000 ₫",{exact:true}).click();
         const origin=scope.getByRole("region",{name:"Nguồn đơn F&B"});
         await origin.getByText("Khớp từng khoản thu và hủy · 1/1 đơn",{exact:true}).waitFor();
@@ -1057,19 +1060,27 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         await sources.getByText(club+"/"+reportDay+"/"+revision,{exact:true}).waitFor();
         await sources.getByText(artifactReads[0].data.artifact_id,{exact:true}).waitFor();
         if(pgV2) {
-          await sources.getByText("Xem đăng ký, chấm công và F&B",{exact:true}).click();
+          const checks=sources.getByRole("region",{name:"Tiến độ đối chiếu nguồn"});
+          await checks.getByText("Payout · Chưa kiểm tra",{exact:true}).waitFor();
+          await checks.getByText("F&B sau hủy · Thiếu nguồn",{exact:true}).waitFor();
+          await checks.getByRole("button",{name:"Kiểm tra các nguồn cùng phiên bản"}).click();
+          for (const metric of ["Đăng ký, tham dự và chấm công","Rake và phí dịch vụ","Payout","Lương dealer"]) {
+            await checks.getByText(metric+" · Đã khớp",{exact:true}).waitFor();
+          }
+          await checks.getByText("F&B sau hủy · Thiếu nguồn",{exact:true}).waitFor();
+          assert.equal(await checks.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+          await checks.screenshot({path:join(out,"joint-checks-"+width+".png")});
+          console.log("PASS same revision CRM, operations, fees, payout and payroll, F&B unavailable",width);
           await sources.getByText("0 khách đăng ký · 0 khách đã đến · 0 lượt",{exact:true}).click();
           await sources.getByText("Rake · 0 ₫ · Phí dịch vụ · 0 ₫",{exact:true}).waitFor();
           await sources.getByText("Chưa có nguồn F&B để đối chiếu.",{exact:true}).waitFor();
           const ops=await local.read("assistant_owner_operating_sources",artifactReads[0].payload,true);
           assert.equal(ops.status,403);
-          await sources.getByText("Xem payout theo giải",{exact:true}).click();
           await sources.getByText("Payout còn lại · 400.000 ₫",{exact:true}).waitFor();
           assert.equal(await sources.getByText(/Có giải mới chốt thưởng từng người/).count(),0);
           await page.getByText("Thưởng đã chốt, chưa chi",{exact:true}).waitFor();
           await page.getByText(/Giải nhiều ngày có thể còn hạng chưa chốt/).waitFor();
           await sources.getByText(/^Bản chia thưởng · /).waitFor();
-          await sources.getByText("Xem lương dealer theo kỳ",{exact:true}).click();
           await sources.getByText("Lương dealer chờ chi · 450.000 ₫",{exact:true}).waitFor();
           await sources.getByText("2026-11-01 – 2026-11-30 · Đã lập chứng từ",{exact:true}).waitFor();
           await sources.getByText(/^Chứng từ thanh toán · /).waitFor();

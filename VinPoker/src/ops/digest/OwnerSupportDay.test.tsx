@@ -62,6 +62,63 @@ it.each(["window_start_utc","window_end_utc"])("rejects fractional club boundary
     ...p,[key]:p[key as keyof typeof p].toString().replace("Z",".000001Z")}})).toThrow();
 });
 const crmSource = {club:digest.clubId, day, revision:1, readAt:data.generatedAt};
+it.each(["ok","missing","wrong","retry","denied","stale","newRevision"])(
+  "checks the morning sources together without mixing receipt states · %s",async mode=>{
+    const value={...digest,registrations:0,attendance:0,entries:0,staffCount:0,rakeAmount:0,
+      outstandingPayoutAmount:0,provisionalPayrollAmount:mode==="missing"?null:0,fnbAmount:mode==="missing"?null:-500,
+      freshnessState:mode==="missing"?"PARTIAL" as const:"FRESH" as const,
+      snapshot:{...digest.snapshot!,revision:mode==="stale"?2:1,asOf:data.generatedAt,serviceFee:0}};
+    const view=render(<OwnerSupportDay club={digest.clubId} day={day} digest={value} />);
+    rpc.mockResolvedValueOnce({data:{...data,crmSource}});
+    load();
+    await screen.findByText(digest.digestId);
+    const label="Kiểm tra các nguồn cùng phiên bản";
+    if(mode==="stale"){
+      expect(screen.queryByText(label)).toBeNull();
+      return;
+    }
+    const check=screen.getByText(label);
+    const artifact=digest.digestId;
+    const ops={artifact,guests:[],staff:[],food:mode==="missing"?null:[{id:crypto.randomUUID(),paid:0,cancelled:500}]};
+    const due={artifact,total:0,rows:[{tour:crypto.randomUUID(),basis:"ordinary",run:crypto.randomUUID(),due:0}]};
+    const wages={artifact,total:0,rows:[{id:crypto.randomUUID(),from:day,to:day,due:0,status:"paid",receipt:crypto.randomUUID()}]};
+    const reply=async (method:string)=>{
+      if(method==="assistant_owner_operating_sources")return {data:ops};
+      if(method==="assistant_owner_payroll_sources")return {data:wages};
+      return mode==="denied"?{status:403}:mode==="retry"?{error:{code:"network"}}:
+        {data:mode==="wrong"?{...due,artifact:crypto.randomUUID()}:due};
+    };
+    for(let i=0;i<(mode==="missing"?2:3);i++)rpc.mockImplementationOnce(reply);
+    fireEvent.click(check);
+    fireEvent.click(check);
+    if(mode==="denied"){
+      await screen.findByText(/Quyền xem báo cáo đã thay đổi/);
+      expect(screen.queryByText(label)).toBeNull();
+      expect(screen.queryByText(digest.digestId)).toBeNull();
+      return;
+    }
+    const region=within(screen.getByRole("region",{name:"Tiến độ đối chiếu nguồn"}));
+    await region.findByText("Đăng ký, tham dự và chấm công · Đã khớp");
+    await region.findByText(mode==="missing"?"F&B sau hủy · Thiếu nguồn":"F&B sau hủy · Đã khớp");
+    await region.findByText(mode==="missing"?"Lương dealer · Thiếu nguồn":"Lương dealer · Đã khớp");
+    await region.findByText("Rake và phí dịch vụ · Đã khớp");
+    const failed=mode==="wrong"||mode==="retry";
+    await region.findByText(failed?"Payout · Cần kiểm tra":"Payout · Đã khớp");
+    expect(rpc.mock.calls.slice(1).sort(([a],[b])=>a.localeCompare(b))).toEqual(["operating","payout",...(mode==="missing"?[]:["payroll"])].sort().map(name=>[
+      "assistant_owner_"+name+"_sources",{p_club_id:digest.clubId,p_business_date:day,p_revision:1}]));
+    if(mode==="retry"){
+      rpc.mockResolvedValueOnce({data:due});
+      fireEvent.click(screen.getByText("Xem payout theo giải"));
+      await region.findByText("Payout · Đã khớp");
+      expect(rpc).toHaveBeenCalledTimes(5);
+    }
+    if(mode==="newRevision"){
+      view.rerender(<OwnerSupportDay club={digest.clubId} day={day} digest={{...value,digestId:crypto.randomUUID()}} />);
+      expect(screen.queryByText("Payout · Đã khớp")).toBeNull();
+      expect(screen.queryByText("Bản chia thưởng · "+due.rows[0].run)).toBeNull();
+    }
+  });
+
 it.each(["negative","missing","wrong","denied"])("loads morning effort only from the matching delivery · %s",async mode=>{
   const ticket=crypto.randomUUID(),sample=crypto.randomUUID();
   rpc.mockResolvedValueOnce({data:{...data,closed:1,sources:{...data.sources,closed:[ticket]}}});

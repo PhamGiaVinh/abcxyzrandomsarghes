@@ -1,5 +1,4 @@
 import { FoodOriginCheck } from "./OwnerSupportDayFoodSales";
-import { useState } from "react";
 import type { SupportDaySource } from "./OwnerSupportDay";
 import { dailyTourGroups } from "./OwnerSupportDayOrders";
 import { z } from "zod";
@@ -26,7 +25,7 @@ function unique(ids:string[]) {
   return new Set(ids).size===ids.length;
 }
 
-function verify(raw:unknown,data:OwnerDailyDigestReport) {
+export function verifyOperations(raw:unknown,data:OwnerDailyDigestReport) {
   const r=evidence.parse(raw);
   const regs=r.guests.flat();
   const entries=regs.flatMap(x=>x.entries);
@@ -171,24 +170,12 @@ function CompareBookings({fees,daily}:{fees:string[];daily:string[]}) {
   </div>;
 }
 
-export default function OperatingSources({data,onDenied,registrations,foodMargins,foodCosts,foodSales,assistedFoodSales}:{
+export default function OperatingSources({data,state,load,registrations,foodMargins,foodCosts,foodSales,assistedFoodSales}:{
   foodMargins?:unknown;foodCosts?:unknown;foodSales?:unknown;assistedFoodSales?:unknown;
-  data:OwnerDailyDigestReport;onDenied:()=>void;registrations:SupportDaySource["registrations"];
+  data:OwnerDailyDigestReport;state:z.infer<typeof evidence>|"loading"|"failed"|null;load:()=>void;
+  registrations:SupportDaySource["registrations"];
 }) {
   const groups=registrations && dailyTourGroups(registrations.bot,registrations.botTours);
-  const [state,setState]=useState<z.infer<typeof evidence>|"loading"|"failed"|null>(null);
-  async function load() {
-    setState("loading");
-    try {
-      const {supabase}=await import("@/integrations/supabase/client");
-      const response=await supabase.rpc("assistant_owner_operating_sources" as never,{
-        p_club_id:data.clubId,p_business_date:data.reportDate,p_revision:data.snapshot!.revision,
-      } as never);
-      if(response.status===401 || response.status===403 || response.error?.code==="42501") return onDenied();
-      if(response.error) throw response.error;
-      setState(verify(response.data,data));
-    } catch {setState("failed");}
-  }
   return <section className="pb-3">
     <button type="button" className="py-3 underline" onClick={load} disabled={state==="loading"}>
       {state==="loading"?"Đang đọc chứng từ…":"Xem đăng ký, chấm công và F&B"}
