@@ -32,8 +32,9 @@ const finalPayout = earlyRace || process.argv[2] === "--archived-final-payout";
 const archivedOff = process.argv[2] === "--archived-off";
 const reminderMode = process.argv[2] === "--archived-reminder";
 const ownerMargin = process.argv[2] === "--archived-owner-margin";
-const archivedOwner = reminderMode || ownerMargin || process.argv[2] === "--archived-owner-http";
-const clusterOwner = ownerMargin || finalPayout || agendaMode || ["--archived-off","--archived-reminder","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--pg-cron"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
+const ownerTiming = process.argv[2] === "--archived-owner-timing";
+const archivedOwner = ownerTiming || reminderMode || ownerMargin || process.argv[2] === "--archived-owner-http";
+const clusterOwner = ownerTiming || ownerMargin || finalPayout || agendaMode || ["--archived-off","--archived-reminder","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--pg-cron"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
 const sql = (query, db = "vp_ai_00") => run("psql", [
   "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,
   "-U", clusterOwner, "-d", db,
@@ -174,9 +175,11 @@ try {
       break archive;
     }
     if (archivedOwner) {
-      if (!reminderMode && !ownerMargin && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
+      if (!ownerTiming && !reminderMode && !ownerMargin && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const dailyZone=next.pop();
+      if(dailyZone!=="20270130000075_assistant_daily_zone.sql")throw Error("Unexpected daily timezone migration");
       const expenseChain = next.pop();
       if (expenseChain !== "20270130000074_assistant_tour_expense_chain.sql") throw Error("Unexpected expense chain migration");
       const priorExpense = next.pop();
@@ -428,7 +431,22 @@ try {
       sql("\\i supabase/pending-migrations/" + conversions,db);
       sql("\\i supabase/pending-migrations/" + priorExpense,db);
       sql("\\i supabase/pending-migrations/" + expenseChain,db);
+      const dailyDefinitions=()=>sql("SELECT pg_get_functiondef('public.assistant_build_day(uuid,date)'::regprocedure),pg_get_functiondef('public.assistant_run_daily()'::regprocedure)",db);
+      const beforeZone=dailyDefinitions();
+      const applyZone=()=>sql("\\i supabase/pending-migrations/"+dailyZone,db);
+      if(!ownerTiming)applyZone();
+      const rollbackZone=()=>{
+        sql("\\i supabase/pending-migrations/ROLLBACK_"+dailyZone,db);
+        const restored=dailyDefinitions();
+        if(restored!==beforeZone) {
+          const index=[...beforeZone].findIndex((c,i)=>c!==restored[i]);
+          throw Error("Daily definition drift at "+index+" codes "+beforeZone.charCodeAt(index)+"/"+restored.charCodeAt(index));
+        }
+        if(sql("SELECT to_regprocedure('public.assistant_build_day_scoped(uuid,date,text)') IS NULL",db).trim()!=="t")
+          throw Error("Daily zone rollback drift");
+      };
       const stopRecovery = () => {
+        rollbackZone();
         sql("\\i supabase/pending-migrations/ROLLBACK_" + expenseChain,db);
         if(sql("SELECT to_regprocedure('public.assistant_tour_expense_chain(uuid,date,integer,uuid,uuid)') IS NULL",db).trim()!=="t")
           throw Error("Expense chain rollback drift");
@@ -578,6 +596,25 @@ try {
         if (sql("SELECT count(*) FROM pg_proc WHERE proname LIKE 'assistant_reminder_%' AND has_function_privilege('service_role',oid,'EXECUTE')",db).trim()!=="0" ||
             sql("SELECT count(*) FROM public.assistant_reminders WHERE state='accepted'",db).trim()!=="1") throw Error("reminder rollback");
         console.log("PASS reminder shutdown retained receipt");
+        break archive;
+      }
+      if (ownerTiming) {
+        sql("\\i tests/assistant/archived-owner.pg17.sql",db);
+        for(const phase of ["before","after","restored"]) {
+          if(phase==="after")applyZone();
+          if(phase==="restored")rollbackZone();
+          const timed=sql("\\set optimized "+(phase==="after"?"true":"false")+"\n\\i tests/assistant/owner-timing.pg17.sql",db);
+          if(!timed.includes("TIME create") || !timed.includes("TIME replay")) throw Error("unexpected completion counts");
+          console.log(phase,timed.trim());
+          if(phase==="after")console.log(sql("\\i tests/assistant/daily-retry.pg17.sql",db).trim());
+        }
+        applyZone();
+        const {dailyRace}=await import("./daily-race.mjs");
+        await dailyRace({sql:q=>sql(q,db),env,port,password,archived:true});
+        rollbackZone();
+        if(sql("SELECT count(*) FROM public.assistant_owner_support_days WHERE digest_v2 IS NOT NULL",db).trim()!=="2")
+          throw Error("Lost scheduled reports after rollback");
+        console.log("PASS exact worker and builder rollback with both V2 reports retained");
         break archive;
       }
       if (ownerMargin) {

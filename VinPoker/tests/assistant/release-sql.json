@@ -235,6 +235,7 @@
   "20270130000072_assistant_campaign_registrations.sql": "96b0d78d2a1db720075b4a1407d50ea9818c59da0fb68a08c7d82a4260547022",
   "20270130000073_assistant_tour_prior_expense.sql": "10e8baf9a95cd8e4b37c853c6fc21c48a6ea4dbb3a6c5a4ef7c54e7e1bb4afef",
   "20270130000074_assistant_tour_expense_chain.sql": "9fe9f001d546ef38bed73c24fec7ba6ada85e72c47a8f5d0514aa033024f8efb",
+  "20270130000075_assistant_daily_zone.sql": "2a099888c37e91d73e680ce17c3c82c39a3bed0ffd9f0ea26e69de45f96f5ee2",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -308,5 +309,6 @@
   "ROLLBACK_20270130000071_assistant_owner_food_margin.sql": "f913ec6ecd831af52db38649078553dab245338174db724e81d4a8723930614f",
   "ROLLBACK_20270130000072_assistant_campaign_registrations.sql": "7d2d91e009b5419620b77fa711ec3a8356acc781ef5f85acf05a3d79925376e2",
   "ROLLBACK_20270130000073_assistant_tour_prior_expense.sql": "3622f2246ed974f4a36bb711e08e5d578ec37d43663ab9cb7a912b87874bdf62",
-  "ROLLBACK_20270130000074_assistant_tour_expense_chain.sql": "f6dff46c304b575c4bae31fa6067396afb8c125d45f8afd203f697e2a1648e6b"
+  "ROLLBACK_20270130000074_assistant_tour_expense_chain.sql": "f6dff46c304b575c4bae31fa6067396afb8c125d45f8afd203f697e2a1648e6b",
+  "ROLLBACK_20270130000075_assistant_daily_zone.sql": "b85dcd19b7206f9248ad138c9ccff08dc4f2c2674e058f05ebe31beac5c73a98"
 }

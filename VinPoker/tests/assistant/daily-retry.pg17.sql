@@ -2,14 +2,21 @@
 BEGIN;
 CREATE TEMP TABLE failures(n int PRIMARY KEY,club_id uuid UNIQUE, enabled boolean);
 INSERT INTO failures SELECT n,gen_random_uuid(),n<=11 FROM generate_series(1,12) n;
+-- The full schema enforces a single club per owner. The reduced fixture has no auth.users.
+ALTER TABLE failures ADD COLUMN test_owner uuid DEFAULT '91000000-0000-4000-8000-000000000001';
+SELECT current_database()='vinpoker_ops_ai_archive' AS archived_retry \gset
+\if :archived_retry
+UPDATE failures SET test_owner=gen_random_uuid();
+INSERT INTO auth.users(id) SELECT test_owner FROM failures;
+\endif
 INSERT INTO public.clubs(id,owner_id,name,region,status)
- SELECT club_id,'91000000-0000-4000-8000-000000000001','TEST DAILY '||n,'HCM','approved' FROM failures;
+ SELECT club_id,test_owner,'TEST DAILY '||n,'HCM','approved' FROM failures;
 INSERT INTO public.club_settings(club_id,timezone)
  SELECT f.club_id,s.timezone FROM failures f CROSS JOIN public.club_settings s
  WHERE s.club_id='92000000-0000-4000-8000-000000000001'
  ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;
 INSERT INTO public.assistant_daily_optins(club_id,owner_id,enabled_at)
- SELECT club_id,'91000000-0000-4000-8000-000000000001',now()-interval '1 day'+n*interval '1 second' FROM failures;
+ SELECT club_id,test_owner,now()-interval '1 day'+n*interval '1 second' FROM failures;
 CREATE FUNCTION pg_temp.reject_snapshot() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF EXISTS(SELECT FROM pg_temp.failures WHERE club_id=NEW.club_id AND enabled)
