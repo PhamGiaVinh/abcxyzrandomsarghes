@@ -4497,3 +4497,11 @@ Tra VP-AI-07, Storage và sổ tới 95bf8c8b8. Migration 074 và rollback cho R
 - Ca mới thất bại trước sửa. Sau sửa 404/404 OwnerSupportDay, kiểm kiểu và thứ tự SQL 2/2 đạt. Kiểm nghiệp vụ gốc trước và sau 231 migration với 69 bảng AI khóa. Ảnh lần đầu cho thấy phải cuộn trong một phiếu. Sau chỉnh chiều cao kiểm lại 21/21 ca liên quan, typecheck và dựng bản TEST 1798653198039.
 - PostgreSQL 17 và PostgREST 14.1 cô lập, Auth và Telegram mô phỏng. Chromium 390/820/1440 xác minh điều chỉnh −3.000 ₫ dẫn qua 85.000 ₫ đã trả tới 92.000 ₫ chưa trả, tổng chi đã trả vẫn 210.000 ₫. Kiểm quyền, mã không liên quan, thời điểm ngoài phạm vi, gọi lại, tương thích 073 và rollback. Chưa UAT, chưa áp dụng SQL hoặc phát hành. Không đổi cờ hoặc Edge.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-45a41a573.sha256, SHA-256 AEAED74BE872C3C860D8112751AB56F20E31900363BD3C979DAFC435EA502C69. Ảnh trong vp-owner-route-ESeITD cùng thư mục.
+
+### VP-AI-07 · Kiểm tra các nguồn cùng phiên bản · d44116ef1
+
+Tra VP-AI-07, Storage và sổ tới 45a41a573. Web chỉ mở kiểm tra khi CRM và Digest V2 khớp CLB, ngày, múi giờ, khoảng nghiệp vụ, phiên bản và thời điểm đọc. Một thao tác gọi các RPC đọc hiện có. Mỗi nhóm chứng từ có thể kiểm tra lại riêng. Không tính biên đóng góp, phân bổ lương hoặc chốt số tiền.
+
+- 411/411 OwnerSupportDay và typecheck assistant-owner đạt. Bảy ca mới gồm nhấn lặp, thiếu nguồn, sai mã báo cáo, thử lại, mất quyền và đổi phiên bản hoặc mã bản chụp. Ghi nhận các lần dựng gián đoạn hoặc thiếu bộ nhớ trước bản TEST 1798679929726.
+- PostgreSQL 17 và PostgREST 14.1 cô lập, Auth và Telegram mô phỏng. Lần đầu lịch TEST quá 10 giây khi đọc múi giờ. Cụm mới đạt với cùng giới hạn, chưa xác định nguyên nhân chậm. Chromium 390/820/1440 kiểm chứng từ vận hành, phí bằng 0, payout 400.000 ₫ và lương 450.000 ₫ cùng bản. F&B thiếu vẫn hiển thị thiếu. Bản khác có F&B âm kiểm riêng. Chưa UAT hoặc phát hành. Không thay SQL, Edge, cờ hoặc quyền.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-d44116ef1.sha256, SHA-256 5A9929F3E1C1CED97EC588A2ECE624A6379F38AD54636E6E030F0E0AB17662C9. Ảnh tại C:/Users/Lenovo/AppData/Local/VinPokerEvidence/ai-1231/vp-owner-route-oiyvz7.
