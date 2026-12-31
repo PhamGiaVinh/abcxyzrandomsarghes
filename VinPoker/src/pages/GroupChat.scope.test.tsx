@@ -13,7 +13,7 @@ vi.mock('@/components/groups/InviteLinkDialog',()=>({InviteLinkDialog:()=>null})
 vi.mock('@/integrations/supabase/client',()=>({supabase:{
  rpc:h.rpc,
  from:(table:string)=>{let action='read',values:unknown;const filters:Record<string,string>={};const q={
-  select:()=>q,abortSignal:()=>q,gte:(_:string,stamp:string)=>{filters.since=stamp;return q;},eq:(key:string,value:string)=>{filters[key]=value;return q;},lt:(key:string,value:string)=>{filters['before_'+key]=value;return q;},
+  select:()=>q,gt:(_:string,t:string)=>{filters.after=t;return q;},neq:(_:string,id:string)=>{filters.except=id;return q;},abortSignal:()=>q,gte:(_:string,stamp:string)=>{filters.since=stamp;return q;},eq:(key:string,value:string)=>{filters[key]=value;return q;},lt:(key:string,value:string)=>{filters['before_'+key]=value;return q;},
   or:(value:string)=>{filters.or=value;filters.before_created_at=value.match(/^created_at\.lt\.([^,]+)/)?.[1]??'';return q;},
   is:()=>q,in:()=>q,order:(key:string)=>{filters.order=filters.order?`${filters.order},${key}`:key;return q;},limit:()=>q,
   update:(value:unknown)=>{values=value;action='update';return q;},insert:(value:unknown)=>{action='insert';values=value;return q;},
@@ -31,11 +31,66 @@ beforeEach(()=>{
  h.upload.mockReset();
  h.rpc.mockReset();vi.stubGlobal('confirm',()=>true);
  h.read.mockReset().mockImplementation((table,filters)=>({data:table==='chat_groups'?{id:filters.id,name:filters.id,is_public:false,created_by:'owner',deleted_at:null}
-  :table==='chat_group_members'?[{user_id:h.actor}]:table==='profiles'?[]:[{id:'m-a',group_id:filters.group_id,sender_id:'peer',content:'PRIVATE GROUP MESSAGE',created_at:'2026-10-18T00:00:00Z'}],error:null}));
+  :table==='chat_group_members'?(filters.user_id?{user_id:h.actor}:[{user_id:h.actor}]):table==='profiles'?[]:[{id:'m-a',group_id:filters.group_id,sender_id:'peer',content:'PRIVATE GROUP MESSAGE',created_at:'2026-10-18T00:00:00Z'}],error:null}));
  h.write.mockReset().mockResolvedValue({data:null,error:null});
 });
 afterEach(()=>{cleanup();vi.useRealTimers();vi.unstubAllGlobals();});
 describe('GroupChat scoped reads',()=>{
+ describe('personal unread position in a group',()=>{
+  function seed(total:number,seen:number){
+   const normal=h.read.getMockImplementation()!;
+   const rows=Array.from({length:total},(_,i)=>({group_id:h.group,sender_id:'peer',id:'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),content:'Post '+(i+1),created_at:'2026-10-18T00:00:00.'+String(i+1).padStart(6,'0')+'Z',deleted_at:null as string|null}));
+   h.read.mockImplementation((table,f)=>{
+    if(table==='chat_group_members'&&f.user_id===h.actor)return {data:{user_id:h.actor,last_read_at:rows[seen-1].created_at}};
+    if(table!=='chat_group_messages')return normal(table,f);
+    const data=rows.filter(r=>!r.deleted_at&&(!f.before_created_at||r.created_at<f.before_created_at));
+    if(f.after)return {data:data.filter(r=>r.created_at>f.after&&r.sender_id!==f.except).slice(0,1)};
+    return {data:data.reverse().slice(0,50)};
+   });
+   return rows;
+  }
+  it('opens at the first received post, ignoring deleted, own and already-read rows',async()=>{
+   const rows=seed(501,376);rows[376].deleted_at=rows[376].created_at;rows[377].sender_id=h.actor;
+   render(view());
+   const mark=await screen.findByText('workChat.unreadStart');
+   expect(mark.closest('[data-find-id]')).toHaveAttribute('data-find-id',rows[378].id);
+   expect(screen.getAllByText('Post 501')).toHaveLength(1);
+   expect(screen.queryByText('Post 377')).toBeNull();
+   expect(h.read).toHaveBeenCalledWith('chat_group_messages',expect.objectContaining({group_id:h.group,after:rows[375].created_at,except:h.actor}));
+   expect(h.write).not.toHaveBeenCalled();
+  });
+  it('keeps large unread histories bounded and moves to the marker on explicit continuation',async()=>{
+   const rows=seed(181,10);
+   render(view());fireEvent.click(await screen.findByText('workChat.earlierUnread'));
+   const mark=await screen.findByText('workChat.unreadStart');
+   expect(mark.closest('[data-find-id]')).toHaveAttribute('data-find-id',rows[10].id);
+   expect(screen.queryByText('workChat.earlierUnread')).toBeNull();
+  });
+  it('revokes a group when a continuation loses permission before rendering',async()=>{
+   seed(181,10);
+   render(view());const more=await screen.findByText('workChat.earlierUnread');
+   const normal=h.read.getMockImplementation()!;
+   h.read.mockImplementation((table,f)=>table==='chat_group_messages'?{error:{code:'42501'}}:normal(table,f));
+   fireEvent.click(more);
+   await screen.findByText('groupChat.chat.forbidden');
+   expect(screen.queryByText('Post 181')).toBeNull();expect(h.write).not.toHaveBeenCalled();
+  });
+  it('does not treat an empty RLS page as end of history after membership removal',async()=>{
+   seed(181,10);
+   render(view());const more=await screen.findByText('workChat.earlierUnread');
+   const normal=h.read.getMockImplementation()!;
+   h.read.mockImplementation((table,f)=>table==='chat_group_messages'?{data:[]}:
+    table==='chat_group_members'?{data:[]}:normal(table,f));
+   fireEvent.click(more);
+   await screen.findByText('groupChat.chat.forbidden');
+   expect(screen.queryByText('Post 181')).toBeNull();expect(h.write).not.toHaveBeenCalled();
+  });
+  it('does not add a divider after a second device has already read the group',async()=>{
+   seed(30,30);render(view());await screen.findByText('Post 30');
+   expect(screen.queryByText('workChat.unreadStart')).toBeNull();
+  });
+ });
+
  it('clears private history and drafts immediately on same-actor session replacement',async()=>{
   const mounted=render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
   fireEvent.change(screen.getByRole('textbox'),{target:{value:'OLD SESSION PRIVATE DRAFT'}});
@@ -361,7 +416,7 @@ describe('GroupChat scoped reads',()=>{
    return {data:filters.before_created_at&&!cursor?[]:rows.filter(m=>!cursor||m.id<cursor).slice(0,50),error:null};
   });
   const mounted=render(view());await screen.findByText('TIED MESSAGE 55');
-  fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);
+  fireEvent.scroll(mounted.container.querySelector('[data-thread-history]')!);
   await screen.findByText('TIED MESSAGE 1');
   expect(screen.getAllByText(/^TIED MESSAGE /)).toHaveLength(55);
   const calls=h.read.mock.calls.filter(([table])=>table==='chat_group_messages');
@@ -373,7 +428,7 @@ describe('GroupChat scoped reads',()=>{
   rows[49]={...rows[49],[field]:field==='id'?'bad),group_id.neq.foreign':'2026-10-18T00:00:00Z,group_id.neq.foreign'};
   h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?{data:rows,error:null}:normal(table,filters));
   const mounted=render(view());await screen.findByText('CURRENT PAGE 0');
-  fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);
+  fireEvent.scroll(mounted.container.querySelector('[data-thread-history]')!);
   await screen.findByRole('button',{name:'directChat.retryOlder'});
   expect(h.read.mock.calls.filter(([table])=>table==='chat_group_messages')).toHaveLength(1);
  });
@@ -381,7 +436,7 @@ describe('GroupChat scoped reads',()=>{
   const normal=h.read.getMockImplementation()!,older=deferred();
   h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?(filters.before_created_at?older.promise:{data:page(),error:null}):normal(table,filters));
   const mounted=render(view());await screen.findByText('CURRENT PAGE 0');
-  const scroll=mounted.container.querySelector('.overflow-y-auto')!;
+  const scroll=mounted.container.querySelector('[data-thread-history]')!;
   act(()=>{fireEvent.scroll(scroll);fireEvent.scroll(scroll);});
   await waitFor(()=>expect(h.read.mock.calls.filter(([table,f])=>table==='chat_group_messages'&&f.before_created_at)).toHaveLength(1));
   await act(async()=>older.resolve({data:[{...page()[0],id:'older',content:'OLDER PAGE'}],error:null}));
@@ -410,7 +465,7 @@ describe('GroupChat scoped reads',()=>{
   h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?(filters.before_created_at
    ?++attempts===1?{data:null,error:{message:'503'}}:{data:[{...page()[0],id:'older',content:'RECOVERED OLDER'}],error:null}
    :{data:page(),error:null}):normal(table,filters));
-  const mounted=render(view());await screen.findByText('CURRENT PAGE 0');fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);
+  const mounted=render(view());await screen.findByText('CURRENT PAGE 0');fireEvent.scroll(mounted.container.querySelector('[data-thread-history]')!);
   const retry=await screen.findByRole('button',{name:'directChat.retryOlder'});
   expect(screen.getByText('CURRENT PAGE 0')).toBeTruthy();fireEvent.click(retry);
   await screen.findByText('RECOVERED OLDER');expect(attempts).toBe(2);
@@ -419,7 +474,7 @@ describe('GroupChat scoped reads',()=>{
   const normal=h.read.getMockImplementation()!,older=deferred();
   h.read.mockImplementation((table,filters)=>table==='chat_group_messages'&&filters.group_id==='g-a'
    ?filters.before_created_at?older.promise:{data:page(),error:null}:normal(table,filters));
-  const mounted=render(view());await screen.findByText('CURRENT PAGE 0');fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);
+  const mounted=render(view());await screen.findByText('CURRENT PAGE 0');fireEvent.scroll(mounted.container.querySelector('[data-thread-history]')!);
   await waitFor(()=>expect(h.read.mock.calls.some(([,f])=>f.before_created_at)).toBe(true));
   h.group='g-b';mounted.rerender(view());await screen.findByText('PRIVATE GROUP MESSAGE');
   await act(async()=>older.resolve({data:[{...page()[0],id:'private-old',content:'LATE PRIVATE OLD GROUP'}],error:null}));
@@ -430,7 +485,7 @@ describe('GroupChat scoped reads',()=>{
   h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?(filters.before_created_at
    ?mode==='throw'?Promise.reject(new TypeError('read failed')):{data:mode==='null'?null:[{...page()[0],group_id:'g-foreign',content:'FOREIGN MESSAGE'}],error:null}
    :{data:page(),error:null}):normal(table,filters));
-  const mounted=render(view());await screen.findByText('CURRENT PAGE 0');fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);
+  const mounted=render(view());await screen.findByText('CURRENT PAGE 0');fireEvent.scroll(mounted.container.querySelector('[data-thread-history]')!);
   await screen.findByRole('button',{name:'directChat.retryOlder'});
   expect(screen.getByText('CURRENT PAGE 0')).toBeTruthy();expect(screen.queryByText('FOREIGN MESSAGE')).toBeNull();
  });
@@ -439,10 +494,10 @@ describe('GroupChat scoped reads',()=>{
   h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?(filters.before_created_at
    ?(++attempts,older.promise):{data:page(),error:null}):normal(table,filters));
   const mounted=render(view());await screen.findByText('CURRENT PAGE 0');vi.useFakeTimers();
-  act(()=>{fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);});
+  act(()=>{fireEvent.scroll(mounted.container.querySelector('[data-thread-history]')!);});
   await act(async()=>{await vi.advanceTimersByTimeAsync(20001);});
   expect(screen.getByRole('button',{name:'directChat.retryOlder'})).toBeTruthy();expect(attempts).toBe(1);
-  fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);expect(attempts).toBe(1);
+  fireEvent.scroll(mounted.container.querySelector('[data-thread-history]')!);expect(attempts).toBe(1);
   await act(async()=>older.resolve({data:[{...page()[0],id:'late',content:'LATE TIMED OUT PAGE'}],error:null}));
   expect(screen.queryByText('LATE TIMED OUT PAGE')).toBeNull();expect(screen.getByText('CURRENT PAGE 0')).toBeTruthy();
  });
