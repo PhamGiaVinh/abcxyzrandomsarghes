@@ -1,8 +1,16 @@
 const digestPath = "/club/admin/daily-digest";
 
+export type SupportGroup = "backlog" | "seat-waiting";
+export function digestSourceGroup(search: URLSearchParams): SupportGroup | undefined {
+  const group = search.get("supportGroup");
+  return group === "backlog" || group === "seat-waiting" ? group : undefined;
+}
+
 // Undefined means an unversioned link. Null means a malformed source.
 export function digestSourceRevision(search: URLSearchParams): number | undefined | null {
   const revision = search.get("supportRevision");
+  if (search.has("supportGroup") && (revision === null ||
+      search.getAll("supportGroup").length !== 1 || !digestSourceGroup(search))) return null;
   if (revision === null) return undefined;
   if (!search.get("club") || !search.get("date") ||
       ["club","date","supportRevision"].some(key => search.getAll(key).length !== 1) ||
@@ -13,7 +21,7 @@ export function digestSourceRevision(search: URLSearchParams): number | undefine
 // Preserve explicit scope through login. Only the digest route resolves access.
 export function digestLoginUrl(search: URLSearchParams) {
   const scope = new URLSearchParams();
-  for (const key of ["club", "date", "supportRevision"]) {
+  for (const key of ["club", "date", "supportRevision", "supportGroup"]) {
     for (const value of search.getAll(key)) scope.append(key, value);
   }
   const query = scope.toString();
@@ -34,6 +42,8 @@ export function digestReturnTarget(next: string | null) {
   if (club !== null) scope.set("club", club);
   if (day !== null) scope.set("date", day);
   if (revision !== undefined) scope.set("supportRevision",String(revision));
+  const group = digestSourceGroup(query);
+  if (group) scope.set("supportGroup",group);
   const target = digestPath + "?" + scope.toString();
   return scope.toString() && target === next ? target : null;
 }

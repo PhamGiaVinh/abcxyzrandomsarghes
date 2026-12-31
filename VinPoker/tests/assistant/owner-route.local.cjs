@@ -130,9 +130,10 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const destination = mode === "foreign"
+  const group = ["backlog","seat-waiting"].includes(scenario) ? scenario : null;
+  const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
-    : scoped;
+    : scoped) + (group ? "&supportGroup="+group : "");
   const context = await browser.newContext({
     viewport: { width, height: 900 },
     serviceWorkers: "block",
@@ -354,7 +355,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     return send([]);
   });
   try {
-    if (local) assert.equal(local.destination, scoped + "#support-day");
+    if (local) assert.equal(local.destination, (group ? destination : scoped) + "#support-day");
     await page.goto(
       origin +
         (mode === "owner" && local
@@ -383,6 +384,29 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         assert.deepEqual(artifactReads, []);
       }
       console.log("PASS no support read", mode);
+      return;
+    }
+    if(group) {
+      const list=page.locator('details[open][data-morning="'+group+'"]');
+      await list.locator("summary").waitFor();
+      const expected=local ? Object.entries(responses[0].data.registrations.seatCheck.states)
+        .filter(([,state])=>state==="waiting").map(([id])=>id)
+        :group==="backlog"?[ticket]:[registrations[0],registrations[5]];
+      if(local) assert.equal(expected.length,1);
+      assert.deepEqual((await list.locator("li").allTextContents()).map(row=>expected.find(id=>row.includes(id))),expected);
+      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
+      await page.evaluate(()=>document.fonts.ready.then(()=>true));
+      // Let the page finish smooth scrolling and positioning its digest.
+      await page.waitForFunction(key=>{
+        const box=document.querySelector('details[open][data-morning="'+key+'"] summary')?.getBoundingClientRect();
+        return box && box.top>=0 && box.bottom<=innerHeight;
+      },group,{timeout:5000});
+      await page.waitForTimeout(600);
+      const box=await list.locator("summary").boundingBox();
+      assert.ok(box && box.y>=0 && box.y+box.height<=900,JSON.stringify(box));
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await page.screenshot({path:join(out,group+"-"+width+".png")});
+      console.log("PASS revision and list after login",group,width);
       return;
     }
     if(approvalTest){
@@ -1568,6 +1592,20 @@ async function checkRoute(directory, local) {
   );
   const browser = await chromium.launch({ headless: true });
   try {
+    if (local?.seatRefresh && process.env.VINPOKER_TEST_SHORTCUTS==="1") {
+      assert.ok(local.waitingPath);
+      for (const width of [390,820,1440]) await run(browser,width,root,
+        {...local,destination:local.waitingPath},"owner","seat-waiting");
+      return;
+    }
+    if (!local && process.env.VINPOKER_TEST_SHORTCUTS==="1") {
+      await run(browser,390,root,null,"foreign","seat-waiting");
+      await run(browser,390,root,null,"unconfirmed","backlog");
+      for(const width of [390,820,1440]) for(const group of ["backlog","seat-waiting"]) {
+        await run(browser,width,root,null,"owner",group);
+      }
+      return;
+    }
     if (!local) {
       await run(browser, 390, root, null, "unconfirmed");
       await run(browser, 390, root, null, "foreign");

@@ -1605,6 +1605,31 @@ it("keeps seven-day cohorts separate from today's replies and rejects reused del
   await screen.findByText("Chưa xác minh được số liệu. Vui lòng thử lại.");
 });
 
+it.each(["backlog","seat-waiting"] as const)("Telegram shortcut opens only the pinned %s list", async sourceGroup=>{
+  rpc.mockClear();
+  rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,
+    created:[id],players:[id],bot:[id],paid:[id],
+    seatCheck:{asOf:data.generatedAt,states:{[id]:"waiting"},botPaid:[id]}}}});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup={sourceGroup}/>);
+  await screen.findByText(/Bản 1 · Lịch sử/);
+  expect(rpc).toHaveBeenCalledTimes(1);
+  expect(rpc).toHaveBeenCalledWith("assistant_support_version",{p_club:"a",p_day:day,p_revision:1});
+  for (const key of ["backlog","seat-waiting"]) {
+    const group=document.querySelector<HTMLDetailsElement>(`details[data-morning="${key}"]`);
+    expect(group?.open).toBe(key===sourceGroup);
+    if(group?.open) expect(document.activeElement).toBe(group.querySelector("summary"));
+  }
+});
+
+it.each(["denied","revision","day"])("Telegram shortcut rejects %s without opening latest",async mode=>{
+  rpc.mockResolvedValueOnce(mode==="denied" ? {status:403} : {data:{...data,
+    ...(mode==="revision"?{revision:2}:{day:"2026-12-02"})}});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup="backlog"/>);
+  await screen.findByText(mode==="denied"?/Quyền xem báo cáo đã thay đổi/:/Chưa xác minh được số liệu/);
+  expect(document.querySelector("[data-morning]")).toBeNull();
+  expect(rpc.mock.calls.map(c=>c[0])).toEqual(["assistant_support_version"]);
+});
+
 it("opens a period source at its exact revision even after a correction",async()=>{
   rpc.mockResolvedValueOnce({data});
   render(<OwnerSupportDay club="a" day={day} sourceRevision={1}/>);

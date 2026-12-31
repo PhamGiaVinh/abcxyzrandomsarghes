@@ -958,6 +958,7 @@ export async function httpFixture(
           END $$;
           COMMIT;`);
         await checkRoute(process.env.VINPOKER_OWNER_BUILD,{
+          waitingPath:result.stdout.split(/\r?\n/).find(line=>line.startsWith("WAITING_PATH "))?.slice(13),
           ...delivery,destination,seatRefresh:true,closeSession:()=>states(true),restoreSession:()=>states(false),
           read:async(method,payload,denied)=>{
             if (!["assistant_support_version","assistant_owner_paid_seats"].includes(method)) throw Error("unexpected seat RPC");
@@ -970,7 +971,9 @@ export async function httpFixture(
           },
         });
         if(evidence()!==before) throw Error("Seat refresh modified snapshots, delivery or cashier receipts");
-        console.log("PASS immutable report, delivery and cashier movements after compiled seat refresh");
+        console.log(process.env.VINPOKER_TEST_SHORTCUTS==="1"
+          ? "PASS immutable report, delivery and cashier movements after waiting shortcut"
+          : "PASS immutable report, delivery and cashier movements after compiled seat refresh");
       }
       if(realCron){
         const stamp=result.stdout.match(/^OWNER_CRON (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)$/m);

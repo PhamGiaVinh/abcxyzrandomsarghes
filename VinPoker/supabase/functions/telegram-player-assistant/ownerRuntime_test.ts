@@ -707,6 +707,19 @@ Deno.test("morning effort keeps half seconds and total hours across staff", () =
   }
 });
 
+Deno.test("paid waiting shortcut requires a matching paid cohort", async () => {
+  for (const waiting of [1,2]) {
+    const { runtime, buttons, enable } = fixture("ok", {
+      seatCheck:{botPaid:1,seated:0,waiting,closed:0,review:0,refunded:0},
+    });
+    enable();
+    if (await runtime.dispatch() !== "accepted") throw Error("dispatch");
+    const json=JSON.stringify(buttons);
+    if (json.includes("Chờ ghế · 1") !== (waiting===1) ||
+      json.includes("&supportRevision=1&supportGroup=seat-waiting#support-day") !== (waiting===1)) throw Error(json);
+  }
+});
+
 Deno.test("owner can open the matching report and distinguish live deadlines from cutoff", async () => {
   for (const [waiting, assigned] of [[0, 0], [1, 0], [0, 1]]) {
     const backlog = waiting + assigned;
@@ -717,7 +730,8 @@ Deno.test("owner can open the matching report and distinguish live deadlines fro
     enable();
     if (await runtime.dispatch() !== "accepted") throw Error("dispatch");
     const url = "https://vinpoker.vercel.app/club/admin/daily-digest?club=92000000-0000-4000-8000-000000000001&date=2026-12-01&supportRevision=4#support-day";
-    const expected = { inline_keyboard: [[{ text: "Mở báo cáo CLB", url }]] };
+    const expected = { inline_keyboard: [[{ text: "Mở báo cáo CLB", url }],
+      ...(backlog ? [[{ text: "Phiếu còn mở · 1", url: url.replace("#", "&supportGroup=backlog#") }]] : [])] };
     if (JSON.stringify(buttons) !== JSON.stringify([expected])) throw Error("report button");
     if (!sends[0].includes(url) ||
       sends[0].includes("Xem hạn phản hồi hiện tại") !== Boolean(backlog)) {

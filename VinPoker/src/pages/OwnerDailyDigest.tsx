@@ -1,4 +1,4 @@
-import { digestLoginUrl, digestSourceRevision } from "@/lib/digestNavigation";
+import { digestLoginUrl, digestSourceGroup, digestSourceRevision } from "@/lib/digestNavigation";
 import OwnerSupportDay from "@/ops/digest/OwnerSupportDay";
 import OwnerApprovals from "@/ops/digest/OwnerSupportDayApprovals";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -91,6 +91,7 @@ function ScopedDigest({ auth, onRefresh, onDenied }: DigestProps & { onDenied: (
     [clubs, requestedClubId],
   );
   const reportDate = searchParams.get("date");
+  const supportGroup = digestSourceGroup(searchParams);
   const supportRevision = digestSourceRevision(searchParams);
   const dateValid = supportRevision !== null && (reportDate === null || isOwnerDigestReportDate(reportDate));
   const useV2 = isClubOwner && import.meta.env.VITE_ASSISTANT_OWNER === "true" && !!reportDate &&
@@ -128,9 +129,20 @@ function ScopedDigest({ auth, onRefresh, onDenied }: DigestProps & { onDenied: (
 
   useEffect(() => {
     if (supportRevision && dateValid && selectedClub && !clubsLoading && !refreshing) {
-      document.getElementById("support-day")?.scrollIntoView?.({ block: "start" });
+      const heading=document.getElementById("support-day");
+      if (!supportGroup) {
+        heading?.scrollIntoView?.({ block: "start" });
+        return;
+      }
+      // Digest V2 above the snapshot can finish later and move the list.
+      const frame=requestAnimationFrame(()=>{
+        const target=heading?.closest("[data-support-panel]")?.querySelector(
+          `details[open][data-morning="${supportGroup}"] > summary`);
+        target?.scrollIntoView({block:"center",behavior:"instant"});
+      });
+      return ()=>cancelAnimationFrame(frame);
     }
-  }, [supportRevision,dateValid,selectedClub,clubsLoading,refreshing,reportDate]);
+  }, [supportGroup,supportRevision,dateValid,selectedClub,clubsLoading,refreshing,reportDate]);
 
   if (loading || (!authorized && !redirectReady)) return null;
   if (!user) {
@@ -150,7 +162,7 @@ function ScopedDigest({ auth, onRefresh, onDenied }: DigestProps & { onDenied: (
           <select
             id="daily-digest-club"
             value={selectedClub?.id ?? ""}
-            onChange={(event) => setSearchParams(previous => { const next = new URLSearchParams(previous); next.delete("supportRevision"); next.set("club", event.target.value); return next; }, { replace: true })}
+            onChange={(event) => setSearchParams(previous => { const next = new URLSearchParams(previous); next.delete("supportRevision"); next.delete("supportGroup"); next.set("club", event.target.value); return next; }, { replace: true })}
             className="min-h-11 min-w-64 rounded-xl border border-[#e6c084]/40 bg-[#24171b] px-3 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e6c084]"
           >
             {!selectedClub && <option value="" disabled>Chọn CLB để xem báo cáo</option>}
@@ -180,14 +192,14 @@ function ScopedDigest({ auth, onRefresh, onDenied }: DigestProps & { onDenied: (
           clubName={selectedClub.name}
           state={!dateValid ? { kind: "error", code: "OWNER_DIGEST_DATE_MALFORMED" } : stateScope === readScope ? state : { kind: "loading" }}
           reportDate={reportDate}
-          onReportDateChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); next.delete("supportRevision"); if (value === null) next.delete("date"); else next.set("date", value); return next; }, { replace: true })}
+          onReportDateChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); next.delete("supportRevision"); next.delete("supportGroup"); if (value === null) next.delete("date"); else next.set("date", value); return next; }, { replace: true })}
           refreshing={refreshing}
           environmentLabel={import.meta.env.DEV ? "TEST" : undefined}
           onRefresh={onRefresh}
         />
       )}
       {import.meta.env.VITE_ASSISTANT_OWNER === "true" && isClubOwner && user && !clubsLoading && !clubsError && selectedClub && dateValid && (
-        <OwnerSupportDay onAccessDenied={onDenied} sourceRevision={supportRevision} club={selectedClub.id}
+        <OwnerSupportDay onAccessDenied={onDenied} sourceRevision={supportRevision} sourceGroup={supportGroup} club={selectedClub.id}
           digest={stateScope === readScope && state.kind === "ready" ? state.report : undefined}
           day={reportDate ?? (stateScope === readScope && state.kind === "ready" ? state.report.reportDate : null)} />
       )}

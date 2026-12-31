@@ -21,7 +21,8 @@ import IntakeCosts from "./OwnerSupportDayIntakeCosts";
 import Costs, { SnapshotCosts } from "./OwnerSupportDayCosts";
 import AnswerReview from "./OwnerSupportDayReview";
 import Inventory from "./OwnerSupportDayInventory";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { SupportGroup } from "@/lib/digestNavigation";
 import { z } from "zod";
 
 const labels = {
@@ -779,12 +780,12 @@ function duration(seconds: number) {
   return (hours ? hours + " giờ " : "") + Math.floor(seconds % 3600 / 60) +
     " phút";
 }
-type Props = { club: string; day: string | null; digest?: OwnerDailyDigestReport; sourceRevision?: number; onAccessDenied?: () => void };
+type Props = { club: string; day: string | null; digest?: OwnerDailyDigestReport; sourceRevision?: number; sourceGroup?: SupportGroup; onAccessDenied?: () => void };
 export default function OwnerSupportDay(props: Props) {
   return <OwnerPanel key={props.club} {...props} />;
 }
 
-function OwnerPanel({ club, day, digest, sourceRevision, onAccessDenied }: Props) {
+function OwnerPanel({ club, day, digest, sourceRevision, sourceGroup, onAccessDenied }: Props) {
   const [denied, setDenied] = useState(false);
   const onDenied = onAccessDenied ?? (() => setDenied(true));
   if (denied) return <section className="my-4 p-4">
@@ -795,7 +796,7 @@ function OwnerPanel({ club, day, digest, sourceRevision, onAccessDenied }: Props
     <section data-support-panel className="my-4 space-y-3 rounded-2xl border border-emerald-300/20 bg-[#07100c] p-4 text-white">
       <h2 id="support-day" className="text-lg font-semibold">Chăm sóc khách hàng</h2>
       {day
-        ? <Snapshot digest={digest} onDenied={onDenied} sourceRevision={sourceRevision} key={club + ":" + day + ":" + sourceRevision} club={club} day={day} />
+        ? <Snapshot digest={digest} onDenied={onDenied} sourceRevision={sourceRevision} sourceGroup={sourceGroup} key={[club,day,sourceRevision,sourceGroup].join(":")} club={club} day={day} />
         : <p>Chọn ngày báo cáo để xem phiếu hỗ trợ.</p>}
       {day && <Policy key={"policy:"+club} club={club} />}
       {day && <Costs onDenied={onDenied} key={"costs:"+club+":"+day} club={club} day={day} />}
@@ -834,7 +835,7 @@ function workIds(report:z.infer<typeof schema>) {
     ...Object.keys(report.verifiedCases ?? {})];
 }
 
-function Morning({club,report,onDenied}:{club:string;report:z.infer<typeof schema>;onDenied:()=>void}) {
+function Morning({club,report,onDenied,sourceGroup}:{sourceGroup?:SupportGroup;club:string;report:z.infer<typeof schema>;onDenied:()=>void}) {
   const [effort,setEffort]=useState<ReturnType<typeof verifyWork>|"loading"|"missing"|"failed"|null>(null);
   const ids=workIds(report);
   async function readEffort() {
@@ -858,7 +859,11 @@ function Morning({club,report,onDenied}:{club:string;report:z.infer<typeof schem
   const seats=report.registrations && verifiedSeats(report.registrations);
   const waiting=seats && Object.values(seats.data.states).filter(s=>s==="waiting").length;
   const review=seats && Object.values(seats.data.states).filter(s=>s==="review").length;
-  function jump(button:HTMLButtonElement,key:string) {
+  const nav = useRef<HTMLElement>(null);
+  useEffect(()=>{
+    if (nav.current && sourceGroup) jump(nav.current,sourceGroup);
+  },[sourceGroup]);
+  function jump(button:HTMLElement,key:string) {
     const target=button.closest("[data-support-panel]")?.querySelector<HTMLElement>(`[data-morning="${key}"]`);
     if (!target) return;
     if (key==="food-bot" || key==="food-staff") target.querySelectorAll("details").forEach(d=>{d.open=true;});
@@ -866,7 +871,7 @@ function Morning({club,report,onDenied}:{club:string;report:z.infer<typeof schem
     if (target instanceof HTMLDetailsElement) target.open=true;
     const focus=target instanceof HTMLDetailsElement ? target.querySelector("summary") : target;
     focus?.focus({preventScroll:true});
-    target.scrollIntoView?.({block:key==="cases"?"start":"center"});
+    (focus ?? target).scrollIntoView?.({block:key==="cases"?"start":"center",behavior:"instant"});
   }
   function metric(label:string,value:number|null|undefined,key:string,attention=false) {
     const number=value==null?"—":key==="case-verified" ? (cases?.length ? value+"/"+cases.length : "Không có yêu cầu") : value;
@@ -877,7 +882,7 @@ function Morning({club,report,onDenied}:{club:string;report:z.infer<typeof schem
       <strong className={"text-xl tabular-nums "+(value && attention?"text-amber-200":"text-emerald-200")}>{number}</strong>
     </button>;
   }
-  return <nav aria-label="Tóm tắt đầu ngày" className="space-y-2 rounded-xl border border-emerald-300/20 p-3">
+  return <nav ref={nav} aria-label="Tóm tắt đầu ngày" className="space-y-2 rounded-xl border border-emerald-300/20 p-3">
     <h3 className="font-semibold">Tóm tắt đầu ngày</h3>
     <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
       {metric(supportOnly?"Tài khoản nhận CSKH":"Tài khoản nhận phản hồi",served,supportOnly?"support":"served")}
@@ -912,12 +917,19 @@ function Morning({club,report,onDenied}:{club:string;report:z.infer<typeof schem
   </nav>;
 }
 
-function Snapshot({ club, day, digest, onDenied, sourceRevision }: { club: string; day: string; digest?: OwnerDailyDigestReport; onDenied: () => void; sourceRevision?: number }) {
+function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: { sourceGroup?: SupportGroup; club: string; day: string; digest?: OwnerDailyDigestReport; onDenied: () => void; sourceRevision?: number }) {
   const [report, setReport] = useState<z.infer<typeof schema>>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [historical, setHistorical] = useState(false);
   const [reason, setReason] = useState("");
+  // The snapshot remounts when any part of the requested scope changes.
+  const opened = useRef(false);
+  useEffect(()=>{
+    if (!sourceGroup || !sourceRevision || opened.current) return;
+    opened.current=true;
+    void load(sourceRevision);
+  },[sourceGroup,sourceRevision]);
   async function load(version?: number, correction?: string) {
     setBusy(true);
     setReport(undefined);
@@ -983,7 +995,7 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision }: { club: strin
       {report && (
         <>
           <p className="text-sm">{report.timezone} · Bản {report.revision}{historical && " · Lịch sử"}</p>
-          <Morning key={"morning:"+report.revision} club={club} report={report} onDenied={onDenied} />
+          <Morning sourceGroup={sourceRevision===report.revision ? sourceGroup : undefined} key={"morning:"+report.revision} club={club} report={report} onDenied={onDenied} />
           <OwnerDigestSources onDenied={onDenied} club={club} report={report} digest={digest} />
           <DailyBotOrders key={"orders:"+report.revision} report={report} />
           <SnapshotCosts key={"costs-" + report.revision} value={report.modelCosts}

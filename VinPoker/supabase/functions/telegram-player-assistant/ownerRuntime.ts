@@ -238,11 +238,12 @@ export function createOwnerRuntime(
       const uncertain = "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain);
       const reminders = reminderDeliveryLine(job.reminderDelivery);
       const sla = slaCutoffLine(job.slaAtClose, job.waiting, job.assigned);
+      const seats = seatSummary(job.seatCheck, paid, botOrders, job.orders, job.botSeats);
       const seating = [
         "Đăng ký giải",
         "Trong các lượt tạo trong ngày, thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(paid) +
         (job.orders > 0 && Number.isFinite(paid) ? " (" + percentage(paid, job.orders) + ")" : ""),
-        seatLine(job.seatCheck, paid, botOrders, job.orders, job.botSeats),
+        seats.text,
       ];
       const flight = flightReviewLine(job.flightReview);
       const serviceWork = [
@@ -262,7 +263,8 @@ export function createOwnerRuntime(
         "Đêm lưu trú đã xác minh: " + count(job.roomNightsUsed),
         "Quỹ phòng đã đặt: " + allotment(),
       ];
-      const backlog = queueLine(job.queue, job.opened, job.closed, job.waiting, job.assigned);
+      const queue = queueSummary(job.queue, job.opened, job.closed, job.waiting, job.assigned);
+      const backlog = queue.text;
       const outcomes = [
         ratingLine(job.csat, job.ratingCount),
         campaignLines(job.privateCampaigns, job.campaignRegistrations, job.orders, job.reentries).join("\n"),
@@ -338,6 +340,11 @@ export function createOwnerRuntime(
         serviceCounts, ...contactDetails, ...outcomes,
       ];
       const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup), brief, priority);
+      const actions = [];
+      if (queue.count > 0) actions.push({ text: "Phiếu còn mở · " + queue.count,
+        url: link.replace("#support-day","&supportGroup=backlog#support-day") });
+      if (seats.count > 0) actions.push({ text: "Chờ ghế · " + seats.count,
+        url: link.replace("#support-day","&supportGroup=seat-waiting#support-day") });
       let message = null;
       if (enabled() && current()) {
         try {
@@ -353,7 +360,7 @@ export function createOwnerRuntime(
               protect_content: true,
               link_preview_options: { is_disabled: true },
               reply_markup: {
-                inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }]],
+                inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : [])],
               },
             },
           );
@@ -821,14 +828,17 @@ export function checkinLine(row?: { people: number; visits: number }) {
   return "Check-in giải trong ngày · " + row.people + " người · " + row.visits + " lượt";
 }
 
-export function seatLine(
+export function seatLine(...args: Parameters<typeof seatSummary>) {
+  return seatSummary(...args).text;
+}
+function seatSummary(
   row: Record<string, number> | undefined,
   paid: number,
   bot: number,
   orders: number,
   botSeats?: Record<string, number>,
 ) {
-  const missing = "Ghế của nhóm thu đủ · Chưa có dữ liệu";
+  const missing = { text: "Ghế của nhóm thu đủ · Chưa có dữ liệu", count: 0 };
   if (!row) return missing;
   const { seated, waiting, review, closed, refunded, botPaid } = row;
   if (
@@ -854,7 +864,7 @@ export function seatLine(
       } else subset += "\nGhế qua bot · Chưa đủ dữ liệu";
     }
   }
-  return "Trong đó qua bot: " + botPaid +
+  return { count: waiting, text: "Trong đó qua bot: " + botPaid +
     "\nKhi lập báo cáo, trong " + paid + " lượt thu đủ · Có ghế " + seated +
     " · Chờ ghế " +
     waiting +
@@ -866,7 +876,7 @@ export function seatLine(
         row.historyVerified >= 0 && row.historyVerified <= paid
       ? "\nCó chứng từ từng xếp ghế: " + row.historyVerified + "/" + paid +
         " lượt thu đủ · Không cộng với ghế hiện tại"
-      : "") + subset;
+      : "") + subset };
 }
 
 export function bookingSupportLine(
@@ -983,14 +993,17 @@ function intakeLines(
   ];
 }
 
-export function queueLine(
+export function queueLine(...args: Parameters<typeof queueSummary>) {
+  return queueSummary(...args).text;
+}
+function queueSummary(
   queue: Record<string, number | null> | undefined,
   opened: number,
   closed: number,
   waiting: number,
   assigned: number,
 ) {
-  const missing = "Tồn phiếu lúc 06:00 · Chưa đủ dữ liệu";
+  const missing = { text: "Tồn phiếu lúc 06:00 · Chưa đủ dữ liệu", count: 0 };
   if (!queue) return missing;
   const { opening, backlog, carried, oldestSeconds } = queue;
   const valid = (n: number | null): n is number =>
@@ -1007,13 +1020,13 @@ export function queueLine(
   const summary = "Yêu cầu riêng biệt trong phiếu mở mới: " + requests +
     "\nTồn đầu ngày: " + opening + " · Còn tồn lúc 06:00: " +
     backlog + " · Trong đó từ trước ngày báo cáo: " + carried;
-  if (waiting === 0) return summary;
-  if (!valid(oldestSeconds)) return summary + "\nChờ nhận lâu nhất: Chưa có dữ liệu";
+  if (waiting === 0) return { count: backlog, text: summary };
+  if (!valid(oldestSeconds)) return { count: backlog, text: summary + "\nChờ nhận lâu nhất: Chưa có dữ liệu" };
   const minutes = Math.floor(oldestSeconds / 60);
   const duration = minutes === 0 ? "dưới 1 phút" : minutes < 60
     ? minutes + " phút"
     : Math.floor(minutes / 60) + " giờ " + (minutes % 60) + " phút";
-  return summary + "\nChờ nhận lâu nhất lúc 06:00: " + duration;
+  return { count: backlog, text: summary + "\nChờ nhận lâu nhất lúc 06:00: " + duration };
 }
 
 function clubLabel(name: unknown) {
