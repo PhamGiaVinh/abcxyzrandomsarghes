@@ -4529,3 +4529,12 @@ Tra VP-AI-07, Storage và sổ tới c35c4412d. Chuyển dòng chi phí vào ph�
 - Deno ownerRuntime_test.ts dùng cache và lock cố định. Lần đầu thiếu quyền môi trường cho thư viện. Sau khi cấp quyền đọc môi trường, trước sửa 72/73, mất dòng chi phí khi thu gọn. Sau sửa 73/73, giữ các cảnh báo, liên kết phiên bản và giới hạn 4096 ký tự.
 - PostgreSQL 17 và PostgREST 14.1 cục bộ, Auth và Telegram mô phỏng. --booking-owner-http kiểm chi phí một lần ở đầu bản 4. --archived-owner-margin kiểm hai CLB TEST, hai tiến trình và lần gọi lại tạo đúng một tin mỗi CLB. CLB A vẫn báo đã đối soát 125 và đang giữ 300 micro USD dù sau lúc lập đã quyết toán thêm 211. Loại 899 kỳ trước. CLB B không có lượt gọi. Hai biên nhận V2 còn sau rollback. Chưa UAT, chưa gửi thật hay triển khai.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-68c813ff2.sha256, SHA-256 91DC46A028F055A17D3BB778A7E84F84B0895C656672F1219E3E8D8163918B6E.
+
+### VP-AI-06 · Thời gian nghỉ sau ca đêm · d2f455008
+
+Tra VP-AI-06, Storage và sổ tới 68c813ff2. Bộ xếp ca dùng chung shift-planner-v2.1.1 lấy giờ kết thúc muộn nhất của ca bắt đầu trước ngày cần xếp, kể cả ca qua nửa đêm. Từ chối giờ trùng ngay cả khi nghỉ tối thiểu bằng 0. Không thay chính sách nghỉ, ca thủ công đã giữ, lịch đã công bố, xoay bàn, lương, RPC, migration, Edge hoặc cờ. Có ảnh hưởng tới đề xuất tự xếp trong trình lập lịch gốc kể cả khi tắt trợ lý. Giữ cổng CRITICAL.
+
+- Bốn ca mới không đạt trước sửa. Sau sửa 58/58 Vitest và tsc --noEmit -p tsconfig.assistant-shifts.json đạt. Ca Chủ nhật kết thúc 02:00 thứ Hai. Với nghỉ 0 giờ, 01:00 bị loại và 02:00 hợp lệ. Với nghỉ 10 giờ, 11:59 bị loại và 12:00 hợp lệ. Kiểm cả chỉ định chia final.
+- node tests/assistant/run-local.mjs --archived-off dùng esbuild nạp bộ lập lịch và hàm tạo dữ liệu gửi gốc. Hai CLB TEST trên PostgreSQL 17. Đầu vào lịch sử giả lập, kết quả tự xếp thực đi qua RPC đề xuất, duyệt, công bố và gọi lại. Không tự duyệt, chỉ một ca 21:00–03:00, một sự kiện và một biên nhận. Lần hai thêm trường hợp hai đề xuất đã duyệt trước khi công bố. Máy chủ chặn ca 01:00–07:00 ngày kế tiếp trùng giờ, giữ nguyên lịch trước và đề xuất chờ xử lý.
+- Kiểm nghiệp vụ gốc trước và sau 232 migration với 69 bảng AI khóa. Chỉ chứng minh các đường đã kiểm. Ràng buộc nghỉ tối thiểu được kiểm ở bộ tự xếp, máy chủ kiểm trùng giờ khi công bố. Chưa UAT xuyên suốt trình duyệt với Auth thật hoặc phát hành.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-d2f455008.sha256, SHA-256 39E1504E72CCFD6A401DD51CDBD3C02EB338BCE8D5FF47928CD13020D3434637.
