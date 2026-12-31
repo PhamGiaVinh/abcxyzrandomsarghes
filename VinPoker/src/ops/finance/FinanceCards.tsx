@@ -8,6 +8,7 @@ import { margin, formatPct } from "@/lib/clubFinance";
 
 type Props = {
   scope: string;
+  updatedAt?: number;
   summary: {
     revenue: { total: number; rake: number; serviceFee: number | null; stakingFees: number; payoutFees: number; fnb: number | null };
     cost: { payrollNet: number; fnbCogs: number | null; compCogs: number | null; clubExpenses?: number | null };
@@ -21,7 +22,8 @@ export function FinanceCards(props: Props) {
   return <ScopedCards key={props.scope} {...props} />;
 }
 
-function ScopedCards({ summary, recordedCost, scope }: Props) {
+function ScopedCards({ summary, recordedCost, scope, updatedAt }: Props) {
+  const { live } = useReportStatus(updatedAt);
   const { t } = useTranslation();
   const [open, setOpen] = useState<number | null>(null);
   const id = useId();
@@ -58,7 +60,8 @@ function ScopedCards({ summary, recordedCost, scope }: Props) {
           <span className="pe-6 text-sm font-semibold">{label}</span>
           <ChevronDown aria-hidden className={`absolute start-[7%] top-4 h-5 w-5 ${i === 2 ? "text-[#391502]" : "text-[#fff1ce]"} ${open === i ? "rotate-180" : ""}`}/>
           <span id={`${id}-value-${i}`} className="mt-1 w-full text-xl font-bold leading-tight tracking-tight [overflow-wrap:anywhere]">
-            {amount === null || !Number.isSafeInteger(amount) ? t("liveFinance.unknown") :
+            {amount === null || !Number.isSafeInteger(amount) ? t("liveFinance.unknown") : !live ?
+              <><span className="tabular-nums">{formatVND(amount)}</span><span className="block min-h-5" /></> :
               <MetricValue value={formatVND(amount)} live={{ scope, amount, expense: i === 1, format: formatVND, reserveLine: true }} />}
           </span>
           <span id={`${id}-hint-${i}`} className="text-xs leading-5">{hint}</span>
@@ -134,24 +137,34 @@ function CostWaterfall({ income, result, steps }: {
   </div>;
 }
 
+function useReportStatus(updatedAt?: number) {
+  // Keep the drill-down open, but discard the animation baseline on interruption.
+  const [interruption, setInterruption] = useState<{ at: number }>();
+  const now = Date.now();
+  const online = navigator.onLine;
+  const stale = updatedAt !== undefined && now - updatedAt >= financeFreshMs;
+  useEffect(() => {
+    const interrupt = () => setInterruption({ at: Date.now() });
+    const delay = updatedAt === undefined ? 0 : updatedAt + financeFreshMs - Date.now();
+    const timer = delay > 0 ? window.setTimeout(interrupt, delay) : undefined;
+    window.addEventListener("online", interrupt);
+    window.addEventListener("offline", interrupt);
+    document.addEventListener("visibilitychange", interrupt);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("online", interrupt);
+      window.removeEventListener("offline", interrupt);
+      document.removeEventListener("visibilitychange", interrupt);
+    };
+  }, [updatedAt]);
+  const live = online && !document.hidden && !stale && updatedAt !== undefined &&
+    updatedAt <= now && (!interruption || updatedAt > interruption.at);
+  return { online, stale, live };
+}
+
 export function ReportFreshness({ loading, updatedAt }: { loading: boolean; updatedAt?: number }) {
   const { t, i18n } = useTranslation();
-  const [online, setOnline] = useState(navigator.onLine);
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const refresh = () => { setOnline(navigator.onLine); setNow(Date.now()); };
-    const timer = window.setInterval(refresh, 5000);
-    window.addEventListener("online", refresh);
-    window.addEventListener("offline", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("online", refresh);
-      window.removeEventListener("offline", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, []);
-  const stale = updatedAt !== undefined && now - updatedAt >= financeFreshMs;
+  const { online, stale } = useReportStatus(updatedAt);
   return <p className="text-xs tabular-nums">
     {!online ? t("liveFinance.offline") : stale ? t("liveFinance.stale") : loading ? t("liveFinance.sync") : t("liveFinance.received")}
     {updatedAt !== undefined && " · " + new Date(updatedAt).toLocaleTimeString(i18n.language)}
