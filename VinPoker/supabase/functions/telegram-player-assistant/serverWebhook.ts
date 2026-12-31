@@ -306,12 +306,10 @@ export function createServerWebhook(
       });
       if (!response.ok) throw Error("FAQ unavailable");
       const rows = await response.json();
-      if (
-        !Array.isArray(rows) ||
-        rows.some((row) =>
-          row?.clubId !== clubId || row.visibility !== "public"
-        )
-      ) throw Error("invalid FAQ projection");
+      if (!Array.isArray(rows)) throw Error("invalid FAQ projection");
+      // Discard the entire mixed projection. An empty catalog offers a handoff
+      // without ranking, citing, or forwarding any article from the response.
+      if (rows.some((row) => row?.clubId !== clubId || row.visibility !== "public")) return [];
       return rows;
     },
   });

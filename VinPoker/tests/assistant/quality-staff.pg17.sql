@@ -141,3 +141,11 @@ BEGIN
  END IF;
 END $$;
 SELECT 'PASS owner day 12 new staff cases, 10 closed, one assigned, two waiting with carryover, 12 linked receipts and zero AI resolutions';
+SELECT 'PASS T'||(c.chat_id-9000)||' '||r.locale||' consent, refusal, staff receipt and Owner day checked'
+ FROM public.assistant_support_cases c
+ JOIN public.assistant_replies r ON r.event_key=c.offer_key AND r.club_id=c.club_id AND r.chat_id=c.chat_id
+ JOIN public.assistant_replies other ON other.chat_id=c.chat_id AND other.club_id<>c.club_id
+   AND other.offer_key='722:'||(c.chat_id-9000) AND other.support_outcome='declined' AND other.state='accepted'
+ WHERE c.bot_id=721 AND c.chat_id BETWEEN 9489 AND 9500
+   AND EXISTS(SELECT FROM public.assistant_staff_outbox s WHERE s.case_id=c.id AND s.state='accepted')
+ ORDER BY c.chat_id;

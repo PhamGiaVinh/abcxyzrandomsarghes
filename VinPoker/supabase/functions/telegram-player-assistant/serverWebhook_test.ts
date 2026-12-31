@@ -1,5 +1,43 @@
 import { createServerWebhook } from "./serverWebhook.ts";
 import { Bot } from "grammy";
+for (const mode of ["staff", "foreign", "unavailable"]) {
+  Deno.test("FAQ scope failure offers staff without using any article · " + mode, async () => {
+    const bot = new Bot("fixture", { botInfo: {
+      id: 12, is_bot: true, first_name: "Fixture", username: "fixture_bot",
+      can_join_groups: false, can_read_all_group_messages: false, supports_inline_queries: false,
+      can_connect_to_business: false, has_main_web_app: false,
+    } });
+    const publicRow = {
+      id: "hours", clubId: "A", locale: "vi", visibility: "public", topic: "policy",
+      version: 1, approvedAt: 1, validFrom: 2, validUntil: 200, questions: ["Giờ?"], answer: "TEST",
+    };
+    const queued: unknown[] = [];
+    const handle = createServerWebhook({ bot, clubId: "A", secret: "fixture", now: () => 50 },
+      (path, init) => {
+        if (path.endsWith("assistant_route_inbound")) return Promise.resolve(Response.json(false));
+        if (path.endsWith("assistant_read_faq")) {
+          if (mode === "unavailable") return Promise.resolve(new Response(null, { status: 503 }));
+          const extra = mode === "foreign" ? { clubId: "B" } : { visibility: "staff" };
+          return Promise.resolve(Response.json([publicRow, { ...publicRow, id: "other", ...extra }]));
+        }
+        if (!path.endsWith("assistant_queue_reply")) throw Error("unexpected RPC");
+        queued.push(JSON.parse(String(init.body)));
+        return Promise.resolve(new Response(null, { status: 204 }));
+      });
+    const response = await handle(new Request("http://localhost", {
+      method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": "fixture" },
+      body: JSON.stringify({ update_id: 1, message: {
+        chat: { type: "private", id: 2 }, from: { id: 2, is_bot: false }, text: "Giờ?",
+      } }),
+    }));
+    if (mode === "unavailable") {
+      if (response.status !== 503 || queued.length) throw Error("transport failures must remain retryable");
+    } else if (!response.ok || JSON.stringify(queued) !== JSON.stringify([{
+      p_key: "12:1", p_chat: 2, p_locale: "vi", p_sources: [], p_staff: true, p_club: "A",
+    }])) throw Error("expected only a scoped staff offer, HTTP " + response.status);
+  });
+}
+
 Deno.test("server uses scoped RPC twice and live schedule reader before enqueue", async () => {
   const paths: string[] = [];
   let reply = "";

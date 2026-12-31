@@ -1,18 +1,6 @@
 import { invalid } from "./selectorExamples.ts";
-import { answerPublic, type Article } from "./publicKnowledge.ts";
-const faq: Article = {
-  id: "hours",
-  clubId: "A",
-  locale: "vi",
-  topic: "policy",
-  visibility: "public",
-  version: 2,
-  approvedAt: 1,
-  validFrom: 2,
-  validUntil: 100,
-  questions: ["Giờ mở cửa?"],
-  answer: "Mở lúc 10 giờ",
-};
+import { answerPublic } from "./publicKnowledge.ts";
+import { faq, sources } from "./knowledgeExamples.ts";
 const input = { text: "Giờ mở cửa?", now: 50, clubId: "A", locale: "vi" };
 const valid = { indexes: [0], needsStaff: false };
 function handoff(reply: Awaited<ReturnType<typeof answerPublic>>) {
@@ -21,22 +9,6 @@ function handoff(reply: Awaited<ReturnType<typeof answerPublic>>) {
     reply.text.includes(faq.answer) || reply.text.includes("invented")
   ) throw Error("expected handoff without answer");
 }
-const sources: Article[][] = [
-  [],
-  [{ ...faq, approvedAt: null }],
-  [{ ...faq, approvedAt: 51 }],
-  [{ ...faq, validFrom: 51 }],
-  [{ ...faq, validUntil: 50 }],
-  [{ ...faq, validUntil: 49 }],
-  [{ ...faq, visibility: "staff" }],
-  [{ ...faq, clubId: "B" }],
-  [{ ...faq, locale: "en" }],
-  [{ ...faq, answer: " " }],
-  [faq, { ...faq, version: 3, validUntil: 49 }],
-  [faq, { ...faq, answer: "invented" }],
-  [faq, { ...faq, id: "conflict", answer: "invented" }],
-  [{ ...faq, questions: [" "] }],
-];
 sources.forEach((articles, i) =>
   Deno.test("T" + (461 + i) + " missing or conflicting knowledge", async () => {
     let calls = 0;

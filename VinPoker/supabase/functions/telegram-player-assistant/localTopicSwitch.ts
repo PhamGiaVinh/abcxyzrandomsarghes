@@ -49,28 +49,40 @@ function offline(id: number, start = 101, loseReceipt = false) {
 }
 if (Deno.args[0] === "selector") {
   const { invalid } = await import("./selectorExamples.ts");
+  const { sources, faq } = await import("./knowledgeExamples.ts");
   const original = globalThis.fetch;
   const model = "TEST-selector";
   const decide = Deno.args[1] === "decision";
   for (const n of [1, 2]) {
     const { bot, sent } = offline(730 + n, decide ? 301 : 101);
+    let clock = 50;
     const runtime = createCustomerRuntime({
-      ...config, bot, clubId: club(n), ticketEnabled: () => true,
+      ...config, bot, clubId: club(n), ticketEnabled: () => true, now: () => clock,
       localTariff: { model, maxMicros: 70, promptNano: 100, completionNano: 200 },
     });
-    for (const [i, value] of invalid.entries()) {
-      const id = 475 + i, chat = { type: "private", id: 9000 + id };
+    for (const [i, value] of [...sources, ...invalid].entries()) {
+      const id = 461 + i, chat = { type: "private", id: 9000 + id };
+      const projection = sources[i]?.map(row => ({
+        ...row, clubId: club(row.clubId === faq.clubId ? n : 3 - n),
+      }));
+      clock = projection ? 50 : Date.now();
       const message = {
         chat, from: { id: chat.id, is_bot: false, language_code: "vi" },
-        text: decide ? (n === 1 ? "Có" : "Không") : "Mở lúc nào",
+        text: decide ? (n === 1 ? "Có" : "Không") : projection ? faq.questions[0] : "Mở lúc nào",
         message_id: (decide ? 300 : 100) + 2 * i, date: Math.floor(Date.now()/1000),
         ...(decide ? { reply_to_message: {
           message_id: 101 + 2 * i, chat, from: bot.botInfo, has_protected_content: true,
         } } : {}),
       };
-      let calls = 0, validInput = false;
-      // Intercept only the classifier. All application RPCs still go through loopback PostgREST.
+      let calls = 0, reads = 0, validInput = false;
+      // T461–474 inject FAQ response rows only. Use real routing, outbox, consent and cost RPCs.
       globalThis.fetch = async (url, init) => {
+        if (projection && String(url) === config.origin + "/rpc/assistant_read_faq") {
+          const args = JSON.parse(String((init as RequestInit | undefined)?.body));
+          if (args.p_club !== club(n)) throw Error("wrong FAQ scope");
+          reads++;
+          return Response.json(projection);
+        }
         if (String(url) !== "http://127.0.0.1:8000/v1/chat/completions") return original(url, init);
         calls++;
         const body = JSON.parse(String((init as RequestInit | undefined)?.body));
@@ -93,9 +105,10 @@ if (Deno.args[0] === "selector") {
           const delivery = await runtime.dispatchOne();
           const reply = sent[i];
           if (!response.ok || delivery !== (retry ? "empty" : "accepted") || sent.length !== i + 1 ||
-              reply?.chat !== chat.id || calls !== (decide ? 0 : 1) ||
+              reply?.chat !== chat.id || calls !== (decide || projection ? 0 : 1) ||
               (decide ? reply.text !== supportText(n === 1 ? "waiting" : "declined", "vi")
-                : !validInput || !reply.text.endsWith("Bạn muốn gặp lễ tân không?") || /invented|TEST|UTC/.test(reply.text))) {
+                : (projection ? !reads : !validInput) ||
+                  reply.text !== "Mình cần lễ tân kiểm tra thêm. Bạn muốn gặp lễ tân không?")) {
             throw Error("T"+id+" club "+n+" retry "+retry+" status "+response.status+
               " delivery "+delivery+" sent "+sent.length+" model calls "+calls+" valid input "+validInput);
           }
@@ -462,11 +475,15 @@ if (Deno.args[0] === "selector") {
   for (const n of [1, 2]) {
     const { bot, sent } = offline(720 + n, decide ? 301 : 101);
     let auto = true;
+    let attempts = 0;
     const runtime = createCustomerRuntime({
       ...config,
       bot,
       clubId: club(n),
       ticketEnabled: () => true,
+      // A selector is configured, but every request in this group must bypass it.
+      localTariff: { model: "TEST-guard", maxMicros: 70, promptNano: 100, completionNano: 200 },
+      modelEnabled: () => { attempts++; return false; },
       autoRepliesEnabled: () => auto,
       staffRepliesEnabled: () => false,
     });
@@ -524,6 +541,8 @@ if (Deno.args[0] === "selector") {
           );
         }
       }
+      if (attempts) throw Error("T"+id+" reached public model gate");
+      console.log("PASS T"+id+" "+locale+" "+Deno.args[0]+" club "+n+" no model, replay suppressed");
     }
     console.log(
       "PASS T489-T500 " + Deno.args[0] + " club " + n +

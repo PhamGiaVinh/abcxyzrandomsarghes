@@ -97,25 +97,36 @@ for (const [path,lo,hi] of [[dialog,1,12],[calendar,13,18],[service,19,30]]) {
 assert.equal(turns.size,180);
 
 // Preserve the unit result and require both club decisions plus the PG17 source checks.
-const selector = log("selectorflow-", []);
-const lines = files.get(selector).split(/\r?\n/);
-const expectedSelector = [];
-for (let n=475; n<=488; n++) {
-  const id = "T"+n;
-  assert.equal(records.get(id)?.layer,"Deno",id);
-  const expected = ["offer","decision"].flatMap(phase=>[1,2].map(club=>
-    "PASS "+id+" selector "+phase+" club "+club+" replay suppressed"));
-  expected.push("PASS "+id+" both clubs, FAQ unchanged, consent and Owner cost source verified");
-  expectedSelector.push(...expected);
-  const pointers = expected.map(item=>{
-    const i=lines.indexOf(item);
-    assert(i>=0 && i===lines.lastIndexOf(item), item);
-    return "L"+(i+1);
-  });
-  turns.set(id,{path:selector,line:pointers.join(", ")});
+function qualityLines(path, first, last, current) {
+  const lines=files.get(path).split(/\r?\n/);
+  const all=[];
+  for (let n=first; n<=last; n++) {
+    const id="T"+n;
+    assert.equal(records.get(id)?.layer,"Deno",id);
+    const locale=matrix.data[n-1]["Thao tác"].split(" · ")[0];
+    const expected=["offer","decision"].flatMap(phase=>[1,2].map(club=>
+      n<489 ? "PASS "+id+" selector "+phase+" club "+club+" replay suppressed"
+        : "PASS "+id+" "+locale+" "+phase+" club "+club+" no model, replay suppressed"));
+    expected.push(n<489 ? "PASS "+id+" both clubs, FAQ unchanged, consent and Owner cost source verified"
+      : "PASS "+id+" "+locale+" consent, refusal, staff receipt and Owner day checked");
+    all.push(...expected);
+    const pointers=expected.map(item=>{
+      const i=lines.indexOf(item);
+      assert(i>=0 && i===lines.lastIndexOf(item), item);
+      return "L"+(i+1);
+    });
+    if(current) {
+      assert(!turns.has(id),id);
+      turns.set(id,{path,line:pointers.join(", ")});
+    }
+  }
+  assert.deepEqual(lines.filter(line=>/^PASS T\d{3} /.test(line)).sort(),all.sort());
 }
-assert.deepEqual(lines.filter(line=>line.startsWith("PASS T")).sort(),expectedSelector.sort());
-assert.equal(turns.size,194);
+qualityLines(log("selectorflow-",[]),475,488,false);
+qualityLines(log("kbflow-http-",[]),461,488,true);
+qualityLines(log("kbflow-handoff-",["PASS T489-T500 12 consented handoffs, 12 refusals",
+  "PASS 12 protected staff deliveries", "12 linked receipts and zero AI resolutions"]),489,500,true);
+assert.equal(turns.size,220);
 
 // Eight distinct assertions per frozen Owner day. Check actual outputs independently of SQL.
 const days = [
