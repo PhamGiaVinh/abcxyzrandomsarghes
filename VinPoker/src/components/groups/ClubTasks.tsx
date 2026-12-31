@@ -70,16 +70,19 @@ export function useTaskClubs(actor:string|null){
   return {list,failed,refresh,selected,setClub};
 }
 
-export function ClubTasks({list,selected,setClub,chat}:{selected?:string;setClub:(club:string)=>void;list:z.infer<typeof clubs>;chat?:(club:string)=>React.ReactNode}){
+export function ClubTasks({list,selected,setClub,chat}:{selected?:string;setClub:(club:string)=>void;list:z.infer<typeof clubs>;chat?:(club:string,clubName:string)=>React.ReactNode}){
   const label=useLabels();
-  const club=list.find(c=>c.id===selected)?.id??'';
+  // Derive both the picker and chat header from the current authorized roster.
+  const choices=recipientLabels(list);
+  const active=choices.find(c=>c.id===selected);
+  const club=active?.id??'';
   return <section aria-label={label('title')} className="space-y-3">
     {!club&&<p role="status" className="text-sm text-muted-foreground">{label('chooseClub')}</p>}
-    <div className="flex flex-wrap gap-2">{list.map(c=>list.length===1&&club
+    <div className="flex flex-wrap gap-2">{choices.map(c=>choices.length===1&&club
       ?<h2 key={c.id} className="font-semibold [overflow-wrap:anywhere]">{c.name}</h2>
       :<Button key={c.id} className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere] aria-pressed:border-[#e6b773] aria-pressed:bg-[#841226] aria-pressed:text-white"
           aria-pressed={club===c.id} variant="outline" onClick={()=>setClub(c.id)}>{c.name}</Button>)}</div>
-    {club&&chat?.(club)}
+    {active&&chat?.(active.id,active.name)}
     {club&&<TaskWorkspace key={club} club={club}/>}
   </section>;
 }

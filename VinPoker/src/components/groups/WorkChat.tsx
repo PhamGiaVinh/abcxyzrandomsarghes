@@ -428,7 +428,7 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
       <Button variant="ghost" className="h-auto min-h-11 min-w-0 px-2 text-left" onClick={back}>
         <ChevronLeft className="size-5 shrink-0"/>
         <span className="min-w-0"><span className="block truncate">{title}</span>
-          {clubName&&<span className="block truncate text-xs font-normal text-muted-foreground">{clubName}</span>}
+          {clubName&&<span className="block max-h-20 overflow-y-auto whitespace-normal text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">{clubName}</span>}
         </span>
       </Button>
       {!failed&&<ThreadFind history={area} messages={findRows}

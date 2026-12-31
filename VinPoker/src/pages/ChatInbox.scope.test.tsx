@@ -14,7 +14,7 @@ vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
 vi.mock('@/hooks/useUnreadChats',()=>({useUnreadChats:()=>h.unread}));
 vi.mock('@/components/groups/GroupList',()=>({GroupList:()=>null}));
 vi.mock('@/components/ui/tabs',()=>({
- Tabs:({children,defaultValue,value,onValueChange}:{children:ReactNode;defaultValue?:string;value?:string;onValueChange?:(v:string)=>void})=><div data-selected={value??defaultValue}>{onValueChange&&<button onClick={()=>onValueChange('bookings')}>Open booking tab</button>}{children}</div>,
+ Tabs:({children,defaultValue,value,onValueChange}:{children:ReactNode;defaultValue?:string;value?:string;onValueChange?:(v:string)=>void})=><div data-selected={value??defaultValue}>{onValueChange&&<button onClick={()=>onValueChange('bookings')}>Open booking tab</button>}{onValueChange&&<button onClick={()=>onValueChange('work')}>Open work tab</button>}{children}</div>,
  TabsContent:({children}:{children:ReactNode})=><div>{children}</div>,
  TabsList:({children}:{children:ReactNode})=><div>{children}</div>,
  TabsTrigger:({children}:{children:ReactNode})=><span>{children}</span>,
@@ -171,6 +171,41 @@ it('shows an empty personal list when all chats belong to reception',async()=>{
     expect(h.write).not.toHaveBeenCalled();
   }finally{mounted.unmount();Object.assign(FEATURES,flags)}
 });
+it('keeps the verified club visible inside a work thread even for matching club names', async () => {
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{clubTasks:true,workChat:true});
+  const first='11111111-1111-4111-8111-111111ABCDEF';
+  const second='22222222-2222-4222-8222-222222ABCDEF';
+  const roster=[{id:first,name:'Lotus'},{id:second,name:'Lotus'}];
+  h.support.mockReset().mockImplementation(async (name,args)=>{
+    if(name==='club_task_clubs_v1')return {data:roster};
+    if(name==='club_task_board_v1')return {data:{club:args.p_club,owner:false,tasks:[],people:[]}};
+    if(name==='work_inbox_v1')return {data:[{key:'dm:peer',label:'Minh',writable:true,last:null,canAssign:false,unread:1}]};
+    if(name==='work_page_v1'||name==='work_page_v2')return {data:[{
+      seq:1,body:'Bàn 12',mine:false,name:'Minh',request:null,sent_at:'2026-12-29',
+    }]};
+    throw Error(name);
+  });
+  const mounted=render(view());
+  try {
+    await screen.findByText('inboxSpaces.work');
+    fireEvent.click(screen.getByText('Open work tab'));
+    fireEvent.click(await screen.findByRole('button',{name:/22ABCDEF/}));
+    fireEvent.click(await screen.findByText('Minh'));
+    await screen.findByText('Bàn 12');
+    const thread=mounted.container.querySelector('[data-work-thread]');
+    expect(thread).toHaveTextContent('Lotus · #22ABCDEF');
+    expect(thread).not.toHaveTextContent('11ABCDEF');
+    expect(h.support.mock.calls.filter(([name])=>name.startsWith('work_')).every(([,args])=>args.p_club===second)).toBe(true);
+    expect(mounted.container.textContent).not.toContain(second);
+    roster.pop();
+    await act(async()=>{fireEvent(window,new Event('online'))});
+    await waitFor(()=>expect(mounted.container.querySelector('[data-work-thread]')).toBeNull());
+    expect(screen.getByText('clubTasks.chooseClub')).toBeVisible();
+    expect(h.support.mock.calls.some(([name,args])=>name.startsWith('work_')&&args.p_club===first)).toBe(false);
+  } finally {mounted.unmount();Object.assign(FEATURES,flags)}
+});
+
 it('offers a separate workspace only to an actor with current club access',async()=>{
   const flags={...FEATURES};
   Object.assign(FEATURES,{clubTasks:true,workChat:true});
