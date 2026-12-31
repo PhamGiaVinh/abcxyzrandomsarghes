@@ -61,3 +61,14 @@ it('retains small fractions of an hour in individual and summary payroll preview
   expect(summary).toContain('8.58h');
   expect(summary).toContain('0.02h');
 });
+
+it("shows the server deductions on an individual slip and keeps the supplied net amount", () => {
+  const sample = { ...row, bhxh_deduction_vnd: 36923, bhyt_deduction_vnd: 6923,
+    bhtn_deduction_vnd: 4615, pit_deduction_vnd: 1234, net_pay_vnd: 413077 };
+  const html = buildPayrollPreviewHtml([sample], "TEST", "12/2026", sample.dealer_id);
+  for (const [label, value] of [["BHXH", "36.923"], ["BHYT", "6.923"], ["BHTN", "4.615"], ["PIT", "1.234"]]) {
+    expect(html.split("<tr>").some(line => line.includes(label) && line.includes(value))).toBe(true);
+  }
+  expect(html).toContain("413.077");
+  expect(buildPayrollPreviewHtml([row], "TEST", "12/2026", row.dealer_id)).not.toContain("II. Khấu trừ");
+});
