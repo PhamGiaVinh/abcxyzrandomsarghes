@@ -274,6 +274,8 @@
     "matched": "照合済み",
     "outstanding": "照合待ち",
     "legacy": "資金源不明の現金伝票は集計対象外",
+    "missingReference": "出金伝票番号を入力してください。",
+    "amountMismatch": "金額が一致しません。出金伝票を確認してください。",
     "unknown": "金額と履歴を確認してください。",
     "error": "データ未確認",
     "loading": "伝票確認中…",

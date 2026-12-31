@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useId,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {z} from 'zod';
 import {supabase} from '@/integrations/supabase/client';
@@ -42,6 +42,8 @@ function Ledger({club,actor,period,interactive}:Props&{period:string;interactive
   const [data,setData]=useState<z.infer<typeof report>>();
   const [error,setError]=useState(false);
   const [unknown,setUnknown]=useState(false);
+  const errorId=useId();
+  const [invalid,setInvalid]=useState<{receipt:string;field:'reference'|'amount'}>();
   const [busy,setBusy]=useState(false);
   const [revision,reload]=useState(0);
   const lock=useRef(false);
@@ -69,7 +71,14 @@ function Ledger({club,actor,period,interactive}:Props&{period:string;interactive
     if(lock.current||!interactive||!data?.canMatch)return;
     const values=new FormData(form);
     const reference=String(values.get('reference')).trim();
-    if(!reference||String(row.amount)!==values.get('amount')){setUnknown(true);return}
+    if(!reference||String(row.amount)!==values.get('amount')){
+      const field=reference?'amount':'reference';
+      setInvalid({receipt:row.id,field});
+      const input=form.elements.namedItem(field);
+      if(input instanceof HTMLInputElement)input.focus();
+      return;
+    }
+    setInvalid(undefined);
     lock.current=true;setBusy(true);setUnknown(false);
     try{
       const result=await query('pt_cash_match_v1',{p_club:club,p_receipt:row.id,p_amount:row.amount,p_reference:reference});
@@ -94,8 +103,17 @@ function Ledger({club,actor,period,interactive}:Props&{period:string;interactive
         <p className="my-2 break-all font-mono text-xs">{row.id}</p>
         {interactive&&data.canMatch&&<form className="grid min-w-0 gap-2" onSubmit={e=>{e.preventDefault();void match(row,e.currentTarget)}}>
           <p>{t('ptCash.hint')}</p>
-          <input className="min-w-0 rounded-lg border bg-background p-2 text-base" required name="reference" maxLength={100} aria-label={t('ptCash.ref')} placeholder={t('ptCash.ref')}/>
-          <input className="min-w-0 rounded-lg border bg-background p-2 text-base" name="amount" inputMode="numeric" required pattern="[0-9]+" aria-label={t('ptCash.actual')} placeholder={t('ptCash.actual')}/>
+          <input aria-invalid={invalid?.receipt===row.id&&invalid.field==='reference'}
+            aria-describedby={invalid?.receipt===row.id&&invalid.field==='reference'?errorId:undefined}
+            onChange={()=>{if(invalid?.receipt===row.id&&invalid.field==='reference')setInvalid(undefined)}}
+            className="min-w-0 rounded-lg border bg-background p-2 text-base" required name="reference" maxLength={100} aria-label={t('ptCash.ref')} placeholder={t('ptCash.ref')}/>
+          <input aria-invalid={invalid?.receipt===row.id&&invalid.field==='amount'}
+            aria-describedby={invalid?.receipt===row.id&&invalid.field==='amount'?errorId:undefined}
+            onChange={()=>{if(invalid?.receipt===row.id&&invalid.field==='amount')setInvalid(undefined)}}
+            className="min-w-0 rounded-lg border bg-background p-2 text-base" name="amount" inputMode="numeric" required pattern="[0-9]+" aria-label={t('ptCash.actual')} placeholder={t('ptCash.actual')}/>
+          {invalid?.receipt===row.id&&<p role="alert" id={errorId} className="text-sm font-medium text-warning">
+            {invalid.field==='reference'?t('ptCash.missingReference'):t('ptCash.amountMismatch')}
+          </p>}
           <Button className="h-auto min-h-11 max-w-full whitespace-normal" disabled={busy} type="submit">{t('ptCash.match')}</Button>
         </form>}
       </details>)}

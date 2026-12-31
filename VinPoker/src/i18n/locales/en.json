@@ -274,6 +274,8 @@
     "matched": "Vault matched",
     "outstanding": "Vault pending",
     "legacy": "Unclassified cash receipts excluded from totals",
+    "missingReference": "Enter the vault voucher reference.",
+    "amountMismatch": "The amount does not match. Check the vault voucher.",
     "unknown": "Unconfirmed. Check amount and history before retrying.",
     "error": "Data unavailable.",
     "loading": "Checking receipts…",
