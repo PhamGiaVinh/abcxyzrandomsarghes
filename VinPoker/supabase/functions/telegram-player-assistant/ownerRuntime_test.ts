@@ -451,6 +451,7 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     if (compact.length > 4096 || !compact.endsWith("&supportRevision=1#support-day") ||
       !compact.includes("Xem báo cáo đầy đủ trên web.")) throw Error("compact link");
     for (const marker of [
+      costLine(large.modelCosts),
       "Bot tạo trong ngày (kể cả hủy) · " + (6 * n) + " đơn · Trong đó F&B " + (3 * n),
       ...(extra ? [
         "Doanh thu F&B theo nguồn tạo đơn",
@@ -477,6 +478,7 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
   const text = sends[0];
   if (text.length > 4096) throw Error("oversized digest " + text.length);
   for (const alert of [
+    costLine(large.modelCosts),
     "CSAT · 4,5/5 · " + n + " lượt đánh giá",
     "Chiến dịch gửi riêng · " + n + " tin cho " + n + " tài khoản VinPoker",
     "Phản hồi trực tiếp trước 06:00 · " + n + "/" + n + " · 100%",

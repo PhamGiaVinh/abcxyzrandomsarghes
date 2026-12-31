@@ -141,6 +141,7 @@ if (Deno.args.includes("--bookings")) {
   const [brief] = digest.split("Lời mời phản hồi trong ngày");
   if (!["Phiếu AI được khách xác nhận đủ điều kiện đo: 1", "Chờ nhận:",
     "Tốn thêm ước tính · 24,5 giây", "Bot tạo: 3 · Tổng re-entry:", "Bot đặt phòng:",
+    "Chi phí AI · Đã đối soát 1/2 lượt · 0,000125 USD · Đang giữ 0,000300 USD",
     "Bot tạo trong ngày (kể cả hủy) · 8 đơn · Trong đó F&B 3"]
     .every((item) => brief.includes(item) && digest.split(item).length === 2)) {
     throw Error("missing or repeated morning metric");
@@ -166,7 +167,6 @@ if (Deno.args.includes("--bookings")) {
     digest.includes("USAGE-TEST-") ||
     !digest.includes("Tốn thêm ước tính · 24,5 giây · 1 phiếu · 2 mẫu") ||
     !digest.includes("Trong 1 phiếu đủ điều kiện: AI 1 · Nhân viên 0") ||
-    !digest.includes("Chi phí AI · Đã đối soát 1/2 lượt · 0,000125 USD · Đang giữ 0,000300 USD") ||
     digest.includes("7e8d59b2") || digest.includes("987:1") ||
     !digest.includes("7 ngày · 1/1 khách · 100%") ||
     !digest.includes("90 ngày · Chưa có khách đủ kỳ") ||

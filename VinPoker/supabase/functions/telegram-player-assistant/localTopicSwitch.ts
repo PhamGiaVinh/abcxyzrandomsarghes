@@ -568,6 +568,12 @@ if (Deno.args[0] === "service") {
       throw Error("unexpected margin delivery or replay in club "+n);
     }
     const text=sent[0].text;
+    const costs=text.split("\n").filter(line=>line.startsWith("Chi phí AI · "));
+    const expected=n===1?"Chi phí AI · Đã đối soát 1/2 lượt · 0,000125 USD · Đang giữ 0,000300 USD":
+      "Chi phí AI · Chưa ghi nhận lượt gọi";
+    if(costs.length!==1 || costs[0]!==expected || text.indexOf(expected)>text.indexOf("Lượt đăng ký tạo trong ngày") ||
+      /0,000(211|336|899) USD/.test(text)) throw Error("wrong frozen model costs in club "+n);
+    console.log("PASS frozen morning model costs before registration details, post-capture settlement excluded",n);
     const conversion="Đăng ký sau phản hồi trong ngày gửi";
     if(n===1 ? !text.includes(conversion+" · 1/2 tài khoản · 50% · 2 lượt, gồm 0 đăng ký lại") : text.includes(conversion))
       throw Error("wrong subsequent registration cohort in club "+n);

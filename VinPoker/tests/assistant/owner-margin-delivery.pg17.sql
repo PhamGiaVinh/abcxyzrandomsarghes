@@ -33,6 +33,16 @@ BEGIN
    INSERT INTO public.fnb_settings(club_id,fnb_in_club_net) VALUES(c.id,true)
      ON CONFLICT(club_id) DO UPDATE SET fnb_in_club_net=true;
  END LOOP;
+ -- One settled call, one pending at capture, and a prior-day call excluded from this revision.
+ INSERT INTO public.assistant_model_calls(request_id,club_id,dept,model,business_day,reserved,actual,
+   started_at,settled_at,prompt_nano,completion_nano,prompt_tokens,completion_tokens)
+ SELECT gen_random_uuid(),a,'concierge','test-only',(hi AT TIME ZONE timezone)::date-ago,
+   reserve,amount,stamp,CASE WHEN amount IS NOT NULL THEN stamp+interval '1 second' END,
+   1000,2000,amount,CASE WHEN amount IS NOT NULL THEN 0 END
+ FROM public.club_settings CROSS JOIN (VALUES
+   (1,250,125,hi-interval '3 hours'),(1,300,NULL,hi-interval '2 hours'),
+   (2,900,899,hi-interval '27 hours')) v(ago,reserve,amount,stamp)
+ WHERE club_id=a;
  INSERT INTO auth.users(id) VALUES(guest);
  INSERT INTO public.assistant_links(id,club_id,actor,bot,chat,created_at,confirmed_at)
    VALUES(link,a,guest,721,910,paid-interval '2 hours',paid-interval '90 minutes');
@@ -94,4 +104,8 @@ BEGIN
  IF (SELECT count(*) FROM public.assistant_owner_support_days WHERE revision=1 AND report ? 'foodMargins')<>2 THEN
    RAISE EXCEPTION 'expected two owner margin snapshots';
  END IF;
+ -- Settlement after capture must not change the digest about to be sent.
+ UPDATE public.assistant_model_calls SET actual=211,prompt_tokens=211,completion_tokens=0,settled_at=clock_timestamp()
+ WHERE club_id='92000000-0000-4000-8000-000000000001' AND model='test-only' AND actual IS NULL;
+ IF NOT FOUND THEN RAISE EXCEPTION 'missing pending call'; END IF;
 END $$;

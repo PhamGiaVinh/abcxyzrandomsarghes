@@ -219,6 +219,7 @@ export function createOwnerRuntime(
         count(job.assigned),
         effortLine(job.effort, job.effortCoverage, job),
         orderTotal(),
+        costLine(job.modelCosts),
       ];
       const registrationDetails = [
         "Lượt đăng ký tạo trong ngày (kể cả hủy): " + count(job.orders) +
@@ -310,7 +311,6 @@ export function createOwnerRuntime(
       // response rates from the population they describe.
       const details = [
         telegramReachLines(job.telegramReach).join("\n"),
-        costLine(job.modelCosts),
         ...(intake.length && (job.queue.intakeUsage || job.queue.intakeTotal === 0)
           ? [intakeCostLine(job.queue.intakeTotal, job.queue.intakeVerified, job.queue.intakeUsage, job.queue.directTurns, job.queue.conversations)]
           : []),
