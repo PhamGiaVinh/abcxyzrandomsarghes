@@ -776,6 +776,24 @@
     "selectClub": "Chọn câu lạc bộ"
   },
   "dealer": {
+    "pref": {
+      "early": "早班",
+      "late": "晚班",
+      "flexible": "灵活",
+      "title": "班次偏好",
+      "hint": "经理排班时会参考你的偏好，实际班次可能有所不同。"
+    },
+    "club": {
+      "switch": "切换俱乐部",
+      "label": "俱乐部",
+      "linkedTitle": "已关联的俱乐部",
+      "active": "当前",
+      "switchTo": "选择"
+    },
+    "onboarding": {
+      "claimEntry": "关联荷官账号",
+      "staffEntry": "邀请荷官使用应用（员工）"
+    },
     "salary": {
       "reveal": "查看工资",
       "hide": "隐藏工资",
@@ -964,14 +982,15 @@
       "contactHr": "Contact HR"
     },
     "account": {
-      "title": "Account",
-      "tier": "Dealer tier",
-      "club": "Club",
-      "region": "Region",
-      "role": "Dealer",
-      "verified": "Verified",
-      "language": "Language",
-      "signOut": "Sign out"
+      "title": "账户",
+      "tier": "荷官等级",
+      "club": "俱乐部",
+      "region": "地区",
+      "role": "荷官",
+      "verified": "已验证",
+      "language": "语言",
+      "signOut": "退出登录",
+      "tierValue": "等级 {{tier}}"
     },
     "notLinked": {
       "title": "Account not linked to a dealer",
@@ -983,6 +1002,10 @@
       "body": "The dealer portal will launch soon. Please check back later."
     },
     "toast": {
+      "noClub": "你的荷官资料尚未关联俱乐部。请联系经理。",
+      "availabilitySaved": "已保存可上班时间。",
+      "failed": "操作失败，请重试。",
+      "leaveRequested": "请假申请已提交。",
       "previewOnly": "Preview only — actions enable on rollout"
     },
     "exitToMain": "返回主应用"
@@ -2537,6 +2560,7 @@
   },
   "inboxSummary": {"offline":"当前离线。重新联网后将同步收件箱。","unavailable":"无法确认未读消息数，请重试。","groups":"群聊","totals":"{{conversations}} 个会话 · {{count}} 条未读消息","attachment":"附件"},
   "chatInbox": {
+    "unarchiveUnknown": "无法确认是否已取消归档。请刷新列表查看，系统不会自动重试。",
     "titleAdmin": "预订对话",
     "titleUser": "我的消息",
     "bookingsCount": "{{n}} 条预订",
@@ -3183,6 +3207,9 @@
     "unavailable": "无法加载财务报告。请检查网络连接后重试。"
   },
   "tournamentLive": {
+    "tvDisplays": {
+      "tab": "电视屏幕"
+    },
     "statusLabels": {
       "upcoming": "即将开始", "registering": "报名中", "drawing": "抽签分座",
       "active": "已启用", "playing": "比赛中", "live": "直播", "break": "休息",

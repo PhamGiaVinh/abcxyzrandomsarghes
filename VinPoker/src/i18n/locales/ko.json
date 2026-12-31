@@ -776,6 +776,24 @@
     "selectClub": "Chọn câu lạc bộ"
   },
   "dealer": {
+    "pref": {
+      "early": "이른 근무",
+      "late": "늦은 근무",
+      "flexible": "무관",
+      "title": "선호 근무 시간대",
+      "hint": "관리자가 근무표를 작성할 때 희망 시간대를 고려합니다. 실제 배정 시간은 다를 수 있습니다."
+    },
+    "club": {
+      "switch": "클럽 전환",
+      "label": "클럽",
+      "linkedTitle": "연결된 클럽",
+      "active": "현재 선택",
+      "switchTo": "선택"
+    },
+    "onboarding": {
+      "claimEntry": "딜러 계정 연결",
+      "staffEntry": "딜러를 앱에 초대하기 (직원용)"
+    },
     "salary": {
       "reveal": "급여 보기",
       "hide": "급여 숨기기",
@@ -964,14 +982,15 @@
       "contactHr": "Contact HR"
     },
     "account": {
-      "title": "Account",
-      "tier": "Dealer tier",
-      "club": "Club",
-      "region": "Region",
-      "role": "Dealer",
-      "verified": "Verified",
-      "language": "Language",
-      "signOut": "Sign out"
+      "title": "계정",
+      "tier": "딜러 등급",
+      "club": "클럽",
+      "region": "지역",
+      "role": "딜러",
+      "verified": "인증 완료",
+      "language": "언어",
+      "signOut": "로그아웃",
+      "tierValue": "{{tier}}등급"
     },
     "notLinked": {
       "title": "Account not linked to a dealer",
@@ -983,6 +1002,10 @@
       "body": "The dealer portal will launch soon. Please check back later."
     },
     "toast": {
+      "noClub": "딜러 프로필이 클럽에 연결되지 않았습니다. 관리자에게 문의하세요.",
+      "availabilitySaved": "근무 가능 시간을 저장했습니다.",
+      "failed": "처리하지 못했습니다. 다시 시도해 주세요.",
+      "leaveRequested": "휴가 신청을 보냈습니다.",
       "previewOnly": "Preview only — actions enable on rollout"
     },
     "exitToMain": "메인 앱"
@@ -2468,6 +2491,7 @@
   },
   "inboxSummary": {"offline":"오프라인입니다. 다시 연결되면 받은편지함이 동기화됩니다.","unavailable":"읽지 않은 메시지 수를 확인할 수 없습니다. 다시 시도해 주세요.","groups":"그룹","totals":"읽지 않은 메시지 {{count}}개 · 대화 {{conversations}}개","attachment":"첨부 파일"},
   "chatInbox": {
+    "unarchiveUnknown": "보관 해제 여부를 확인할 수 없습니다. 목록을 새로 고쳐 확인하세요. 자동으로 다시 시도하지 않습니다.",
     "titleAdmin": "예약 대화",
     "titleUser": "내 메시지",
     "bookingsCount": "예약 {{n}}건",
@@ -3179,6 +3203,9 @@
     "unavailable": "재무 보고서를 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요."
   },
   "tournamentLive": {
+    "tvDisplays": {
+      "tab": "TV 화면"
+    },
     "statusLabels": {
       "upcoming": "예정", "registering": "등록 중", "drawing": "좌석 추첨 중",
       "active": "활성", "playing": "진행 중", "live": "라이브", "break": "휴식",

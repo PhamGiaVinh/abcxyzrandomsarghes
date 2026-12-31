@@ -776,6 +776,24 @@
     "selectClub": "Chọn câu lạc bộ"
   },
   "dealer": {
+    "pref": {
+      "early": "早番",
+      "late": "遅番",
+      "flexible": "指定なし",
+      "title": "希望シフト",
+      "hint": "シフト作成時に管理者が希望を考慮します。実際のシフトは希望と異なる場合があります。"
+    },
+    "club": {
+      "switch": "クラブを切り替え",
+      "label": "クラブ",
+      "linkedTitle": "連携済みのクラブ",
+      "active": "表示中",
+      "switchTo": "選択"
+    },
+    "onboarding": {
+      "claimEntry": "ディーラーアカウントを連携",
+      "staffEntry": "ディーラーをアプリに招待（スタッフ用）"
+    },
     "salary": {
       "reveal": "給与を表示",
       "hide": "給与を隠す",
@@ -964,14 +982,15 @@
       "contactHr": "Contact HR"
     },
     "account": {
-      "title": "Account",
-      "tier": "Dealer tier",
-      "club": "Club",
-      "region": "Region",
-      "role": "Dealer",
-      "verified": "Verified",
-      "language": "Language",
-      "signOut": "Sign out"
+      "title": "アカウント",
+      "tier": "ディーラーランク",
+      "club": "クラブ",
+      "region": "地域",
+      "role": "ディーラー",
+      "verified": "認証済み",
+      "language": "言語",
+      "signOut": "ログアウト",
+      "tierValue": "ランク {{tier}}"
     },
     "notLinked": {
       "title": "Account not linked to a dealer",
@@ -983,6 +1002,10 @@
       "body": "The dealer portal will launch soon. Please check back later."
     },
     "toast": {
+      "noClub": "ディーラー情報がクラブに紐付いていません。管理者にご連絡ください。",
+      "availabilitySaved": "勤務可能な時間を保存しました。",
+      "failed": "操作に失敗しました。もう一度お試しください。",
+      "leaveRequested": "休暇申請を送信しました。",
       "previewOnly": "Preview only — actions enable on rollout"
     },
     "exitToMain": "メインアプリ"
@@ -2522,6 +2545,7 @@
   },
   "inboxSummary": {"offline":"オフラインです。再接続すると受信トレイが同期されます。","unavailable":"未読件数を確認できませんでした。もう一度お試しください。","groups":"グループ","totals":"未読 {{count}} 件 · {{conversations}} チャット","attachment":"添付ファイル"},
   "chatInbox": {
+    "unarchiveUnknown": "アーカイブを解除できたか確認できません。一覧を再読み込みして確認してください。自動再試行は行いません。",
     "titleAdmin": "スタック予約ボックス",
     "titleUser": "私のメッセージ",
     "bookingsCount": "{{n}} 予約",
@@ -3183,6 +3207,9 @@
     "unavailable": "財務レポートを読み込めませんでした。接続を確認して再試行してください。"
   },
   "tournamentLive": {
+    "tvDisplays": {
+      "tab": "テレビ画面"
+    },
     "statusLabels": {
       "upcoming": "開始前", "registering": "登録受付中", "drawing": "席抽選中",
       "active": "有効", "playing": "進行中", "live": "ライブ", "break": "休憩",
