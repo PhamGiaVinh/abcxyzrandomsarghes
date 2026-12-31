@@ -15,10 +15,32 @@ const board=z.object({club:id,owner:z.boolean(),people:z.array(z.object({
 })),tasks:z.array(z.object({
   id,code:z.number(),description:z.string(),priority:z.string(),dept:z.string(),member:id,
   name:z.string().nullable(),due:z.string().nullable(),revision:z.number(),state:z.string(),
-  mine:z.boolean(),manager:z.boolean(),history:z.array(z.object({action:z.string(),at:z.string(),actor:id,recipientName:z.string().nullable().optional(),evidence:z.string().nullable()}))
+  mine:z.boolean(),manager:z.boolean(),history:z.array(z.object({action:z.string(),at:z.string(),actor:id,
+    recipientName:z.string().nullish(),recipientMember:id.nullish(),evidence:z.string().nullable()}))
 }))});
 type Board=z.infer<typeof board>;
 type Task=Board['tasks'][number];
+
+// Use the directory from this same board response. Never infer a historical
+// assignment from the current member, a name alone, or the actor of a transfer.
+function withRecipientLabels(snapshot:Board):Board{
+  const people=recipientLabels(snapshot.people);
+  const directory=new Map(snapshot.people.map((person,index)=>[
+    person.id,{person,label:people[index].name}
+  ]));
+  const tasks=snapshot.tasks.map(task=>{
+    if(!task.manager)return task;
+    function display(member:string|null|undefined,name:string|null|undefined){
+      const row=member?directory.get(member):undefined;
+      return row&&row.person.dept===task.dept&&row.person.name===name?row.label:name;
+    }
+    return {...task,name:display(task.member,task.name)??null,
+      history:task.history.map(entry=>({...entry,
+        recipientName:display(entry.recipientMember,entry.recipientName)
+      }))};
+  });
+  return {...snapshot,people,tasks};
+}
 
 type Origin={room:string;seq:number};
 type Command='club_task_create_v2'|'club_task_act_v2'|'club_task_lead_v1';
@@ -122,7 +144,7 @@ function ScopedTasks({renderChat,club,booking,bookingCode,origin,composerRef,boo
         for(const key of notes.current.keys())if(!allowed.has(key))notes.current.delete(key);
       }
       if(!next.people.length)delete slot.draft;
-      setData({...next,people:recipientLabels(next.people)});
+      setData(withRecipientLabels(next));
       setError(false);
     }catch{
       if(live.current&&epoch.current===e){
@@ -424,6 +446,10 @@ function TaskRow({people,run,task,late,notes}:Controls&{task:Task;late:boolean;n
   const format=(value:string)=>Number.isFinite(Date.parse(value))?
     new Date(value).toLocaleString(i18n?.resolvedLanguage,{dateStyle:'short',timeStyle:'short'}):'—';
   const proof=task.history.at(-1)?.evidence;
+  const actorNames=new Map<string,string|null>();
+  for(const person of people){
+    if(person.dept===task.dept)actorNames.set(person.user,actorNames.has(person.user)?null:person.name);
+  }
   const label=useLabels();
   const [chosen,choose]=useState<Board['people'][number]>();
   const [evidence,setEvidence]=useState(()=>notes.get(taskKey(task))??'');
@@ -483,7 +509,7 @@ function TaskRow({people,run,task,late,notes}:Controls&{task:Task;late:boolean;n
       <ol className="ml-1 space-y-3 border-l border-primary/40 pl-4">
         {task.history.map((h,i)=><li key={i} className="relative">
           <span aria-hidden className="absolute -left-[21px] top-1.5 size-2 rounded-full bg-primary"/>
-          <p className="font-medium">{label(h.action)} · {people.find(p=>p.user===h.actor)?.name??h.actor.slice(0,8)}</p>
+          <p className="font-medium">{label(h.action)}{actorNames.get(h.actor)&&<> · <bdi>{actorNames.get(h.actor)}</bdi></>}</p>
           {task.manager&&h.recipientName!==undefined&&(
             <p className="text-muted-foreground">{label('recipient')} · <bdi className="text-foreground">{h.recipientName||'—'}</bdi></p>
           )}
