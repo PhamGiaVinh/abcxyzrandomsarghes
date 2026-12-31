@@ -4521,3 +4521,11 @@ Tra VP-AI-07, Storage và sổ tới 65336a8e8. Khi kiểm tra nguồn vận hà
 - Trước sửa 14 ca không đạt. Sau sửa 411/411 OwnerSupportDay, typecheck assistant-owner và build TEST 1798681359187 đạt.
 - PostgreSQL 17 và PostgREST 14.1 cô lập, Auth và Telegram mô phỏng. Chromium 390/820/1440 kiểm tra đơn bot hủy từ kỳ trước, thu sau hủy −70.000 ₫, giá vốn sau hoàn −10.000 ₫, chênh lệch −60.000 ₫ khi sổ đang đóng. Tổng CLB −25.000 ₫ gồm cả đơn tại quầy. Mở sổ kiểm tra lại mã đơn. Chưa UAT hay phát hành.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-c35c4412d.sha256, SHA-256 F18204B963A539757CC9CE0A4709710A27B8DDA1AD562E42FD69DC1E48F7D23D. Ảnh tại C:/Users/Lenovo/AppData/Local/VinPokerEvidence/ai-1231/vp-owner-route-84zlYW.
+
+### VP-AI-07 · Chi phí model trong bản tin dài · 68c813ff2
+
+Tra VP-AI-07, Storage và sổ tới c35c4412d. Chuyển dòng chi phí vào phần chính của cả bản đầy đủ và bản rút gọn. Tách số đã đối soát và ngân sách đang giữ bằng USD. Không quy đổi sang VND hoặc trừ vào chênh lệch F&B. Không thay công thức, migration, quyền, cờ và frontend. Cần duyệt phiên bản dịch vụ gửi bản tin trước phát hành.
+
+- Deno ownerRuntime_test.ts dùng cache và lock cố định. Lần đầu thiếu quyền môi trường cho thư viện. Sau khi cấp quyền đọc môi trường, trước sửa 72/73, mất dòng chi phí khi thu gọn. Sau sửa 73/73, giữ các cảnh báo, liên kết phiên bản và giới hạn 4096 ký tự.
+- PostgreSQL 17 và PostgREST 14.1 cục bộ, Auth và Telegram mô phỏng. --booking-owner-http kiểm chi phí một lần ở đầu bản 4. --archived-owner-margin kiểm hai CLB TEST, hai tiến trình và lần gọi lại tạo đúng một tin mỗi CLB. CLB A vẫn báo đã đối soát 125 và đang giữ 300 micro USD dù sau lúc lập đã quyết toán thêm 211. Loại 899 kỳ trước. CLB B không có lượt gọi. Hai biên nhận V2 còn sau rollback. Chưa UAT, chưa gửi thật hay triển khai.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-68c813ff2.sha256, SHA-256 91DC46A028F055A17D3BB778A7E84F84B0895C656672F1219E3E8D8163918B6E.
