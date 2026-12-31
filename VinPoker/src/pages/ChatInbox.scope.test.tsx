@@ -206,6 +206,59 @@ it('keeps the verified club visible inside a work thread even for matching club 
   } finally {mounted.unmount();Object.assign(FEATURES,flags)}
 });
 
+it('matches same-name colleagues to authorized staff records through search, chat and task creation', async () => {
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{clubTasks:true,workChat:true});
+  const club='11111111-1111-4111-8111-111111111111';
+  const people=['2','3'].map(n=>({
+    id:'22222222-2222-4222-8222-22222222222'+n,
+    user:'33333333-3333-4333-8333-33333333333'+n,
+    name:'Minh',dept:'service',leads:[],
+  }));
+  let eligible=people;
+  h.support.mockReset().mockImplementation(async (name)=>{
+    if(name==='club_task_clubs_v1')return {data:[{id:club,name:'Lotus'}]};
+    if(name==='club_task_board_v1')return {data:{club,owner:false,tasks:[],people:eligible}};
+    if(name==='work_inbox_v1')return {data:people.map(p=>({
+      key:'dm:'+p.user,label:'Minh',writable:true,last:null,canAssign:true,unread:0,
+    }))};
+    if(name==='work_page_v1'||name==='work_page_v2')return {data:[{
+      seq:1,body:'Bàn 12',mine:false,name:'Minh',request:null,sent_at:'2026-12-29',
+    }]};
+    throw Error(name);
+  });
+  const mounted=render(view());
+  try {
+    await screen.findByText('inboxSpaces.work');
+    fireEvent.click(screen.getByText('Open work tab'));
+    const search=await screen.findByLabelText('workChat.findRoom');
+    await waitFor(()=>expect(mounted.container.querySelector('[data-work-inbox]')).toHaveTextContent('Minh · #222223'));
+    fireEvent.change(search,{target:{value:'#222223'}});
+    const list=mounted.container.querySelector('[data-work-inbox]')!;
+    expect(list.children).toHaveLength(1);
+    fireEvent.click(list.children[0]);
+    await screen.findByText('Bàn 12');
+    const thread=mounted.container.querySelector('[data-work-thread]')!;
+    expect(thread).toHaveTextContent('Minh · #222223');
+    expect(thread).not.toHaveTextContent(people[1].user);
+    expect(h.support.mock.calls.find(([n])=>n.startsWith('work_page_'))?.[1].p_key).toBe('dm:'+people[1].user);
+    fireEvent.click(thread.querySelector('[aria-label="clubTasks.create"]')!);
+    await waitFor(()=>expect(thread.querySelector('summary')).not.toBeNull());
+    fireEvent.click(thread.querySelector('summary')!);
+    const picker=thread.querySelector('select[name=member]') as HTMLSelectElement;
+    expect(picker.value).toBe('');
+    expect(picker.options[1].textContent).not.toContain('workChat.peer');
+    expect(picker.options[2].textContent).toContain('workChat.peer');
+    expect(picker.options[2].value).toBe(people[1].id);
+    expect(thread.querySelector('textarea[name=description]')).toHaveValue('');
+    eligible=[];
+    fireEvent(window,new Event('online'));
+    await waitFor(()=>expect(thread).not.toHaveTextContent('#222223'));
+    expect(thread.querySelector('select[name=member]')).toBeNull();
+    expect(h.support.mock.calls.some(([n])=>n==='club_task_create_v2')).toBe(false);
+  } finally {mounted.unmount();Object.assign(FEATURES,flags)}
+});
+
 it('offers a separate workspace only to an actor with current club access',async()=>{
   const flags={...FEATURES};
   Object.assign(FEATURES,{clubTasks:true,workChat:true});

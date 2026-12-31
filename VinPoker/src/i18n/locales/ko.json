@@ -2383,6 +2383,7 @@
     "retry": "다시 열기"
   },
   "workChat": {
+    "peer": "대화 상대",
     "findRoom": "동료 또는 부서 검색",
     "onlyUnread": "읽지 않음",
     "noMatch": "조건에 맞는 대화가 없습니다.",

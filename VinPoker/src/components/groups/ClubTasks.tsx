@@ -70,7 +70,9 @@ export function useTaskClubs(actor:string|null){
   return {list,failed,refresh,selected,setClub};
 }
 
-export function ClubTasks({list,selected,setClub,chat}:{selected?:string;setClub:(club:string)=>void;list:z.infer<typeof clubs>;chat?:(club:string,clubName:string)=>React.ReactNode}){
+export type WorkRecipient = Pick<Board['people'][number], 'user' | 'name' | 'dept'>;
+
+export function ClubTasks({list,selected,setClub,chat}:{selected?:string;setClub:(club:string)=>void;list:z.infer<typeof clubs>;chat?:(club:string,clubName:string,people:WorkRecipient[])=>React.ReactNode}){
   const label=useLabels();
   // Derive both the picker and chat header from the current authorized roster.
   const choices=recipientLabels(list);
@@ -82,19 +84,19 @@ export function ClubTasks({list,selected,setClub,chat}:{selected?:string;setClub
       ?<h2 key={c.id} className="font-semibold [overflow-wrap:anywhere]">{c.name}</h2>
       :<Button key={c.id} className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere] aria-pressed:border-[#e6b773] aria-pressed:bg-[#841226] aria-pressed:text-white"
           aria-pressed={club===c.id} variant="outline" onClick={()=>setClub(c.id)}>{c.name}</Button>)}</div>
-    {active&&chat?.(active.id,active.name)}
-    {club&&<TaskWorkspace key={club} club={club}/>}
+    {active&&<TaskWorkspace key={club} club={club}
+      renderChat={people=>chat?.(active.id,active.name,people)}/>}
   </section>;
 }
 
 export type TaskDraftSlot={draft?:{club:string;booking?:string;origin?:Origin;description:string;priority:string;due:string}};
-type WorkspaceProps={draftSlot?:TaskDraftSlot;club:string;booking?:string;bookingCode?:string;bookingSource?:{id:string;at:string};clearSource?:()=>void;origin?:Origin;composerRef?:React.RefCallback<HTMLDetailsElement>};
+type WorkspaceProps={renderChat?:(people:WorkRecipient[])=>React.ReactNode;draftSlot?:TaskDraftSlot;club:string;booking?:string;bookingCode?:string;bookingSource?:{id:string;at:string};clearSource?:()=>void;origin?:Origin;composerRef?:React.RefCallback<HTMLDetailsElement>};
 export function TaskWorkspace(props:WorkspaceProps){
   const scope=JSON.stringify([props.club,props.booking,props.origin?.room,props.origin?.seq]);
   return <ScopedTasks key={scope} {...props}/>;
 }
 
-function ScopedTasks({club,booking,bookingCode,origin,composerRef,bookingSource,clearSource,draftSlot}:WorkspaceProps){
+function ScopedTasks({renderChat,club,booking,bookingCode,origin,composerRef,bookingSource,clearSource,draftSlot}:WorkspaceProps){
   const localDraft=useRef<TaskDraftSlot>({});
   const slot=draftSlot??localDraft.current;
   const label=useLabels();
@@ -170,10 +172,12 @@ function ScopedTasks({club,booking,bookingCode,origin,composerRef,bookingSource,
       locked.current=false;setBusy(false);
     }
   };
-  if(error==="offline")return <p role="status" className="py-2 text-sm text-muted-foreground">{label("offline")}</p>;
-  if(error)return <Button variant="outline" onClick={()=>void read()}>{label('retry')}</Button>;
-  if(!data||(booking||origin)&&!data.people.length)return null;
-  return <fieldset disabled={busy} className="min-w-0 space-y-3">
+  // Chat stays mounted while the board loads. Only the current board can
+  // supply assignment labels, never an old roster or a second lookup.
+  const controls=error==="offline" ? <p role="status" className="py-2 text-sm text-muted-foreground">{label("offline")}</p>
+    : error ? <Button variant="outline" onClick={()=>void read()}>{label('retry')}</Button>
+    : !data||(booking||origin)&&!data.people.length ? null
+    : <fieldset disabled={busy} className="min-w-0 space-y-3">
     {status&&<p role="status" className="text-sm">{label(status)}</p>}
     {data.people.length>0&&<CreateTask bookingCode={bookingCode} slot={slot} club={club} bookingSource={bookingSource} clearSource={clearSource} composerRef={composerRef} people={data.people} run={run} booking={booking} origin={origin}/>}
     {!booking&&!origin&&<>
@@ -182,6 +186,7 @@ function ScopedTasks({club,booking,bookingCode,origin,composerRef,bookingSource,
       {data.tasks.length>0&&<TaskList notes={notes.current} tasks={data.tasks} people={data.people} run={run}/>}
     </>}
   </fieldset>;
+  return <>{renderChat?.(data?.people??[])}{controls}</>;
 }
 
 type Controls={people:Board['people'];run:Run};
@@ -218,6 +223,7 @@ function CreateTask({people,run,booking,bookingCode,origin,composerRef,bookingSo
   const [reviewed,setReviewed]=useState<ReturnType<typeof readTaskDraft>>();
   const {i18n,t}=useTranslation();
   // Only the local review depends on the chosen bubble. The command remains booking-scoped.
+  const peer=origin?.room.startsWith('dm:') ? origin.room.slice(3) : undefined;
   const recipient=selected&&people.find(p=>p.id===selected.id&&p.user===selected.user&&p.dept===selected.dept&&p.name===selected.name);
   useLayoutEffect(()=>{setReviewed(undefined)},[bookingSource?.id,bookingCode,recipient?.name]);
   useLayoutEffect(()=>{
@@ -268,10 +274,13 @@ function CreateTask({people,run,booking,bookingCode,origin,composerRef,bookingSo
       <select name="member" required className={field+' text-ellipsis'} aria-label={label('recipient')} value={recipient?.id??''}
         onChange={e=>select(people.find(p=>p.id===e.target.value))}>
         <option value="">{label('recipient')}</option>
-        {people.map(p=><option key={p.id} value={p.id}>{p.name} · {label(p.dept)}</option>)}
+        {people.map(p=><option key={p.id} value={p.id}>
+          {peer===p.user?t('workChat.peer')+' · ':''}{p.name} · {label(p.dept)}
+        </option>)}
       </select>
       {recipient&&!reviewed&&<p className="text-sm [overflow-wrap:anywhere]" role="status">
         {label('recipient')} · <bdi>{recipient.name}</bdi> · {label(recipient.dept)}
+        {peer===recipient.user&&<span className="block font-medium text-primary">{t('workChat.peer')}</span>}
       </p>}
       <textarea name="description" className={field} required maxLength={1000} placeholder={label('description')} aria-label={label('description')}/>
       <label className="grid gap-1 text-sm">{label('due')}<input type="datetime-local" name="due" className={field}/></label>

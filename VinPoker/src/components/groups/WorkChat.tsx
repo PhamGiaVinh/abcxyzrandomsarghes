@@ -12,7 +12,7 @@ import {z} from 'zod';
 import {Button} from '@/components/ui/button';
 import {supabase} from '@/integrations/supabase/client';
 import {FEATURES} from '@/lib/featureFlags';
-import {TaskWorkspace,type TaskDraftSlot} from './ClubTasks';
+import {TaskWorkspace,type TaskDraftSlot,type WorkRecipient} from './ClubTasks';
 
 const room=z.object({key:z.string(),label:z.string(),at:z.string().nullish(),last:z.string().nullable(),writable:z.boolean(),canAssign:z.boolean(),unread:z.number().int().nonnegative()});
 const seq=z.number().int().positive().safe();
@@ -21,7 +21,7 @@ const message=z.object({seq,reply:quote.nullish(),body:z.string(),sent_at:z.stri
 type Room=z.infer<typeof room>;
 type Message=z.infer<typeof message>;
 type Position={seq:number;offset:number;latest:number};
-type Props={club:string;clubName?:string;actor:string;beforeRooms?:React.ReactNode;section?:'exchange'|'notice'|'hidden'};
+type Props={recipients?:WorkRecipient[];club:string;clubName?:string;actor:string;beforeRooms?:React.ReactNode;section?:'exchange'|'notice'|'hidden'};
 class DeniedWorkError extends Error {}
 class TemporaryWorkError extends Error {}
 type WorkRpc = (name:string,args:Record<string,unknown>) => PromiseLike<{
@@ -58,7 +58,7 @@ export function WorkChat(props:Props){
   return <Workspace key={props.club+':'+props.actor} {...props}/>;
 }
 
-function Workspace({club,clubName,actor,section,beforeRooms}:Props){
+function Workspace({club,clubName,actor,section,beforeRooms,recipients}:Props){
   const {t}=useTranslation();
   const stamp=useInboxTime();
   const [rooms,setRooms]=useState<Room[]>([]);
@@ -98,12 +98,26 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
     };
   },[slot]);
   const visible = section ? rooms.filter(r => (r.key === "notice") === (section === "notice")) : rooms;
-  const label=(r:Room)=>r.key==='notice'?t('workChat.notice'):r.key.startsWith('dept:')?t('clubTasks.'+r.label):r.label;
+  const identities=useMemo(()=>{
+    const byRoom=new Map<string,string>();
+    for(const person of recipients??[]){
+      const key='dm:'+person.user;
+      const identity=person.name+' · '+t('clubTasks.'+person.dept);
+      const previous=byRoom.get(key);
+      byRoom.set(key,previous?previous+' / '+identity:identity);
+    }
+    return byRoom;
+  },[recipients,t]);
+  function label(r:Room){
+    if(r.key==='notice')return t('workChat.notice');
+    if(r.key.startsWith('dept:'))return t('clubTasks.'+r.label);
+    return r.canAssign ? identities.get(r.key)??r.label : r.label;
+  }
   const [query,setQuery]=useState('');
   const [unreadOnly,setUnreadOnly]=useState(false);
   function resetFilters(){setQuery('');setUnreadOnly(false)}
   const term=foldChatSearch(query.trim());
-  const filtered=visible.filter(r=>(!unreadOnly||r.unread>0)&&(!term||foldChatSearch(label(r)).includes(term)));
+  const filtered=visible.filter(r=>(!unreadOnly||r.unread>0)&&(!term||foldChatSearch(label(r)).includes(term)||(r.key.startsWith("dm:")&&foldChatSearch(r.label).includes(term))));
   useLayoutEffect(()=>{setVisit(undefined);resetFilters()},[section]);
   const restored=useRef<string>();
   const returning=visit?.from===location.key;
@@ -221,7 +235,7 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
     return <button key={r.key} onClick={e=>open(r.key,e.currentTarget)}
     className="flex w-full items-center gap-3 py-3 text-left">
     <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/15 font-semibold text-primary">{Array.from(label(r))[0]}</span>
-    <span className="min-w-0 flex-1"><span className="flex flex-wrap items-baseline gap-x-2"><strong className="truncate">{label(r)}</strong>
+    <span className="min-w-0 flex-1"><span className="flex flex-wrap items-baseline gap-x-2"><strong className="min-w-0 [overflow-wrap:anywhere]">{label(r)}</strong>
         {r.writable&&!draft?.state&&draft?.body.trim()&&<span className="text-xs font-medium text-primary">{t('workChat.draft')}</span>}
         {stamp(r.at)}
       </span>
@@ -427,7 +441,7 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
     <div className={threadHeader+" relative min-w-0 lg:rounded-t-2xl"}>
       <Button variant="ghost" className="h-auto min-h-11 min-w-0 px-2 text-left" onClick={back}>
         <ChevronLeft className="size-5 shrink-0"/>
-        <span className="min-w-0"><span className="block truncate">{title}</span>
+        <span className="min-w-0"><span className="block max-h-16 overflow-y-auto whitespace-normal [overflow-wrap:anywhere]">{title}</span>
           {clubName&&<span className="block max-h-20 overflow-y-auto whitespace-normal text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">{clubName}</span>}
         </span>
       </Button>

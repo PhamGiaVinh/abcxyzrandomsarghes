@@ -2437,6 +2437,7 @@
     "retry": "もう一度開く"
   },
   "workChat": {
+    "peer": "チャットの相手",
     "findRoom": "同僚や部署を検索",
     "onlyUnread": "未読",
     "noMatch": "条件に合う会話がありません。",
