@@ -495,3 +495,63 @@ it('keeps a genuinely unconfirmed reply warning while the ticket remains mine',a
  expect(screen.getByRole('alert')).toHaveTextContent('bookingSupport.changed');
  expect(screen.getByRole('textbox')).toHaveValue('Pending confirmation');
 });
+it.each(['resume','handoff','tab','reply'])('revalidates immediately after interrupted support paging (%s)',async mode=>{
+  revision=1;
+  const normal=rpc.getMockImplementation()!;
+  const recent=Array.from({length:60},(_,i)=>({
+    id:club.slice(0,-3)+String(i+10).padStart(3,'0'),guest:true,kind:'text',body:'Page '+i,created_at:'2026-12-21T12:00:00Z'
+  }));
+  let finish!:(value:unknown)=>void;
+  let resumed=false;
+  rpc.mockImplementation(async(name,args)=>{
+    if(name==='booking_support_thread_v1'){
+      if(args.p_before)return new Promise(done=>{finish=done});
+      if(!resumed)return {data:recent};
+    }
+    if(resumed&&mode==='handoff'&&name==='booking_support_queue_v1')return {data:{club,owner:false,agents:[],items:[
+      {id:club,guest:'Lan',tour:'Day one',state:'working',revision:2,assignee:other,mine:false,canManage:false}]}};
+    return normal(name,args);
+  });
+  const view=render(<BookingSupport actor={club}/>);
+  fireEvent.click(await screen.findByText('Lotus'));
+  fireEvent.click(await screen.findByText('Lan'));
+  const area=(await screen.findByText('Page 59')).closest('[data-find-id]')!.parentElement!;
+  Object.defineProperties(area,{scrollHeight:{value:2000},clientHeight:{value:300}});
+  area.scrollTop=130;fireEvent.scroll(area);
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'Draft A'}});
+  fireEvent.click(screen.getByText('bookingSupport.older'));
+  expect(finish).toBeTypeOf('function');
+  const online=vi.spyOn(navigator,'onLine','get');
+  try{
+    if(mode==='tab')view.rerender(<BookingSupport actor={club} visible={false}/>);
+    else {online.mockReturnValue(false);fireEvent(window,new Event('offline'))}
+    expect(screen.queryByText('Page 59')).toBeNull();
+    resumed=true;
+    if(mode==='tab')view.rerender(<BookingSupport actor={club}/>);
+    else {online.mockReturnValue(true);fireEvent(window,new Event('online'))}
+    await screen.findByText('Test guest');
+    expect(screen.queryByRole('button',{name:/bookingSupport.more/})).toBeNull();
+    if(mode==='handoff')expect(screen.queryByRole('textbox')).toBeNull();
+    else{
+      expect(screen.getByRole('textbox')).toHaveValue('Draft A');
+      expect(screen.getByRole('textbox')).toBeEnabled();
+    }
+    if(mode==='reply'){
+      let sent!:(value:unknown)=>void;
+      rpc.mockImplementationOnce(()=>new Promise(done=>{sent=done}));
+      const form=screen.getByRole('textbox').closest('form')!;
+      fireEvent.submit(form);
+      await act(async()=>finish({data:recent}));
+      expect(screen.getByRole('textbox')).toBeDisabled();
+      fireEvent.submit(form);
+      expect(rpc.mock.calls.filter(([n])=>n==='booking_support_act_v1')).toHaveLength(1);
+      await act(async()=>sent({data:++revision}));
+      expect(screen.getByRole('textbox')).toHaveValue('');
+      return;
+    }
+    await act(async()=>finish({data:recent}));
+    expect(screen.queryByText('Page 59')).toBeNull();
+    expect(screen.getByText('Test guest')).toBeVisible();
+    expect(rpc.mock.calls.some(([name])=>name==='booking_support_act_v1')).toBe(false);
+  }finally{online.mockRestore()}
+});

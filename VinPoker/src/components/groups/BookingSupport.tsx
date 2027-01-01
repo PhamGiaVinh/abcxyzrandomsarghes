@@ -175,16 +175,19 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
   const list=useRef<HTMLDivElement>(null);
   const anchor=useRef<number|null>(null),pinned=useRef(true),lastPage=useRef<Message>();
   const [unseen,setUnseen]=useState(false);
-  const lastId=messages.at(-1)?.id;
+  const firstId=messages[0]?.id,lastId=messages.at(-1)?.id;
   useLayoutEffect(()=>{
     const area=list.current;
     if(!area||!lastId)return;
     if(anchor.current!==null){
       area.scrollTop=area.scrollHeight-anchor.current;
       anchor.current=null;
-    }else if(pinned.current)area.scrollTop=area.scrollHeight;
-    else setUnseen(true);
-  },[lastId,messages[0]?.id]);
+    }else{
+      if(pinned.current)area.scrollTop=area.scrollHeight;
+      pinned.current=area.scrollHeight-area.scrollTop-area.clientHeight<36;
+      setUnseen(!pinned.current);
+    }
+  },[lastId,firstId]);
   const [acting,setBusy]=useState(false);
   const busy=acting||!!data?.checkingRevision;
   const [failed,setFailed]=useState(false);
@@ -192,7 +195,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
   const [body,setBody]=useState('');
   const [handoff,setHandoff]=useState<{user:string;staff:string;label:string;revision:number}>();
   const target=handoff?.user??'';
-  const mounted=useRef(false),epoch=useRef(0),locked=useRef(false);
+  const mounted=useRef(false),epoch=useRef(0),locked=useRef<false|'write'|'history'>(false);
   const queuePoll=useRef(0);
   const historyRead=useRef<{scope:string;result:ReturnType<typeof bookingWindow<Message>>}>();
   const retry=useRef({payload:'',key:''});
@@ -285,7 +288,13 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
     }
   },[club,selected,clearReply,hideQueue]);
   useEffect(()=>{
+    // Recheck the assignment on return even if an older page is still in flight.
+    // Writes keep their lock until the original command has settled.
+    const releaseHistory=()=>{
+      if(locked.current==='history'){locked.current=false;setBusy(false)}
+    };
     if(!visible){
+      releaseHistory();
       lastPage.current=undefined;
       anchor.current=null;
       setData(undefined);setMessages([]);setOlder(false);setHandoff(undefined);
@@ -294,6 +303,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
     mounted.current=true;
     const check=()=>{
       if(document.visibilityState!=='visible'||!navigator.onLine){
+        releaseHistory();
         historyRead.current=undefined;
         epoch.current++;lastPage.current=undefined;anchor.current=null;setOlder(false);setMessages([]);setData(undefined);setFailed(!navigator.onLine);
       }else if(!locked.current)void refresh();
@@ -325,7 +335,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
   async function mutate(action:Action|'grant',agent?:Queue['agents'][number]){
     if(locked.current||data?.checkingRevision||(!item&&!agent))return;
     historyRead.current=undefined;
-    locked.current=true;setBusy(true);setChanged(false);epoch.current++;
+    locked.current='write';setBusy(true);setChanged(false);epoch.current++;
     try{
       if(agent){
         if(await request('set_booking_agent_v1',{p_club:club,p_staff:agent.id,p_user:agent.user,p_enabled:!agent.enabled})!==true)throw new Error('grant');
@@ -371,7 +381,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
     if(!messages.length||locked.current||data?.checkingRevision)return;
     historyRead.current=undefined;
     const stamp=++epoch.current;
-    locked.current=true;setBusy(true);
+    locked.current='history';setBusy(true);
     try{
       const page=thread.parse(await request('booking_support_thread_v1',{p_club:club,p_chat:selected,p_before:messages[0].id}));
       if(stamp===epoch.current){
@@ -380,7 +390,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
         setMessages([...page,...messages]);setOlder(page.length===60);
       }
     }catch(cause){if(stamp===epoch.current)hideQueue(cause)}
-    finally{locked.current=false;setBusy(false)}
+    finally{if(stamp===epoch.current){locked.current=false;setBusy(false)}}
   }
   const codes=useMemo(()=>ticketCodes(data?.items??[]),[data?.items]);
   if(!visible)return null;
