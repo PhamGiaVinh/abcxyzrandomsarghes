@@ -773,10 +773,14 @@ if (Deno.args[0] === "selector") {
       morningPaths[group]=url.pathname+url.search+url.hash;
     }
   }
+  const reopen=buttons.filter(b=>b.url===link.replace("#","&supportGroup=reopen-7#"));
+  if(reopen.length!==1 || reopen[0].text!=="Mở lại 7 ngày · 1/2") throw Error("service reopen link");
+  const observation=new URL(reopen[0].url);
+  morningPaths["reopen-7"]=observation.pathname+observation.search+observation.hash;
   const scores=buttons.filter(b=>b.url===link.replace("#","&supportGroup=ratings#"));
   if(scores.length!==1 || scores[0].text!=="CSAT · 3,5/5 · 12 lượt") throw Error("service rating link");
   console.log("MORNING_PATHS "+JSON.stringify(morningPaths));
-  console.log("PASS Owner V1, 69 known open requests, 16 outstanding tickets, 8 revision links and delivery replay");
+  console.log("PASS Owner V1, 69 known open requests, 16 outstanding tickets, 9 revision links and delivery replay");
 } else if (Deno.args[0] === "staff-owner") {
   const { bot, sent } = offline(723);
   const owner = ownerService({

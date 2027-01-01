@@ -116,6 +116,16 @@ async function generatedDigest(revision) {
   return buildDigestArtifactFromCanonicalSnapshot({event,club:{...tenant,canonical_snapshot:snapshot}});
 }
 async function checkServiceMorning(panel,group,snapshot) {
+  if(group==="reopen-7"){
+    const {eligible,reopened,unobserved}=snapshot.staffReopen7;
+    assert.deepEqual([eligible.length,Object.keys(reopened).length,unobserved.length],[2,1,1]);
+    await panel.getByText("Mở lại trong 7 ngày · 1/2 yêu cầu do nhân viên xử lý · 50%",{exact:true}).waitFor();
+    assert.deepEqual(await panel.locator("li").allTextContents(),[
+      ...eligible.map(id=>"Phiếu gốc "+id+" · "+(reopened[id]?"Tiếp nối "+reopened[id]:"Không ghi nhận mở lại")),
+      "Thiếu bằng chứng theo dõi · "+unobserved[0],
+    ]);
+    return;
+  }
   if(group==="guests"){
     const {linked,unlinked}=snapshot.guestReach;
     assert.deepEqual([linked.length,unlinked.length],[1,71]);
@@ -2689,7 +2699,7 @@ async function checkRoute(directory, local) {
   const browser = await chromium.launch({ headless: true });
   try {
     if(local?.morningPaths){
-      for(const width of [390,820,1440]) for(const group of ["guests","club-open","club-review"]) {
+      for(const width of [390,820,1440]) for(const group of ["guests","club-open","club-review","reopen-7"]) {
         await run(browser,width,root,{...local,destination:local.morningPaths[group]},"owner",group);
       }
       return;

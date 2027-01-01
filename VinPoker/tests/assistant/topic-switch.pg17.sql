@@ -30,6 +30,13 @@ CREATE TABLE public.fnb_orders(id uuid PRIMARY KEY,club_id uuid,client_request_i
 \i supabase/pending-migrations/20270129000134_assistant_queue_request_counts.sql
 \i supabase/pending-migrations/20270129000137_assistant_intake_outcomes.sql
 \i supabase/pending-migrations/20270129000138_assistant_intake_digest.sql
+\if :{?service_ratings}
+-- Same isolated relink marker as the period fixture. No live identity callbacks.
+ALTER TABLE public.assistant_support_cases ADD COLUMN closed_for_relink boolean NOT NULL DEFAULT false
+ CHECK (NOT closed_for_relink OR state='closed');
+\i supabase/pending-migrations/20270129000140_assistant_staff_reopen_window.sql
+\i supabase/pending-migrations/20270129000141_assistant_staff_reopen_digest.sql
+\endif
 \i supabase/pending-migrations/20270130000006_assistant_intake_handoffs.sql
 \i supabase/pending-migrations/20270130000007_assistant_empty_intake.sql
 \i supabase/pending-migrations/20270129000071_assistant_cost_controls.sql

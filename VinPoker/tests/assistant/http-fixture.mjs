@@ -284,7 +284,7 @@ export async function httpFixture(
         throw Error("service owner receipt");
       if(process.env.VINPOKER_TEST_SHORTCUTS==="service-morning"){
         const paths=JSON.parse(report.stdout.split(/\r?\n/).find(line=>line.startsWith("MORNING_PATHS "))?.slice(14)??"{}");
-        if(!paths.guests || !paths["club-open"] || !paths["club-review"] || !process.env.VINPOKER_OWNER_BUILD) throw Error("Missing service paths or build");
+        if(!paths.guests || !paths["club-open"] || !paths["club-review"] || !paths["reopen-7"] || !process.env.VINPOKER_OWNER_BUILD) throw Error("Missing service paths or build");
         const evidence=()=>sql(`SELECT jsonb_build_object('report',s.report,'delivery',to_jsonb(d))
           FROM public.assistant_owner_support_days s JOIN public.assistant_owner_deliveries d
             ON s.club_id=d.club_id AND s.business_day=d.business_day AND s.revision=d.revision
@@ -304,7 +304,7 @@ export async function httpFixture(
           },
         });
         if(evidence()!==before) throw Error("Morning shortcuts changed stored report or delivery");
-        console.log("PASS unchanged service report and delivery after nine signed-in PostgREST reads");
+        console.log("PASS unchanged service report and delivery after twelve signed-in PostgREST reads including the 168-hour cohort");
       }
       console.log(report.stdout.trim());
       return;

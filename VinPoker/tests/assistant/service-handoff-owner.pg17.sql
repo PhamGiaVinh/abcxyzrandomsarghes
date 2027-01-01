@@ -109,6 +109,8 @@ ROLLBACK;
 
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date; snap jsonb; q jsonb; x record; bucket text; expected text;
+ deadline timestamptz; finished timestamptz; peer bigint; binding uuid; original uuid; current_ticket uuid;
+ roots uuid[]:='{}';
 BEGIN
  SELECT (statement_timestamp() AT TIME ZONE timezone)::date-1 INTO STRICT d FROM public.club_settings WHERE club_id=a;
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id,feedback_invited)
@@ -122,6 +124,32 @@ BEGIN
  INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at,revoked_at)
  SELECT a,'91000000-0000-4000-8000-000000000001',716,min(chat_id),min(queued_at)-interval '1 minute',max(finished_at)+interval '1 minute'
  FROM public.assistant_replies WHERE event_key LIKE '716:%' AND state='accepted' AND club_id=a;
+ -- Closed historical cases must not inflate today's intake or backlog.
+ SELECT (d+time '06:00') AT TIME ZONE timezone INTO STRICT deadline FROM public.club_settings WHERE club_id=a;
+ FOR i IN 1..4 LOOP
+   peer:=42000+least(i,3);
+   finished:=deadline-interval '168 hours'+CASE WHEN i=4 THEN interval '2 hours' ELSE interval '0' END;
+   INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id,feedback_invited)
+   SELECT '720:'||(10*i+n),a,peer,'vi','[]',n=1,'accepted',finished-interval '32 minutes'+n*interval '10 seconds',
+     finished-interval '31 minutes'+n*interval '10 seconds',10*i+n,false FROM generate_series(1,2) n;
+   INSERT INTO public.assistant_support_cases(club_id,bot_id,chat_id,offer_key,decision_key,opened_at,state,closed_at)
+   VALUES(a,720,peer,'720:'||(10*i+1),'720:'||(10*i+2),finished-interval '30 minutes','closed',finished)
+   RETURNING id INTO current_ticket;
+   INSERT INTO public.assistant_case_events(case_id,actor,action,happened_at)
+   VALUES(current_ticket,'91000000-0000-4000-8000-000000000002','close',finished);
+   IF i<4 THEN
+     roots:=array_append(roots,current_ticket);
+     INSERT INTO auth.users(id) VALUES(('91000000-0000-4000-8000-00000000009'||i)::uuid);
+     INSERT INTO public.assistant_links(club_id,actor,bot,chat,created_at,confirmed_at,revoked_at)
+     VALUES(a,('91000000-0000-4000-8000-00000000009'||i)::uuid,720,peer,finished-interval '2 hours',
+       finished-interval '1 hour',deadline-CASE WHEN i=1 THEN interval '1 microsecond' ELSE interval '0' END)
+     RETURNING id INTO binding;
+     original:=current_ticket;
+   ELSE
+     INSERT INTO public.assistant_case_followups(ticket,previous,binding,recorded_at)
+     VALUES(current_ticket,original,binding,finished-interval '15 minutes');
+   END IF;
+ END LOOP;
  PERFORM public.assistant_run_daily();
  IF public.assistant_run_daily()<>0 THEN RAISE EXCEPTION 'daily replay'; END IF;
  SELECT report INTO STRICT snap FROM public.assistant_owner_support_days WHERE club_id=a AND business_day=d AND revision=1;
@@ -130,6 +158,11 @@ BEGIN
  IF snap IS DISTINCT FROM public.assistant_owner_support(a,d) THEN RAISE EXCEPTION 'daily drift'; END IF;
  RESET ROLE;
  q:=public.assistant_queue_counts(snap);
+ IF snap->'staffReopen7' IS DISTINCT FROM jsonb_build_object(
+   'eligible',jsonb_build_array(least(roots[2],roots[3]),greatest(roots[2],roots[3])),
+   'unobserved',jsonb_build_array(roots[1]),'reopened',jsonb_build_object(original::text,current_ticket))
+ OR (q @> '{"reopenEligible":2,"reopened":1,"reopenExcluded":1}') IS NOT TRUE
+ THEN RAISE EXCEPTION 'seven-day service observation mismatch'; END IF;
  IF (q @> '{"aiOpen":56,"aiReview":1,"backlog":16}') IS NOT TRUE
  OR (SELECT jsonb_object_agg(value->>'source',value->>'status') FROM jsonb_each(snap->'aiBacklog')
      WHERE value->>'carried'='true') IS DISTINCT FROM '{"719:1":"open","719:2":"review","719:3":"open"}'::jsonb
