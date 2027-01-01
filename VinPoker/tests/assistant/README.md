@@ -5346,3 +5346,10 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Đọc callback từ nút đã gửi, phát lại đúng thao tác rồi chọn giá trị khác. Đối chiếu từng xác nhận ngôn ngữ và từng mã ở server. 12 đã giải quyết, 6 chưa giải quyết, 12 lượt chấm (6 điểm 5, 6 điểm 2). Bản tin 3,5/5, nút CSAT đúng revision, phát lại không gửi thêm. Kiểm tra từ chối phản hồi trên phiếu chuyển nhân viên vẫn dùng SQL.
 - 72 tài khoản, 84 yêu cầu, 126 biên nhận, 12 xác nhận hợp lệ, 54 mở phía AI, 18 chuyển nhân viên. 69 yêu cầu mới còn mở và 16 phiếu tồn gồm 1 cũ. Chỉ mục acceptance-evidence.mjs nối 72 mã với 84 yêu cầu, trong đó 18 mã có dòng phản hồi. T026 và các bản dịch giữ cả câu hỏi hai nguồn và lần bổ sung ba nguồn. Đối chiếu với older05-matrix.csv, các cột cũ của 500 dòng không đổi.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-c631c4a50.sha256 gồm log hai lần, tap03-matrix.csv, chỉ mục và kiểm chứng nén NTFS DB đã đạt. 500 mã chưa UAT. Chưa phát hành hay kích hoạt production.
+
+## VP-AI-07 · f864ae32de8983ca9634cc99541381685c941545 · 02/01/2027 · Mẫu thủ công còn thiếu
+
+- Báo cáo thời gian trong ngày hiển thị từng nhóm thiếu mẫu và số phiếu bị ảnh hưởng. Chọn nhóm trên báo cáo cập nhật để điền nghiệp vụ, ngôn ngữ và độ phức tạp. Chủ CLB nhập mã phiếu gốc, ngày, thời gian thực tế rồi kiểm tra trước khi xác nhận. Không tự điền thời lượng, không công bố tổng khi thiếu mẫu, không sửa bản tin lưu. Không thay đổi công thức, DB, Edge hay cờ.
+- Hai ca mới thất bại trước sửa. 26/26 OwnerSupportDayWork và 25 ca liên quan được chọn trong OwnerSupportDay đạt với RPC mô phỏng, gồm từ chối xác nhận, thử lại cùng dữ liệu khi mất phản hồi, phân biệt nhóm và chỉ đọc trên bản tin. TypeScript tsconfig.assistant-owner.json đạt.
+- Vite build riêng OwnerSupportDay và CSS trong bộ nhớ. Chromium cục bộ ở 390/820/1440 px với dữ liệu giả. Chọn nhóm xe tiếng Nhật phức tạp gồm hai phiếu, kiểm tra trường chứng từ trống, nhập dữ liệu TEST, đọc và hủy xác nhận. Không tràn ngang.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-f864ae32d.sha256. Không tạo DB TEST hay dist mới. Chưa UAT T001–T500, chưa kiểm trên thiết bị thực, chưa phát hành production.
