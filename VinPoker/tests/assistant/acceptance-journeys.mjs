@@ -48,6 +48,7 @@ export function traceRetestedCases(files) {
     ],cohorts);
   assert.equal(cohorts.size,72);
   for(const [id,cohort] of cohorts) refs.get(id).cohort=cohort;
+  const refresh=new Map();
   for(const [mode,previous,current] of [
     ["register","kpi04-register-20270102020745.log","again04read-register-20270102031500.log"],
     ["reentry","kpi04-reentry-20270102020901.log","again04read-reentry-20270102031603.log"],
@@ -62,7 +63,15 @@ export function traceRetestedCases(files) {
       mode+" recovery replay kept first message and lookup receipt",
       mode+" Owner snapshot, 3 accepted button lookups from quote plus 3 from recovery, 1 original account after replay and relink",
     ]);
+    compare(current,mode==="register"?"qseat04g-register-20270102045150.log":"qseat04g-reentry-20270102045236.log",
+      "0e6b61d1c3f6600a7244edbea32d57721ee05310",[
+        ...["paid","cancelled","revoked","relinked"].map(stage=>
+          mode+" original pending receipt, "+stage+" status tap, unchanged Cashier and rake"),
+        mode+" Owner snapshot, 3 accepted button lookups from quote plus 3 from recovery and 2 from refreshed status, 1 original account after replay and relink",
+      ],refresh);
   }
+  assert.equal(refresh.size,14);
+  for(const [id,receipt] of refresh) refs.get(id).refresh=receipt;
   compare("mealpath-http-20270101125122.log","retry05-food-flow-20270102031058.log",
     "8ec237d9a53deaac534dc7ac3c953fb901602e3b",[
       "repeated meal outage, one read-only retry, unchanged order and no lookup credit",
