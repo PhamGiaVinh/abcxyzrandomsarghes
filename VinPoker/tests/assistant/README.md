@@ -4680,3 +4680,11 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Hai lần bấm đồng thời và thử lại sau khởi động lại Deno trả cùng biên nhận. Tra gói đối chiếu đúng mã phòng, lượt nguồn thứ hai và 1.100.000 ₫ đang chờ thanh toán. Một phòng, một re-entry, không thêm lượt miễn rake hay biến động Cashier. Đã kiểm gỡ RPC tra cứu trong fixture.
 - D:/wt/vp-ai-deno-cache/continue-1230/rebundle-matrix-20270101122239.csv có 253 dòng webhook riêng, 500 mã chưa UAT. Chỉ dùng log HTTP 20270101122143 cho đối chiếu. Hai lần trước dừng do bộ giả lập xử lý bàn phím undefined và so sánh dư lệnh tra cứu cuối tin.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-25a8ecf9f.sha256 gồm chín tệp, giữ cả lần lỗi. SHA-256 49C3C6D1FA8CEA5BEF3FCF36394CED1A44A90328A3055BABD391D5AA35DC0C12. Chưa triển khai Edge hoặc thử kênh thật.
+
+## VP-AI-04 · 8420a41e3 · 01/01/2027 · T216–T230
+
+- --ticket-scope-http dùng PostgreSQL 17, PostgREST và grammY cục bộ với Telegram mô phỏng. T220, T221 và T223 chỉ kiểm qua API bằng vai trò TEST. Mười hai ca còn lại có dòng webhook riêng. Kiểm tra Deno localFood.ts đạt. Không đổi runtime, migration hoặc cờ.
+- Vé re-entry đã hủy không báo đã hoàn tiền. Tin trước liên kết, khác bot, khác chat, thiếu ngày, ngày tương lai, mã không hợp lệ hoặc không có trong hệ thống đều không trả vị trí. Sau gỡ liên kết và đổi tài khoản TEST, không đọc được vé cũ.
+- Đối chiếu đúng phiên tại bàn 7 ghế 4. Chuyển ghế khi thiếu bằng chứng chỉ báo cần kiểm tra. Sau khi có bằng chứng, Floor từ chối vé cũ và bot trả ghế 6. Đóng phiên thì ẩn tọa độ.
+- Đối chiếu snapshot Owner với sáu mã sự kiện và mã tin trả lời riêng, một tài khoản, không tăng khi gửi lặp. Không đổi dữ liệu đăng ký hay biến động Cashier. Chưa UAT hoặc thử kênh thật.
+- D:/wt/vp-ai-deno-cache/continue-1230/tscope-matrix-20270101122755.csv gồm 500 mã, 265 dòng webhook và ba dòng API vé riêng. Log 20270101122715 kiểm thêm mã tin từng lần trả lời. D:/wt/vp-ai-deno-cache/continue-1230/evidence-8420a41e3.sha256 gồm năm tệp, SHA-256 BF2CEE861B9B8026AF3B066F4F7B9523C8F64230FBB5A5E9AF3BF12F5CDC4A96.
