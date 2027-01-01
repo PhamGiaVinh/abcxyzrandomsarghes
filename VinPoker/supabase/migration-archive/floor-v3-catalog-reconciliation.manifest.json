@@ -24,6 +24,18 @@
       "evidence": "read-only live ledger 2026-10-09; statements joined LF and CRLF normalized"
     },
     {
+      "version": "20261121055644",
+      "name": "multiday_prize_cash_drawer_v1",
+      "normalizedSqlSha256": "886f612574e9dad17942f9359c7ceddb0aba715f2e757a78767c99a810dcf57f",
+      "evidence": "read-only live ledger 2026-12-30; statements joined LF and CRLF normalized"
+    },
+    {
+      "version": "20261122122716",
+      "name": "club_member_portraits_v1",
+      "normalizedSqlSha256": "4bf394e95d2723b2f4a1e764922ae7c0f197b2cb0cb2be3ab6257ba0c3b220ff",
+      "evidence": "read-only live ledger 2026-12-30; statements joined LF and CRLF normalized"
+    },
+    {
       "version": "20270115000019",
       "name": "tracker_voice_floor_owner_authority",
       "normalizedSqlSha256": "be67d23b2e24bfb6edb4b4ac427dd8d3d984729bebf08af0d2e81b5997e01c8a",
@@ -1608,6 +1620,36 @@
         "filename": "20260925092509_satellite_funding_preview_math_v1.sql",
         "path": "supabase/pending-migrations/20260925092509_satellite_funding_preview_math_v1.sql",
         "sha256": "f57be07fce2a63e02736116104b7ff5fb474bf20332dbf1d0e0a94743ed0781e"
+      }
+    },
+    {
+      "remoteVersion": "20261121055644",
+      "remoteName": "multiday_prize_cash_drawer_v1",
+      "receiptFilename": "20261121055644_remote_history_receipt.sql",
+      "receiptPath": "supabase/migrations/20261121055644_remote_history_receipt.sql",
+      "receiptSha256": "4705be988654aa5ae1da370c1336850a450f593ce827de02ceb3953c1fd0974e",
+      "remoteLedgerEvidence": "orlesggcjamwuknxwcpk read-only ledger inspected 2026-12-30",
+      "normalizedLiveSqlSha256": "886f612574e9dad17942f9359c7ceddb0aba715f2e757a78767c99a810dcf57f",
+      "sourceRecovered": "YES",
+      "recoveredSource": {
+        "filename": "20261121055644_multiday_prize_cash_drawer_v1.sql",
+        "path": "supabase/pending-migrations/20261121055644_multiday_prize_cash_drawer_v1.sql",
+        "sha256": "886f612574e9dad17942f9359c7ceddb0aba715f2e757a78767c99a810dcf57f"
+      }
+    },
+    {
+      "remoteVersion": "20261122122716",
+      "remoteName": "club_member_portraits_v1",
+      "receiptFilename": "20261122122716_remote_history_receipt.sql",
+      "receiptPath": "supabase/migrations/20261122122716_remote_history_receipt.sql",
+      "receiptSha256": "bd710f4fb0a44e8f8cc9e3988cdd23ec90118fe28d25d9b86f5d762530c0fc97",
+      "remoteLedgerEvidence": "orlesggcjamwuknxwcpk read-only ledger inspected 2026-12-30",
+      "normalizedLiveSqlSha256": "4bf394e95d2723b2f4a1e764922ae7c0f197b2cb0cb2be3ab6257ba0c3b220ff",
+      "sourceRecovered": "YES",
+      "recoveredSource": {
+        "filename": "20261122122716_club_member_portraits_v1.sql",
+        "path": "supabase/pending-migrations/20261122122716_club_member_portraits_v1.sql",
+        "sha256": "4bf394e95d2723b2f4a1e764922ae7c0f197b2cb0cb2be3ab6257ba0c3b220ff"
       }
     },
     {
@@ -10265,6 +10307,264 @@
       "filename": "20270128000361_tracker_voice_explicit_muck.sql",
       "sha256": "a44089919919e9d71d6275d0ee6b5681f2ba655e2ac188fedc16ce07e1c92a4c",
       "domain": "tracker-voice-explicit-muck"
+    },
+    {
+      "version": "20270129000001",
+      "filename": "20270129000001_payroll_workspace_scope_v1.sql",
+      "sha256": "6885d017ab3f09e37077c90798587f18f4b6e9574cfcd935dd6fa231d5dbffb3",
+      "domain": "payroll-workspace-scope"
+    },
+    {
+      "version": "20270129004831",
+      "filename": "20270129004831_flight_entry_summary_v1.sql",
+      "sha256": "0412c04d5ded1b1c56368e0f9e405556435a86dc686f78c2ad55e5a3cc5f42c2",
+      "domain": "flight-entry-summary"
+    },
+    {
+      "version": "20270129004832",
+      "filename": "20270129004832_booking_media_v1.sql",
+      "sha256": "f3de29e2f44fd2860a3ea3f9fb6a419a2223cf64e60c2a968223660126a20ac5",
+      "domain": "booking-media"
+    },
+    {
+      "version": "20270129004833",
+      "filename": "20270129004833_booking_support_v1.sql",
+      "sha256": "33df164d857d71c2264cc71e8b7709d303ecf1c67fd10ed0a4cc2fa7a37c47b5",
+      "domain": "booking-support"
+    },
+    {
+      "version": "20270129004834",
+      "filename": "20270129004834_club_tasks_v1.sql",
+      "sha256": "2096c5838e29615c150a0904ac66a8c4feda4ab9aff6382d9ad2697b0610f791",
+      "domain": "club-tasks"
+    },
+    {
+      "version": "20270129004835",
+      "filename": "20270129004835_club_work_chat_v1.sql",
+      "sha256": "8edc88982a813e1a729ecec237ebdee0cea1be36d0585de2666770b24888bd32",
+      "domain": "club-work-chat"
+    },
+    {
+      "version": "20270129004836",
+      "filename": "20270129004836_payroll_actions_v1.sql",
+      "sha256": "d6ad25a6f043f63d1b7abaf283b658f250f4ff27963997051242c6a345f20c5a",
+      "domain": "payroll-actions"
+    },
+    {
+      "version": "20270129004837",
+      "filename": "20270129004837_pt_cash_sources_v1.sql",
+      "sha256": "71e56c08dc267a04609ce9885553562d84e7c143494820a382fcf5b66f7bb577",
+      "domain": "pt-cash-sources"
+    },
+    {
+      "version": "20270129004838",
+      "filename": "20270129004838_pt_statement_delegation_v1.sql",
+      "sha256": "c1728fe446b2e4b588b18e4bc1e513c072472ef0763d8e600a2214c383cf3bb4",
+      "domain": "pt-statement-delegation"
+    },
+    {
+      "version": "20270129004839",
+      "filename": "20270129004839_staff_fund_confirmation_v1.sql",
+      "sha256": "7a8d8ea80326e1ae2b3d91139766ddbc0459f6ab9ac50a9254f82b124024f3e8",
+      "domain": "staff-fund-confirmation"
+    },
+    {
+      "version": "20270129004840",
+      "filename": "20270129004840_booking_support_image_v1.sql",
+      "sha256": "104de95c93e270a4bb3c2a0d271949bf91d781c4bc63765746f6043a0971523e",
+      "domain": "booking-support-image"
+    },
+    {
+      "version": "20270129004841",
+      "filename": "20270129004841_chat_inbox_summary_v1.sql",
+      "sha256": "e88885d0233929a4b7f0b2927ae312335871b789373b7028cbe9986f612f60f8",
+      "domain": "chat-inbox-summary"
+    },
+    {
+      "version": "20270129004842",
+      "filename": "20270129004842_booking_seen_v1.sql",
+      "sha256": "0bb4a34c51725b9a650f4d4f4856936f69c480dc38f4c6f190e7dbe52645edee",
+      "domain": "booking-read-receipts"
+    },
+    {
+      "version": "20270129004843",
+      "filename": "20270129004843_chat_replies_v1.sql",
+      "sha256": "3574afd241bde3c50aefe5f50bf44ac84f7601492bef076e91973d7048f3f190",
+      "domain": "chat-replies"
+    },
+    {
+      "version": "20270129004844",
+      "filename": "20270129004844_chat_group_pin_v1.sql",
+      "sha256": "aee302f14e4d348cf7fc5437d2d733efb64f602a6f8f05981d2a8adf62fbed72",
+      "domain": "chat-group-pin"
+    },
+    {
+      "version": "20270129004845",
+      "filename": "20270129004845_dealer_dispatch_notices_v1.sql",
+      "sha256": "12446e49c608111281691099d5111dd55d04985da6d20a0d5682365de442013d",
+      "domain": "dealer-dispatch-notices"
+    },
+    {
+      "version": "20270129004846",
+      "filename": "20270129004846_flight_entry_detail_v1.sql",
+      "sha256": "8219e87d2d7a4e3ca7f62b35b1900bcd8c6f475123d487c4664363e3668a070f",
+      "domain": "flight-entry-detail"
+    },
+    {
+      "version": "20270129004847",
+      "filename": "20270129004847_dealer_duty_time_v1.sql",
+      "sha256": "2ddaf8a5926a30905e744b946bb406f6f3bc7635688dda5c5bd1af03dd595bd5",
+      "domain": "dealer-duty-time"
+    },
+    {
+      "version": "20270129004848",
+      "filename": "20270129004848_task_recipient_v2.sql",
+      "sha256": "a850208fcbfcc28be2bfdaa45f715e33744789c6e0e7c98927796505fb1f5640",
+      "domain": "task-recipient"
+    },
+    {
+      "version": "20270129004849",
+      "filename": "20270129004849_chat_reminders_v1.sql",
+      "sha256": "9fa0932f15e0f2124df0da142f23f4958fe3e7168c706e8b384bd3a78e4de2e5",
+      "domain": "chat-reminders"
+    },
+    {
+      "version": "20270129004850",
+      "filename": "20270129004850_payroll_retirement_v1.sql",
+      "sha256": "82866ade303a2c05f5f920ced8f41dd98f258aed5463a0c75c0f1d84c26022c9",
+      "domain": "payroll-retirement"
+    },
+    {
+      "version": "20270129004851",
+      "filename": "20270129004851_club_access_retirement_v1.sql",
+      "sha256": "3287fad3ee58ab48fd3fc5c5bd8ffb4ce979408c2c180bb289eb4048a126cecf",
+      "domain": "club-access-retirement"
+    },
+    {
+      "version": "20270129004852",
+      "filename": "20270129004852_task_history_v1.sql",
+      "sha256": "4b1776ad851a4255cfd72cce5500e011cf4d193b3446fbbd0faf4783f027fa2a",
+      "domain": "task-history"
+    },
+    {
+      "version": "20270129004853",
+      "filename": "20270129004853_work_read_sync_v1.sql",
+      "sha256": "8ea40b5d611f82f53623df89c9040db235be9cee52125c779ec5d914364d39af",
+      "domain": "work-read-sync"
+    },
+    {
+      "version": "20270129004854",
+      "filename": "20270129004854_chat_reports_v1.sql",
+      "sha256": "f763d5db6f2b90c3a66c87906a01e856da340734ded764d40e9c3b241b0819b2",
+      "domain": "chat-reports"
+    },
+    {
+      "version": "20270129004855",
+      "filename": "20270129004855_chat_moderation_v1.sql",
+      "sha256": "c779f169893ba8a8e0ba55c71aeda62a43abfe563c5d435838248d069f479319",
+      "domain": "chat-moderation"
+    },
+    {
+      "version": "20270129004856",
+      "filename": "20270129004856_moderator_access_v2.sql",
+      "sha256": "07d85e7ab7aa525b6e88423017cafcdfc33a7e97d99d37739d31224a2c4556b4",
+      "domain": "chat-moderator-access"
+    },
+    {
+      "version": "20270129004857",
+      "filename": "20270129004857_direct_block_v1.sql",
+      "sha256": "c9af7d12fa9f606a242d19c0c257597c1d1a33b8742ef081719d058293f7ff91",
+      "domain": "direct-block"
+    },
+    {
+      "version": "20270129004858",
+      "filename": "20270129004858_chat_media_links_v1.sql",
+      "sha256": "89a2a006f9dd0c2204234e78db093c6f79a4cc70dc0ade7619a7a1e0c473f151",
+      "domain": "chat-media-links"
+    },
+    {
+      "version": "20270129004859",
+      "filename": "20270129004859_pt_guards_v1.sql",
+      "sha256": "0234c50f5b0092eb754ae8f2d94869f668fe63cd0aa51f06097feef13fefb7f9",
+      "domain": "payroll-guards"
+    },
+    {
+      "version": "20270129004860",
+      "filename": "20270129004860_booking_guards_v1.sql",
+      "sha256": "54755f8a3cb724dbad85441da24ab9136e62bd4a4029fdc60fb70f2824515b7b",
+      "domain": "booking-guards"
+    },
+    {
+      "version": "20270129004861",
+      "filename": "20270129004861_accounting_draft_v1.sql",
+      "sha256": "cd1932650281d638fb6d9ea595a7ffcc6a4521903b5caf5b1d4ea91377799015",
+      "domain": "payroll-drafts"
+    },
+    {
+      "version": "20270129004862",
+      "filename": "20270129004862_push_notice_id_v1.sql",
+      "sha256": "77bd638cb3ce85c55ad6d6bdcfdaa04850a1a24c895346ec3097b95500cb75c7",
+      "domain": "push-resume"
+    },
+    {
+      "version": "20270129004863",
+      "filename": "20270129004863_payroll_action_enforcement_v1.sql",
+      "sha256": "67e7ca78b5b8dd01a21ad9b714be438141f345fbc824235cd2ecfe85f4350133",
+      "domain": "payroll-action-enforcement"
+    },
+    {
+      "version": "20270129004864",
+      "filename": "20270129004864_payroll_inner_authority_v1.sql",
+      "sha256": "1c004ea9fc1d6158636941824db28e261cf532a56580d2723114162bf68b2763",
+      "domain": "payroll-inner-authority"
+    },
+    {
+      "version": "20270129004865",
+      "filename": "20270129004865_work_reply_v1.sql",
+      "sha256": "a855454bc5c8365b9fe1c0464941bd701120088ab8cfd7a6417e0d5dc2ded21b",
+      "domain": "work-reply"
+    },
+    {
+      "version": "20270129004866",
+      "filename": "20270129004866_task_recipient_identity_v1.sql",
+      "sha256": "99743f9ba856857adda03b91705533fa3aa563d175527c70c9c07f0c31ef5e98",
+      "domain": "task-history-identity"
+    },
+    {
+      "version": "20270129004867",
+      "filename": "20270129004867_work_unread_boundary_v1.sql",
+      "sha256": "9cedbc86e67ec9891079242a87d87bde537343f6152088761e63311b27a840c5",
+      "domain": "work-unread-boundary"
+    },
+    {
+      "version": "20270129004868",
+      "filename": "20270129004868_booking_conflict_v1.sql",
+      "sha256": "2f77eea2e2955f8a40aac2d9a56f3c016e780fdd0189a48913695aabcc2fc93e",
+      "domain": "booking-conflict"
+    },
+    {
+      "version": "20270129004869",
+      "filename": "20270129004869_task_conflict_v1.sql",
+      "sha256": "01c9374a55b14b89e45fafe713fc742aa48a5fa86162c6abaf4a33d9f649d243",
+      "domain": "task-conflict"
+    },
+    {
+      "version": "20270129004870",
+      "filename": "20270129004870_staff_month_actions_v1.sql",
+      "sha256": "0e44c58e78cc17edc06db4293436c780a122761095a42b97f33eb4b8086423c9",
+      "domain": "staff-month-actions"
+    },
+    {
+      "version": "20270129004871",
+      "filename": "20270129004871_flight_labels_v1.sql",
+      "sha256": "b7e3b24a91503d872175cbd065d8091ffeb54db72bd8f7d41b5ce2754cb1d587",
+      "domain": "flight-labels"
+    },
+    {
+      "version": "20270129004872",
+      "filename": "20270129004872_dealer_task_pending_v1.sql",
+      "sha256": "536daabe017880bbfa6d6d349910b152b1b7f7328d47c86402c0881671d30769",
+      "domain": "dealer-task-pending"
     }
   ],
   "floorActiveAllowlist": [
@@ -10360,7 +10660,7 @@
     "superseded": 34,
     "neverReplay": 221,
     "legacyUnappliedNotForReplay": 4,
-    "remoteHistoryReceipts": 66,
+    "remoteHistoryReceipts": 68,
     "pendingSources": 3,
     "unresolved": 1,
     "nonVersionedSources": 1
