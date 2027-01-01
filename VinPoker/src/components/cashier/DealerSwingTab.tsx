@@ -312,20 +312,9 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
     () => selectOperationalDealerAttendance(dealers ?? [], activeAssignmentAttendanceIds, nowMs),
     [dealers, activeAssignmentAttendanceIds, nowMs],
   );
-  const tablesById = useMemo(() => {
-    return new Map((tables ?? []).map((table) => [table.id, table]));
-  }, [tables]);
   const { data: breakPool, loading: breakPoolLoading, error: breakPoolError, refetch: refetchBreakPool } =
     useBreakPool(filteredClubIds, freshPoolDealers, swingConfigs ?? []);
 
-  const timelineByTableId = useMemo(() => {
-    const map: Record<string, TableTimeline> = {};
-    for (const a of assignments ?? []) {
-      const table = tablesById.get(a.table_id);
-      map[a.table_id] = resolveTableSwingTiming(a, table, tournaments, swingConfigs, nowMs);
-    }
-    return map;
-  }, [assignments, tablesById, tournaments, swingConfigs, nowMs]);
   const { data: swingMetrics } = useSwingMetrics(filteredClubIds);
   // C2 — read-only swing-engine infra health (lock/lease, pre-announce queue, cron liveness).
   // Degrades gracefully: hidden until the get_dealer_swing_health RPC is applied live.
@@ -594,6 +583,16 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
     }
     return map;
   }, [tables, assignments]);
+
+  // The card and room counters must follow the same live table session.
+  const timelineByTableId = useMemo(() => {
+    const map: Record<string, TableTimeline> = {};
+    for (const table of tables ?? []) {
+      const assignment = tableAssignmentMap[table.id];
+      if (assignment) map[table.id] = resolveTableSwingTiming(assignment, table, tournaments, swingConfigs, nowMs);
+    }
+    return map;
+  }, [tables, tableAssignmentMap, tournaments, swingConfigs, nowMs]);
 
   // ── Room summary KPIs for the operator-panel top strip (UI Phase 4) ──
   // Derived from existing data only — no new query.
