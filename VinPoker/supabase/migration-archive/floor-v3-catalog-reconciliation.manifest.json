@@ -10535,6 +10535,12 @@
       "filename": "20270129004867_work_unread_boundary_v1.sql",
       "sha256": "9cedbc86e67ec9891079242a87d87bde537343f6152088761e63311b27a840c5",
       "domain": "work-unread-boundary"
+    },
+    {
+      "version": "20270129004868",
+      "filename": "20270129004868_booking_conflict_v1.sql",
+      "sha256": "2f77eea2e2955f8a40aac2d9a56f3c016e780fdd0189a48913695aabcc2fc93e",
+      "domain": "booking-conflict"
     }
   ],
   "floorActiveAllowlist": [
