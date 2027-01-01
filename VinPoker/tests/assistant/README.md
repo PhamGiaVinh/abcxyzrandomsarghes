@@ -4920,3 +4920,10 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Lần đầu bài thử kỳ vọng HTTP 403 trong khi chủ FAQ sở hữu cả hai CLB. Đã tách chủ ở fixture HTTP, xác nhận cả hai chủ nhận 403 khi đọc kỳ hoặc phiên bản ngày của CLB kia. Chủ B đọc đúng hai ngày không có đơn. Chủ A vẫn đọc được bản cũ có 2 đăng ký. Dữ liệu period-orders.json là kết quả SQL trước điều chỉnh, 5 đơn.
 - Sau điều chỉnh, duyệt web qua PostgREST được 6 đơn. Trên Chromium 390/820/1440 px, bấm từng liên kết, so đúng mã đơn 01/07/2024 bản 2 (ba đăng ký, một phòng ba đêm) và 02/07 bản 1 (xe, F&B đã hủy). Đối chiếu kho bản chốt trước và sau khi xem. Ảnh vp-owner-route-CdBnQ0, log pth07-http-20270101165119.log. Chạy riêng --owner-period kiểm nhánh hoàn tác sau khi thay fixture, log pth07-rollback-20270101165217.log. Không tăng số mã nghiệm thu. Chưa UAT, chưa thử Auth thật hay triển khai.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-be1382d7d.sha256 gồm 15 tệp, SHA-256 33CEB594095C42660534076B272360C685F1B32BF1AB97B17CFBD153A18348A9.
+
+## VP-AI-07 · 64edac945 · 01/01/2027 · Tổng phân bổ lương cơ bản trong ngày
+
+- Từ RPC assistant_day_base_pay đã có, cộng các giá trị phân bổ nguyên đã xác minh và giữ giờ chờ ở cấp ngày. Không ghi lương, thay RPC hoặc tính lại sổ. Ẩn tổng nếu còn dòng cần đối chiếu, thiếu dữ liệu hoặc sai tổng thời gian hay số tiền.
+- Ca hai dòng lương thiếu tổng trước sửa. Sau sửa 18/18 ca phân bổ và đối chiếu, 16/16 ca thời gian bàn, TypeScript Owner và Vite 1798797405937 (minify=false) đạt. Fixture hai dòng gồm 60.000 đ bàn giải, 30.000 đ bàn ngoài giải và 150.002 đ ngoài bàn.
+- PostgreSQL 17 cục bộ, schema lưu 44958496021 và 250 migration chờ duyệt, PostgREST, Auth và Telegram mô phỏng. --archived-owner-http VINPOKER_TEST_SHORTCUTS=basepay VINPOKER_PG_DIGEST_V2=1. Chromium 390/820/1440 đối chiếu 120.001 đ trong ngày, 30.000 đ của giải, 0 đ bàn ngoài giải, 90.001 đ ngoài bàn, từ chối CLB khác. Chưa thiết bị thật, UAT hoặc production. Giữ kết quả T001–T500 trước đó, không thêm mã.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-64edac945.sha256 gồm 13 tệp, SHA-256 8C0D277C49118DB387FDE91551CAFE78B275FB6CB26DA5D4C0DE48EF269303A2.
