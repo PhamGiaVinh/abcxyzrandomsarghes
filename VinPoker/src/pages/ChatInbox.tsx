@@ -127,6 +127,15 @@ const ScopedChatInbox = () => {
     return () => { flight.mounted = false; };
   }, []);
 
+  // A receptionist may lose access while the mobile browser is suspended.
+  // Discard the whole private snapshot before a new roster can be displayed.
+  const clearBookings = () => {
+    setChats([]);
+    setTournaments({});
+    setClubs({});
+    setProfiles({});
+    setLastMsg({});
+  };
   const {busy,refresh:load} = useInboxReadLane(user?.id ?? null, async signal => {
       const unarchiveRead = { generation: unarchiveFlight.current.generation, safe: !unarchiveFlight.current.busy };
       const { data: cs, error: chatErr } = await supabase
@@ -175,24 +184,21 @@ const ScopedChatInbox = () => {
         setUnarchiveBlocked(false);
         setUnarchiveError(null);
       }
-    }, () => setError(t("chatInbox.loadFail")));
+    }, reason => {
+      if (reason === "offline") clearBookings();
+      setError(t("chatInbox.loadFail"));
+    }, { resumeOnReturn: true, onSuspend: clearBookings });
 
   useEffect(() => {
     if (loading) return;
-    if (!user) return;
+    if (!user?.id) return;
     // Polling instead of Realtime to avoid holding a WebSocket per inbox tab.
     // The actual chat page (BookingChat) keeps its per-chat realtime subscription.
-    const onVis = () => { if (document.visibilityState === "visible" && navigator.onLine) void load(); };
-    const interval = window.setInterval(onVis, 15_000);
-    document.addEventListener("visibilitychange", onVis);
-    window.addEventListener("online", onVis);
-    return () => {
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", onVis);
-      window.removeEventListener("online", onVis);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, user?.id]);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible" && navigator.onLine) void load();
+    }, 15_000);
+    return () => window.clearInterval(interval);
+  }, [loading, user?.id, load]);
 
   const lastMsg = useMemo(() => FEATURES.chatInboxSummary
     ? Object.fromEntries(Object.entries(spaces?.booking ?? {}).map(([id, thread]) => [id, thread.latest]))
@@ -206,7 +212,10 @@ const ScopedChatInbox = () => {
   const [supportAccess,setSupportAccess]=useState<boolean>();
   const [bookingView,chooseBookingView]=useState<'mine'|'reception'|'queue'|undefined>(()=>
     returnTo?.tab==='bookings' ? (returnTo.href.includes('?asReceptionist=')?'reception':'mine') : undefined);
-  const hasReception=FEATURES.bookingSupport && chats.some(row=>row.player_id!==user?.id);
+  // Keep an explicitly selected reception view empty after revocation.
+  // A personal booking must not replace a customer conversation.
+  const hasReception=FEATURES.bookingSupport &&
+    (bookingView==='reception' || chats.some(row=>row.player_id!==user?.id));
   const showQueue=FEATURES.bookingSupport && supportAccess && (!bookingView||bookingView==='queue');
   const showReception=hasReception && (bookingView==='reception' ||
     (!bookingView&&!supportAccess&&!chats.some(row=>row.player_id===user?.id)));

@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 
 /** Read lifecycle only. Inbox owns its data in the keyed actor/session subtree. */
-export function useInboxReadLane<T>(scope:string|null,read:(signal:AbortSignal)=>Promise<T>,publish:(value:T)=>void,failed:()=>void,
+export function useInboxReadLane<T>(scope:string|null,read:(signal:AbortSignal)=>Promise<T>,publish:(value:T)=>void,failed:(reason: "read" | "offline")=>void,
   options?: { resumeOnReturn: boolean; onSuspend?: () => void }){
   const watchConnection = options?.resumeOnReturn ?? false;
   const handlers=useRef({read,publish,failed,options});handlers.current={read,publish,failed,options};
@@ -29,7 +29,7 @@ export function useInboxReadLane<T>(scope:string|null,read:(signal:AbortSignal)=
           const value=await Promise.race([handlers.current.read(request.signal),interrupted]);
           if(active&&!request.signal.aborted)handlers.current.publish(value);
         }catch{
-          if(active&&controller===request)handlers.current.failed();
+          if(active&&controller===request)handlers.current.failed("read");
         }finally{
           clearTimeout(deadline);request.abort();
           if(controller===request)controller=null;
@@ -48,7 +48,7 @@ export function useInboxReadLane<T>(scope:string|null,read:(signal:AbortSignal)=
       controller?.abort();
       controller=null;
       if(disconnected){
-        handlers.current.failed();
+        handlers.current.failed("offline");
         setBusy(false);
       }else{
         handlers.current.options?.onSuspend?.();

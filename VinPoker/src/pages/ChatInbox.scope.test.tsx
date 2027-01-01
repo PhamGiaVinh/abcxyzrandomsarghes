@@ -150,6 +150,13 @@ it('separates the service queue, my bookings and existing reception conversation
     fireEvent.click(screen.getByRole('button',{name:'inboxSpaces.reception'}));
     expect(bookingLinks()).toHaveLength(1);
     expect(bookingLinks()[0]).toHaveAttribute('href','/chat/tour-a?asReceptionist=guest');
+    // Losing the last reception thread must never substitute a personal booking.
+    h.read.mockImplementation(packet);
+    fireEvent(window,new Event('online'));
+    await waitFor(()=>expect(mounted.container.querySelector('a[href*="asReceptionist"]')).toBeNull());
+    expect(bookingLinks()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button',{name:'inboxSpaces.myBookings'}));
+    expect(bookingLinks()[0]).toHaveAttribute('href','/chat/tour-a');
     expect(h.write).not.toHaveBeenCalled();
   }finally{mounted.unmount();Object.assign(FEATURES,flags)}
 });
@@ -462,6 +469,30 @@ it('offers a separate workspace only to an actor with current club access',async
   expect(h.read.mock.calls.filter(([table])=>table==='direct_chats')).toHaveLength(1);
   h.read.mockImplementation(packet);await act(async()=>old.resolve(packet('direct_chats')));
   await waitFor(()=>expect(h.read.mock.calls.filter(([table])=>table==='direct_chats')).toHaveLength(2));
+ });
+ it.each(['pagehide','offline','hidden'])('retires the private booking snapshot on %s until fresh access is confirmed',async event=>{
+  render(view());await screen.findByText('PRIVATE BOOKING');
+  const old=deferred(),next=deferred();
+  h.read.mockImplementation(table=>table==='chat_messages'?old.promise:packet(table));
+  h.read.mockClear();
+  fireEvent(document,new Event('visibilitychange'));
+  await waitFor(()=>expect(h.read).toHaveBeenCalledWith('chat_messages'));
+  const visibility=vi.spyOn(document,'visibilityState','get');
+  if(event==='hidden'){
+   visibility.mockReturnValue('hidden');fireEvent(document,new Event('visibilitychange'));
+  }else fireEvent(window,new Event(event));
+  expect(screen.queryByText('PRIVATE BOOKING')).toBeNull();
+  h.read.mockClear();
+  h.read.mockImplementation(table=>table==='booking_chats'?next.promise:packet(table));
+  visibility.mockReturnValue('visible');
+  if(event==='hidden')fireEvent(document,new Event('visibilitychange'));
+  else fireEvent(window,new Event(event==='offline'?'online':'pageshow'));
+  await waitFor(()=>expect(h.read).toHaveBeenCalledWith('booking_chats'));
+  await act(async()=>next.resolve({data:[],error:null}));
+  await act(async()=>old.resolve(packet('chat_messages')));
+  expect(screen.queryByText('PRIVATE BOOKING')).toBeNull();
+  expect(h.read.mock.calls.filter(([table])=>table==='booking_chats')).toHaveLength(1);
+  expect(h.write).not.toHaveBeenCalled();
  });
  it('does not poll bookings while hidden and refreshes on visible reconnect',async()=>{
   vi.useFakeTimers();render(view());await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
