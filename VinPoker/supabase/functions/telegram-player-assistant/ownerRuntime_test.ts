@@ -1241,12 +1241,64 @@ Deno.test("open flight work is independent of yesterday's registrations and has 
   }
 });
 
+Deno.test("new handoffs cannot borrow prior tickets from either closing state", async () => {
+  // Four existing tickets and five fresh ones. Three old and two fresh remain open.
+  for (const [pending, done, valid] of [[2,2,true],[1,3,true],[3,1,false],[0,4,false]] as const) {
+    const f = fixture("ok", {
+      revision: 7, opened: 5, closed: 4, waiting: 3, assigned: 2, verifiedCases: 0, resolved: 0,
+      queue: { opening: 4, backlog: 5, carried: 3, oldestSeconds: 60, staffRequests: 4,
+        intakeTotal: 7, intakeVerified: 0, intakeStaff: 4, intakeOpen: 2, intakeUnknown: 1,
+        intakeStaffOpen: pending, intakeStaffClosed: done },
+    });
+    f.enable();
+    if (await f.runtime.dispatch() !== "accepted") throw Error("dispatch");
+    const text = f.sends[0];
+    if (text.includes("Yêu cầu mới còn mở đã xác định: ") !== valid ||
+      text.includes("Trạng thái sau chuyển: Chưa đủ dữ liệu") === valid ||
+      !text.includes("Chuyển nhân viên: 4 ") || !text.includes("Còn mở phía AI: 2 ") ||
+      !JSON.stringify(f.buttons).includes("&supportRevision=7&supportGroup=backlog#support-day")) {
+      throw Error("borrowed older tickets " + pending);
+    }
+  }
+});
+
+Deno.test("frozen ticket sources reconcile every mix of old and fresh closing states", () => {
+  // Assign two prior and two new tickets independently to waiting, assigned or closed.
+  for (let scenario = 0; scenario < 81; scenario++) {
+    const states = Array.from({ length: 4 }, (_, i) => Math.floor(scenario / 3 ** i) % 3);
+    const waiting = states.filter(s => s === 0).length;
+    const assigned = states.filter(s => s === 1).length;
+    const closed = states.filter(s => s === 2).length;
+    const carried = states.slice(0, 2).filter(s => s !== 2).length;
+    const freshClosed = states.slice(2).filter(s => s === 2).length;
+    const q = { opening: 2, backlog: waiting + assigned, carried, oldestSeconds: 30 };
+    const text = queueLine(q, 2, closed, waiting, assigned);
+    if (!text.includes("Phiếu mở trong ngày · Còn mở " + (2 - freshClosed) + " · Đã đóng " + freshClosed) ||
+      !text.includes("Đã đóng từ tồn đầu ngày: " + (closed - freshClosed)) ||
+      !queueLine(q, 2, closed + 1, waiting, assigned).includes("Chưa đủ dữ liệu")) {
+      throw Error("incorrect ticket breakdown " + scenario);
+    }
+  }
+});
+
+Deno.test("staff movement separates fresh and carried tickets at the cutoff", () => {
+  const q = {opening:4,backlog:5,carried:3,oldestSeconds:300};
+  const summary = queueLine(q,5,4,3,2);
+  if (!summary.includes("Phiếu mở trong ngày · Còn mở 2 · Đã đóng 3") ||
+    !summary.includes("Đã đóng từ tồn đầu ngày: 1")) throw Error("missing movement");
+  const max = Number.MAX_SAFE_INTEGER;
+  // Rounded sums of max+1 and max+2 compare equal in JavaScript.
+  if (!queueLine({...q,opening:max,backlog:max,carried:max},1,2,max,0).includes("Chưa đủ dữ liệu")) {
+    throw Error("rounded balance");
+  }
+});
+
 Deno.test("new open requests exclude old backlog, unknowns and unproven handoff counts", async () => {
   for (const [pending, done, ok] of [[1, 2, true], [0, 3, true], [null, 3, false],
     [2, 2, false], [3, 0, false], [-1, 4, false]] as const) {
     const { runtime, sends, enable } = fixture("ok", {
       opened: 4, closed: 3, waiting: 1, assigned: 1, verifiedCases: 0, resolved: 0,
-      queue: { opening: 1, backlog: 2, carried: 0, oldestSeconds: 60, staffRequests: 3,
+      queue: { opening: 1, backlog: 2, carried: pending === 0 ? 1 : 0, oldestSeconds: 60, staffRequests: 3,
         intakeTotal: 6, intakeVerified: 0, intakeStaff: 3, intakeOpen: 2, intakeUnknown: 1,
         intakeStaffOpen: pending, intakeStaffClosed: done },
     });

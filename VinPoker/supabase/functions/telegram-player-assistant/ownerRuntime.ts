@@ -158,9 +158,10 @@ export function createOwnerRuntime(
       const hasBundles = bundles != null &&
         [bundles.confirmed, bundles.partial, bundles.review, bundles.expired,
           bundles.cancelled, bundles.undated].every((n) => Number.isSafeInteger(n) && n >= 0);
+      const queue = queueSummary(job.queue, job.opened, job.closed, job.waiting, job.assigned);
       // Never derive rates, costs or drill-downs from more AI cases than confirmed outcomes.
       const intake = validResolutions(job.verifiedCases, job.resolved)
-        ? intakeLines(job.queue, job.verifiedCases, job.opened, job.closed, job.waiting + job.assigned,
+        ? intakeLines(job.queue, job.verifiedCases, job.opened, queue.today,
           job.contacts === 0 && job.answers === 0)
         : [];
       const [verified, ...survey] = resolutionLine(
@@ -279,7 +280,6 @@ export function createOwnerRuntime(
         "Đêm lưu trú đã xác minh: " + count(job.roomNightsUsed),
         "Quỹ phòng đã đặt: " + allotment(),
       ];
-      const queue = queueSummary(job.queue, job.opened, job.closed, job.waiting, job.assigned);
       const backlog = queue.text;
       const rating = ratingSummary(job.csat, job.ratingCount);
       const campaign = campaignSummary(job.privateCampaigns, job.campaignRegistrations, job.orders, job.reentries);
@@ -1112,8 +1112,7 @@ function intakeLines(
   queue: Record<string, number | null> | undefined,
   verifiedCases: number,
   opened: number,
-  closed: number,
-  backlog: number,
+  today: { open: number; closed: number } | undefined,
   noActivity: boolean,
 ): string[] {
   if (!queue) return [];
@@ -1133,8 +1132,10 @@ function intakeLines(
       : [];
   }
   const { intakeStaffOpen: pending, intakeStaffClosed: done } = queue;
+  // Each tracked root has at least one ticket opened this day. A continuation
+  // can keep the request open, but yesterday's tickets cannot cover either count.
   const tracked = valid(pending) && valid(done) && pending + done === staff &&
-    valid(backlog) && pending <= backlog && backlog === queue.backlog && valid(closed) && done <= closed;
+    today !== undefined && pending <= today.open && done <= today.closed;
   const part = (n: number) => n + " (" + percentage(n, total) + ")";
   return [
     "Yêu cầu độc lập qua Telegram: " + total + " · Chốt lúc 06:00",
@@ -1157,7 +1158,7 @@ function queueSummary(
   waiting: number,
   assigned: number,
 ) {
-  const missing = { text: "Tồn phiếu lúc 06:00 · Chưa đủ dữ liệu", count: 0 };
+  const missing = { text: "Tồn phiếu lúc 06:00 · Chưa đủ dữ liệu", count: 0, today: undefined };
   if (!queue) return missing;
   const { opening, backlog, carried, oldestSeconds } = queue;
   const valid = (n: number | null): n is number =>
@@ -1165,22 +1166,25 @@ function queueSummary(
   if (
     !valid(opening) || !valid(backlog) || !valid(carried) ||
     ![opened, closed, waiting, assigned].every(valid) ||
-    backlog !== waiting + assigned || opening + opened !== closed + backlog ||
+    backlog !== waiting + assigned || opening - backlog !== closed - opened ||
     carried > Math.min(opening, backlog) || backlog - carried > opened
   ) return missing;
+  const today = { open: backlog - carried, closed: closed - (opening - carried) };
   const distinct = queue.staffRequests;
   const requests = valid(distinct) && distinct <= opened && !!distinct === !!opened
     ? String(distinct) : "Chưa có dữ liệu";
   const summary = "Yêu cầu riêng biệt trong phiếu mở mới: " + requests +
     "\nTồn đầu ngày: " + opening + " · Còn tồn lúc 06:00: " +
-    backlog + " · Trong đó từ trước ngày báo cáo: " + carried;
-  if (waiting === 0) return { count: backlog, text: summary };
-  if (!valid(oldestSeconds)) return { count: backlog, text: summary + "\nChờ nhận lâu nhất: Chưa có dữ liệu" };
+    backlog + " · Trong đó từ trước ngày báo cáo: " + carried +
+    "\nPhiếu mở trong ngày · Còn mở " + today.open + " · Đã đóng " + today.closed +
+    "\nĐã đóng từ tồn đầu ngày: " + (opening - carried);
+  if (waiting === 0) return { count: backlog, today, text: summary };
+  if (!valid(oldestSeconds)) return { count: backlog, today, text: summary + "\nChờ nhận lâu nhất: Chưa có dữ liệu" };
   const minutes = Math.floor(oldestSeconds / 60);
   const duration = minutes === 0 ? "dưới 1 phút" : minutes < 60
     ? minutes + " phút"
     : Math.floor(minutes / 60) + " giờ " + (minutes % 60) + " phút";
-  return { count: backlog, text: summary + "\nChờ nhận lâu nhất lúc 06:00: " + duration };
+  return { count: backlog, today, text: summary + "\nChờ nhận lâu nhất lúc 06:00: " + duration };
 }
 
 function clubLabel(name: unknown) {
