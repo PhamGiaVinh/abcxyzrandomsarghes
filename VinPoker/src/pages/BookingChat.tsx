@@ -1,7 +1,7 @@
 import { flushSync } from "react-dom";
 import { isThreadShortcut } from "@/lib/threadKeyboard";
 import { bookingImageMatches } from "@/lib/bookingMedia";
-import {bookingDraftKey,threadFrame,useThreadViewport,useThreadDraft} from '@/hooks/useThreadScreen';
+import {bookingDraftKey,threadField,threadFrame,useThreadViewport,useThreadDraft} from '@/hooks/useThreadScreen';
 import {bookingWindow,checkBookingPage,compareBookingRows} from '@/lib/bookingHistory';
 import { isQuiet } from "@/lib/threadSound";
 import { ThreadSound } from "@/components/groups/ThreadSound";
@@ -25,7 +25,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { ArrowLeft, Loader2, Send, X, ImagePlus, ArchiveRestore, ChevronDown } from "lucide-react";
 import { playNotifySound } from "@/lib/notifySound";
@@ -113,7 +112,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
     info.scrollTop = compact ? 0 : info.scrollTop + entries.getBoundingClientRect().top - info.getBoundingClientRect().top - 8;
   }, [compact]);
   const frame=useThreadViewport(!authLoading&&!loading&&!setupError&&!!chat&&!!club&&!!tournament);
-  const replyInput = useRef<HTMLInputElement>(null);
+  const replyInput = useRef<HTMLTextAreaElement>(null);
   const recovery = FEATURES.bookingSendRecovery;
   const [pending, setPending] = useState<DirectTextIntent | null>(null);
   const showRecovery = pending && !sending && !uploading;
@@ -844,7 +843,16 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
         </Button>
         </>}
-        <Input className="h-11 min-w-0 rounded-full text-base" maxLength={recovery ? 2000 : undefined} ref={replyInput} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && isThreadShortcut(e.nativeEvent)) void send(); }}
+        <textarea ref={replyInput} rows={1} className={threadField}
+          maxLength={recovery ? 2000 : undefined} value={text}
+          onChange={e => setText(e.target.value)}
+          onKeyDown={e => {
+            if (e.key !== "Enter" || e.shiftKey) return;
+            if (e.repeat) e.preventDefault();
+            if (!isThreadShortcut(e.nativeEvent)) return;
+            e.preventDefault();
+            void send();
+          }}
           placeholder={chat?.status === "closed" ? t("bookingChat.conversationClosed") : chat.archived_at ? t("bookingChat.archivedNote") : t("bookingChat.typeMsg")}
           disabled={locked || !writable || sending ||uploading} />
         <Button className="size-11 shrink-0 rounded-full p-0" aria-label={t('bookingDesk.send')} onClick={send} disabled={checkingChat || locked || sending ||uploading|| !text.trim() || !writable}>

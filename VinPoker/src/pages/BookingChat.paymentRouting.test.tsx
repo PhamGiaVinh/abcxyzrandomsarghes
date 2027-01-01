@@ -83,6 +83,20 @@ describe('booking retry identity',()=>{
   });
   afterEach(()=>{sessionStorage.clear();Object.assign(FEATURES,{bookingSendRecovery:false});});
   const inserts=()=>h.write.mock.calls.filter(([table,op])=>table==='chat_messages'&&op==='insert').map(row=>row[2]);
+  it('preserves multiline booking requests and sends only on plain Enter', async () => {
+    render(<BookingChat/>);
+    const field = await screen.findByPlaceholderText('bookingChat.typeMsg');
+    fireEvent.change(field, {target: {value: '予約'}});
+    expect(fireEvent.keyDown(field, {key: 'Enter', shiftKey: true})).toBe(true);
+    expect(inserts()).toHaveLength(0);
+    const content = '予約\n19:30';
+    fireEvent.change(field, {target: {value: content}});
+    expect(field).toHaveValue(content);
+    expect(fireEvent.keyDown(field, {key: 'Enter'})).toBe(false);
+    await waitFor(() => expect(inserts()).toHaveLength(1));
+    expect(inserts()[0]).toMatchObject({content});
+  });
+
   it('keeps the draft while choosing IME candidates or holding Enter', async () => {
     render(<BookingChat/>);
     const field=await screen.findByPlaceholderText('bookingChat.typeMsg');
@@ -198,9 +212,9 @@ describe('booking retry identity',()=>{
     h.receipt.mockReturnValueOnce({data:{...receipt,sender_id:h.player}}).mockReturnValue({data:receipt});
     fireEvent.click(await screen.findByText('bookingRetry.check'));
     await screen.findByText('bookingRetry.failed');
-    expect(screen.queryByText('Private request')).toBeNull();
+    expect(screen.queryByText('Private request', { selector: '[data-find-text]' })).toBeNull();
     fireEvent.click(screen.getByText('bookingRetry.check'));
-    await screen.findByText('Private request');
+    await screen.findByText('Private request', { selector: '[data-find-text]' });
     expect(h.receipt).toHaveBeenCalledWith({chat_id:h.chat,sender_id:'owner',id:receipt.id});
     expect(inserts()).toHaveLength(1);expect(sessionStorage.length).toBe(0);
     retry.unmount();
