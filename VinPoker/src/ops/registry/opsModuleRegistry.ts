@@ -1,6 +1,14 @@
 import type { OpsClubCapabilityRow, OpsGlobalCapability } from "@/ops/auth/opsCapabilityContract";
 import { FEATURES } from "@/lib/featureFlags";
 
+// Preserve the selected area across the Ops club picker and document handoff.
+export const OPS_FNB_DESTINATIONS: Readonly<Record<string, string>> = {
+  "/ops/fnb/counter": "/fnb",
+  "/ops/fnb/serve": "/fnb/serve",
+  "/ops/fnb/kitchen": "/fnb/kitchen",
+  "/ops/fnb/admin": "/fnb/admin",
+};
+
 export type OpsRuntimeState = "LIVE" | "READ_ONLY" | "DISABLED" | "BLOCKED";
 
 export type OpsSideEffectClass =

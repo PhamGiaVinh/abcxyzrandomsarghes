@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { moduleDescription, moduleLabel } from "./opsModuleLabels";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { Loader2, Search, ShieldAlert, ShieldX } from "lucide-react";
@@ -12,15 +14,17 @@ import { requiresInvitePasswordSetup } from "@/ops/auth/opsInviteCompletion";
 import type { OpsSuperAdminClub } from "@/ops/auth/opsCapabilityContract";
 import {
   getOpsModule,
+  OPS_FNB_DESTINATIONS,
   type OpsModuleDefinition,
   type OpsModuleId,
 } from "@/ops/registry/opsModuleRegistry";
 import { useOpsWorkspace } from "@/ops/workspace/OpsWorkspaceProvider";
 
 export function OpsRequireSession({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
   const { user, loading } = useOpsAuth();
   const location = useLocation();
-  if (loading) return <OpsLoading label="Đang kiểm tra phiên Ops…" />;
+  if (loading) return <OpsLoading label={t("opsAccess.checking")} />;
   if (!user) {
     return (
       <Navigate
@@ -37,14 +41,15 @@ export function OpsRequireSession({ children }: { children: ReactNode }) {
 }
 
 export function OpsEntryResolver() {
+  const { t } = useTranslation();
   const capabilities = useOpsCapabilities();
-  if (capabilities.loading) return <OpsLoading label="Đang tải quyền vận hành…" />;
+  if (capabilities.loading) return <OpsLoading label={t("opsEntry.access")} />;
   if (capabilities.scopeError) return <OpsAccessDenied message={capabilities.scopeError} />;
   const destination = resolveOpsEntry({
     availableModuleRoutes: capabilities.availableModules.map((module) => module.route),
   });
   if (destination === "access-denied") {
-    return <OpsAccessDenied message="Tài khoản này chưa được cấp quyền vận hành CLB." />;
+    return <OpsAccessDenied message={t("opsEntry.none")} />;
   }
   return <Navigate to={destination} replace />;
 }
@@ -56,18 +61,18 @@ export function OpsModuleGate({
   capability: OpsModuleId;
   children?: ReactNode;
 }) {
+  const { t } = useTranslation();
   const capabilities = useOpsCapabilities();
-  const workspace = useOpsWorkspace();
   const [params] = useSearchParams();
   const clubId = params.get("club");
   const location = useLocation();
   const module = getOpsModule(capability);
   const allowedClubIds = capabilities.moduleClubIds(capability);
 
-  if (capabilities.loading) return <OpsLoading label="Đang tải quyền vận hành…" />;
+  if (capabilities.loading) return <OpsLoading label={t("opsEntry.access")} />;
   if (capabilities.scopeError) return <OpsAccessDenied message={capabilities.scopeError} />;
   if (!capabilities.availableModules.some((available) => available.id === module.id)) {
-    return <OpsAccessDenied message={`Tài khoản chưa có quyền mở ${module.title}.`} />;
+    return <OpsAccessDenied message={t("opsEntry.cannotOpen", { name: moduleLabel(t, module) })} />;
   }
 
   if (module.defaultState === "BLOCKED" || module.defaultState === "DISABLED") {
@@ -76,17 +81,16 @@ export function OpsModuleGate({
 
   // Cross the document boundary only after this module and club are verified.
   // Never import the player auth/client into Ops or carry a stale tournament/tab.
-  if (module.id === "fnb" && params.getAll("club").length > 1) {
-    return <OpsClubPicker module={module} clubIds={allowedClubIds} />;
+  const ambiguousClub = params.getAll("club").length > 1 || clubId === "";
+  const unavailableClub = clubId && !capabilities.isSuperAdmin && !allowedClubIds.includes(clubId);
+  if (module.id === "fnb" && (ambiguousClub || unavailableClub)) {
+    if (!capabilities.isSuperAdmin && !allowedClubIds.length) {
+      return <OpsAccessDenied message={t("opsEntry.wrong")} />;
+    }
+    return <OpsClubPicker module={module} clubIds={allowedClubIds} reselect />;
   }
-  const fnbRoutes: Record<string, string> = {
-    "/ops/fnb/counter": "/fnb",
-    "/ops/fnb/serve": "/fnb/serve",
-    "/ops/fnb/kitchen": "/fnb/kitchen",
-    "/ops/fnb/admin": "/fnb/admin",
-  };
   const operationalRoute = module.id === "fnb" && clubId
-    ? (fnbRoutes[location.pathname] ?? module.operationalRoute) + "?club=" + encodeURIComponent(clubId)
+    ? (OPS_FNB_DESTINATIONS[location.pathname] ?? module.operationalRoute) + "?club=" + encodeURIComponent(clubId)
     : module.id === "marketing" && location.pathname === module.route && clubId
     ? module.operationalRoute + "?club=" + encodeURIComponent(clubId)
     : location.pathname === module.route ? module.operationalRoute : undefined;
@@ -106,17 +110,18 @@ export function OpsModuleGate({
 
   if (allowedClubIds.includes(clubId)) return <>{content}</>;
   if (!capabilities.isSuperAdmin) {
-    return <OpsAccessDenied message="CLB trên đường dẫn không thuộc phạm vi quyền của module này." />;
+    return <OpsAccessDenied message={t("opsEntry.wrong")} />;
   }
 
   return (
-    <SuperAdminClubGate clubId={clubId}>
+    <SuperAdminClubGate key={clubId} clubId={clubId}>
       {content}
     </SuperAdminClubGate>
   );
 }
 
 function SuperAdminClubGate({ clubId, children }: { clubId: string; children: ReactNode }) {
+  const { t } = useTranslation();
   const capabilities = useOpsCapabilities();
   const workspace = useOpsWorkspace();
   const cached = workspace.verifiedSuperAdminClubs.get(clubId);
@@ -144,34 +149,38 @@ function SuperAdminClubGate({ clubId, children }: { clubId: string; children: Re
     return () => { active = false; };
   }, [cached, capabilities, clubId, workspace]);
 
-  if (state === "loading") return <OpsLoading label="Đang xác minh CLB…" />;
+  if (state === "loading") return <OpsLoading label={t("opsEntry.checking")} />;
   if (state === "denied") {
-    return <OpsAccessDenied message="Không xác minh được CLB cho super-admin. Không tải dữ liệu module." />;
+    return <OpsAccessDenied message={t("opsEntry.failed")} />;
   }
   return <>{children}</>;
 }
 
-export function OpsClubPicker({ module, clubIds }: { module: OpsModuleDefinition; clubIds: string[] }) {
+export function OpsClubPicker({ module, clubIds, reselect = false }: { module: OpsModuleDefinition; clubIds: string[]; reselect?: boolean }) {
+  const { t } = useTranslation();
   const capabilities = useOpsCapabilities();
   const workspace = useOpsWorkspace();
+  const { pathname } = useLocation();
+  const area = module.id === "fnb" && OPS_FNB_DESTINATIONS[pathname] ? pathname.split("/").pop() : null;
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<OpsSuperAdminClub[]>([]);
+  const [results, setResults] = useState<OpsSuperAdminClub[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
   const directClubs = useMemo(() => clubIds.map((id) => ({
     club_id: id,
-    club_name: capabilities.clubs.find((club) => club.id === id)?.name ?? `CLB ${maskId(id)}`,
-  })), [capabilities.clubs, clubIds]);
-  const choices = capabilities.isSuperAdmin ? results : directClubs;
+    club_name: capabilities.clubs.find((club) => club.id === id)?.name ?? t("opsEntry.club", { id: maskId(id) }),
+  })), [capabilities.clubs, clubIds, t]);
+  const choices = capabilities.isSuperAdmin ? results ?? [] : directClubs;
 
   const search = async () => {
+    if (busy) return;
+    setResults(null);
     setBusy(true);
-    setError(null);
+    setError(false);
     try {
       setResults(await capabilities.searchSuperAdminClubs({ search: query, limit: 30 }));
     } catch {
-      setResults([]);
-      setError("Không tìm được CLB. Không có module nào được tải.");
+      setError(true);
     } finally {
       setBusy(false);
     }
@@ -179,36 +188,47 @@ export function OpsClubPicker({ module, clubIds }: { module: OpsModuleDefinition
 
   return (
     <section className="mx-auto w-full max-w-3xl py-6">
-      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">Chọn phạm vi server</p>
-      <h1 className="mt-2 text-2xl font-semibold text-white">{module.title}</h1>
-      <p className="mt-2 text-sm leading-6 text-[#91a49b]">Chọn đúng CLB trước khi tải công việc.</p>
+      <p className="text-sm font-medium text-[var(--ops-neon)]">{t("opsEntry.picker")}</p>
+      <h1 className="mt-1 text-2xl font-semibold text-[var(--ops-text)]">
+        {area ? t("fnbVenue." + area) : moduleLabel(t, module)}
+      </h1>
+      <p role={reselect ? "alert" : undefined} className="mt-2 text-sm leading-6 text-[var(--ops-muted)]">
+        {t(reselect ? "opsEntry.reselect" : "opsEntry.pickHint")}
+      </p>
       {capabilities.isSuperAdmin && (
-        <div className="mt-5 flex gap-2">
+        <form role="search" className="mt-5 flex gap-2" onSubmit={event => { event.preventDefault(); void search(); }}>
           <Input
+            type="search"
+            aria-label={t("opsEntry.searchLabel")}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Tìm tên CLB hoặc dán ID chính xác"
-            className="min-h-11 border-white/10 bg-white/5"
+            readOnly={busy}
+            onChange={event => { setQuery(event.target.value); setResults(null); setError(false); }}
+            placeholder={t("opsEntry.searchHint")}
+            className="min-h-11 min-w-0 border-[var(--ops-line-strong)] bg-[var(--ops-bg)] text-base text-[var(--ops-text)]"
           />
-          <Button className="min-h-11" disabled={busy} onClick={() => void search()}>
-            <Search className="mr-2 h-4 w-4" /> Tìm
+          <Button type="submit" className="min-h-11 shrink-0" disabled={busy}>
+            {busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" /> : <Search className="h-4 w-4" />}
+            {t("opsEntry.search")}
           </Button>
-        </div>
+        </form>
       )}
-      {error && <p className="mt-3 text-sm text-rose-300">{error}</p>}
+      {error && <p role="alert" className="mt-3 text-sm text-rose-200">{t("opsEntry.searchError")}</p>}
+      {capabilities.isSuperAdmin && results?.length === 0 && (
+        <p role="status" className="mt-3 text-sm text-[var(--ops-muted)]">{t("opsEntry.empty")}</p>
+      )}
       <div className="mt-5 grid gap-2 sm:grid-cols-2">
         {choices.map((club) => (
           <button
             key={club.club_id}
             type="button"
-            className="min-h-14 rounded-2xl border border-white/10 bg-white/[0.035] px-4 text-left text-sm text-white transition hover:border-emerald-300/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+            className="min-h-16 min-w-0 rounded-xl border border-[var(--ops-line-strong)] bg-[var(--ops-surface)] px-4 py-3 text-left text-sm text-[var(--ops-text)] hover:bg-[var(--ops-surface-hi)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ops-neon)]"
             onClick={() => {
               if (capabilities.isSuperAdmin) workspace.rememberVerifiedSuperAdminClub(club);
               void workspace.selectWorkspace(module, club.club_id);
             }}
           >
-            <span className="font-medium">{club.club_name}</span>
-            <span className="mt-1 block text-xs text-[#91a49b]">{maskId(club.club_id)}</span>
+            <span className="font-semibold [overflow-wrap:anywhere]">{club.club_name}</span>
+            <span className="mt-1 block text-xs text-[var(--ops-muted)]">{maskId(club.club_id)}</span>
           </button>
         ))}
       </div>
@@ -217,26 +237,27 @@ export function OpsClubPicker({ module, clubIds }: { module: OpsModuleDefinition
 }
 
 export function OpsModuleStatus({ module }: { module: OpsModuleDefinition }) {
+  const { t } = useTranslation();
   const locked = module.defaultState === "BLOCKED" || module.defaultState === "DISABLED";
   return (
     <section className="mx-auto w-full max-w-3xl py-8">
-      <div className="rounded-3xl border border-white/10 bg-[#08110d] p-6 sm:p-8">
-        <ShieldAlert className={locked ? "h-7 w-7 text-amber-300" : "h-7 w-7 text-emerald-300"} />
+      <div className="rounded-3xl border border-white/10 bg-[var(--ops-surface)] p-6 sm:p-8">
+        <ShieldAlert className={locked ? "h-7 w-7 text-amber-300" : "h-7 w-7 text-[var(--ops-neon)]"} />
         <div className="mt-5 flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold text-white">{module.title}</h1>
+          <h1 className="text-2xl font-semibold text-white">{moduleLabel(t, module)}</h1>
           <span className="rounded-full border border-white/10 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-[#c9d8d0]">
-            {module.defaultState}
+            {t("opsEntry." + module.defaultState)}
           </span>
         </div>
-        <p className="mt-3 text-sm leading-6 text-[#91a49b]">{module.description}</p>
+        <p className="mt-3 text-sm leading-6 text-[var(--ops-muted)]">{moduleDescription(t, module)}</p>
         {module.disabledReasonCode && (
           <p className="mt-4 rounded-xl bg-amber-300/8 px-3 py-2 text-xs text-amber-200">
             {module.disabledReasonCode}
           </p>
         )}
         {!locked && (
-          <p className="mt-4 text-xs text-[#91a49b]">
-            Workspace đọc sẽ được nối ở PR module riêng; màn này không mount data hook hoặc write control.
+          <p className="mt-4 text-xs text-[var(--ops-muted)]">
+            {t("opsEntry.notReady")}
           </p>
         )}
       </div>
@@ -245,14 +266,15 @@ export function OpsModuleStatus({ module }: { module: OpsModuleDefinition }) {
 }
 
 export function OpsAccessDenied({ message }: { message: string }) {
+  const { t } = useTranslation();
   return (
     <main className="flex min-h-[70dvh] items-center justify-center px-4 text-white">
-      <div className="w-full max-w-md rounded-3xl border border-rose-300/15 bg-[#0d1512] p-6 text-center">
+      <div className="w-full max-w-md rounded-3xl border border-rose-300/15 bg-[var(--ops-surface)] p-6 text-center">
         <ShieldX className="mx-auto h-8 w-8 text-rose-300" />
-        <h1 className="mt-4 text-xl font-semibold">Không có quyền vận hành</h1>
+        <h1 className="mt-4 text-xl font-semibold">{t("opsEntry.denied")}</h1>
         <p className="mt-2 text-sm leading-6 text-zinc-400">{message}</p>
         <Button asChild variant="outline" className="mt-5 min-h-11 w-full">
-          <a href="/">Về ứng dụng chính</a>
+          <a href="/">{t("opsEntry.home")}</a>
         </Button>
       </div>
     </main>
@@ -262,7 +284,7 @@ export function OpsAccessDenied({ message }: { message: string }) {
 export function OpsLoading({ label }: { label: string }) {
   return (
     <main className="flex min-h-[70dvh] items-center justify-center text-zinc-300">
-      <Loader2 className="mr-3 h-5 w-5 animate-spin text-emerald-300" />
+      <Loader2 className="mr-3 h-5 w-5 motion-safe:animate-spin text-[var(--ops-neon)]" />
       {label}
     </main>
   );

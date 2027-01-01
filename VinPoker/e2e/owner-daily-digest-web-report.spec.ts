@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vinpoker.lang", "vi"));
+});
+
 const clubA = "10000000-0000-4000-8000-000000000001";
 const clubB = "10000000-0000-4000-8000-000000000002";
 const userId = "00000000-0000-4000-8000-000000000009";
@@ -70,9 +74,9 @@ test("Owner opens Báo cáo ngày, switches clubs, refreshes and never writes", 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/ops/select-module");
 
-  const digestRow = page.getByRole("heading", { name: "Báo cáo ngày" }).locator("xpath=../../..");
-  await expect(digestRow.getByText("Chỉ đọc")).toBeVisible();
-  await digestRow.getByRole("button", { name: "Mở" }).click();
+  const digestRow = page.getByRole("button", { name: "Mở Báo cáo ngày", exact: true });
+  await expect(digestRow).toHaveAccessibleDescription(/Xem dữ liệu/u);
+  await digestRow.click();
   await page.getByRole("button", { name: /TEST_CLUB_A/u }).click();
 
   await expect(page.getByRole("heading", { name: "Một ngày vận hành, nhìn trong 60 giây" })).toBeVisible();
