@@ -785,6 +785,20 @@ it('closes the booking on read denial and rechecks access before restoring a fre
   expect(await screen.findByRole('textbox')).toHaveValue('');
 });
 
+it('keeps the history cursor when an older booking is replayed',async()=>{
+  h.personal=true;
+  const row=(n:number)=>({chat_id:h.chat,id:'b1150000-0000-4000-8000-'+String(n).padStart(12,'0'),
+    created_at:'2026-10-18T00:00:00Z',kind:'text',sender_id:h.player,content:'Booking row '+n});
+  h.history.mockImplementation(({cursor})=>({data:cursor?[row(61)]:Array.from({length:61},(_,i)=>row(121-i))}));
+  render(<BookingChat/>);
+  await screen.findByText('Booking row 62');
+  act(()=>h.insert({new:row(1)}));
+  fireEvent.click(screen.getByRole('button',{name:'bookingSupport.older'}));
+  await screen.findByText('Booking row 61');
+  expect(h.history.mock.calls.find(([f])=>f.cursor)?.[0].cursor).toContain(row(62).id);
+  expect(screen.queryByText('Booking row 1')).toBeNull();
+});
+
 it.each(['delayed','older','both','queued-scroll'] as const)('anchors the actual visible booking row on %s arrivals',async mode=>{
   h.personal=true;
   const row=(n:number)=>({chat_id:h.chat,id:'b1150000-0000-4000-8000-'+String(n).padStart(12,'0'),

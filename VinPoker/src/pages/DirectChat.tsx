@@ -8,7 +8,7 @@ import type { TablesInsert } from "@/integrations/supabase/types";
 import { useThreadReply, replyFields } from "@/components/groups/ThreadReply";
 import { ThreadFind } from "@/components/groups/ThreadFind";
 import { useThreadScreen, threadFrame, threadHeader, threadField, threadSend } from "@/hooks/useThreadScreen";
-import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
@@ -96,7 +96,7 @@ const DirectChatScope = () => {
   const reply = useThreadReply(msgs, replyInput, scrollRef, uploading || sending || !!pendingSend, pendingSend?.replyTo, { ...draftReply, paging: historyPaging });
   const [unseen,setUnseen]=useState(false);
   const pageFlight=useRef<AbortController|null>(null);
-  const anchor=useRef<{row:HTMLElement;offset:number}|null>(null);
+  const anchor=useRef<{row:HTMLElement;offset:number;scrollTop:number}|null>(null);
   const lastDisplayed=useRef<string>();
   const checkpoint=useRef<string>();
   const retrySync=useRef<() => void>();
@@ -104,6 +104,26 @@ const DirectChatScope = () => {
   const syncing = useRef(false);
   const [sync,setSync]=useState<"ready"|"loading"|"failed">("ready");
   const follow=useRef(true);
+  // Only a page read can advance the cursor. A replay may predate the entire loaded window.
+  const historyStart=useRef<Message>();
+  const committed=useRef(msgs);
+  const rememberReader=useCallback(()=>{
+    const el=scrollRef.current;
+    if(!el)return;
+    const top=el.getBoundingClientRect().top;
+    const row=Array.from(el.querySelectorAll<HTMLElement>("[data-find-id]")).find(item=>item.getBoundingClientRect().bottom>top);
+    if(row)anchor.current={row,scrollTop:el.scrollTop,offset:row.getBoundingClientRect().top-top};
+  },[]);
+  const receive=useCallback((rows:Message[])=>{
+    const start=historyStart.current;
+    const batch=start?rows.filter(row=>messageOrder(row,start)>=0):rows;
+    if(!batch.length)return;
+    const last=committed.current.at(-1);
+    if(!follow.current && last && batch.some(row=>messageOrder(row,last)<0 && !committed.current.some(m=>m.id===row.id))){
+      rememberReader();
+    }
+    setMsgs(prev=>mergePage(prev,batch));
+  },[rememberReader]);
   const current=useRef(true);
   useEffect(()=>{current.current=true;return()=>{current.current=false;pageFlight.current?.abort();};},[]);
   const userId=user?.id;
@@ -196,6 +216,7 @@ const DirectChatScope = () => {
       jumpToBoundary.current=!!entry;
       setBoundary(entry);
       setChatId(existing.id);
+      historyStart.current=batch.length>PAGE?newest.at(-1):undefined;
       setMore(batch.length>PAGE);
       setMsgs(newest.reverse());
       setBusy(false);
@@ -282,7 +303,7 @@ const DirectChatScope = () => {
         }
         if (recovered.length) {
           checkpoint.current = recovered[0].created_at;
-          setMsgs(previous => mergePage(previous, recovered));
+          receive(recovered);
         }
         retryDelay = 15_000;
         setSync("ready");
@@ -321,7 +342,7 @@ const DirectChatScope = () => {
         { event: "INSERT", schema: "public", table: "direct_messages", filter: `chat_id=eq.${chatId}` },
         payload => {
           const incoming = payload.new as Message;
-          if (active && accepts(incoming)) setMsgs(prev => mergePage(prev, [incoming]));
+          if (active && accepts(incoming)) receive([incoming]);
         })
       .subscribe(status => {
         if (!active) return;
@@ -353,11 +374,11 @@ const DirectChatScope = () => {
       window.removeEventListener("online", online);
       void supabase.removeChannel(ch);
     };
-  }, [chatId, userId, otherId]);
+  }, [chatId, userId, otherId, receive]);
 
   const earlierUnread=!!(more&&boundary&&!msgs.some(m=>m.id===boundary));
   const loadOlder=async(seek=false)=>{
-    const first=msgs[0];
+    const first=historyStart.current;
     if(!first||!chatId||pageFlight.current||!more)return;
     const controller=new AbortController();
     pageFlight.current=controller;
@@ -368,12 +389,8 @@ const DirectChatScope = () => {
       if(controller.signal.aborted)return;
       const rows=data.slice(0,PAGE).reverse();
       jumpToBoundary.current=seek&&rows.length>0;
-      const el=scrollRef.current;
-      if(el){
-        const top=el.getBoundingClientRect().top;
-        const row=Array.from(el.querySelectorAll<HTMLElement>("[data-find-id]")).find(item=>item.getBoundingClientRect().bottom>top);
-        if(row)anchor.current={row,offset:row.getBoundingClientRect().top-top};
-      }
+      rememberReader();
+      historyStart.current=data.length>PAGE?rows[0]:undefined;
       setMore(data.length>PAGE);
       setMsgs(prev=>{
         const ids=new Set(prev.map(row=>row.id));
@@ -407,6 +424,7 @@ const DirectChatScope = () => {
     setUnseen(false);
   };
   useLayoutEffect(()=>{
+    committed.current=msgs;
     const el=scrollRef.current;
     if(!el)return;
     const before=anchor.current;
@@ -422,13 +440,11 @@ const DirectChatScope = () => {
         return;
       }
     }
-    if(before && el.contains(before.row)){
+    if(before && before.scrollTop===el.scrollTop && el.contains(before.row)){
       el.scrollTop+=before.row.getBoundingClientRect().top-el.getBoundingClientRect().top-before.offset;
     }
-    if(changed){
-      if(follow.current&&!before)jumpToLatest();
-      else setUnseen(true);
-    }
+    if(follow.current&&!before)jumpToLatest();
+    else if(changed)setUnseen(true);
   },[msgs,busy,userId,latest,boundary,earlierUnread]);
 
   useEffect(()=>{
@@ -471,7 +487,7 @@ const DirectChatScope = () => {
     settleDirectTextIntent(sessionStorage,intent);
     reply.clear();
     setPendingSend(null);setPendingState('unknown');setSendError(null);
-    setMsgs(previous=>mergePage(previous,[receipt]));
+    receive([receipt]);
     const draft=draftRef.current.trim();
     if(intent.kind!=='image'&&await directTextHash(draft)===intent.contentHash&&current.current)setText('');
     return true;

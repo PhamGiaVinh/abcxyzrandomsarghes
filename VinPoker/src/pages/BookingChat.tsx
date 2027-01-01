@@ -222,6 +222,8 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   };
 
   const lastPage=useRef<Message>();
+  // Keep the history cursor independent of live inserts and delivery receipts.
+  const historyStart=useRef<Message>();
   const readMessages = async (chatId: string, signal: AbortSignal, before?: Message) => {
     const source = supabase.from("chat_messages").select("*").eq("chat_id",chatId);
     if (before) {
@@ -241,6 +243,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
       const older = checkBookingPage(msgs.slice(0,60).reverse(),before);
       if(!before)lastPage.current=older.at(-1);
       if (before) rememberReader(true);
+      historyStart.current=msgs.length>60?older[0]:undefined;
       setMore(msgs.length>60);
       setMessages(current=>{
         const ids=new Set(older.map(m=>m.id));
@@ -358,13 +361,17 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
         if(!batch||!current())return;
         const {rows}=batch;
         if(previous&&!rows.some(row=>row.id===previous.id))throw new Error('booking_missing_history');
-        if(!previous)setMore(batch.more);
+        if(!previous){
+          historyStart.current=batch.more?rows[0]:undefined;
+          setMore(batch.more);
+        }
         setRestoring(false);
         lastPage.current=rows.at(-1);
         rememberReader();
+        const start=historyStart.current;
         setMessages(existing=>{
           const ids=new Set(existing.map(m=>m.id));
-          const incoming=rows.filter(m=>!ids.has(m.id));
+          const incoming=rows.filter(m=>!ids.has(m.id)&&(!start||compareBookingRows(m,start)>=0));
           return incoming.length?[...existing,...incoming].sort(compareBookingRows):existing;
         });
       }catch{
@@ -408,6 +415,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
         (payload) => {
           if(!alive||!mounted.current||payload.new.chat_id!==chat.id)return;
           const message=payload.new as Message;
+          if(historyStart.current && compareBookingRows(message,historyStart.current)<0)return;
           rememberReader();
           setMessages(prev => prev.some(row=>row.id===message.id)?prev:[...prev,message].sort(compareBookingRows));
           // Play sound + mark read for messages from the other party
@@ -452,13 +460,14 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   }, [chat?.id,setupError,loading]);
 
   const loadOlder = async () => {
-    if (!chat || !messages[0] || pagingRef.current) return;
+    const before=historyStart.current;
+    if (!chat || !before || pagingRef.current) return;
     pagingRef.current=true;
     setPage("busy");
     const controller=new AbortController();
     const timer=window.setTimeout(()=>controller.abort(),15000);
     try {
-      await loadMessages(chat.id,controller.signal,messages[0]);
+      await loadMessages(chat.id,controller.signal,before);
       if(mounted.current)setPage(controller.signal.aborted?"failed":"idle");
     } catch {
       if(mounted.current)setPage("failed");
