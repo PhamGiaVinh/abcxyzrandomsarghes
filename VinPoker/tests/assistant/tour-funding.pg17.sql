@@ -32,11 +32,33 @@ BEGIN
  IF (public.assistant_tour_funding(a,d,1,tour) @> '{"subsidy":0}') IS NOT TRUE THEN RAISE EXCEPTION 'negative subsidy'; END IF;
  UPDATE public.tournaments SET guarantee_amount=450000 WHERE club_id=a AND id=tour;
  result:=public.assistant_tour_funding(a,d,1,tour);
- IF (result @> '{"guarantee":450000,"subsidy":50000}') IS NOT TRUE OR jsonb_array_length(result->'receipts')<>4
+ IF (result @> '{"guarantee":450000,"subsidy":50000}') IS NOT TRUE OR jsonb_array_length(result->'receipts')<>5
    OR result-'asOf' IS DISTINCT FROM public.assistant_tour_funding(a,d,1,tour)-'asOf'
    OR EXISTS(SELECT FROM public.cashier_buyin_movements x WHERE x.club_id=a AND x.tournament_id=tour
       AND NOT (result->'receipts' @> jsonb_build_array(jsonb_build_object('id',x.registration_id,'movements',jsonb_build_array(x.id)))))
  THEN RAISE EXCEPTION 'funding mismatch'; END IF;
+ IF result->>'refundedBuys' IS DISTINCT FROM '1'
+   OR NOT EXISTS(SELECT FROM jsonb_array_elements(result->'receipts') x
+     WHERE x->>'refunded'='true' AND jsonb_array_length(x->'movements')=3)
+ THEN RAISE EXCEPTION 'split refund missing'; END IF;
+ DECLARE invalid text; ref uuid; held jsonb;
+ BEGIN
+   SELECT f.id INTO STRICT ref FROM public.cashier_refund_requests f JOIN public.tournament_registrations r
+     ON r.id=f.registration_id WHERE f.club_id=a AND f.tournament_id=tour AND r.reference_code='TESTFUNDREF';
+   FOREACH invalid IN ARRAY ARRAY['missing','late','early','actor','pending'] LOOP
+     BEGIN
+       UPDATE public.cashier_refund_requests SET
+         paid_at=CASE invalid WHEN 'missing' THEN NULL WHEN 'late' THEN clock_timestamp()+interval '1 day'
+           WHEN 'early' THEN requested_at-interval '1 second' ELSE paid_at END,
+         paid_by=CASE WHEN invalid='actor' THEN NULL ELSE paid_by END,
+         status=CASE WHEN invalid='pending' THEN 'requested' ELSE status END WHERE id=ref;
+       held:=public.assistant_tour_funding(a,d,1,tour);
+       IF held->>'state' IS DISTINCT FROM 'review' OR held ?| ARRAY['subsidy','playerFunded','receipts','rake','collected']
+       THEN RAISE EXCEPTION 'unproven refund % exposed a result',invalid; END IF;
+       RAISE SQLSTATE 'Z0005';
+     EXCEPTION WHEN SQLSTATE 'Z0005' THEN NULL; END;
+   END LOOP;
+ END;
  BEGIN
    INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,shift_id,
      direction,method,purpose,amount,applied_amount,actor_id,idempotency_key)

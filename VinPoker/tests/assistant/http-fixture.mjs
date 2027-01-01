@@ -400,12 +400,12 @@ export async function httpFixture(
           // has two accepted replies, another misses cutoff and B shares a chat.
           const prize=archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="prize";
           const multi=archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="multi";
-          const supportDay = archivedOwner ? sql((multi?"SET vinpoker.test_prize='multi';\n":prize?"SET vinpoker.test_prize='on';\n":"")+String.raw`\i tests/assistant/support-accepted.pg17.sql`).trim() : null;
+          const supportDay = archivedOwner ? sql((multi?"SET vinpoker.test_prize='multi';\n":prize?"SET vinpoker.test_prize='on';\n":process.env.VINPOKER_TEST_SHORTCUTS==="basepay"?"SET vinpoker.test_refund='on';\n":"")+String.raw`\i tests/assistant/support-accepted.pg17.sql`).trim() : null;
           if (archivedOwner && !/^\d{4}-\d\d-\d\d$/.test(supportDay)) throw Error("missing support day");
           if(archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="basepay"){
             sql(String.raw`\i tests/assistant/base-pay.pg17.sql`);
             sql(String.raw`\i tests/assistant/tour-funding.pg17.sql`);
-            console.log("PASS native funding, missing/covered/short GTD, Cashier drift, ACL and replay");
+            console.log("PASS split refund and five invalid refund states, missing/covered/short GTD, Cashier drift, ACL and replay");
             console.log("PASS base salary, day cutoff, rounding, assignment, idle, hours drift and replay");
           }
           const multiProof=multi ? JSON.parse(sql(String.raw`\i tests/assistant/multi-prize.pg17.sql`)) : null;
@@ -481,7 +481,8 @@ export async function httpFixture(
                   payload.p_revision!==1 || !feeReceipts?.length || payload.p_tour!==feeReceipts[0].tour)
                   throw Error("unexpected wage decision scope");
               } else if (archivedOwner && ["assistant_tour_funding","assistant_tour_expense_groups","assistant_tour_table_hours","assistant_tour_prior_expense","assistant_tour_expense_chain"].includes(method)) {
-                if (!feeReceipts?.length || payload.p_tour!==feeReceipts[0].tour) throw Error("unexpected expense scope");
+                if (!feeReceipts?.length || (payload.p_tour!==feeReceipts[0].tour &&
+                  !(multi && method==="assistant_tour_funding" && payload.p_tour===feeReceipts[1].tour))) throw Error("unexpected expense scope");
               } else if (archivedOwner && method==="get_tour_revenue_buy_close_v1") {
                 if (!feeReceipts?.length || payload.p_tournament_id!==feeReceipts[0].tour) throw Error("unexpected tour scope");
               } else if (!["assistant_support_version","assistant_sla_queue",...(approvals?["assistant_approval_inbox"]:[]),...(archivedOwner?["assistant_work_report","assistant_day_base_pay","assistant_bot_fees","assistant_inbox","cashier_club_ids","assistant_owner_period","list_owner_daily_digest_clubs","get_latest_owner_daily_digest_artifact","assistant_owner_digest_v2","assistant_owner_payout_sources","assistant_owner_payroll_sources","assistant_owner_operating_sources","assistant_effort_receipt"]:[])].includes(method)) throw Error("unexpected RPC");

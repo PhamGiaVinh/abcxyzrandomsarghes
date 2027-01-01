@@ -62,7 +62,9 @@ BEGIN
    PERFORM pg_temp.seed_owner_responses(a,link,extra_link,hi);
    INSERT INTO public.cashier_till_shifts(id,club_id,opening_cash,opened_by,opened_at,closed_by,
      closed_at,counted_cash,expected_cash,variance_cash)
-     VALUES(till,a,0,owner_a,hi-interval '26 hours',owner_a,hi-interval '1 hour',468000,468000,0);
+     VALUES(till,a,0,owner_a,hi-interval '26 hours',owner_a,hi-interval '1 hour',
+       CASE WHEN current_setting('vinpoker.test_refund',true)='on' THEN 568000 ELSE 468000 END,
+       CASE WHEN current_setting('vinpoker.test_refund',true)='on' THEN 568000 ELSE 468000 END,0);
    FOR n IN 0..3 LOOP
      target_tour:=CASE WHEN n=1 AND second_flight IS NOT NULL THEN second_flight ELSE tour END;
      reg:=gen_random_uuid();
@@ -87,6 +89,24 @@ BEGIN
        direction,method,purpose,amount,applied_amount,actor_id,idempotency_key,created_at)
      VALUES(a,target_tour,reg,till,'in','cash','buyin',117000,117000,owner_a,'TESTFEE'||n,stamp+interval '2 minutes');
    END LOOP;
+   IF current_setting('vinpoker.test_refund',true)='on' THEN
+     -- A fifth, fully refunded registration before the native close, split cash/bank.
+     DECLARE refund uuid:=gen_random_uuid(); back uuid:=gen_random_uuid();
+       bought timestamptz:=hi-interval '25 hours 45 minutes'; returned timestamptz:=bought+interval '1 hour';
+     BEGIN
+       INSERT INTO public.tournament_registrations(id,tournament_id,club_id,player_id,buy_in,total_pay,
+         reference_code,status,created_at,committed_at,cashier_paid_at,price_snapshot)
+       VALUES(back,tour,a,manual,100000,117000,'TESTFUNDREF','cancelled',bought,bought,bought,price);
+       INSERT INTO public.cashier_refund_requests(id,club_id,tournament_id,registration_id,amount,status,
+         reason,requested_by,requested_at,paid_at,paid_by)
+       VALUES(refund,a,tour,back,117000,'paid','TEST prior return',owner_a,bought,returned,owner_a);
+       INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,shift_id,refund_id,
+         direction,method,purpose,amount,applied_amount,actor_id,idempotency_key,created_at)
+       VALUES(a,tour,back,till,NULL,'in','cash','buyin',117000,117000,owner_a,'TESTFUNDIN',bought),
+         (a,tour,back,till,refund,'out','cash','refund',17000,17000,owner_a,'TESTFUNDOUT1',returned),
+         (a,tour,back,NULL,refund,'out','bank','refund',100000,100000,owner_a,'TESTFUNDOUT2',returned);
+     END;
+   END IF;
    IF current_setting('vinpoker.test_prize',true)='on' THEN
      INSERT INTO public.tournament_entries(tournament_id,player_id,entry_no,status,registration_id,finished_place)
        SELECT tour,guest,2,'finished',id,1 FROM public.tournament_registrations

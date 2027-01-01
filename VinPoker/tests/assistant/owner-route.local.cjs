@@ -1378,14 +1378,30 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
           await region.getByText("Bù quỹ tạm tính · 50.000 ₫",{exact:true}).waitFor();
           await region.getByText("Người chơi góp vào quỹ · 400.000 ₫",{exact:true}).waitFor();
           assert.deepEqual(calls.at(-1),["assistant_tour_funding",{...args,p_tour:tour}]);
-          await region.getByText("Chứng từ Cashier (4 đăng ký)").click();
+          await region.getByText("3 người chơi · 4 lượt đã thu · Đã loại 1 lượt hoàn",{exact:true}).waitFor();
+          await page.getByText("Đăng nhập thành công!",{exact:true}).waitFor({state:"hidden"});
+          await region.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+          await region.screenshot({path:join(out,"funding-net-"+width+".png")});
+          await region.getByText("Chứng từ Cashier (5 đăng ký)").click();
+          const refunds=responses.at(-1).data.receipts.filter(x=>x.refunded);
+          assert.equal(refunds.length,1);
+          assert.equal(refunds[0].movements.length,3);
+          await region.getByText("Đã hoàn · "+refunds[0].id,{exact:true}).waitFor();
           const refs=responses.at(-1).data.receipts.flatMap(x=>x.movements);
-          assert.equal(new Set(refs).size,4);
-          for(const key of refs)await region.getByText(key,{exact:true}).waitFor();
+          assert.equal(refs.length,7);
+          assert.equal(new Set(refs).size,7);
+          for(const key of refs){
+            const entry=region.getByText(key,{exact:true});
+            await entry.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+            assert.ok(await entry.evaluate(el=>{
+              const b=el.getBoundingClientRect();
+              return el.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2));
+            }));
+          }
           assert.equal(await region.evaluate(el=>el.scrollWidth>el.clientWidth),false);
           await region.screenshot({path:join(out,"tour-funding-"+width+".png")});
           assert.equal((await local.read("assistant_tour_funding",calls.at(-1)[1],true)).status,403);
-          console.log("PASS native all-channel funding and four linked movements",width);
+          console.log("PASS native net funding, one split refund, seven visible movements",width);
         }
       }
       return;
@@ -1473,6 +1489,23 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         }),"prize evidence obscured");
       }
       await linked.screenshot({path:join(out,(multi?"multi-"+revision+"-":"matched-prize-")+width+".png")});
+      if(multi && process.env.VINPOKER_TOUR_FUNDING==="1"){
+        for(const flight of [initial,reentry]){
+          const summary=page.getByText("Giải "+flight.tour+" · 1 lượt qua bot",{exact:true});
+          await summary.click();
+          const region=summary.locator("..").getByRole("region",{name:"Quỹ thưởng toàn giải"});
+          await region.getByRole("button",{name:"Đối chiếu quỹ thưởng toàn giải"}).click();
+          await region.getByText(/Bù quỹ tính ở cấp sự kiện/).waitFor();
+          assert.deepEqual(calls.at(-1),["assistant_tour_funding",{p_club:club,p_day:reportDay,p_revision:revision,p_tour:flight.tour}]);
+          const {asOf,...proof}=responses.at(-1).data;
+          assert.ok(Number.isFinite(Date.parse(asOf)));
+          assert.deepEqual(proof,{club,day:reportDay,revision,tour:flight.tour,state:"event"});
+          assert.equal(await region.getByText(/Bù quỹ tạm tính/).count(),0);
+          await region.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+          await region.screenshot({path:join(out,"event-only-"+flight.kind+"-"+revision+"-"+width+".png")});
+        }
+        console.log("PASS both flight readers defer to event without duplicate subsidy",revision,width);
+      }
       console.log(multi?"PASS two flights, distinct Cashier receipts, one final, replay and foreign denial":"PASS same-tour payout, replay and foreign denial",row.basis,revision,width);
       return;
     }
