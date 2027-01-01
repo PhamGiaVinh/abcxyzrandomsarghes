@@ -4672,3 +4672,11 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - --reentry-http từ chối khi còn chơi, vượt cấp độ đăng ký muộn và đổi định danh lượt nguồn TEST. Khôi phục dữ liệu giả trước khi đối chiếu đăng ký lại thành công và hoàn tiền. Deno check localRegistration.ts đạt. T196 và T207 giữ kiểm tra DB gốc.
 - D:/wt/vp-ai-deno-cache/continue-1230/regflow-matrix-20270101121642.csv có đủ 500 mã, 247 mã có dòng webhook riêng. Tất cả chưa UAT. Chỉ sửa kiểm thử, không đổi runtime hay production.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-9f7fc52bd.sha256 gồm bốn tệp, SHA-256 717186E18CA8981050DF96DF5360FA31D4B8C5FCA325FCCDD58C01DFB49C7B44.
+
+## VP-AI-04 · 25a8ecf9f · 01/01/2027 · T210–T215
+
+- Khi server trả null cho lựa chọn gói, bot hướng dẫn lấy một báo giá mỗi dịch vụ và đợi báo giá cũ hết hạn. Deno kiểm sáu ngôn ngữ và menu cũ. Lỗi mạng vẫn dùng thông báo chưa xác minh. Không đổi migration hoặc cờ.
+- --reentry-bundle-http dùng PostgreSQL 17, PostgREST và grammY cục bộ, Telegram mô phỏng. Tạo báo giá phòng qua RPC với tồn một phòng, hai báo giá re-entry qua webhook. Không tự chọn, không giữ phòng trước khi xác nhận. Khi báo giá đầu hết hạn, hiển thị tổng 1.100.500 ₫. Nút xác nhận riêng chỉ trỏ đến gói.
+- Hai lần bấm đồng thời và thử lại sau khởi động lại Deno trả cùng biên nhận. Tra gói đối chiếu đúng mã phòng, lượt nguồn thứ hai và 1.100.000 ₫ đang chờ thanh toán. Một phòng, một re-entry, không thêm lượt miễn rake hay biến động Cashier. Đã kiểm gỡ RPC tra cứu trong fixture.
+- D:/wt/vp-ai-deno-cache/continue-1230/rebundle-matrix-20270101122239.csv có 253 dòng webhook riêng, 500 mã chưa UAT. Chỉ dùng log HTTP 20270101122143 cho đối chiếu. Hai lần trước dừng do bộ giả lập xử lý bàn phím undefined và so sánh dư lệnh tra cứu cuối tin.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-25a8ecf9f.sha256 gồm chín tệp, giữ cả lần lỗi. SHA-256 49C3C6D1FA8CEA5BEF3FCF36394CED1A44A90328A3055BABD391D5AA35DC0C12. Chưa triển khai Edge hoặc thử kênh thật.
