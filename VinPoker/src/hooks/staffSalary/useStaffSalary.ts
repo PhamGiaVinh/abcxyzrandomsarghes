@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef } from 'react';
 import { z } from 'zod';
@@ -308,7 +309,7 @@ export function useSalaryActions(
       return run(
         "submit_staff_salary_month",
         { p_club_id: clubId, p_year: year, p_month: month, p_note: note ?? null },
-        "Đã gửi báo cáo cho chủ CLB.",
+        i18n.t('staffMonth.sent'),
       );
     },
     onError,

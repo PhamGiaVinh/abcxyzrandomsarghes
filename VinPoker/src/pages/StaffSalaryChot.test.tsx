@@ -93,3 +93,20 @@ it.each([
   rerender(<MemoryRouter><StaffSalaryChot/></MemoryRouter>);
   expect(!!screen.queryByRole('button',{name:'Đánh dấu trả'})).toBe(pay);
 });
+
+it.each(['vi','en','zh-CN','ja','ko','th'])('localizes monthly amounts and review controls in %s',async language=>{
+  const i18n=(await import('@/i18n')).default;
+  await i18n.changeLanguage(language);
+  try {
+    f.month={...f.month,isError:false,data:{status:'submitted',hasRuns:true,lockedRows:[pt],totalGrossVnd:15792,totalNetVnd:15792}};
+    mount();
+    for(const key of ['title','gross','net','approve','daily']){
+      const label=i18n.getResource(language,'translation','staffMonth.'+key);
+      expect(label).toBeTruthy();
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+  } finally {
+    cleanup();
+    await i18n.changeLanguage('vi');
+  }
+});
