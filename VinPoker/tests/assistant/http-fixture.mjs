@@ -31,12 +31,15 @@ export async function httpFixture(
     ]
       .filter((key) => process.env[key]).map((key) => [key, process.env[key]]),
   );
-  if(trip===true){
+  if(trip===true || registration){
     // Load the snapshot table without the unrelated support inbox dependencies.
     const schema=readFileSync(join(root,"supabase/pending-migrations/20270129000013_assistant_owner_support.sql"),"utf8");
     const table=schema.match(/CREATE TABLE public\.assistant_owner_support_days\([\s\S]*?\);/);
     if(!table) throw Error("missing owner snapshot schema");
-    sql(table[0]+"\n\\i tests/assistant/trip-owner-schema.pg17.sql");
+    const setup = registration ? String.raw`\i supabase/pending-migrations/20270129000016_assistant_daily_schedule.sql
+\i supabase/pending-migrations/20270129000018_assistant_owner_delivery.sql
+\i supabase/pending-migrations/20270130000015_assistant_lookup_receipts.sql` : String.raw`\i tests/assistant/trip-owner-schema.pg17.sql`;
+    sql(table[0]+"\n"+setup);
   }
   if (!archivedOwner && (ownerMode || topicSwitch || trip === true)) {
     sql(String.raw`\i supabase/pending-migrations/20270130000018_assistant_owner_authorize.sql`);
@@ -921,10 +924,21 @@ export async function httpFixture(
         'movements',(SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM public.cashier_buyin_movements m),
         'refunds',(SELECT jsonb_agg(to_jsonb(f) ORDER BY id) FROM public.cashier_refund_requests f),
         'rake',(SELECT jsonb_agg(free_rake_used ORDER BY id) FROM public.tournaments));`).trim();
+      const events = () => sql(`SELECT e.id,e.update_id,e.message_id FROM public.assistant_lookup_receipts e
+        ORDER BY e.update_id`).trim();
+      if (events()) throw Error("counted a quote before confirmation");
       const lookup = stage => {
         const saved = snapshot();
         const read = runWebhook("--check",result.stdout.trim(),stage,mode);
         if (read.status !== 0) throw Error((read.stderr || "lookup failed").replaceAll(token,"[hidden]").slice(-900));
+        const accepted = events();
+        const count = Math.min(3,1+["pending","paid","cancelled","revoked","relinked"].indexOf(stage));
+        if (accepted.split(/\r?\n/).length!==count || !accepted.endsWith("|"+(100+count)+"|"+(600+count)))
+          throw Error("wrong button metrics "+stage);
+        if (stage==="paid") {
+          const retry = runWebhook("--check",result.stdout.trim(),stage,mode);
+          if (retry.status!==0 || events()!==accepted) throw Error("lookup replay changed receipts");
+        }
         if (saved !== snapshot()) throw Error("lookup changed Cashier evidence");
         const deleted = runWebhook("--missing-edit", result.stdout.trim(), stage, mode);
         if (deleted.status !== 0) throw Error((deleted.stderr || "missing edit").replaceAll(token,"[hidden]").slice(-900));
@@ -956,6 +970,24 @@ export async function httpFixture(
       }
       sql("INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES('92000000-0000-4000-8000-000000000002','91000000-0000-4000-8000-000000000002',12,81,now())");
       lookup("relinked");
+      sql(`DO $$
+        DECLARE c uuid:='92000000-0000-4000-8000-000000000002'; ids jsonb; snap jsonb;
+        BEGIN
+          SELECT jsonb_agg(e.id ORDER BY e.id) INTO ids FROM public.assistant_lookup_receipts e
+          JOIN public.assistant_links l ON l.id=e.binding AND l.club_id=e.club_id AND l.bot=e.bot
+          WHERE e.club_id=c AND e.kind='ticket' AND l.bot=12 AND l.chat=81 AND l.revoked_at IS NOT NULL
+            AND l.actor='91000000-0000-4000-8000-000000000001' AND e.update_id BETWEEN 101 AND 103
+            AND e.message_id=e.update_id+500;
+          INSERT INTO public.assistant_owner_support_days(club_id,business_day,report)
+          VALUES(c,current_date-1,jsonb_build_object('start',now()-interval '1 day','endExclusive',now()))
+          RETURNING report->'privateLookups' INTO snap;
+          IF jsonb_array_length(ids) IS DISTINCT FROM 3 OR snap->'ticket' IS DISTINCT FROM ids
+            OR jsonb_array_length(snap->'accounts') IS DISTINCT FROM 1
+            OR NOT (ids @> (snap->'accounts')) OR snap->'food' IS DISTINCT FROM '[]'::jsonb
+            OR snap->'journey' IS DISTINCT FROM '[]'::jsonb
+          THEN RAISE EXCEPTION 'ticket lookup sources after relink'; END IF;
+        END $$;`);
+      console.log("PASS "+mode+" Owner snapshot, 3 accepted button lookups, 1 original account after replay and relink");
       console.log("PASS quote recovery before confirm, pending, paid waiting, refunded, revoked, relinked to another player, tenant and mode isolation without ledger writes");
       console.log("PASS cancelled confirmation after restart, protected refund lookup and unlink without ledger changes");
       return;

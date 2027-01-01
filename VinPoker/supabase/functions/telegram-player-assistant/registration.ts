@@ -1,3 +1,4 @@
+import type { LookupRecorder } from "./webhook.ts";
 import { editBookingReceipt } from "./receiptEdit.ts";
 import { cashierLookup, ticketText, ticketUnavailable } from "./ticket.ts";
 import type { Bot } from "grammy";
@@ -105,6 +106,7 @@ export function bindRegistration(
   now: () => number = Date.now,
   ticketEnabled?: () => boolean,
   remindersEnabled?: () => boolean,
+  recordLookup?: LookupRecorder,
 ) {
   const reentry = mode === "reentry";
   const pick = reentry ? "vp_repick:" : "vp_pick:",
@@ -301,16 +303,24 @@ export function bindRegistration(
           confirm + q.data.slice(check.length) !== await confirmationData(id, m.text) ||
           !enabled() || !ticketEnabled()) return;
       // A lookup must never retry Cashier, consume the quote or replace its keyboard.
-      let text = ticketUnavailable[locale];
+      // Telegram dates the original quote, not the tap. Capture the start before
+      // verifying its binding so a later relink cannot inherit this receipt.
+      const startedAt = Math.floor(now() / 1000);
+      let text = ticketUnavailable[locale], found = false;
       try {
         const result = await rpc("quote_ticket", m.chat.id, { p_quote: id, p_reentry: reentry });
         if (result?.state === "unrecorded") text = noReceipt[locale];
         else if (result?.ticket?.reentry === reentry && typeof result.reference === "string" &&
+            ["pending", "confirmed", "cancelled"].includes(result.ticket.registration) &&
             (reentry ? /^REENTRY-[A-F0-9]{8}$/ : /^VINREG[A-Z0-9]{8}$/).test(result.reference)) {
+          found = true;
           text = ticketText(locale, result.ticket) + "\n/ticket " + result.reference;
         }
       } catch { /* Retain the localized unavailable message. */ }
-      if (enabled() && ticketEnabled()) await ctx.reply(text, { protect_content: true });
+      if (enabled() && ticketEnabled()) {
+        const response = await ctx.reply(text, { protect_content: true, disable_notification: true });
+        if (found) await recordLookup?.(ctx, "ticket", response, startedAt);
+      }
       return;
     }
     if (!m.text || q.data !== await confirmationData(id, m.text)) {

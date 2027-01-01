@@ -19,6 +19,7 @@ type Keyboard = { inline_keyboard: { callback_data: string }[][] };
 let markup: Keyboard = { inline_keyboard: [] }, shown = "";
 const refs: string[] = [];
 let edited = "", lookup = "";
+const buttonUpdate = 101 + ["pending","paid","cancelled","revoked","relinked"].indexOf(Deno.args[2]);
 let missingEdit = Deno.args[0] === "--missing-edit", deliveries = 0;
 bot.api.config.use((_prev, method, payload) => {
   if (method === "sendMessage" && "reply_markup" in payload) {
@@ -41,7 +42,9 @@ bot.api.config.use((_prev, method, payload) => {
     }
     lookup = String(payload.text);
   }
-  return Promise.resolve({ ok: true, result: true }) as never;
+  const result = method === "sendMessage"
+    ? { message_id: 500 + buttonUpdate, chat: { id: 81, type: "private" } } : true;
+  return Promise.resolve({ ok: true, result }) as never;
 });
 const reentry = Deno.args.at(-1) === "reentry";
 const app = createCustomerRuntime({
@@ -54,6 +57,8 @@ const app = createCustomerRuntime({
   registrationEnabled: () => !reentry,
   reentryEnabled: () => reentry,
   ticketEnabled: () => true,
+  // Measure button answers independently of text commands in the other fixtures.
+  lookupMetricsEnabled: () => !Deno.args[0].startsWith("--") || Deno.args[0] === "--check",
 });
 const from = { id: 81, is_bot: false }, chat = { type: "private", id: 81 };
 async function send(update_id: number, data: object) {
@@ -70,7 +75,7 @@ async function checkQuote(keyboard: Keyboard, text: string) {
   const data = keyboard.inline_keyboard[1]?.[0]?.callback_data;
   if (!data?.startsWith(reentry ? "vp_recheck:" : "vp_check:")) throw Error("missing lookup");
   lookup = "";
-  await send(7, { callback_query: {
+  await send(buttonUpdate, { callback_query: {
     id: "status", from, data, message: { chat, message_id: 3, text, date: 123,
       from: bot.botInfo, reply_markup: keyboard },
   } });

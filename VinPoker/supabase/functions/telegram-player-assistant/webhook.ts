@@ -22,7 +22,7 @@ export type ReplyJob = Awaited<ReturnType<typeof answerPublic>> & {
 };
 
 export type LookupRecorder = (ctx: Context, kind: "ticket" | "food" | "journey",
-  response: { message_id: number; chat: { id: number; type: string } }) => Promise<void>;
+  response: { message_id: number; chat: { id: number; type: string } }, callbackStartedAt?: number) => Promise<void>;
 
 type Config = {
   recordLookup?: LookupRecorder;

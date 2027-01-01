@@ -45,7 +45,8 @@ for (const modeName of ["register", "reentry"] as const) {
         mode = "lost",
         now = Date.parse("2030-01-01T00:59:59Z");
       const seen: string[] = [], edits: string[] = [], calls: string[] = [];
-      let editError = "";
+      let editError = "", metrics = false;
+      const receipts: Record<string,unknown>[] = [];
       bot.api.config.use((_prev, method, payload) => {
         if (method === "answerCallbackQuery" && mode === "revoke-on-ack") {
           mode = "revoked";
@@ -59,13 +60,16 @@ for (const modeName of ["register", "reentry"] as const) {
           return Promise.resolve({ ok: false, error_code: 400, description: "Bad Request: " + editError }) as never;
         }
         if (method === "editMessageText") edits.push(JSON.stringify(payload));
-        return Promise.resolve({ ok: true, result: true }) as never;
+        const result = method === "sendMessage" && mode !== "read-no-receipt"
+          ? { chat, message_id: 912 } : true;
+        return Promise.resolve({ ok: true, result }) as never;
       });
       const handle = createServerWebhook({
         bot,
         secret,
         clubId: "A",
         now: () => now,
+        lookupMetricsEnabled: () => metrics,
         ticketEnabled: () => mode.startsWith("read-") || mode === "success" || mode === "cancelled",
         registrationEnabled: () => enabled && modeName === "register",
         reentryEnabled: () => enabled && modeName === "reentry",
@@ -73,6 +77,10 @@ for (const modeName of ["register", "reentry"] as const) {
         const b = JSON.parse(String(init.body));
         if (b.p_club !== "A" || b.p_bot !== 12 || b.p_chat !== 81) {
           throw Error("scope");
+        }
+        if (path.endsWith("/assistant_lookup_accepted")) {
+          receipts.push(b);
+          throw Error("metrics offline");
         }
         calls.push(path);
         if (mode === "stop-on-quote") enabled = false;
@@ -97,6 +105,7 @@ for (const modeName of ["register", "reentry"] as const) {
         if (path.endsWith("/assistant_quote_ticket")) {
           if (b.p_quote !== id || b.p_reentry !== (modeName === "reentry")) throw Error("wrong recovery");
           if (mode === "read-stop") enabled = false;
+          if (mode === "read-empty") return Promise.resolve(Response.json({state:"unrecorded"}));
           if (mode === "read-unlinked") return Promise.resolve(Response.json(null));
           if (mode === "read-down") throw Error("unavailable");
           return Promise.resolve(Response.json({
@@ -260,6 +269,18 @@ for (const modeName of ["register", "reentry"] as const) {
       }
       if (answers.size !== 6 || edits.length !== beforeRead || calls.length !== start + 6 ||
           calls.slice(start).some(p => !p.endsWith("/assistant_quote_ticket"))) throw Error("read triggered write");
+      if (receipts.length) throw Error("disabled metrics");
+      metrics = true;
+      const sentBeforeMetric = seen.length;
+      if (!(await send({ callback_query: { ...cb, data } })).ok ||
+          seen.length !== sentBeforeMetric + 1 || Number(receipts.length) !== 1 ||
+          receipts[0].p_kind !== "ticket" || receipts[0].p_sent !== Math.floor(now/1000) ||
+          receipts[0].p_update !== 11 || receipts[0].p_message !== 912) throw Error("missing button lookup metric");
+      for (mode of ["read-empty", "read-unlinked", "read-down", "read-no-receipt"]) {
+        await send({ callback_query: { ...cb, data } });
+      }
+      if (Number(receipts.length) !== 1) throw Error("counted missing ticket or delivery");
+      mode = "read-ok";
       const reads = calls.length;
       await send({ callback_query: { ...cb, data, message: { ...message, forward_origin: {} } } });
       await send({ callback_query: { ...cb, data, message: { ...message, text: "changed" } } });
@@ -294,6 +315,7 @@ for (const modeName of ["register", "reentry"] as const) {
         }
       }
       mode = "read-ok";
+      if (Number(receipts.length) !== 1) throw Error("counted a recovery hint as a ticket");
       const beforeNoEdit = seen.length;
       editError = "message is not modified";
       if (!(await send({ callback_query: cb })).ok || seen.length !== beforeNoEdit) throw Error("duplicate reply");

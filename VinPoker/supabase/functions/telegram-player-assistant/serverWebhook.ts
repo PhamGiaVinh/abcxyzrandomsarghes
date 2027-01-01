@@ -45,9 +45,9 @@ export function createServerWebhook(
     },
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
-  const recordLookup: LookupRecorder = async (ctx, kind, response) => {
+  const recordLookup: LookupRecorder = async (ctx, kind, response, callbackStartedAt) => {
     if (config.lookupMetricsEnabled?.() !== true) return;
-    const sent = ctx.message?.date ?? ctx.callbackQuery?.message?.date;
+    const sent = ctx.message?.date ?? callbackStartedAt ?? ctx.callbackQuery?.message?.date;
     if (!Number.isSafeInteger(sent) || !Number.isSafeInteger(ctx.update.update_id) ||
       response?.chat?.type !== "private" || response.chat.id !== ctx.from?.id ||
       !Number.isSafeInteger(response.message_id) || response.message_id < 1) return;
@@ -71,6 +71,7 @@ export function createServerWebhook(
     config.now,
     config.ticketEnabled,
     config.remindersEnabled,
+    recordLookup,
   );
   bindRegistration(
     config.bot,
@@ -81,6 +82,7 @@ export function createServerWebhook(
     config.now,
     config.ticketEnabled,
     config.remindersEnabled,
+    recordLookup,
   );
   bindMenu(
     config.bot,
