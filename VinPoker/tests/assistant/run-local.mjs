@@ -1279,7 +1279,8 @@ END $$;
     verify();
     console.log("PASS after PG restart: uncertain reply cannot replay, daily opt-out retained");
   } else if (["--topic-http","--service-http","--calendar-http","--conversation-http","--quality-http","--selector-http"].includes(process.argv[2])) {
-    sql(String.raw`\i tests/assistant/topic-switch.pg17.sql`);
+    sql((process.argv[2]==="--service-http" ? "\\set service_ratings true\n" : "") +
+      String.raw`\i tests/assistant/topic-switch.pg17.sql`);
     const { httpFixture } = await import("./http-fixture.mjs");
     if (process.argv[2] === "--selector-http") {
       sql(String.raw`\i supabase/pending-migrations/20270129000145_assistant_case_categories.sql

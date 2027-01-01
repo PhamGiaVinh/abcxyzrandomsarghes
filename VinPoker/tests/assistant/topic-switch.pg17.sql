@@ -10,6 +10,20 @@ CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
  nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
 $$;
 \i supabase/pending-migrations/20270129000090_assistant_case_followups.sql
+\if :{?service_ratings}
+-- Only the service scenario needs the V1 claim with a verified rating denominator.
+-- Empty native F&B fixture as in booking-owner-http. No food writes.
+CREATE TABLE public.fnb_orders(id uuid PRIMARY KEY,club_id uuid,client_request_id text,
+ paid_at timestamptz, shipped_at timestamptz, cancelled_at timestamptz);
+\i supabase/pending-migrations/20270129000021_assistant_registration_quotes.sql
+\i supabase/pending-migrations/20270129000025_assistant_journey.sql
+\i supabase/pending-migrations/20270129000031_assistant_fnb_quotes.sql
+\i supabase/pending-migrations/20270129000034_assistant_bundle.sql
+\i supabase/pending-migrations/20270129000123_assistant_bundle_digest.sql
+\i supabase/pending-migrations/20270129000124_assistant_digest_model_costs.sql
+\i supabase/pending-migrations/20270129000125_assistant_digest_rating_count.sql
+\i supabase/pending-migrations/20270129000127_assistant_reply_delivery_digest.sql
+\endif
 \i supabase/pending-migrations/20270129000128_assistant_resolution_digest.sql
 \i supabase/pending-migrations/20270129000129_assistant_queue_digest.sql
 \i supabase/pending-migrations/20270129000133_assistant_staff_request_roots.sql
