@@ -7,7 +7,7 @@ const race = Deno.args[0]==="--race";
 const deliveries: string[]=[];
 const bot = new Bot("fixture", {
   botInfo: {
-    id: recovery || race ? 411 : 12,
+    id: recovery || race || Deno.args[0]==="--history" ? 411 : 12,
     is_bot: true,
     first_name: "Fixture",
     username: "fixture_bot",
@@ -43,6 +43,8 @@ bot.api.config.use((_prev, method, payload) => {
     if (p.chat_id!==Number(Deno.args[1]) || !p.text || p.reply_markup?.inline_keyboard?.length) throw Error("race receipt");
     deliveries.push(p.text);
   }
+  if (Deno.args[0]==="--history" && (method!=="sendMessage" || p.chat_id!==81 || !p.disable_notification ||
+      !p.protect_content || !p.reply_markup || rows.length)) throw Error("invalid history response");
   if (recovery && (method==="editMessageText" || method==="sendMessage")) {
     if(p.chat_id!==81 || !p.text || p.reply_markup?.inline_keyboard?.length) throw Error("recovery destination or buttons");
     deliveries.push(method);
@@ -114,6 +116,14 @@ if(race) {
   await send(Number(seq),{message:{...message,message_id:Number(seq),text:"/journey "+id}});
   if(deliveries.length!==1) throw Error("missing or duplicated race receipt");
   console.log(JSON.stringify(deliveries[0]));
+  Deno.exit(0);
+}
+if(Deno.args[0]==="--history"){
+  const seq=12000+Number(Deno.args[1]);
+  await send(seq,{message:{...message,message_id:seq,text:Deno.args[2]??"/journeys"}});
+  if(!rows.length || rows.some(row=>row.length!==1 || !row[0].copy_text || row[0].callback_data))
+    throw Error("missing read-only journey list");
+  console.log(JSON.stringify(rows.map(row=>row[0].copy_text!.text)));
   Deno.exit(0);
 }
 if (recovery) {
