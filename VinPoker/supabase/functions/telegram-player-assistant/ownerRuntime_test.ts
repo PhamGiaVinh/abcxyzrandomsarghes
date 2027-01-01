@@ -522,7 +522,8 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     for (const marker of [
       ...(!extra ? ["Model Telegram gồm hỏi tiếp · USD bình quân · Hội thoại 0,000004 · Yêu cầu 0,000002 · AI giải quyết có xác nhận 0,000001 · Không gọi model 50%"] : []),
       costLine(large.modelCosts),
-      "Bot tạo trong ngày (kể cả hủy) · " + (6 * n) + " đơn · Trong đó F&B " + (3 * n),
+      "Bot tạo trong ngày (kể cả hủy) · " + (6 * n) + " đơn · Trong đó F&B " + (3 * n) +
+        " · Đăng ký " + n + " · Phòng " + n + " · Xe " + n,
       ...(extra ? [
         "Doanh thu F&B theo nguồn tạo đơn",
         "Chưa trừ chi phí AI và vận hành",
@@ -1900,9 +1901,9 @@ Deno.test("daily bot orders count separate service IDs once and never replace mi
   const base = { foodCreated: 2, foodPaid: 1, foodShipped: 1, foodCancelled: 1,
     bundles: { confirmed: 1, partial: 1, review: 2, cancelled: 3, expired: 4, undated: 5 } };
   for (const [override, expected] of [
-    [{}, "7 đơn · Trong đó F&B 2"],
+    [{}, "7 đơn · Trong đó F&B 2 · Đăng ký 1 · Phòng 1 · Xe 3"],
     [{ botOrders: 0, rooms: 0, rides: 0, nights: 0, foodCreated: 0, foodPaid: 0, foodShipped: 0, foodCancelled: 0 },
-      "0 đơn · Trong đó F&B 0"],
+      "0 đơn · Trong đó F&B 0 · Đăng ký 0 · Phòng 0 · Xe 0"],
     [{ foodCreated: undefined }, "Chưa đủ dữ liệu"],
     [{ rooms: null }, "Chưa đủ dữ liệu"],
     [{ botOrders: 3 }, "Cần đối soát"],

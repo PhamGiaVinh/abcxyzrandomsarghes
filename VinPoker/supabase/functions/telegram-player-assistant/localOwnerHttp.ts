@@ -241,7 +241,7 @@ if (Deno.args.includes("--bookings")) {
   if (!["Phiếu AI được khách xác nhận đủ điều kiện đo: 1", "Chờ nhận:",
     "Tốn thêm ước tính · 24,5 giây", "Bot tạo: 3 · Tổng re-entry:", "Bot đặt phòng:",
     "Chi phí AI · Đã đối soát 1/2 lượt · 0,000125 USD · Đang giữ 0,000300 USD",
-    "Bot tạo trong ngày (kể cả hủy) · 8 đơn · Trong đó F&B 3"]
+    "Bot tạo trong ngày (kể cả hủy) · 8 đơn · Trong đó F&B 3 · Đăng ký 3 · Phòng 1 · Xe 1"]
     .every((item) => brief.includes(item) && digest.split(item).length === 2)) {
     throw Error("missing or repeated morning metric");
   }
@@ -307,6 +307,7 @@ if (Deno.args.includes("--bookings")) {
       digest.replace(club, ""),
     )
   ) throw Error("booking totals or source disclosure");
+  console.log("PASS Owner revision 4: 8 bot orders, 3 F&B, 3 entries, 1 room, 1 ride");
 }
 
 if (Deno.args.includes("--staff")) {

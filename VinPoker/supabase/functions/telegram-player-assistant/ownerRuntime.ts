@@ -152,7 +152,8 @@ export function createOwnerRuntime(
         if (!withinOrders(job.botOrders) || parts.some(n => count(n) === "—")) return conflict;
         const sum = parts.reduce((a, b) => a + b, 0);
         if (!Number.isSafeInteger(sum)) return conflict;
-        return { text: label + sum + " đơn · Trong đó F&B " + job.foodCreated, count: sum };
+        return { text: label + sum + " đơn · Trong đó F&B " + job.foodCreated +
+          " · Đăng ký " + botOrders + " · Phòng " + job.rooms + " · Xe " + job.rides, count: sum };
       })();
       const bundles = job.bundles;
       const hasBundles = bundles != null &&
