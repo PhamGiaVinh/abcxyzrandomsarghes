@@ -275,6 +275,7 @@
   "20270130000112_assistant_tour_dealer_days.sql": "816974909af6aa9b6a54dc929dd96314b3d98cff1040d6d965e8b3541b37fe59",
   "20270130000113_assistant_overnight_pt.sql": "f9d419d66e678a53ad5a8831c5537b1878e01f671b739f66fa8812ddbb3676ef",
   "20270130000114_assistant_delayed_pt.sql": "c23a7d48f581a6c454e2049b626a294bf7f1d159e3146d934dd7c46334c04630",
+  "20270130000115_assistant_effort_by_source.sql": "c7fdb960db9aa5385860c419c8ab0b2dabba60b727aa313e9b104a42ae3401fa",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -388,5 +389,6 @@
   "ROLLBACK_20270130000111_assistant_tour_base_days.sql": "19806c4682f9b66699f73197d2e7b36de56945d1fa01498912ad6dbbb1d0cfe3",
   "ROLLBACK_20270130000112_assistant_tour_dealer_days.sql": "53d73a89bda7a9bfcfca748aff65468c02eb8c891b2181896b66c7053c9b5673",
   "ROLLBACK_20270130000113_assistant_overnight_pt.sql": "78213a7087a896f0c5a82269fd4229eed7d20ff916558201e1acc44b9aa9d94d",
-  "ROLLBACK_20270130000114_assistant_delayed_pt.sql": "710801d13a4b2e9cbef28bc59d880ac0bdece7b9253acad611b3a72a36a9abb6"
+  "ROLLBACK_20270130000114_assistant_delayed_pt.sql": "710801d13a4b2e9cbef28bc59d880ac0bdece7b9253acad611b3a72a36a9abb6",
+  "ROLLBACK_20270130000115_assistant_effort_by_source.sql": "84bc27439a769ef30a59b083458495c2517b48180ea7dbf7c48fb95bcd05fae6"
 }

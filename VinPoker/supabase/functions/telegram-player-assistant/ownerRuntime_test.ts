@@ -1847,6 +1847,31 @@ Deno.test("a single sample or a single case with odd sample count cannot save ha
   }
 });
 
+Deno.test("morning effort separates AI and staff net time on the same revision", async () => {
+  const effort = { cases: 2, samples: 2, savedSeconds: 74, seconds: { manual: 201, handling: 115, rework: 12 } };
+  const cohort = { closed: 2, closedForRelink: 1, verifiedCases: 1, resolved: 1 };
+  for (const bySource of [{ ai: 95.5, staff: -21.5 }, { ai: 0, staff: 74 }, { ai: -21.5, staff: 95.5 },
+    null, { ai: 95, staff: -21.5 }, { ai: 1.25, staff: 72.75 }, { ai: 202, staff: -128 }]) {
+    const {runtime,sends,enable} = fixture("ok", { ...cohort, effort: {...effort,bySource} });
+    enable();
+    if (await runtime.dispatch() !== "accepted" || sends.length !== 1) throw Error("dispatch");
+    const line = sends[0];
+    if (bySource && [95.5,0,-21.5].includes(bySource.ai)) {
+      const a = bySource.ai===0 ? "0 giây" : bySource.ai<0 ? "tốn thêm 21,5 giây" : "tiết kiệm 1 phút 35,5 giây";
+      if (!line.includes("Phiếu AI " + a) || !line.includes("Tiết kiệm ước tính · 1 phút 14 giây") ||
+        !line.includes("Phiếu nhân viên " + (bySource.staff<0 ? "tốn thêm 21,5 giây" :
+          bySource.staff===74 ? "tiết kiệm 1 phút 14 giây" : "tiết kiệm 1 phút 35,5 giây"))) throw Error("missing net split");
+    } else if (!line.includes("Cần đối soát thời gian") || line.includes("1 phút 14 giây")) throw Error("invalid split");
+  }
+  for (const verifiedCases of [0,2]) {
+    const {runtime,enable,sends}=fixture("ok",{closed:2-verifiedCases,closedForRelink:0,verifiedCases,resolved:2,
+      effort:{...effort,bySource:{ai:75,staff:-1}}});
+    enable();
+    await runtime.dispatch();
+    if (!sends[0].includes("Cần đối soát thời gian")) throw Error("credit without cases");
+  }
+});
+
 Deno.test("effort components reconcile manual work, handling and corrections on the delivered day", async () => {
   const seconds = { manual: 100.5, handling: 90, rework: 30 };
   const effort = { cases: 3, samples: 2, savedSeconds: -19.5, followups: 2, seconds };

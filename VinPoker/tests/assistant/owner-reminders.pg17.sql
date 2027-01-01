@@ -77,7 +77,7 @@ BEGIN
  THEN RAISE EXCEPTION 'followup savings expected -20, got %',work->>'savedSeconds'; END IF;
  SET LOCAL ROLE service_role;
  job:=public.assistant_owner_claim(a,222);
- IF job->'effort' IS DISTINCT FROM '{"cases":3,"samples":1,"savedSeconds":-20,"followups":2,"seconds":{"manual":100,"handling":90,"rework":30}}'::jsonb
+ IF job->'effort' IS DISTINCT FROM '{"cases":3,"samples":1,"savedSeconds":-20,"followups":2,"bySource":{"ai":0,"staff":-20},"seconds":{"manual":100,"handling":90,"rework":30}}'::jsonb
  OR public.assistant_owner_claim(a,222) IS NOT NULL THEN RAISE EXCEPTION 'claim totals %',job->'effort'; END IF;
  RESET ROLE;
  IF NOT EXISTS(SELECT FROM public.assistant_delivery_effort WHERE attempt=(job->>'attempt')::uuid AND evidence=work)
@@ -103,6 +103,41 @@ BEGIN
 END $$;
 ROLLBACK TO followup_work;
 SELECT 'PASS same-day and prior-day followups, independent request, missing sample, rework, claim and frozen evidence';
+SAVEPOINT mixed_work;
+DO $$
+DECLARE a uuid; u uuid; d date; t timestamptz; ticket uuid; verified uuid; job jsonb;
+BEGIN
+ SELECT c.id,c.owner_id,(now() AT TIME ZONE s.timezone)::date-1,
+   ((now() AT TIME ZONE s.timezone)::date-1+time '12:00') AT TIME ZONE s.timezone
+ INTO STRICT a,u,d,t FROM public.clubs c JOIN public.club_settings s ON s.club_id=c.id;
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at)
+ VALUES('882:1',a,991,'vi','[{"id":"hours","version":1}]',false,'accepted',1,t,t),
+       ('882:2',a,992,'vi','[]',true,'accepted',2,t,t);
+ INSERT INTO public.assistant_feedback_events(event_key,kind,value,received_at) VALUES('882:1','resolution',1,t+interval '1 minute');
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at,offer_key,support_outcome)
+ VALUES('882:3',a,992,'vi','[]',false,'accepted',3,t,t,'882:2','waiting');
+ INSERT INTO public.assistant_support_cases(club_id,bot_id,chat_id,offer_key,decision_key,opened_at,closed_at,state)
+ VALUES(a,882,992,'882:2','882:3',t,t+interval '1 hour','closed') RETURNING id INTO ticket;
+ INSERT INTO public.assistant_case_events(case_id,actor,action,happened_at) VALUES(ticket,u,'close',t+interval '1 hour');
+ IF public.assistant_run_daily()<>1 THEN RAISE EXCEPTION 'mixed work day'; END IF;
+ SELECT id INTO STRICT verified FROM public.assistant_verified_cases WHERE event_key='882:1';
+ SET LOCAL ROLE authenticated;
+ PERFORM public.assistant_record_work(a,verified,'faq',2,3,2,NULL,NULL);
+ PERFORM public.assistant_record_work(a,ticket,'faq',2,112,10,NULL,NULL);
+ PERFORM public.assistant_record_work(a,gen_random_uuid(),'faq',2,100,NULL,d-1,'vi');
+ PERFORM public.assistant_record_work(a,gen_random_uuid(),'faq',2,101,NULL,d-1,'vi');
+ SET LOCAL ROLE service_role;
+ job:=public.assistant_owner_claim(a,222);
+ IF job->'effort' IS DISTINCT FROM '{"cases":2,"samples":2,"savedSeconds":74,"seconds":{"manual":201,"handling":115,"rework":12},"bySource":{"ai":95.5,"staff":-21.5}}'::jsonb
+ OR public.assistant_owner_claim(a,222) IS NOT NULL THEN RAISE EXCEPTION 'mixed work split %',job->'effort'; END IF;
+ RESET ROLE;
+ IF has_function_privilege('service_role','public.assistant_claim_before_food_margin(uuid,bigint)','EXECUTE')
+ OR has_function_privilege('authenticated','public.assistant_claim_before_food_margin(uuid,bigint)','EXECUTE')
+ OR has_function_privilege('anon','public.assistant_claim_before_food_margin(uuid,bigint)','EXECUTE')
+ THEN RAISE EXCEPTION 'private split exposed'; END IF;
+END $$;
+ROLLBACK TO mixed_work;
+SELECT 'PASS frozen Owner effort split AI +95.5 staff -21.5 total +74, private helper and single claim';
 -- Frozen SLA test. A route or receipt at exactly 06:00 is outside this day.
 DO $$
 DECLARE a uuid; u uuid; hi timestamptz; opened timestamptz; ticket uuid; assignment_id bigint;

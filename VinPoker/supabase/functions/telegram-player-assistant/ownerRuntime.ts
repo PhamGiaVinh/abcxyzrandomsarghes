@@ -930,7 +930,8 @@ export function effortLine(...args: Parameters<typeof effortSummary>) {
 
 function effortSummary(
   row?: { cases: number; samples: number; savedSeconds: number | null; followups?: number;
-    seconds?: { manual: number; handling: number; rework: number } },
+    seconds?: { manual: number; handling: number; rework: number };
+    bySource?: { ai: number; staff: number } },
   coverage?: { cases: number; measured: number; missingTime: number; missingSample: number },
   cohort?: { closed: number; closedForRelink?: number; verifiedCases?: number; resolved: number },
 ) {
@@ -1000,6 +1001,20 @@ function effortSummary(
     if (fractional && row.samples === 2 && (2 * manual) % original !== 0) return conflict;
     breakdown += "\nThủ công ước tính " + effortDuration(manual) + " · Xử lý " +
       effortDuration(handling) + " · Sửa lại " + effortDuration(rework);
+  }
+  if (row.bySource !== undefined) {
+    const aiCases = cohort?.verifiedCases;
+    if (!row.bySource || !row.seconds || aiCases == null || cohort?.closedForRelink == null) return conflict;
+    const { ai, staff } = row.bySource;
+    const { manual, handling, rework } = row.seconds;
+    const staffCases = row.cases - aiCases;
+    if (![ai, staff].every(n => typeof n === "number" && Number.isSafeInteger(2*n) &&
+        n <= manual && n >= -handling-rework) || ai + staff !== row.savedSeconds ||
+      (!aiCases && ai !== 0) || (!staffCases && staff !== 0) ||
+      (staffCases === (row.followups ?? 0) && (staff > 0 || !Number.isInteger(staff)))) return conflict;
+    const net = (value: number) => (value < 0 ? "tốn thêm " : value > 0 ? "tiết kiệm " : "") +
+      effortDuration(Math.abs(value));
+    if (aiCases && staffCases) breakdown += "\nPhiếu AI " + net(ai) + " · Phiếu nhân viên " + net(staff);
   }
   const duration = effortDuration(Math.abs(row.savedSeconds));
   return { button: "Đối chiếu thời gian · " + row.cases + " phiếu",
