@@ -1,4 +1,5 @@
 {
+  "flightKpi": {"title":"Lượt mua theo flight","scope":"Đã xác nhận, có thu tiền, loại khoản đã hoàn","flight":"Flight đang chọn","event":"Toàn sự kiện","buys":"Tổng buy","firstEntries":"Lần đầu","reentries":"Mua lại","uniquePlayers":"Người chơi","unknown":"Chưa xác minh được lượt mua"},
   "ownerDigest": {
     "dateLabel": "Ngày báo cáo",
     "latest": "Mới nhất",

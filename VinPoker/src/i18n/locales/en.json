@@ -1,4 +1,5 @@
 {
+  "flightKpi": {"title":"Entries by flight","scope":"Paid, confirmed, excluding refunds","flight":"Selected flight","event":"All flights","buys":"Total buys","firstEntries":"First entries","reentries":"Re-entries","uniquePlayers":"Unique players","unknown":"Entry counts unverified"},
   "ownerDigest": {
     "dateLabel": "Report date",
     "latest": "Latest",
