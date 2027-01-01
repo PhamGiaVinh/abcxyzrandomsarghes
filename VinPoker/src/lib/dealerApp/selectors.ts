@@ -29,6 +29,13 @@ export function formatHm(iso: string): string {
   return hhmm(iso);
 }
 
+/** Keep partial minutes visible when comparing scheduled and actual arrivals. */
+export function formatArrivalTime(iso: string): string {
+  const seconds = new Date(iso).getUTCSeconds();
+  if (!Number.isFinite(seconds)) return "—";
+  return seconds ? hhmm(iso) + ":" + String(seconds).padStart(2, "0") : hhmm(iso);
+}
+
 export function shiftTimeLabel(s: TimeRange): string {
   return `${hhmm(s.scheduledStartAt)} – ${hhmm(s.scheduledEndAt)}`;
 }

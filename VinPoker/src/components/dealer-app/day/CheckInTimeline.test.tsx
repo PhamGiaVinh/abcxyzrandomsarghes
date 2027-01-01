@@ -44,3 +44,10 @@ it("uses elapsed time across midnight", () => {
 it("does not round up partial minutes", () => {
   expect(timeline("2026-12-30T01:00:59Z")).toContain("Muộn dưới 1 phút");
 });
+
+it("shows seconds when comparing a scheduled start with a later check-in", () => {
+  const text = timeline("2027-01-01T11:13:05.014Z", "2027-01-01T18:02:59.302+07:00");
+  expect(text).toContain("Bắt đầu ca18:02:59");
+  expect(text).toContain("Check-in theo lịch 18:13:05");
+  expect(text).toContain("Muộn 10 phút");
+});
