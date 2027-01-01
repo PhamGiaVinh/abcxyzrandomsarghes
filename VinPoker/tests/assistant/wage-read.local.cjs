@@ -44,6 +44,20 @@ if(mixed){
  const body=await days.innerText(),receipt=mixed.receipts[0];
  for(const key of [receipt.id,...receipt.sessions,...receipt.assignments])assert.equal(body.split(key).length,2);
  assert.equal(body.split("71.000 ₫").length,2);
+ const report=reads[0].data;
+ const paid=Date.parse(receipt.at);
+ const overnight=paid-Date.parse(report.start)===30*60000;
+ assert.equal(receipt.day,report.day);
+ assert.equal(receipt.revision,reads[1].args.p_revision);
+ const paidDay=days.locator("details").filter({hasText:receipt.id});
+ assert.equal(await paidDay.count(),1);
+ assert.ok((await paidDay.locator("summary").innerText()).includes(receipt.day+" · Bản "+receipt.revision));
+ const time=paidDay.locator("time");
+ assert.equal(Date.parse(await time.getAttribute("datetime")),paid);
+ assert.ok((await time.innerText()).includes(overnight?"06:30:00":"15:00:00"));
+ assert.equal(new Intl.DateTimeFormat("en-GB",{timeZone:report.timezone,hour:"2-digit",minute:"2-digit"}).format(paid),
+   overnight?"06:30":"15:00");
+ console.log("PASS",width,report.timezone,overnight?"06:30":"15:00","one payment under the matching club day and revision");
  for(const key of ["30 phút · 30.000 ₫","60 phút · 60.000 ₫",...mixed.base.days.map(d=>d.day)])assert.ok(body.includes(key));
  assert.equal(body.includes("90.001 ₫"),false);
  assert.deepEqual(await p.evaluate(()=>window.requests),reads.map(({name,args})=>({name,args})));
