@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { rmSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { rmSync, renameSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -80,4 +80,63 @@ test("supports timestamp names only on the historical public side", () => {
   for (const bad of ["0.png","0000000000000.png","1770000000000.svg","1770000000000.png/extra"])
     assert.throws(() => verifyBatch([{...row,oldFile:bad}],valid));
   assert.throws(() => verifyBatch([{...row,newFile:oldFile}],valid));
+});
+
+test("multi-batch verification binds the whole reviewed set without logging partial success", t => {
+  const root = mkdtempSync(join(tmpdir(), "booking-review-"));
+  t.after(() => rmSync(root, {recursive:true,force:true}));
+  const manifests = join(root, "manifests");
+  mkdirSync(manifests);
+  const from = join(root, "chat-uploads", row.sender, row.chat);
+  const to = join(root, "chat-private-v1", row.sender, "booking", row.chat);
+  for (const dir of [from, to]) mkdirSync(dir, {recursive:true});
+  const items = Array.from({length:51}, (_, i) => ({
+    ...row, message:id(1000+i), oldFile:id(2000+i)+".png", newFile:id(3000+i)+".png",
+  }));
+  for (const item of items) {
+    writeFileSync(join(from,item.oldFile), bytes);
+    writeFileSync(join(to,item.newFile), bytes);
+  }
+  const put = (number, records) => writeFileSync(join(manifests,number+".json"),JSON.stringify(records));
+  const run = (...args) => spawnSync(process.execPath,
+    [fileURLToPath(new URL("./verify-booking-media.mjs", import.meta.url)),...args],
+    {cwd:root,encoding:"utf8"});
+  const expected = ["--batches","2","--messages","51"];
+  function reject(...args) {
+    const result = run(...args);
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,"");
+    assert.equal(result.stderr.trim(),"booking_media_verification_failed");
+  }
+  put(1,items.slice(0,50));
+  reject(...expected);
+  const last = items[50];
+  put(2,[last]);
+  const success = run(...expected);
+  assert.equal(success.status,0);
+  assert.equal(success.stderr,"");
+  assert.deepEqual(JSON.parse(success.stdout),{verified:51,bytes:51*bytes.length});
+  reject("--batches","2","--messages","50");
+  reject("--batches","1","--messages","50");
+  reject("--batches","2");
+  for (const key of ["message","oldFile","newFile"]) {
+    put(2,[{...last,[key]:items[0][key]}]);
+    reject(...expected);
+  }
+  put(2,[{...last,club:id(2)}]);
+  reject(...expected);
+  put(2,[last]);
+  writeFileSync(join(to,last.newFile),Buffer.alloc(bytes.length));
+  reject(...expected);
+  writeFileSync(join(to,last.newFile),bytes);
+  renameSync(join(manifests,"2.json"),join(manifests,"3.json"));
+  reject(...expected);
+  renameSync(join(manifests,"3.json"),join(manifests,"2.json"));
+  put(3,[]);
+  reject(...expected);
+  writeFileSync(join(root,"manifest.json"),JSON.stringify([last]));
+  reject();
+  renameSync(manifests,join(root,"archived"));
+  reject("--unknown");
+  assert.equal(run().status,0);
 });
