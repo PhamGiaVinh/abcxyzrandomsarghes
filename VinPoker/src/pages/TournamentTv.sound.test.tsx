@@ -4,7 +4,7 @@ import type { TvData } from '@/types/tv';
 import TournamentTv from './TournamentTv';
 
 const fixture = vi.hoisted(() => ({
-  live: { state: 'ready', data: null as TvData | null, realtimeStatus: 'online' },
+  live: { state: 'ready', data: null as TvData | null, realtimeStatus: 'online', awaitingClockRefresh: false },
   redraw: { state: 'empty', data: null },
   enableTvLevelAudio: vi.fn(), playTvLevelChime: vi.fn(), playTvCountdownTone: vi.fn(), stopTvLevelAudio: vi.fn(),
 }));
@@ -40,14 +40,18 @@ it('keeps the audio opt-in across temporary clock screen removal and chimes on t
   expect(fixture.playTvLevelChime).toHaveBeenCalledTimes(1);
 });
 
-it('shows a readable warning while the live TV falls back to polling and removes it on reconnect', () => {
+it('shows a readable warning while the live TV falls back to polling and removes it after clock confirmation', () => {
   const previous = fixture.live;
-  fixture.live = { state: 'ready', realtimeStatus: 'offline', data: { tournamentId: 'test', tournamentName: 'TEST', status: 'live', currentLevel: { levelNumber: 1 }, isBreak: false } as TvData };
+  fixture.live = { state: 'ready', realtimeStatus: 'offline', awaitingClockRefresh: false, data: { tournamentId: 'test', tournamentName: 'TEST', status: 'live', currentLevel: { levelNumber: 1 }, isBreak: false } as TvData };
   try {
     const { rerender } = render(<TournamentTv />);
     expect(screen.getByRole('status')).toHaveTextContent('tv.updateDelay');
     expect(screen.getByRole('status')).toHaveAttribute('title', 'tv.offline');
     fixture.live.realtimeStatus = 'online';
+    fixture.live.awaitingClockRefresh = true;
+    rerender(<TournamentTv />);
+    expect(screen.getByRole('status')).toHaveTextContent('tv.updateDelay');
+    fixture.live.awaitingClockRefresh = false;
     rerender(<TournamentTv />);
     expect(screen.queryByText('tv.updateDelay')).not.toBeInTheDocument();
   } finally {

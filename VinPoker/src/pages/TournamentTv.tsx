@@ -61,10 +61,10 @@ const TournamentTv = () => {
               {t("tv.demo")}
             </span>
           ) : null}
-          {!isMock && live.state === "ready" && live.realtimeStatus === "offline" ? (
+          {!isMock && live.state === "ready" && (live.realtimeStatus === "offline" || live.awaitingClockRefresh) ? (
             <span
               role="status"
-              title={t("tv.offline")}
+              title={live.realtimeStatus === "offline" ? t("tv.offline") : undefined}
               className="absolute bottom-0 left-0 flex items-center gap-[0.7vmin] rounded-tr-lg bg-amber-950 px-[1.4vmin] py-[0.4vmin] text-[max(12px,1.8vmin)] font-semibold leading-tight text-amber-100"
             >
               <span aria-hidden="true" className="size-[0.9vmin] rounded-full bg-amber-400" />

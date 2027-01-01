@@ -224,3 +224,30 @@ it('refreshes the same authenticated TV on tournament Broadcast without legacy c
  act(()=>onChanged({payload:{tournamentId:a,components:['clock']}}));
  await waitFor(()=>expect(result.current.data?.status).toBe('finished'),{timeout:4000});
 });
+it('keeps the delay warning through a pre-reconnect response until a fresh clock read succeeds', async () => {
+  state.broadcast = true;
+  let status!: (event: string) => void;
+  const channel = {
+    on: vi.fn(() => channel),
+    subscribe: vi.fn(callback => { status = callback; return channel; }),
+  };
+  state.client.channel = vi.fn(() => channel);
+  const { result } = renderHook(() => useTournamentTvDataCore(a, { userId: 'owner', authLoading: false }));
+  await waitFor(() => expect(result.current.state).toBe('ready'));
+  act(() => status('SUBSCRIBED'));
+  await waitFor(() => expect(state.readTour.mock.calls.length).toBeGreaterThan(1), { timeout: 4000 });
+  await act(async () => { await result.current.refetch(); });
+  act(() => status('CHANNEL_ERROR'));
+  let finish!: (v: unknown) => void;
+  state.readTour.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  let pending!: Promise<void>;
+  act(() => { pending = result.current.refetch(); });
+  await waitFor(() => expect(finish).toBeTypeOf('function'));
+  act(() => status('SUBSCRIBED'));
+  expect(result.current.realtimeStatus).toBe('online');
+  expect(result.current.awaitingClockRefresh).toBe(true);
+  await act(async () => { finish(tourRow(a)); await pending; });
+  expect(result.current.awaitingClockRefresh).toBe(true);
+  await act(async () => { await result.current.refetch(); });
+  expect(result.current.awaitingClockRefresh).toBe(false);
+});

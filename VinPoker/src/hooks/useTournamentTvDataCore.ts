@@ -74,6 +74,8 @@ export function useTournamentTvDataCore(
   const [rawClient, setRawClient] = useState<typeof supabase | null>(null);
   const [realtimeStatus, setRealtimeStatus] = useState<TvRealtimeStatus>("connecting");
 
+  // A channel acknowledgement can precede the next clock read by several seconds.
+  const [refreshAfterSeq, setRefreshAfterSeq] = useState<number | null>(null);
   const anchorRef = useRef<ClockAnchor | null>(null);
   const requestSeqRef = useRef(0);
   const inFlightRef = useRef<{
@@ -218,6 +220,7 @@ export function useTournamentTvDataCore(
       reEntries: participation.counts.re_entries,
       prizes: (prizesRes.data ?? []) as TvPrizeRow[],
     });
+    setRefreshAfterSeq(after => after !== null && seq > after ? null : after);
     setRawScope(scopeKey);
     setRawClient(supabase);
     setState("ready");
@@ -295,9 +298,12 @@ export function useTournamentTvDataCore(
   useEffect(() => {
     if (!enabled || !tournamentId || !hasUser) return;
     if (FEATURES.publicSpectatorRealtimeV2) {
+      let disconnected = false;
       const coordinator = registerPublicTournamentRead(supabase, tournamentId, loadAll);
       const observation = observePublicTournament(supabase, tournamentId, event => {
         if (event.reason === "status") {
+          if (event.online && disconnected) setRefreshAfterSeq(requestSeqRef.current);
+          disconnected = !event.online;
           setRealtimeStatus(event.online ? "online" : "offline");
           return;
         }
@@ -391,5 +397,5 @@ export function useTournamentTvDataCore(
     return mapTvData({ ...raw, tournamentId, displayRemainingSeconds: display });
   }, [raw, display, rawScope, scopeKey, rawClient, supabase]);
 
-  return { state: state === "ready" && (rawScope !== scopeKey || rawClient !== supabase) ? "loading" as const : state, data, realtimeStatus, refetch: loadAll };
+  return { state: state === "ready" && (rawScope !== scopeKey || rawClient !== supabase) ? "loading" as const : state, data, realtimeStatus, awaitingClockRefresh: refreshAfterSeq !== null, refetch: loadAll };
 }
