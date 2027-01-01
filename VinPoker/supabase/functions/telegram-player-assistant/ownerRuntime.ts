@@ -225,6 +225,13 @@ export function createOwnerRuntime(
         orderTotal.text,
         costLine(job.modelCosts),
       ];
+      const seats = seatSummary(job.seatCheck, paid, botOrders, job.orders, job.botSeats);
+      const entries = job.botEntries;
+      const split = entries && botOrders > 0 && withinOrders(job.reentries) &&
+        [entries.initial,entries.repeat,entries.initialPaid,entries.repeatPaid].every(withinOrders) &&
+        entries.initial + entries.repeat === botOrders && entries.repeat <= job.reentries &&
+        entries.initial <= job.orders - job.reentries && entries.initialPaid <= entries.initial &&
+        entries.repeatPaid <= entries.repeat && entries.initialPaid + entries.repeatPaid === seats.botPaid;
       const registrationDetails = [
         "Lượt đăng ký tạo trong ngày (kể cả hủy): " + count(job.orders) +
         " · Người chơi: " + count(orderSubset(job.players)),
@@ -232,6 +239,8 @@ export function createOwnerRuntime(
         count(orderSubset(job.reentries)) + " · Lần đầu: " +
         (withinOrders(job.reentries) ? count(job.orders - job.reentries) : "—"),
         "Tỷ trọng đăng ký qua bot · " + registrationShare,
+        ...(split ? ["Qua bot · Lần đầu " + entries.initial + " (thu đủ " + entries.initialPaid +
+          ") · Re-entry " + entries.repeat + " (thu đủ " + entries.repeatPaid + ")"] : []),
         ...(cohort == null ? [] : [tourLine()]),
       ];
       const serviceCounts =
@@ -242,7 +251,6 @@ export function createOwnerRuntime(
       const uncertain = "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain);
       const reminders = reminderDeliveryLine(job.reminderDelivery);
       const sla = slaCutoffLine(job.slaAtClose, job.waiting, job.assigned);
-      const seats = seatSummary(job.seatCheck, paid, botOrders, job.orders, job.botSeats);
       const seating = [
         "Đăng ký giải",
         "Trong các lượt tạo trong ngày, thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(paid) +
@@ -372,6 +380,8 @@ export function createOwnerRuntime(
         if (pending.length) caseRows.push(pending);
         if (outcomes.length) caseRows.push(outcomes);
       }
+      const entryRow = split ? [[{text:"Đăng ký qua bot · " + botOrders,
+        url:link.replace("#support-day","&supportGroup=bot-entries#support-day")}]] : [];
       const seatRows = seats.groups.map(row => row.map(({text,group}) => ({
         text, url: link.replace("#support-day","&supportGroup=seat-" + group + "#support-day"),
       })));
@@ -398,7 +408,7 @@ export function createOwnerRuntime(
               link_preview_options: { is_disabled: true },
               reply_markup: {
                 inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []),
-                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...effortRow, ...(food.length ? [food] : []), ...seatRows],
+                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...effortRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow],
               },
             },
           );
@@ -945,7 +955,7 @@ function seatSummary(
   orders: number,
   botSeats?: Record<string, number>,
 ) {
-  const missing = { text: "Ghế của nhóm thu đủ · Chưa có dữ liệu", count: 0, review: 0, groups: [] as { text: string; group: string }[][] };
+  const missing = { text: "Ghế của nhóm thu đủ · Chưa có dữ liệu", count: 0, review: 0, botPaid: null, groups: [] as { text: string; group: string }[][] };
   if (!row) return missing;
   const { seated, waiting, review, closed, refunded, botPaid } = row;
   if (
@@ -980,7 +990,7 @@ function seatSummary(
     [...source("seated","Có ghế",seated), ...source("history","Từng xếp ghế",history)],
     [...source("refunded","Đã hoàn",refunded), ...source("closed","Đã đóng/hủy",closed)],
   ].filter(row => row.length);
-  return { count: waiting, review, groups, text: "Trong đó qua bot: " + botPaid +
+  return { count: waiting, review, groups, botPaid, text: "Trong đó qua bot: " + botPaid +
     "\nKhi lập báo cáo, trong " + paid + " lượt thu đủ · Có ghế " + seated +
     " · Chờ ghế " +
     waiting +

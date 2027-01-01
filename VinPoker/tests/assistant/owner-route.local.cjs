@@ -130,7 +130,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed"].includes(scenario) ? scenario : null;
+  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries"].includes(scenario) ? scenario : null;
   const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
     : scoped) + (group ? "&supportGroup="+group : "");
@@ -387,6 +387,46 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         assert.deepEqual(artifactReads, []);
       }
       console.log("PASS no support read", mode);
+      return;
+    }
+    if(group==="bot-entries" && local?.archivedOwner) {
+      const panel=page.locator('details[open][data-morning="bot-entries"]');
+      await panel.getByText("Đăng ký qua bot · 2 lượt",{exact:true}).waitFor();
+      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:1}]]);
+      const [prior,first,again,manual]=local.feeReceipts;
+      const reg=responses[0].data.registrations;
+      assert.equal(first.kind,"initial");
+      assert.equal(again.kind,"reentry");
+      assert.ok(Date.parse(prior.at)<Date.parse(responses[0].data.start));
+      assert.equal(manual.at,null);
+      assert.deepEqual(reg.paid,[first.order,again.order,manual.order].sort());
+      assert.deepEqual(reg.movements,[first.payment,again.payment,manual.payment].sort());
+      assert.deepEqual(await panel.locator("h5").allTextContents(),["Lần đầu · 1 lượt · Thu đủ 1","Re-entry · 1 lượt · Thu đủ 1"]);
+      assert.deepEqual(await panel.locator("li").allTextContents(),["Thu đủ · "+first.order,"Thu đủ · "+again.order]);
+      await page.waitForTimeout(600);
+      const box=await panel.locator("summary").boundingBox();
+      assert.ok(box && box.y>=65 && box.y+box.height<=825,JSON.stringify(box));
+      assert.ok(await panel.evaluate(el=>el.clientWidth>=el.scrollWidth && document.activeElement===el.querySelector("summary")));
+      await page.screenshot({path:join(out,"mixed-"+width+".png")});
+      console.log("PASS paid initial and reentry with matching Cashier references, prior day and manual excluded",width);
+      return;
+    }
+    if(group==="bot-entries") {
+      const panel=page.locator('details[open][data-morning="bot-entries"]');
+      await panel.getByText("Đăng ký qua bot · 3 lượt",{exact:true}).waitFor();
+      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:4}]]);
+      const {bot,paid,reentries}=responses[0].data.registrations;
+      assert.equal(reentries.length,0);
+      assert.equal(bot.filter(id=>paid.includes(id)).length,2);
+      assert.deepEqual(await panel.locator("h5").allTextContents(),["Lần đầu · 3 lượt · Thu đủ 2","Re-entry · 0 lượt · Thu đủ 0"]);
+      assert.deepEqual(await panel.locator("li").allTextContents(),
+        bot.map(id=>(paid.includes(id)?"Thu đủ":"Chưa ghi nhận thu đủ")+" · "+id));
+      await page.waitForTimeout(600);
+      const box=await panel.locator("summary").boundingBox();
+      assert.ok(box && box.y>=65 && box.y+box.height<=825,JSON.stringify(box));
+      assert.ok(await panel.evaluate(el=>el.clientWidth>=el.scrollWidth && document.activeElement===el.querySelector("summary")));
+      await page.screenshot({path:join(out,"bot-entries-"+width+".png")});
+      console.log("PASS registration split by payment and entry type",width);
       return;
     }
     if(group==="food-bot") {
@@ -2033,6 +2073,16 @@ async function checkRoute(directory, local) {
           destination:path+"?club="+club+"&date="+report.day+"&supportRevision="+report.revision+"#support-day",
           read:async method=>method==="assistant_support_version"?{status:200,data:report}:{status:400,data:null},
         }),out);
+      return;
+    }
+    if (local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="entries") {
+      for (const width of [390,820,1440]) await run(browser,width,root,{...local,day:local.supportDay,revision:1,supportOnly:true,
+        destination:path+"?club="+club+"&date="+local.supportDay+"&supportRevision=1&supportGroup=bot-entries#support-day"},"owner","bot-entries");
+      return;
+    }
+    if (local?.seatRefresh && process.env.VINPOKER_TEST_SHORTCUTS==="entries") {
+      assert.ok(local.entryPath?.endsWith("&supportRevision=4&supportGroup=bot-entries#support-day"));
+      for (const width of [390,820,1440]) await run(browser,width,root,{...local,destination:local.entryPath},"owner","bot-entries");
       return;
     }
     if (local?.seatRefresh && process.env.VINPOKER_TEST_SHORTCUTS==="paidlinks") {

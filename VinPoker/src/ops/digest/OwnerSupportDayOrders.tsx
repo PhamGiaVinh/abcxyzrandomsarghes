@@ -162,7 +162,25 @@ export function dailyTourGroups(bot:string[], sources:unknown) {
 }
 
 export function RegistrationSources({value}:{value:z.infer<typeof registrationSchema>}) {
-  return <>{regKeys.map(key => <details key={key} data-morning={key==="paid" ? "seat-paid" : undefined} className="border-t border-white/10">
+  const repeat = new Set(value.reentries);
+  const paid = new Set(value.paid);
+  return <>
+    {value.bot.length > 0 && <details data-morning="bot-entries" className="border-t border-white/10">
+      <summary className="cursor-pointer py-3">Đăng ký qua bot · {value.bot.length} lượt</summary>
+      <p className="text-sm">Theo ngày tạo đăng ký, kể cả lượt đã hủy. Thu đủ trước 06:00, chưa trừ hoàn tiền.</p>
+      {[false,true].map(isRepeat=>{
+        const rows = value.bot.filter(id=>repeat.has(id)===isRepeat);
+        return <div key={String(isRepeat)} className="py-2">
+          <h5 className="font-semibold">{isRepeat ? "Re-entry" : "Lần đầu"} · {rows.length} lượt · Thu đủ {rows.filter(id=>paid.has(id)).length}</h5>
+          <ul className="max-h-44 overflow-auto text-sm">
+            {rows.map(id=><li className="py-1" key={id}>
+              {paid.has(id) ? "Thu đủ" : "Chưa ghi nhận thu đủ"} · <code className="break-all text-xs">{id}</code>
+            </li>)}
+          </ul>
+        </div>;
+      })}
+    </details>}
+    {regKeys.map(key => <details key={key} data-morning={key==="paid" ? "seat-paid" : undefined} className="border-t border-white/10">
     <summary className="cursor-pointer py-3">
       <strong className="float-right pl-2 tabular-nums">{value[key].length}</strong>
       <span>{regLabels[key]}</span>

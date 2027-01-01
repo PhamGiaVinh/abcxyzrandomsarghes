@@ -1822,6 +1822,23 @@ it.each(["served","support"] as const)("Telegram shortcut distinguishes %s recei
     .toEqual(sourceGroup==="served"?["882:1",lookup,"882:2 · "+shared]:["882:1","882:2"]);
 });
 
+it("Telegram shortcut splits paid and unpaid initial and repeat bot entries from manual entries",async()=>{
+  const [first,again,other,manual]=Array.from({length:4},()=>crypto.randomUUID());
+  rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,
+    created:[first,again,other,manual],players:[first,other],paid:[first,again,manual],
+    bot:[first,again,other],reentries:[again,manual]}}});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup="bot-entries"/>);
+  const summary=await screen.findByText("Đăng ký qua bot · 3 lượt");
+  await waitFor(()=>expect(document.activeElement).toBe(summary));
+  const list=summary.closest("details")!;
+  expect(list.open).toBe(true);
+  expect(list.textContent).toContain("Lần đầu · 2 lượt · Thu đủ 1");
+  expect(list.textContent).toContain("Re-entry · 1 lượt · Thu đủ 1");
+  expect(list.textContent).not.toContain(manual);
+  expect(Array.from(list.querySelectorAll("li"),x=>x.textContent)).toEqual([
+    "Thu đủ · "+first,"Chưa ghi nhận thu đủ · "+other,"Thu đủ · "+again]);
+});
+
 it.each(["seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed"] as const)("Telegram shortcut distinguishes %s in the paid cohort",async sourceGroup=>{
   const [seated,refunded,closed,unpaid,receipt,assignment]=Array.from({length:6},()=>crypto.randomUUID());
   const paid=[seated,refunded,closed];

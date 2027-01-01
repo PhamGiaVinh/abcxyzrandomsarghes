@@ -374,6 +374,13 @@ export async function httpFixture(
           const correctionRows=()=>sql(`SELECT count(*),count(correction_request),count(DISTINCT correction_request)
             FROM public.assistant_owner_support_days WHERE club_id='92000000-0000-4000-8000-000000000001'
               AND business_day='${supportDay}'`).trim();
+          if(archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="entries"){
+            const split=JSON.parse(sql(`SELECT public.assistant_bot_entries(report->'registrations')
+              FROM public.assistant_owner_support_days WHERE club_id='92000000-0000-4000-8000-000000000001'
+              AND business_day='${supportDay}' AND revision=1`));
+            (await import("node:assert/strict")).default.deepEqual(split,{initial:1,repeat:1,initialPaid:1,repeatPaid:1});
+            console.log("PASS registration split on mixed archived day");
+          }
           const deliveries=()=>sql("SELECT coalesce(jsonb_agg(to_jsonb(d) ORDER BY attempt),'[]') FROM public.assistant_owner_deliveries d");
           const beforeDelivery=corrections?deliveries():null;
           if(corrections && correctionRows()!=="1|0|0")throw Error("correction baseline");
@@ -1129,6 +1136,7 @@ export async function httpFixture(
           END $$;
           COMMIT;`);
         await checkRoute(process.env.VINPOKER_OWNER_BUILD,{
+          entryPath:result.stdout.split(/\r?\n/).find(line=>line.startsWith("ENTRY_PATH "))?.slice(11),
           seatPaths:JSON.parse(result.stdout.split(/\r?\n/).find(line=>line.startsWith("SEAT_PATHS "))?.slice(11) ?? "{}"),
           casePaths:JSON.parse(result.stdout.split(/\r?\n/).find(line=>line.startsWith("CASE_PATHS "))?.slice(11) ?? "{}"),
           workPath:result.stdout.split(/\r?\n/).find(line=>line.startsWith("WORK_PATH "))?.slice(10),
@@ -1147,7 +1155,9 @@ export async function httpFixture(
           },
         });
         if(evidence()!==before) throw Error("Seat refresh modified snapshots, delivery or cashier receipts");
-        console.log(process.env.VINPOKER_TEST_SHORTCUTS==="paidlinks"
+        console.log(process.env.VINPOKER_TEST_SHORTCUTS==="entries"
+          ? "PASS immutable report, delivery and cashier movements after entry split"
+          : process.env.VINPOKER_TEST_SHORTCUTS==="paidlinks"
           ? "PASS immutable report, delivery and cashier movements after six paid cohort shortcuts"
           : process.env.VINPOKER_TEST_SHORTCUTS==="1"
           ? "PASS immutable report, delivery and cashier movements after waiting shortcut"

@@ -768,6 +768,22 @@ Deno.test("morning effort keeps half seconds and total hours across staff", () =
   }
 });
 
+Deno.test("bot initial and re-entry counts reconcile with paid registrations at the same revision",async()=>{
+  const good={initial:2,repeat:1,initialPaid:1,repeatPaid:1};
+  for(const split of [good,undefined,null,{}, {...good,initial:1}, {...good,repeatPaid:2},
+    {...good,initialPaid:0}, {...good,initial:-1}, {...good,repeat:1.5}, {...good,repeat:"1"},
+    {...good,initial:1,repeat:2}, {...good,initial:3,repeat:0,repeatPaid:1,initialPaid:1}]) {
+    const f=fixture("ok",{revision:4,orders:5,paidOrders:3,botOrders:3,reentries:1,botEntries:split,
+      seatCheck:{botPaid:2,seated:1,waiting:1,closed:1,review:0,refunded:0}});
+    f.enable();
+    if(await f.runtime.dispatch()!=="accepted") throw Error("dispatch");
+    const sent=f.sends[0], buttons=JSON.stringify(f.buttons);
+    if(sent.includes("Qua bot · Lần đầu 2 (thu đủ 1) · Re-entry 1 (thu đủ 1)")!==(split===good) ||
+      buttons.includes("&supportRevision=4&supportGroup=bot-entries#support-day")!==(split===good) ||
+      buttons.includes("Đăng ký qua bot · 3")!==(split===good)) throw Error("bot breakdown");
+  }
+});
+
 Deno.test("paid receipt links separate bot, snapshot, historical assignments and terminal states", async () => {
   for (const [paidOrders,historyVerified] of [[5,2],[5,0],[5,6],[4,1]]) {
     const f=fixture("ok",{revision:4,orders:6,paidOrders,botOrders:3,
