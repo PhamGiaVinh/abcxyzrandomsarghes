@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { isThreadShortcut } from "@/lib/threadKeyboard";
 import { watchChatReceipt, watchVisibleReceipts } from "@/lib/watchChatReceipt";
 import { MessageActions } from "@/components/groups/MessageActions";
@@ -78,14 +79,14 @@ const GroupChatScope = () => {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [profiles, setProfiles] = useState<Record<string, { display_name: string; avatar_url?: string | null }>>({});
   const [busy, setBusy] = useState(true);
-  const [sync, setSync] = useState<"ready"|"checking"|"failed">("ready");
+  const [sync, setSync] = useState<"ready"|"checking"|"failed"|"restoring">("ready");
   const [retrying,setRetrying] = useState(false);
   const [disconnected,setDisconnected] = useState(false);
   const interrupted = useRef(false);
   const connectionEpoch = useRef(0);
   const syncNow = useRef<() => void>();
   const syncing = useRef(false);
-  const { root, text, setText, draftReply, discardDraft } = useThreadScreen(session, user?.id, "group", groupId, !busy && sync !== "failed");
+  const { root, text, setText, draftReply, discardDraft } = useThreadScreen(session, user?.id, "group", groupId, !busy && sync !== "failed" && sync !== "restoring");
   const [sending, setSending] = useState(false);
   const sendingRef=useRef(false);
   const deletingRef=useRef(false);
@@ -119,7 +120,7 @@ const GroupChatScope = () => {
     setOpenInvite(false);
   };
   const pin = useGroupPin(user?.id,
-    sync !== "failed" && !busy && !loadError && !forbidden && group?.id === groupId ? groupId : undefined,
+    sync !== "failed" && sync !== "restoring" && !busy && !loadError && !forbidden && group?.id === groupId ? groupId : undefined,
     !!user && user.id === group?.created_by,
     revoke);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -351,9 +352,10 @@ const GroupChatScope = () => {
     let joined = false;
     const missed = new Set<string>();
     let needsHistory = false;
+    let cached = false;
     let membership: AbortController | null = null;
     let timer: number | undefined;
-    const canCheck = () => active && current.current && navigator.onLine && document.visibilityState === "visible";
+    const canCheck = () => !cached && active && current.current && navigator.onLine && document.visibilityState === "visible";
     const cancelCheck = () => {
       window.clearTimeout(timer);
       timer = undefined;
@@ -396,7 +398,7 @@ const GroupChatScope = () => {
       }
     };
     const refresh = async (replace = false, catchUp = false) => {
-      if (!active || !current.current || (flight && !replace)) return;
+      if (cached || !active || !current.current || (flight && !replace)) return;
       cancelCheck();
       flight?.abort();
       const request = new AbortController();
@@ -404,7 +406,7 @@ const GroupChatScope = () => {
       missed.clear();
       syncing.current = true;
       setRetrying(true);
-      setSync(previous => previous === "failed" ? "failed" : "checking");
+      setSync(previous => previous === "failed" || previous === "restoring" ? previous : "checking");
       const before = committed.current.filter(m => !m._optimistic);
       const known = new Set(before.map(m => m.id));
       try {
@@ -475,7 +477,7 @@ const GroupChatScope = () => {
       interrupted.current = true;
       connectionEpoch.current++;
       flight?.abort();
-      setSync(previous => previous === "checking" ? "ready" : previous);
+      setSync(previous => previous === "restoring" && !cached ? "failed" : previous === "checking" ? "ready" : previous);
       setDisconnected(true);
       setOpenInvite(false);
       setOpenMembers(false);
@@ -486,6 +488,36 @@ const GroupChatScope = () => {
       if (ch.state === "joined") joined = true;
       void refresh(true);
     };
+    // Back/forward cache can resume without an online or visibility transition.
+    // Remove the room before the browser freezes it, including any open dialogs.
+    const hide = (event: PageTransitionEvent) => {
+      if (!event.persisted || !active) return;
+      cached = true;
+      if (scrollRef.current && !isNearBottom()) savePosition(scrollRef.current);
+      cancelCheck();
+      flight?.abort();
+      flight = null;
+      syncing.current = false;
+      interrupted.current = true;
+      connectionEpoch.current++;
+      needsHistory = true;
+      flushSync(() => {
+        setSync("restoring");
+        setOpenInvite(false);
+        setOpenMembers(false);
+        setTypingUsers({});
+      });
+    };
+    const show = (event: PageTransitionEvent) => {
+      if (!event.persisted || !cached || !active) return;
+      cached = false;
+      if (!navigator.onLine) {
+        setRetrying(false);
+        setSync("failed");
+      } else resume();
+    };
+    window.addEventListener("pagehide",hide);
+    window.addEventListener("pageshow",show);
     window.addEventListener("offline",offline);
     window.addEventListener("online",online);
     document.addEventListener("visibilitychange",resume);
@@ -570,6 +602,8 @@ const GroupChatScope = () => {
       flight?.abort();
       syncNow.current=undefined;
       syncing.current=false;
+      window.removeEventListener("pagehide",hide);
+      window.removeEventListener("pageshow",show);
       window.removeEventListener("offline",offline);
       window.removeEventListener("online",online);
       document.removeEventListener("visibilitychange",resume);
@@ -857,6 +891,12 @@ const GroupChatScope = () => {
 
   if (authLoading) return <div className="flex justify-center py-12"><Loader2 className="w-5 h-5 animate-spin text-primary" /></div>;
   if (!user) return <Navigate to="/auth" replace />;
+
+  if (sync === "restoring" && !forbidden && !loadError) {
+    return <div role="status" className="flex min-h-[65dvh] items-center justify-center gap-2 p-4">
+      <Loader2 aria-hidden className="size-5 motion-safe:animate-spin" />{t("dmResume.loading")}
+    </div>;
+  }
 
   if (forbidden || loadError || sync === "failed") {
     const actionStyle = "h-auto min-h-11 w-full whitespace-normal py-2";

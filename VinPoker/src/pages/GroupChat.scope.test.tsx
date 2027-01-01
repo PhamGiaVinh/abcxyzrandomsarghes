@@ -36,6 +36,46 @@ beforeEach(()=>{
 });
 afterEach(()=>{cleanup();vi.useRealTimers();vi.unstubAllGlobals();});
 describe('GroupChat scoped reads',()=>{
+ it.each(['member','removed','offline','lost'])('masks cached group content until a fresh check on browser Back (%s)',async scenario=>{
+  const normal=h.read.getMockImplementation()!,gate=deferred();
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'LOCAL DRAFT'}});
+  h.read.mockClear().mockImplementation((table,filters)=>table==='chat_group_members'?gate.promise:normal(table,filters));
+  await act(async()=>h.status('SUBSCRIBED'));
+  fireEvent(window,new PageTransitionEvent('pagehide',{persisted:true}));
+  expect(screen.queryByText('PRIVATE GROUP MESSAGE')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  await act(async()=>gate.resolve({data:[{user_id:'a'}],error:null}));
+  expect(screen.queryByText('PRIVATE GROUP MESSAGE')).toBeNull();
+  const fresh=deferred();
+  h.read.mockClear().mockImplementation((table,filters)=>table==='chat_group_members'?fresh.promise:normal(table,filters));
+  const online=vi.spyOn(navigator,'onLine','get').mockReturnValue(scenario!=='offline');
+  try{
+   await act(async()=>{fireEvent(window,new PageTransitionEvent('pageshow',{persisted:true}));});
+   expect(screen.queryByText('PRIVATE GROUP MESSAGE')).toBeNull();
+   if(scenario==='lost'){
+    await act(async()=>{fireEvent(window,new Event('offline'));});
+    expect(screen.getByText('groupPaging.verifyFailed')).toBeVisible();
+    expect(screen.queryByText('PRIVATE GROUP MESSAGE')).toBeNull();
+    await act(async()=>{fireEvent(window,new Event('online'));});
+   }
+   if(scenario==='offline'){
+    expect(h.read).not.toHaveBeenCalled();
+    expect(screen.getByText('groupPaging.verifyFailed')).toBeVisible();
+    online.mockReturnValue(true);
+    await act(async()=>{fireEvent(window,new Event('online'));});
+   }
+   await act(async()=>fresh.resolve({data:scenario==='removed'?[]:[{user_id:'a'}],error:null}));
+   if(scenario==='removed'){
+    await screen.findByText('groupChat.chat.forbidden');
+    expect(h.read.mock.calls.some(([table])=>table==='chat_group_messages')).toBe(false);
+   }else{
+    await screen.findByText('PRIVATE GROUP MESSAGE');
+    expect(screen.getByRole('textbox')).toHaveValue('LOCAL DRAFT');
+   }
+   expect(h.write).not.toHaveBeenCalled();
+  }finally{online.mockRestore();}
+ });
  describe('personal unread position in a group',()=>{
   function seed(total:number,seen:number){
    const normal=h.read.getMockImplementation()!;
