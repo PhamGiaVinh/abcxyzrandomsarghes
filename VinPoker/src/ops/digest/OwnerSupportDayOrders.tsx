@@ -1,3 +1,4 @@
+import { percentage } from "../../../supabase/functions/telegram-player-assistant/ownerMetrics";
 import { useState } from "react";
 import { z } from "zod";
 
@@ -324,7 +325,7 @@ export function PaidSeats({ registrations, zone, scope }: { scope: SeatScope; re
     <section aria-label="Đăng ký do bot tạo" className="my-3 space-y-1 rounded-xl border border-emerald-300/20 bg-emerald-300/5 p-3">
       <h5 className="font-semibold text-emerald-200">Đăng ký do bot tạo</h5>
       {bot.size === 0 ? <p>Không có lượt đăng ký do bot tạo.</p> : <>
-        <p className="tabular-nums">Thu đủ trước 06:00 · {botPaid.length}/{bot.size} lượt ({(botPaid.length / bot.size).toLocaleString("vi-VN", { style: "percent", maximumFractionDigits: 1 })})</p>
+        <p className="tabular-nums">Thu đủ trước 06:00 · {botPaid.length}/{bot.size} lượt ({percentage(botPaid.length, bot.size)})</p>
         <p className="text-sm">Tính cả lượt đã hủy, chưa trừ hoàn tiền.</p>
         {botPaid.length > 0 && <details data-morning="seat-bot">
           <summary className="cursor-pointer py-3">

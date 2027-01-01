@@ -41,6 +41,18 @@ const cohort={...report,metrics:{...report.metrics,verified:1},
   intake:{total:3,verified:1,staff:0,open:2,unknown:0}};
 const intakeCosts={cases:3,verified:1,chatDays:2,turns:2,pending:0,without:1,
   micros:"11",verifiedMicros:"7",days:["2026-11-30",day]};
+it.each([["0","0,000000"],["1","<0,000001"],["1500","0,000001"]])(
+  "keeps partial cohorts and small period costs visible for %s micros",async (micros,expected)=>{
+    open({...cohort,metrics:{...report.metrics,verified:2999},
+      intake:{...cohort.intake,total:3000,verified:2999,open:1},
+      intakeCosts:{...intakeCosts,cases:3000,verified:2999,chatDays:3000,without:2999,
+        micros,verifiedMicros:micros}});
+    const panel=await screen.findByRole("region",{name:"Chi phí theo yêu cầu trong kỳ"});
+    expect(panel.textContent).toContain("Không gọi model · 2999/3000 (>99,9%)");
+    expect(panel.textContent?.split(expected+" USD/")).toHaveLength(4);
+    expect(screen.getByText("1 (<0,1%)")).toBeTruthy();
+    expect(screen.getByText("2.999 (>99,9%)")).toBeTruthy();
+  });
 it("uses the same intake cohort for weighted chat and request costs",async()=>{
   open({...cohort,intakeCosts});
   const panel=await screen.findByRole("region",{name:"Chi phí theo yêu cầu trong kỳ"});

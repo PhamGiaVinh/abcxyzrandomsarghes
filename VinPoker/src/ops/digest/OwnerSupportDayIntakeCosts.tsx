@@ -1,3 +1,4 @@
+import { averageUsd, percentage } from "../../../supabase/functions/telegram-player-assistant/ownerMetrics";
 import { z } from "zod";
 import { usd } from "./OwnerSupportDaySnapshotCosts";
 
@@ -24,8 +25,7 @@ function mean(rows: Item[], denominator = rows.length) {
   if (!rows.length) return "Không áp dụng";
   if (rows.some(r => r.micros === null)) return "Chờ đối soát";
   const total = rows.reduce((sum, row) => sum + BigInt(row.micros!), 0n);
-  const n = BigInt(denominator);
-  return usd((total + n / 2n) / n);
+  return averageUsd(total, denominator);
 }
 
 const eventKey = z.string().regex(/^[1-9]\d{0,15}:\d{1,16}$/);
@@ -120,7 +120,7 @@ function DirectCosts({ value, openings, verified, chatDay }: {
     if (thread.some(turn => turn.state === "pending")) unknown = true;
     else without++;
   }
-  const share = (without / rows.length).toLocaleString("vi-VN", { style: "percent", maximumFractionDigits: 1 });
+  const share = percentage(without, rows.length);
   return <section aria-label="Chi phí gồm lượt hỏi tiếp" className="mt-2 space-y-1 border-t border-white/10 pt-3">
     <ChatCosts value={chatDay} openings={openings} turnsByCase={parsed.data} />
     <h4 className="font-semibold">Tính cả lượt hỏi tiếp</h4>
@@ -176,7 +176,7 @@ export default function IntakeCosts({ value, cases, resolved, direct, chatDay }:
   const verified = new Set(ids.filter(id => cases[id].outcome === "verified"));
   const without = rows.filter(r => r.state === "no_hold" || r.state === "stopped").length;
   const pending = rows.filter(r => r.state === "pending").length;
-  const share = (without / rows.length).toLocaleString("vi-VN", { style: "percent", maximumFractionDigits: 1 });
+  const share = percentage(without, rows.length);
   const confirmed = mean(Array.from(verified, id => byCase[id]));
   return <section data-morning="model-costs" tabIndex={-1} aria-label="Chi phí câu hỏi mở đầu" className="scroll-mt-24 my-3 space-y-1 rounded-lg bg-white/5 p-3 text-sm tabular-nums">
     <h4 className="font-semibold">Chi phí câu hỏi mở đầu</h4>

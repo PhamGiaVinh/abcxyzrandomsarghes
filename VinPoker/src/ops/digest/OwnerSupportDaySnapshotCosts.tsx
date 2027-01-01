@@ -1,3 +1,4 @@
+import { averageUsd } from "../../../supabase/functions/telegram-player-assistant/ownerMetrics";
 import { z } from "zod";
 export const names = {club:"Toàn CLB",concierge:"CSKH",staff:"Nhân viên",owner:"Chủ CLB",marketing:"Marketing"};
 export function usd(value:bigint){
@@ -39,10 +40,9 @@ export function SnapshotCosts({ value, closed = [], verified = {} }: {
     matched.set(link.caseId, matched.has(link.caseId) ? null : call.actual);
   }
   const amounts = [...matched.values()].filter((v): v is string => v !== null);
-  const n = BigInt(eligible);
   const average = eligible && amounts.length === eligible &&
       new Set(Object.values(verified)).size === eligible
-    ? (amounts.reduce((sum, amount) => sum + BigInt(amount), 0n) + n / 2n) / n
+    ? averageUsd(amounts.reduce((sum, amount) => sum + BigInt(amount), 0n), eligible)
     : null;
   function attribution(request: string) {
     const link = links?.[request];
@@ -62,7 +62,7 @@ export function SnapshotCosts({ value, closed = [], verified = {} }: {
     {eligible > 0 && <>
       <p>Đã đối soát {amounts.length}/{eligible} phiếu AI được khách xác nhận giải quyết.</p>
       <p>{average === null ? "Chưa đủ dữ liệu tính chi phí bình quân" :
-        "Chi phí lượt gọi đầu tiên · " + usd(average) + "/phiếu AI"}</p>
+        "Chi phí lượt gọi đầu tiên · " + average + "/phiếu AI"}</p>
       <p className="text-xs">Chỉ tính lượt gọi cho câu hỏi mở đầu. Không bao gồm các lượt sau hay chi phí nhân viên.</p>
     </>}
     <p>Ngày ghi nhận là ngày bắt đầu giữ ngân sách.</p>

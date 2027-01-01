@@ -1,3 +1,4 @@
+import { averageUsd, percentage } from "../../../supabase/functions/telegram-player-assistant/ownerMetrics";
 import { useState } from "react";
 import { z } from "zod";
 import { WorkCases } from "./OwnerSupportDayWork";
@@ -212,7 +213,7 @@ function IntakeCosts({report}:{report:z.infer<typeof schema>}) {
   function average(total:string|null,n:number,unit:string) {
     if(!n) return "Không áp dụng";
     if(total===null) return "Chờ đối soát";
-    return usd((BigInt(total)+BigInt(n)/2n)/BigInt(n))+"/"+unit;
+    return averageUsd(BigInt(total), n)+"/"+unit;
   }
   return <section aria-label="Chi phí theo yêu cầu trong kỳ" className="my-3 space-y-1 rounded-xl border border-white/10 p-3 text-sm tabular-nums">
     <h4 className="font-semibold">Chi phí theo yêu cầu trong kỳ</h4>
@@ -220,7 +221,7 @@ function IntakeCosts({report}:{report:z.infer<typeof schema>}) {
     <p>{r.cases} yêu cầu · {average(r.micros,r.cases,"yêu cầu")}</p>
     <p>{r.verified} yêu cầu khách xác nhận AI giải quyết · {average(r.verifiedMicros,r.verified,"yêu cầu")}</p>
     <p>Không gọi model · {!r.cases?"Không áp dụng":r.without===null?"Chờ đối soát":
-      r.without+"/"+r.cases+" ("+(r.without/r.cases).toLocaleString("vi-VN",{style:"percent",maximumFractionDigits:1})+")"}</p>
+      r.without+"/"+r.cases+" ("+percentage(r.without, r.cases)+")"}</p>
     <p className="text-white/75">Mỗi cuộc trò chuyện với một bot tính một lần mỗi ngày. Gồm yêu cầu mở trong kỳ và {r.turns} lượt hỏi tiếp liên kết trước khi kết thúc từng ngày. Chỉ tính chi phí model của từng nhóm.</p>
     {r.pending>0 && <p>{r.pending} lượt chờ đối soát</p>}
     {!!r.days.length && <details>
@@ -445,13 +446,12 @@ function Intake({data}:{data:z.infer<typeof intakeSchema>}) {
     ["Còn mở phía AI", data.open],
     ["Chưa phân loại", data.unknown],
   ] as const;
-  const rate = new Intl.NumberFormat("vi-VN",{style:"percent", maximumFractionDigits:1});
   return <section className="my-3 rounded-xl bg-emerald-300/10 p-3">
     <strong>{data.total.toLocaleString("vi-VN")} yêu cầu độc lập qua Telegram</strong>
     {data.total > 0 && <>
       <p className="text-sm">Tính theo kết quả lúc 06:00 sau từng ngày tiếp nhận. Tỷ lệ tính trên tổng yêu cầu trong kỳ.</p>
       <dl>{rows.map(([label,n])=><div key={label} className="flex flex-wrap justify-between gap-2 py-1">
-        <dt>{label}</dt><dd>{n.toLocaleString("vi-VN")} ({rate.format(n/data.total)})</dd>
+        <dt>{label}</dt><dd>{n.toLocaleString("vi-VN")} ({percentage(n, data.total)})</dd>
       </div>)}</dl>
     </>}
   </section>;
@@ -464,10 +464,9 @@ function StaffReopen({data}:{data:unknown}) {
   const result = reopenSchema.safeParse(data);
   if (!result.success) return <p className="my-2 text-sm">Chưa đủ dữ liệu mở lại phiếu cho cả kỳ.</p>;
   const {eligible,reopened,unobserved} = result.data;
-  const rate = new Intl.NumberFormat("vi-VN",{style:"percent",maximumFractionDigits:1});
   return <section className="my-3 rounded-xl border border-white/10 p-3">
     <strong>{eligible
-      ? `Mở lại trong 7 ngày · ${reopened.toLocaleString("vi-VN")}/${eligible.toLocaleString("vi-VN")} (${rate.format(reopened/eligible)})`
+      ? `Mở lại trong 7 ngày · ${reopened.toLocaleString("vi-VN")}/${eligible.toLocaleString("vi-VN")} (${percentage(reopened, eligible)})`
       : "Không có phiếu đủ điều kiện tính tỷ lệ mở lại."}</strong>
     <p className="text-sm">Tính trên các phiếu gốc do nhân viên đóng lần đầu, kết thúc 168 giờ theo dõi trong kỳ.</p>
     {unobserved > 0 && <p className="text-sm">{unobserved.toLocaleString("vi-VN")} phiếu không đủ dữ liệu theo dõi, đã loại khỏi mẫu.</p>}

@@ -1,3 +1,4 @@
+import { percentage } from "../../../supabase/functions/telegram-player-assistant/ownerMetrics";
 import { z } from "zod";
 
 const ids = z.array(z.string().uuid());
@@ -59,7 +60,7 @@ function CampaignRegistrations({raw,responded,registrations}:{
   return <section className="space-y-1 border-t border-white/10 pt-2" aria-label="Đăng ký sau phản hồi chiến dịch">
     {!valid?<p>Chưa đủ căn cứ ghép phản hồi với đăng ký.</p>:!responded.length?
       <p>Không áp dụng vì chưa có tài khoản phản hồi.</p>:<>
-      <p className="font-semibold">Có đăng ký sau phản hồi · {rows.length}/{responded.length} tài khoản · {(rows.length/responded.length).toLocaleString("vi-VN",{style:"percent",maximumFractionDigits:1})}</p>
+      <p className="font-semibold">Có đăng ký sau phản hồi · {rows.length}/{responded.length} tài khoản · {percentage(rows.length, responded.length)}</p>
       <p>{orders.length} lượt đăng ký · {orders.length-reentries} lần đầu · {reentries} đăng ký lại</p>
       <p className="text-sm">Mọi kênh, kể cả lượt đã hủy. Mỗi tài khoản tính một lần từ sau phản hồi đầu tiên đến hết ngày gửi, trong thời gian còn liên kết và đồng ý. Chưa xác định tác động của chiến dịch.</p>
       {rows.length>0 && <details>
@@ -83,7 +84,7 @@ export default function OwnerReach(report: z.infer<typeof reachSchema> & {regist
         <h4 className="font-semibold">Chiến dịch gửi riêng</h4>
         <p>{report.privateCampaigns.accepted.length} tin được Telegram xác nhận gửi · {report.privateCampaigns.accounts.length} tài khoản VinPoker</p>
         <p>Phản hồi trực tiếp · {report.privateCampaigns.responded.length} tài khoản · {report.privateCampaigns.accounts.length
-          ? (report.privateCampaigns.responded.length/report.privateCampaigns.accounts.length).toLocaleString("vi-VN",{style:"percent",maximumFractionDigits:1})
+          ? percentage(report.privateCampaigns.responded.length, report.privateCampaigns.accounts.length)
           : "Chưa tính được tỷ lệ"}</p>
         <p className="text-sm">Mỗi tài khoản tính một lần cho các chiến dịch gửi trong ngày. Tính trả lời trực tiếp hoặc bấm 👍 trước 06:00 hôm sau.</p>
         <CampaignRegistrations raw={report.campaignRegistrations} registrations={report.registrations} responded={report.privateCampaigns.responded} />
@@ -102,7 +103,7 @@ export default function OwnerReach(report: z.infer<typeof reachSchema> & {regist
           {report.privateFollowup.map(c => (
             <details key={c.day}>
               <summary className="cursor-pointer border-t border-white/10 py-3">
-                {c.day} · {c.responded.length}/{c.accounts.length} tài khoản · {(c.responded.length / c.accounts.length).toLocaleString("vi-VN", {style:"percent", maximumFractionDigits:1})}
+                {c.day} · {c.responded.length}/{c.accounts.length} tài khoản · {percentage(c.responded.length, c.accounts.length)}
                 <span className="mt-1 block text-sm text-emerald-100/80">{c.complete ? "Đủ 7 ngày" : "Đang theo dõi"}</span>
               </summary>
               <ul className="max-h-44 space-y-2 overflow-auto break-all text-xs leading-5">

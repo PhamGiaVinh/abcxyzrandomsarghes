@@ -1,3 +1,4 @@
+import { averageUsd, percentage } from "./ownerMetrics.ts";
 import { claimWindow } from "./claimWindow.ts";
 import type { Bot } from "grammy";
 
@@ -689,11 +690,7 @@ function intakeCostLine(total: number, verified: number, usage?: {
   const mean = (value: string | null, count: number, unit = " USD") => {
     if (!count) return "Không áp dụng";
     if (value === null) return "Chờ đối soát";
-    const n = BigInt(count);
-    const rounded = (BigInt(value) + n / 2n) / n;
-    if (!rounded && value !== "0") return "<0,000001" + unit;
-    const digits = rounded.toString().padStart(7, "0");
-    return digits.slice(0, -6) + "," + digits.slice(-6) + unit;
+    return averageUsd(BigInt(value), count, unit);
   };
   const extra: string[] = [];
   let chatCost = linked === undefined ? micros : undefined;
@@ -983,15 +980,6 @@ export function usageLine(
     " · Dùng cả hai: " + bothServices +
     (row.rideSlots != null && Number.isSafeInteger(row.rideSlots) && row.rideSlots > 0 && row.rideSlots <= row.rides
       ? "\nLịch đón có xác nhận lên xe: " + row.rideSlots : "");
-}
-
-function percentage(part: number, total: number) {
-  // Reserve 0% and 100% for exact outcomes, even for very large cohorts.
-  const n = BigInt(total);
-  const tenths = (BigInt(part) * 1000n + n / 2n) / n;
-  if (tenths === 0n && part > 0) return "<0,1%";
-  if (tenths === 1000n && part < total) return ">99,9%";
-  return (Number(tenths) / 10).toLocaleString("vi-VN") + "%";
 }
 
 function flightReviewLine(row?: { pending: number; bot: number }) {

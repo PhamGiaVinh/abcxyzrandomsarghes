@@ -1,3 +1,4 @@
+import { percentage } from "../../../supabase/functions/telegram-player-assistant/ownerMetrics";
 import { validClubDay } from "./ownerDigestV2";
 import { verifiedSeats } from "./OwnerSupportDayOrders";
 import OwnerDigestSources, { matchesCrmSource } from "./OwnerDigestSources";
@@ -53,7 +54,7 @@ function StaffReopenWindow({value}:{value:unknown}) {
   const n = Object.keys(reopened).length;
   const summary = total
     ? n + "/" + total + " yêu cầu do nhân viên xử lý · " +
-      (n/total).toLocaleString("vi-VN",{style:"percent",maximumFractionDigits:1})
+      percentage(n, total)
     : "Chưa có yêu cầu do nhân viên xử lý đủ thời gian theo dõi";
   return <details>
     <summary className="cursor-pointer py-2">Mở lại trong 7 ngày · {summary}</summary>
@@ -241,7 +242,6 @@ function StandaloneCases({ report }: { report: z.infer<typeof schema> }) {
   const entries = Object.entries(report.standaloneCases);
   const status = handoffStatus(report);
   const pending = entries.filter(([id, row]) => row.outcome === "open" || status?.active.has(id));
-  const percent = new Intl.NumberFormat("vi-VN", { style: "percent", maximumFractionDigits: 1 });
   return <section data-morning="cases" tabIndex={-1} className="my-3 rounded-xl border border-white/10 p-3">
     <strong>{entries.length} yêu cầu độc lập qua Telegram</strong>
     <p className="text-sm">Tính theo mã yêu cầu bắt đầu trong ngày, chốt lúc 06:00. Không gồm tin trả lời theo luồng, lượt làm rõ hay phiếu tiếp nối đã xác nhận.</p>
@@ -265,7 +265,7 @@ function StandaloneCases({ report }: { report: z.infer<typeof schema> }) {
     <IntakeCosts chatDay={report.chatDay} direct={report.directTurns} value={report.intakeUsage} cases={report.standaloneCases} resolved={report.feedback?.resolved} />
     {Object.entries(outcomeLabels).map(([key, label]) => {
       const rows = entries.filter(([, row]) => row.outcome === key);
-      const summary = label + " · " + rows.length + " (" + percent.format(rows.length / entries.length) + ")";
+      const summary = label + " · " + rows.length + " (" + percentage(rows.length, entries.length) + ")";
       return rows.length ? <details key={key} data-morning={"case-"+key}>
         <summary className="cursor-pointer py-2">{summary}</summary>
         <ul className="max-h-56 space-y-2 overflow-auto text-xs [overflow-wrap:anywhere]">
@@ -435,7 +435,7 @@ function RoomAllotment({ value, start, end }: { value: unknown; start: string; e
   const valid = matched && slots.every(s => s.orders.length === s.reserved) &&
     percent === (capacity ? Math.round(1000 * reserved / capacity) / 10 : null);
   const label = !valid ? "Cần đối chiếu" : percent === null ? "Không có quỹ" :
-    reserved + "/" + capacity + " đêm (" + percent.toLocaleString("vi-VN") + "%)";
+    reserved + "/" + capacity + " đêm (" + percentage(reserved, capacity) + ")";
   return <details>
     <summary className="cursor-pointer py-3">Quỹ phòng đã đặt · {label}</summary>
     <p className="text-sm">Tính theo ngày bắt đầu từng đêm trong quỹ của trợ lý. Chỉ tính đơn xác nhận sau khi trừ hủy đã duyệt. Chưa phản ánh thanh toán hay lưu trú thực tế.</p>
@@ -647,9 +647,9 @@ function ReturnSummary({ groups, services }: { groups: z.infer<typeof returnsSch
     {horizons.map((key) => {
       const rows = groups[key];
       const count = rows.filter((row) => row.repeat).length;
-      const pct = rows.length ? (100 * count / rows.length).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) : null;
+      const pct = rows.length ? percentage(count, rows.length) : null;
       return <details key={key} className="py-1">
-        <summary>{key} ngày · {pct === null ? "Chưa có khách đủ kỳ" : count + "/" + rows.length + " khách · " + pct + "%"}</summary>
+        <summary>{key} ngày · {pct === null ? "Chưa có khách đủ kỳ" : count + "/" + rows.length + " khách · " + pct}</summary>
         <ul className="break-all text-xs">
           {rows.map((row) => <li key={row.first} className="py-1">{row.first} → {row.repeat ?? "Chưa quay lại"}</li>)}
         </ul>
