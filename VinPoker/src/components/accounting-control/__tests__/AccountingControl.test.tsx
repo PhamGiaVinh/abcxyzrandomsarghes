@@ -10,8 +10,7 @@ vi.mock("@/lib/featureFlags", async (importActual) => {
   return { ...actual, FEATURES: { ...actual.FEATURES, accountingControl: false } };
 });
 
-// Mutable auth — the page only reads isAdmin / isClubAdmin / isClubOwner.
-const AUTH = { isAdmin: false, isClubAdmin: false, isClubOwner: false };
+const AUTH = { loading: false, rolesLoading: false, isAdmin: false, isClubAdmin: false, isClubOwner: false };
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => AUTH }));
 
 // Stub the finance hook so tests never touch supabase (the live W1 path uses it).
@@ -40,18 +39,21 @@ import { StakingEscrowTab } from "../tabs/StakingEscrowTab";
 import { VarianceAlertsTab } from "../tabs/VarianceAlertsTab";
 import { MonthlyReportTab } from "../tabs/MonthlyReportTab";
 
-const renderPage = () =>
-  render(
-    <MemoryRouter initialEntries={["/club/admin/accounting-control"]}>
-      <Routes>
-        <Route path="/club/admin/accounting-control" element={<AccountingControl />} />
-        <Route path="/club/admin" element={<div>REDIRECT_CLUB_ADMIN</div>} />
-        <Route path="/" element={<div>REDIRECT_HOME</div>} />
-      </Routes>
-    </MemoryRouter>,
-  );
+const page = () => (
+  <MemoryRouter initialEntries={["/club/admin/accounting-control"]}>
+    <Routes>
+      <Route path="/club/admin/accounting-control" element={<AccountingControl />} />
+      <Route path="/club/admin" element={<div>REDIRECT_CLUB_ADMIN</div>} />
+      <Route path="/" element={<div>REDIRECT_HOME</div>} />
+    </Routes>
+  </MemoryRouter>
+);
+
+const renderPage = () => render(page());
 
 beforeEach(() => {
+  AUTH.loading = false;
+  AUTH.rolesLoading = false;
   (FEATURES as { accountingControl: boolean }).accountingControl = false;
   (FEATURES as { accountingControlLiveOverview: boolean }).accountingControlLiveOverview = false;
   (FEATURES as { accountingControlLivePayroll: boolean }).accountingControlLivePayroll = false;
@@ -69,6 +71,18 @@ beforeEach(() => {
 });
 
 describe("AccountingControl — flag + role gates", () => {
+  it.each(["loading", "rolesLoading"] as const)("waits for %s before deciding the owner route", (pending) => {
+    (FEATURES as { accountingControl: boolean }).accountingControl = true;
+    AUTH[pending] = true;
+    const view = renderPage();
+    expect(screen.queryByText("REDIRECT_HOME")).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
+    AUTH[pending] = false;
+    AUTH.isClubOwner = true;
+    view.rerender(page());
+    expect(screen.getByRole("tab", { name: "Chốt sổ" })).toBeInTheDocument();
+  });
+
   it("flag ON + club owner → renders heading and all 11 tabs", () => {
     (FEATURES as { accountingControl: boolean }).accountingControl = true;
     AUTH.isClubOwner = true;

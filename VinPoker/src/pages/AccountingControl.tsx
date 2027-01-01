@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Loader2 } from "lucide-react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { FEATURES } from "@/lib/featureFlags";
@@ -54,10 +55,13 @@ const TAB_DEFS: { id: AccountingTabId; label: string }[] = [
  * Các tab đọc số thật theo cờ riêng; các tab thiết kế dùng dữ liệu mẫu.
  */
 const AccountingControl = () => {
-  const { isAdmin, isClubAdmin, isClubOwner } = useAuth();
+  const { loading, rolesLoading, isAdmin, isClubAdmin, isClubOwner } = useAuth();
   const [tab, setTab] = useState<AccountingTabId>("overview");
 
   // Sau tất cả hooks (rules-of-hooks). Gate trong render — không gate module-scope.
+  if (loading || rolesLoading) {
+    return <div role="status" aria-busy="true" className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin" /></div>;
+  }
   if (!(isClubAdmin || isClubOwner)) return <Navigate to="/" replace />;
   // Flag OFF: ẩn với chủ CLB/admin CLB; chỉ super_admin còn thấy (đường UAT nội bộ —
   // cùng tiền lệ clubFinanceDashboard).
