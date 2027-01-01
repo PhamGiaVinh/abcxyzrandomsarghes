@@ -130,7 +130,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","support","work"].includes(scenario) ? scenario : null;
+  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","support","work","food-bot"].includes(scenario) ? scenario : null;
   const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
     : scoped) + (group ? "&supportGroup="+group : "");
@@ -387,6 +387,26 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         assert.deepEqual(artifactReads, []);
       }
       console.log("PASS no support read", mode);
+      return;
+    }
+    if(group==="food-bot") {
+      const panel=page.locator('[data-morning="food-bot"]');
+      await panel.locator("details[open] li").first().waitFor();
+      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
+      const sales=responses[0].data.foodSales;
+      assert.equal(sales.afterCancellations,-70000);
+      assert.equal(sales.sources.length,1);
+      const [row]=sales.sources;
+      assert.ok(!row.sale && row.cancel && row.payment && row.order);
+      const text=await panel.innerText();
+      for(const value of [row.order,row.payment,row.cancel,"Thu kỳ trước","-70.000 ₫"]) assert.ok(text.includes(value));
+      await page.waitForTimeout(600);
+      const title=await panel.locator("h4").boundingBox();
+      assert.ok(title && title.y>=65 && title.y+title.height<=825,JSON.stringify(title));
+      assert.ok(await panel.evaluate(el=>document.activeElement===el),"focus");
+      assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"overflow");
+      await page.screenshot({path:join(out,"food-bot-"+width+".png")});
+      console.log("PASS prior period food receipts",width);
       return;
     }
     if(group==="work") {
@@ -1999,6 +2019,11 @@ async function checkRoute(directory, local) {
           destination:path+"?club="+club+"&date="+report.day+"&supportRevision="+report.revision+"#support-day",
           read:async method=>method==="assistant_support_version"?{status:200,data:report}:{status:400,data:null},
         }),out);
+      return;
+    }
+    if (local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="foodreceipts") {
+      for(const width of [390,820,1440]) await run(browser,width,root,{...local,day:local.supportDay,revision:1,supportOnly:true,
+        destination:path+"?club="+club+"&date="+local.supportDay+"&supportRevision=1&supportGroup=food-bot#support-day"},"owner","food-bot");
       return;
     }
     if (local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="peers") {

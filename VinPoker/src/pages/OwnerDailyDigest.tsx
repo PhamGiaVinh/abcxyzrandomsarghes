@@ -137,6 +137,7 @@ function ScopedDigest({ auth, onRefresh, onDenied }: DigestProps & { onDenied: (
       // Digest V2 above the snapshot can finish later and move the list.
       const frame=requestAnimationFrame(()=>{
         const target=heading?.closest("[data-support-panel]")?.querySelector(
+          supportGroup==="food-bot" || supportGroup==="food-staff" ? `section[data-morning="${supportGroup}"] > h4` :
           supportGroup==="served" ? 'section[data-morning="served"]' :
             `details[open][data-morning="${supportGroup}"] > summary`);
         target?.scrollIntoView({block:"center",behavior:"instant"});

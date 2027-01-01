@@ -897,7 +897,8 @@ function Morning({club,report,onDenied,sourceGroup}:{sourceGroup?:SupportGroup;c
     if (target instanceof HTMLDetailsElement) target.open=true;
     const focus=target instanceof HTMLDetailsElement ? target.querySelector("summary") : target;
     focus?.focus({preventScroll:true});
-    (focus ?? target).scrollIntoView?.({block:key==="cases"?"start":"center",behavior:"instant"});
+    const anchor = key==="food-bot" || key==="food-staff" ? target.querySelector("h4") : focus;
+    (anchor ?? target).scrollIntoView?.({block:key==="cases"?"start":"center",behavior:"instant"});
   }
   function metric(label:string,value:number|null|undefined,key:string,attention=false) {
     const number=value==null?"—":key==="case-verified" ? (cases?.length ? value+"/"+cases.length : "Không có yêu cầu") : value;

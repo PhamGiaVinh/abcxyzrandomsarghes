@@ -2401,6 +2401,24 @@ it.each([false,true])("distinguishes absent daily bot orders from a verified zer
   expect(group.queryByText("Xem mã đơn theo dịch vụ")).toBeNull();
 });
 
+it.each(["food-bot","food-staff"] as const)("Telegram shortcut opens only %s receipts", async sourceGroup => {
+  const staff = { order: crypto.randomUUID(), payment: crypto.randomUUID(), sale: true, amount: 30000,
+    cancel: null, ticket: crypto.randomUUID(), reply: crypto.randomUUID() };
+  rpc.mockResolvedValueOnce({data:{...data,
+    foodSales:{...saleReport,afterCancellations:-120000,priorPeriodReversals:120000},
+    assistedFoodSales:{sales:30000,reversals:0,review:[],sources:[staff],afterCancellations:30000,priorPeriodReversals:0},
+  }});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup={sourceGroup}/>);
+  await screen.findByText("Sau giảm trừ · 30.000 ₫");
+  for (const [group,receipt] of [["food-bot",saleSource],["food-staff",staff]] as const) {
+    const target=document.querySelector('[data-morning="'+group+'"]')!;
+    expect(document.activeElement===target).toBe(group===sourceGroup);
+    expect(target.querySelector("details")?.open).toBe(group===sourceGroup);
+    expect(target.textContent).toContain(receipt.payment);
+    expect(target.textContent).toContain(receipt.order);
+  }
+});
+
 it("shows F&B ledger balances separately for bot and staff with prior-period reversals", async () => {
   const paid = { order: crypto.randomUUID(), payment: crypto.randomUUID(), cancel: crypto.randomUUID(),
     sale: true, amount: 30000 };

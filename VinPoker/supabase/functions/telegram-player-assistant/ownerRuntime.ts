@@ -274,7 +274,7 @@ export function createOwnerRuntime(
         campaignLines(job.privateCampaigns, job.campaignRegistrations, job.orders, job.reentries).join("\n"),
       ];
       const summary = [
-        ...heading, ...contactDetails, ...core, ...registrationDetails, contribution, serviceCounts,
+        ...heading, ...contactDetails, ...core, ...registrationDetails, contribution.text, serviceCounts,
         "",
         ...survey,
         ...requests,
@@ -339,7 +339,7 @@ export function createOwnerRuntime(
       // Keep each alert with its cohort and cutoff when the daily summary alone exceeds Telegram's limit.
       // In the short version reserve space for the response deadline before optional breakdowns.
       // Preserve financial amounts and operational alerts before per-source order counts.
-      const brief = [...heading, ...core, sla, foodRevenueLine(job.foodRevenue, job.foodMargins, true)];
+      const brief = [...heading, ...core, sla, contribution.compact];
       const priority = [
         requests.join("\n"), ...complaints, uncertain, seating.join("\n"), flight,
         ...serviceWork, bundleWork, reminders, backlog, unitCosts?.compact ?? "", registrationDetails.join("\n"),
@@ -372,6 +372,9 @@ export function createOwnerRuntime(
         if (pending.length) caseRows.push(pending);
         if (outcomes.length) caseRows.push(outcomes);
       }
+      const food = contribution.groups.map(({text,group}) => ({
+        text, url: link.replace("#support-day","&supportGroup=" + group + "#support-day"),
+      }));
       const effortRow = typeof effort === "string" ? [] : [[{ text: effort.button,
         url: link.replace("#support-day","&supportGroup=work#support-day") }]];
       const reachRow = "button" in reach && reach.button ? [[{ text: reach.button.text,
@@ -392,7 +395,7 @@ export function createOwnerRuntime(
               link_preview_options: { is_disabled: true },
               reply_markup: {
                 inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []),
-                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...effortRow],
+                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...effortRow, ...(food.length ? [food] : [])],
               },
             },
           );
@@ -729,14 +732,15 @@ type FoodAmounts = {
 type FoodMargin = { cost: number; difference: number };
 function foodRevenueLine(revenue?: {
   bot: number; assisted: number; breakdown?: { bot: FoodAmounts; assisted: FoodAmounts };
-}, margins?: { bot: FoodMargin; assisted: FoodMargin }, compact = false) {
-  const missing = "Đóng góp tài chính · Chưa có số đối soát trong bản tin";
+}, margins?: { bot: FoodMargin; assisted: FoodMargin }) {
+  const plain = (text: string) => ({ text, compact: text, groups: [] as { text: string; group: string }[] });
+  const missing = plain("Đóng góp tài chính · Chưa có số đối soát trong bản tin");
   if (!revenue || !Number.isSafeInteger(revenue.bot) || !Number.isSafeInteger(revenue.assisted)) return missing;
   const money = (v: number) => (v < 0 ? "−" : "") + Math.abs(v).toLocaleString("vi-VN") + " ₫";
   const { bot, assisted, breakdown } = revenue;
   if (breakdown === undefined) {
-    return "Doanh thu F&B sau giảm trừ do hủy · Bot tạo " + money(bot) +
-      " · Nhân viên tạo có AI hỗ trợ " + money(assisted);
+    return plain("Doanh thu F&B sau giảm trừ do hủy · Bot tạo " + money(bot) +
+      " · Nhân viên tạo có AI hỗ trợ " + money(assisted));
   }
   const matches = (row: FoodAmounts, net: number) => {
     if (!row) return false;
@@ -747,7 +751,7 @@ function foodRevenueLine(revenue?: {
       const sameDay = cancelled - earlier;
       // Zero-value orders are valid. Positive amounts always need source orders.
       if (![paid,cancelled,earlier].every(n => Number.isSafeInteger(n) && n >= 0) ||
-        sameDay < 0 || sameDay > paid || (!paid && sales) || (!earlier && prior) ||
+        !Number.isSafeInteger(paid + earlier) || sameDay < 0 || sameDay > paid || (!paid && sales) || (!earlier && prior) ||
         (!sameDay && reversals !== prior) || (sameDay === paid && reversals - prior !== sales)) return false;
     }
     return [sales, reversals, prior].every(n => Number.isSafeInteger(n) && n >= 0) &&
@@ -755,11 +759,20 @@ function foodRevenueLine(revenue?: {
   };
   if (!breakdown || !matches(breakdown.bot, bot) || !matches(breakdown.assisted, assisted)) return missing;
   if ((breakdown.bot.orders === undefined) !== (breakdown.assisted.orders === undefined)) return missing;
-  const amount = (value: number, orders?: number) =>
-    (compact || orders === undefined ? "" : orders + " đơn ") + money(value);
-  const line = (row: FoodAmounts, net: number) =>
-    " · Thu " + amount(row.sales, row.orders?.paid) + " · Hủy " + amount(row.reversals, row.orders?.cancelled) +
+  // A same-day cancellation already has a paid receipt in this window.
+  const groups = [
+    { row: breakdown.bot, group: "food-bot", label: "F&B bot" },
+    { row: breakdown.assisted, group: "food-staff", label: "F&B hỗ trợ" },
+  ].flatMap(({row: {orders}, group, label}) => {
+    const count = orders ? orders.paid + orders.prior : 0;
+    return count ? [{ group, text: label + " · " + count + " đơn" }] : [];
+  });
+  const line = (row: FoodAmounts, net: number, compact: boolean) => {
+    const amount = (value: number, orders?: number) =>
+      (compact || orders === undefined ? "" : orders + " đơn ") + money(value);
+    return " · Thu " + amount(row.sales, row.orders?.paid) + " · Hủy " + amount(row.reversals, row.orders?.cancelled) +
     " · Trong đó thu kỳ trước " + amount(row.priorPeriodReversals, row.orders?.prior) + " · Còn " + money(net);
+  };
   const verified = (row: FoodMargin, net: number) => row && Number.isSafeInteger(row.cost) &&
     Number.isSafeInteger(row.difference) && BigInt(net) - BigInt(row.cost) === BigInt(row.difference);
   const marginLine = (row: FoodMargin) =>
@@ -768,9 +781,10 @@ function foodRevenueLine(revenue?: {
     ? "\nBot tạo" + marginLine(margins.bot) + "\nNhân viên tạo có AI hỗ trợ" + marginLine(margins.assisted) +
       "\nChưa trừ chi phí AI và vận hành"
     : "\nChưa đối chiếu được giá vốn F&B";
-  return "Doanh thu F&B theo nguồn tạo đơn\nBot tạo" + line(breakdown.bot, bot) +
-    "\nNhân viên tạo có AI hỗ trợ" + line(breakdown.assisted, assisted) +
+  const render = (compact: boolean) => "Doanh thu F&B theo nguồn tạo đơn\nBot tạo" + line(breakdown.bot, bot, compact) +
+    "\nNhân viên tạo có AI hỗ trợ" + line(breakdown.assisted, assisted, compact) +
     (breakdown.bot.reversals || breakdown.assisted.reversals ? "\nHủy đơn chưa xác nhận đã hoàn tiền" : "") + costs;
+  return { text: render(false), compact: render(true), groups };
 }
 
 function effortDuration(total: number) {

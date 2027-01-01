@@ -552,13 +552,19 @@ Deno.test("F&B order counts separate prior cancellations, same-day reversals and
       breakdown:{bot:{...bot,orders},assisted}}});
     f.enable();
     if (await f.runtime.dispatch() !== "accepted") throw Error("dispatch");
+    const markup = JSON.stringify(f.buttons[0]);
+    if (orders === bot.orders) {
+      if (!markup.includes("F&B bot · 2 đơn") || !markup.includes("F&B hỗ trợ · 1 đơn") ||
+          !["food-bot","food-staff"].every(group=>markup.includes("&supportRevision=1&supportGroup="+group+"#support-day")))
+        throw Error("missing distinct receipts");
+    } else if (markup.includes("supportGroup=food-")) throw Error("unverified orders linked");
     return f.sends[0];
   };
   const text = await send(bot.orders);
   if (!text.includes("Bot tạo · Thu 1 đơn 40.000 ₫ · Hủy 2 đơn 110.000 ₫ · Trong đó thu kỳ trước 1 đơn 70.000 ₫ · Còn −70.000 ₫") ||
       !text.includes("Nhân viên tạo có AI hỗ trợ · Thu 1 đơn 30.000 ₫") ||
       !text.includes("Hủy đơn chưa xác nhận đã hoàn tiền")) throw Error("wrong source counts");
-  for (const orders of [undefined,null,{}, {paid:1,cancelled:2,prior:0},{paid:0,cancelled:2,prior:1},
+  for (const orders of [undefined,null,{}, {paid:Number.MAX_SAFE_INTEGER,cancelled:2,prior:1}, {paid:1,cancelled:2,prior:0},{paid:0,cancelled:2,prior:1},
     {paid:1,cancelled:1,prior:2},{paid:1,cancelled:2,prior:2},{paid:1.5,cancelled:2,prior:1}]) {
     const bad = await send(orders);
     if (bad.includes("70.000 ₫") || !bad.includes("Chưa có số đối soát")) throw Error("inconsistent breakdown");

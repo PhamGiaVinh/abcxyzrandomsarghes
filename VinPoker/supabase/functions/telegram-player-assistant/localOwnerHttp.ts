@@ -75,10 +75,17 @@ bot.api.config.use((_prev, method, payload) => {
     const effort = measured ? "Đối chiếu thời gian · "+measured[1]+" phiếu" :
       partial ? "Thiếu số đo · "+(Number(partial[2])-Number(partial[1]))+"/"+partial[2]+" phiếu" : null;
     const workRow = effort ? [[{text:effort,url:url.replace("#","&supportGroup=work#")}]] : [];
+    const food = [...text.matchAll(/^(Bot tạo|Nhân viên tạo có AI hỗ trợ) · Thu (\d+) đơn .*? · Trong đó thu kỳ trước (\d+) đơn /gm)]
+      .flatMap(([,label,paid,prior]) => {
+        const count = Number(paid) + Number(prior);
+        const bot = label === "Bot tạo";
+        return count ? [{text:(bot?"F&B bot":"F&B hỗ trợ")+" · "+count+" đơn",
+          url:url.replace("#","&supportGroup="+(bot?"food-bot":"food-staff")+"#")}] : [];
+      });
     if (!text.endsWith(url) || !("reply_markup" in payload) ||
         JSON.stringify(payload.reply_markup) !== JSON.stringify({
           inline_keyboard: [[{ text: "Mở báo cáo CLB", url }], ...(actions.length ? [actions] : []),
-            ...(receipts.length ? [receipts] : []), ...aiRows, ...reachRow, ...workRow],
+            ...(receipts.length ? [receipts] : []), ...aiRows, ...reachRow, ...workRow, ...(food.length ? [food] : [])],
         })) throw Error("unmatched digest revision");
     const markup = payload.reply_markup as {inline_keyboard:{url:string}[][]};
     for (const button of markup.inline_keyboard.flat()) {
