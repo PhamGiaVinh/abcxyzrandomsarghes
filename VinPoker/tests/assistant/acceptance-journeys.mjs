@@ -38,10 +38,11 @@ export function traceRetestedCases(files) {
       "Owner V1, 69 known open requests, 16 outstanding tickets, 9 revision links and delivery replay",
     ]);
   for(const [mode,previous,current] of [
-    ["register","qloss-first-20270101123035.log","kpi04-register-20270102020745.log"],
-    ["reentry","qloss-again-20270101123115.log","kpi04-reentry-20270102020901.log"],
+    ["register","kpi04-register-20270102020745.log","again04read-register-20270102031500.log"],
+    ["reentry","kpi04-reentry-20270102020901.log","again04read-reentry-20270102031603.log"],
   ]) {
-    compare(previous,current,"ac3f860cfd0ca7437fc6bd32324d0e27a00125f6",[
+    compare(previous,current,"22995b3bbb0d1395b69069fbf6c3fb54b233c2ec",[
+      mode+" repeated outage, one quote read, no Cashier change or lookup credit",
       mode+" two lost Cashier responses recovered with two reads and no extra confirmation",
       ...["pending","paid","cancelled","revoked","relinked"].flatMap(state=>[
         mode+" read-only recovery after both replies lost, "+state+" after restart, unchanged Cashier and rake",
