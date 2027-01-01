@@ -39,6 +39,23 @@ type Row = {
   settlement_created_at: string | null;
 };
 
+function fnbMismatchHint(row: Row) {
+  if (row.bt_status !== "unmatched" || row.registration_id || row.reg_match_count !== 0
+    || row.settlement_outcome !== "flagged_amount_mismatch"
+    || !/^FNB-[A-Z0-9]{8}$/.test(row.reference_code ?? "")) return null;
+
+  const amounts = /^amount=(\d+) expected=(\d+)$/.exec(row.settlement_reason ?? "");
+  const expected = Number(amounts?.[2]);
+  const showTotal = amounts && Number(amounts[1]) === row.amount
+    && Number.isSafeInteger(expected) && expected > 0 && expected !== row.amount;
+  return (
+    <div className="text-xs text-warning">
+      Số tiền chuyển không khớp. {showTotal && <>Số tiền trên đơn khi đối soát là {formatVND(expected)}. </>}
+      Đối chiếu mã này tại quầy F&B trước khi thu thêm tiền.
+    </div>
+  );
+}
+
 /**
  * Cashier "Đối soát SePay" tab — surfaces the SePay reconciliation worklist (transfers the reconcile
  * worker verified + flagged) and submits confirm/ignore through actor-bound intent receipts.
@@ -145,7 +162,7 @@ function SettlementSession({actorId}:{actorId:string}) {
             <Banknote className="w-5 h-5 text-primary" /> Đối soát SePay
           </h2>
           <p className="text-xs text-muted-foreground">
-            Các khoản chuyển khoản hệ thống đã xác minh với SePay. Đối chiếu với đăng ký rồi xác nhận hoặc bỏ qua. App KHÔNG giữ tiền.
+            Các khoản chuyển khoản hệ thống đã xác minh với SePay. Đối chiếu với đơn F&B hoặc đăng ký giải trước khi xử lý. App KHÔNG giữ tiền.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -175,6 +192,7 @@ function SettlementSession({actorId}:{actorId:string}) {
       ) : (
         <div className="space-y-2">
           {rows.map((r) => {
+            const fnbHint = fnbMismatchHint(r);
             const isMismatch = r.amount != null && r.reg_total_pay != null && r.amount !== r.reg_total_pay;
             return (
               <div key={r.bank_transaction_id} className="rounded-lg border border-border bg-card/40 p-3 grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3">
@@ -193,7 +211,7 @@ function SettlementSession({actorId}:{actorId:string}) {
                   <div className="text-xs text-muted-foreground">{r.club_name ?? "—"} · {formatDateTime(r.occurred_at ?? r.created_at)}</div>
 
                   {/* Matched registration + raw amounts side by side — cashier eyeballs the comparison */}
-                  {r.reg_match_count === 1 && r.registration_id ? (
+                  {fnbHint ?? (r.reg_match_count === 1 && r.registration_id ? (
                     <div className="rounded-md bg-muted/40 p-2 text-xs space-y-0.5">
                       <div className="font-medium">{r.player_display ?? "Player"} · {r.tournament_name ?? "—"}</div>
                       <div className={isMismatch ? "text-warning" : "text-muted-foreground"}>
@@ -208,9 +226,9 @@ function SettlementSession({actorId}:{actorId:string}) {
                     <div className="text-xs text-muted-foreground">Không tìm thấy đăng ký khớp mã.</div>
                   ) : (
                     <div className="text-xs text-warning">Nhiều đăng ký khớp mã ({r.reg_match_count}) — kiểm tra thủ công.</div>
-                  )}
+                  ))}
 
-                  {r.settlement_outcome && (
+                  {!fnbHint && r.settlement_outcome && (
                     <div className="text-[11px] text-muted-foreground">
                       Cờ gần nhất: {r.settlement_outcome}{r.settlement_reason ? ` (${r.settlement_reason})` : ""}
                     </div>
