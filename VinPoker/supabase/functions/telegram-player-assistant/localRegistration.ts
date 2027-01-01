@@ -142,6 +142,8 @@ if (Deno.args[0] === "--double-loss") {
     const url=new URL(input instanceof Request?input.url:input);
     if (url.origin!=="http://127.0.0.1:56484") throw Error("isolated only");
     const response=await localFetch(input,init);
+    // Keep the direct-turn lease and release intact.
+    if (url.pathname === "/rpc/assistant_direct_begin" || url.pathname === "/rpc/assistant_direct_end") return response;
     if(!response.ok || (await response.json())?.reference!==original.ref) throw Error("missing server receipt");
     operations.push(url.pathname);
     throw new TypeError("simulated loss after server success");
@@ -153,7 +155,7 @@ if (Deno.args[0] === "--double-loss") {
   if(operations.join()!=="/rpc/assistant_"+(reentry?"reentry":"register")+"_confirm,/rpc/assistant_quote_ticket" ||
     edits.length || buttons.length!==1 || !buttons[0].callback_data.startsWith(reentry?"vp_recheck:":"vp_check:") ||
     !lookup.includes("Không đăng ký hoặc thanh toán lại") || lookup.includes(original.ref) || shown!==lookup) {
-    throw Error("missing read-only recovery after two lost responses");
+    throw Error("dual fixture checks "+[operations.length,edits.length,buttons.length,lookup.length,shown===lookup,lookup.includes(original.ref)].join(","));
   }
   console.log(JSON.stringify({shown,markup,ref:original.ref}));
   Deno.exit(0);

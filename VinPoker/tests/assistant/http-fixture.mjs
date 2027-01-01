@@ -1310,7 +1310,9 @@ export async function httpFixture(
       if (events()) throw Error("counted a quote before confirmation");
       const committed=snapshot();
       const lost=runWebhook("--double-loss",result.stdout.trim(),"pending",mode);
-      if(lost.status!==0 || committed!==snapshot() || events()) throw Error("double loss changed registration or metrics");
+      if(lost.status!==0) throw Error("double loss fixture "+(lost.stderr?.match(/dual fixture checks [0-9a-z,]+|update failed [0-9]+/)?.[0]??lost.status));
+      if(committed!==snapshot()) throw Error("double loss changed Cashier");
+      if(events()) throw Error("double loss counted automatic recovery");
       const lookup = stage => {
         const prior=snapshot(),metrics=events();
         const recovery=runWebhook("--recover-loss",lost.stdout.trim(),stage,mode);
