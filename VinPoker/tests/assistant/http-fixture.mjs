@@ -31,12 +31,12 @@ export async function httpFixture(
     ]
       .filter((key) => process.env[key]).map((key) => [key, process.env[key]]),
   );
-  if(trip===true || trip==="loss" || registration || ticketMode==="scope"){
+  if(trip===true || trip==="loss" || registration || ticketMode==="scope" || ticketMode==="service"){
     // Load the snapshot table without the unrelated support inbox dependencies.
     const schema=readFileSync(join(root,"supabase/pending-migrations/20270129000013_assistant_owner_support.sql"),"utf8");
     const table=schema.match(/CREATE TABLE public\.assistant_owner_support_days\([\s\S]*?\);/);
     if(!table) throw Error("missing owner snapshot schema");
-    const setup = registration || ticketMode==="scope" ? String.raw`\i supabase/pending-migrations/20270129000016_assistant_daily_schedule.sql
+    const setup = registration || ticketMode==="scope" || ticketMode==="service" ? String.raw`\i supabase/pending-migrations/20270129000016_assistant_daily_schedule.sql
 \i supabase/pending-migrations/20270129000018_assistant_owner_delivery.sql
 \i supabase/pending-migrations/20270130000015_assistant_lookup_receipts.sql` : String.raw`\i tests/assistant/trip-owner-schema.pg17.sql`;
     sql(table[0]+"\n"+setup);
@@ -623,6 +623,10 @@ export async function httpFixture(
           const pendingId = JSON.parse(pending).callback_query.data.split(":")[1];
           if (pendingId === quote || !/^[a-f0-9-]{36}$/.test(pendingId)) throw Error("distinct quote");
           const oldBill = check("--bill-before-unlink", ref, quote);
+          check("--bill-linked",oldBill);
+          const snapshot = revision => sql("SET fixture.service_revision='"+revision+"';\n\\i tests/assistant/service-owner.pg17.sql");
+          snapshot(1);
+          check("--bill-linked",oldBill);
           const unlinked = sql(`SELECT set_config('request.jwt.claim.sub',actor::text,false),club_id,id
             FROM public.assistant_links WHERE bot=111 AND chat=81 AND revoked_at IS NULL \\gset
             SET ROLE authenticated;
@@ -634,7 +638,9 @@ export async function httpFixture(
           console.log("PASS pre-unlink ticket and food buttons and typed replies refused after unlink");
           check("--stale-confirm", pending);
           if (sql(`SELECT count(*) FROM public.assistant_fnb_quotes WHERE id='${pendingId}' AND order_id IS NULL AND expires_at>now()`).trim() !== "1") throw Error("stale quote committed or expired");
-          if (kitchen() !== "review") throw Error("lost kitchen review");
+          if (kitchen() !== "review" || original !== foodEvidence()) throw Error("lost kitchen review");
+          snapshot(2);
+          console.log("PASS service Owner snapshots before and after replay and unlink, one account, 30 ticket and 4 food receipts");
           console.log("PASS same ticket partial to paid waiting, seat, duplicate food confirmation, move, kitchen review and unlink");
           return;
         }

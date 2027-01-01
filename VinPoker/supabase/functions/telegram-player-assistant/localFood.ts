@@ -101,6 +101,30 @@ if (Deno.args[0] === "--bill-before-unlink") {
     has_protected_content: true, reply_markup: { inline_keyboard: rows } }));
   Deno.exit(0);
 }
+if (Deno.args[0] === "--bill-linked") {
+  const prompt = JSON.parse(Deno.args[1]);
+  for (const [kind, base] of [["ticket", 930], ["food", 940]] as const) {
+    const button = prompt.reply_markup.inline_keyboard.flat().find(
+      (b: {callback_data:string}) => b.callback_data.startsWith("vp_bill:" + kind + ":"),
+    );
+    if (!button) throw Error("missing " + kind);
+    for (const typed of [false, true]) {
+      const seq = base + Number(typed);
+      replyId = 5000 + seq;
+      text = "";
+      await send(seq, typed
+        ? { message: { ...message, message_id: seq, text: button.text, reply_to_message: prompt } }
+        : { callback_query: { id: String(seq), from, data: button.callback_data, message: prompt } });
+      if (kind === "ticket") {
+        if (text !== "Đã nhận 1,000,000 VND\nĐã xác nhận đăng ký.\nBàn 8 · Ghế 6") throw Error("ticket payment after move");
+      } else if (!text.startsWith("Đã thanh toán\n") || !text.includes("40,000 VND") ||
+        !text.includes("Liên hệ nhân viên để xác minh vị trí.") || /Bàn|Ghế|1,000,000/.test(text)) {
+        throw Error("meal payment after move");
+      }
+    }
+  }
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--bill-after-unlink") {
   const prompt = JSON.parse(Deno.args[1]);
   let seq = 922;
