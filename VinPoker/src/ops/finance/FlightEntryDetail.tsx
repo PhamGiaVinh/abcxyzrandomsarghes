@@ -8,6 +8,30 @@ const button = "min-h-11 rounded-lg px-3 text-sm font-semibold disabled:opacity-
 const selectedStyle = "bg-[#8f1627] text-white";
 const titles = {all:"flightKpi.buys", first:"flightKpi.firstEntries", again:"flightKpi.reentries"} as const;
 
+// Keep names stable across sorting and paging. The event selector shares the same list.
+function flightLabels(flights: EntryDetail["flights"], eventLabel: string) {
+  const normalize = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase().normalize("NFC");
+  const seen = new Set([normalize(eventLabel)]);
+  const repeated = new Set<string>();
+  const suffixes = new Set<string>();
+  const collisions = new Set<string>();
+  for (const flight of flights) {
+    const name = normalize(flight.name);
+    const suffix = flight.id.slice(-8);
+    if (seen.has(name)) repeated.add(name);
+    if (suffixes.has(suffix)) collisions.add(suffix);
+    seen.add(name);
+    suffixes.add(suffix);
+  }
+  return new Map(flights.map(({id, name}) => {
+    const suffix = id.slice(-8);
+    const label = repeated.has(normalize(name))
+      ? name + " · #" + (collisions.has(suffix) ? id : suffix)
+      : name;
+    return [id, label] as const;
+  }));
+}
+
 type Drill = { selected:string|null; kind:Kind };
 export function FlightEntryDetail({scope,drill}:{scope:Summary;drill?:Drill}){
   const {t}=useTranslation();
@@ -95,7 +119,7 @@ function DetailPage({scope,initial}:{scope:Summary;initial?:Drill}){
   </div>;
   if(!data)return <div role="alert" className="py-3 text-sm">{t("flightKpi.unknown")}{refresh}</div>;
   const stale=!sameCounts(scope.event!,data.summary.event!)||!sameCounts(scope.flight!,data.summary.flight!);
-  const names=new Map(data.flights.map(f=>[f.id,f.name]));
+  const names=flightLabels(data.flights,t("flightKpi.event"));
   const last=data.rows.at(-1);
   const money=new Intl.NumberFormat(i18n.language,{style:"currency",currency:"VND",maximumFractionDigits:0});
   const date=new Intl.DateTimeFormat(i18n.language,{dateStyle:"short",timeStyle:"short",timeZone:"Asia/Ho_Chi_Minh"});
@@ -116,7 +140,7 @@ function DetailPage({scope,initial}:{scope:Summary;initial?:Drill}){
           className={"block w-full rounded-lg px-3 py-2 text-left "+(selected===f.id?selectedStyle:"hover:bg-white/5")}
           onClick={()=>change(f.id,kind)}>
           <span className="flex items-baseline justify-between gap-3 font-semibold">
-            <span className="min-w-0 [overflow-wrap:anywhere]">{f.name}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{f.id ? names.get(f.id) : f.name}</span>
             <span className="max-w-[48%] text-right tabular-nums [overflow-wrap:anywhere]">{t("flightKpi.buys")} {f.buys}</span>
           </span>
           <span aria-hidden="true" className="my-2 flex h-1.5 overflow-hidden rounded-full bg-black/40">

@@ -239,3 +239,30 @@ it("keeps the active flight and entry type with the receipts, including an empty
  expect(screen.getByRole("heading")).not.toHaveTextContent("1–0");
  expect(screen.getByRole("heading")).toHaveFocus();
 });
+it("keeps equal flight labels distinct through sorting, filters and receipts",async()=>{
+ const same=flights.map((f,i)=>({...f,name:i?"  ĐÊM   HÀ NỘI  ".normalize("NFD"):"Đêm Hà Nội"}));
+ h.rpc.mockImplementation((_name,args)=>{
+  const result=rows.filter(row=>!args.p_flight_id||row.flight===args.p_flight_id);
+  return {abortSignal:async()=>({data:{...all,flights:args.p_flight_id?[...same].reverse():same,
+   rows:result,count:result.length,selected:args.p_flight_id}})};
+ });
+ await open();await screen.findByText("C-1");
+ expect(screen.getByText("R-B2").closest("li")).toHaveTextContent("#00000002");
+ expect(screen.getByText("C-1").closest("li")).toHaveTextContent("#00000003");
+ fireEvent.click(screen.getByRole("button",{name:/#00000002/}));
+ await screen.findByText("B-1");
+ expect(screen.getByRole("heading")).toHaveTextContent("#00000002");
+ expect(screen.getByRole("button",{name:/#00000002/})).toHaveAttribute("aria-pressed","true");
+ expect(screen.queryByText("C-1")).toBeNull();
+ expect(h.rpc.mock.calls.at(-1)?.[1].p_flight_id).toBe(B);
+});
+it("uses full IDs for colliding short codes and differentiates the event selector",async()=>{
+ const other="20000000-0000-4000-8000-000000000002";
+ const same=flights.map((f,i)=>({...f,id:i?other:B,name:"flightKpi.event"}));
+ h.rpc.mockReturnValue({abortSignal:async()=>({data:{...all,flights:same,
+  rows:rows.map(row=>row.flight===C?{...row,flight:other}:row)}})});
+ await open();await screen.findByText("C-1");
+ expect(screen.getByText("C-1").closest("li")).toHaveTextContent("#"+other);
+ expect(screen.getByText("R-B2").closest("li")).toHaveTextContent("#"+B);
+ expect(screen.getByText("flightKpi.event").closest("button")).toHaveAttribute("aria-pressed","true");
+});
