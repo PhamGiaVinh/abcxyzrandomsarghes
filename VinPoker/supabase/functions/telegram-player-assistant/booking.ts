@@ -2,10 +2,18 @@ import type { ServiceZone } from "./clubTime.ts";
 import type { LookupRecorder } from "./webhook.ts";
 import { serviceReply } from "./ticket.ts";
 import { helpLink } from "./journeyHelp.ts";
-import type { Bot } from "grammy";
+import type { Bot, Context } from "grammy";
 import { editBookingReceipt } from "./receiptEdit.ts";
 import { language } from "./publicKnowledge.ts";
 import { receipt, time, validOrderSlots, verifyOrderTerms } from "./journey.ts";
+const uncertainBooking = {
+  vi: ["Chưa rõ kết quả. Không đặt lại hoặc thanh toán thêm trước khi kiểm tra với CLB.", "Tra cứu đặt chỗ"],
+  en: ["Outcome unknown. Check with the club before booking again or making another payment.", "Check booking"],
+  ja: ["結果を確認できません。再予約や追加のお支払いの前にクラブにご確認ください。", "予約状況を確認"],
+  ko: ["결과를 확인할 수 없습니다. 다시 예약하거나 추가로 결제하기 전에 클럽에 문의하세요.", "예약 조회"],
+  th: ["ยังไม่ทราบผล โปรดตรวจสอบกับคลับก่อนจองซ้ำหรือชำระเงินเพิ่ม", "ตรวจสอบการจอง"],
+  "zh-CN": ["结果尚未确认。请先联系俱乐部核实，切勿重复预订或再次付款。", "查询预订"],
+};
 const selectionHelp = {
   vi: ["Chọn ít nhất một đêm phòng hoặc chuyến xe rồi bấm Xem giá.",
     "Chưa tạo được báo giá. Dùng /book để chọn lại. Nếu đặt nhiều đêm cùng phòng, hãy chọn các đêm liên tiếp."],
@@ -287,6 +295,11 @@ export function bindBooking(
         }
       }
     }
+    await sendReceipt(ctx, m.chat.id, value, id, code, zone);
+  });
+
+  async function sendReceipt(ctx: Context, chat: number, value: Awaited<ReturnType<typeof rpc>>,
+    id: string, code: string, zone?: string, startedAt?: number) {
     const lines = receipt(value, id, code, zone);
     if (!id) lines[0] += "\n/journeys";
     const hasOrders = lines.length > 1;
@@ -305,19 +318,20 @@ export function bindBooking(
         disable_notification: true,
         protect_content: true,
       });
-      if (hasOrders && !lines.length) await recordLookup?.(ctx, "journey", response);
+      if (hasOrders && !lines.length) await recordLookup?.(ctx, "journey", response, startedAt);
       // A link can be revoked or a cancellation approved during the previous send.
       // Do not mix two versions, repeat a page, or count an incomplete lookup.
       if (lines.length && enabled()) {
         try {
-          const current = await rpc("status", m.chat.id, { p_journey: id });
+          const current = await rpc("status", chat, { p_journey: id });
           if (!current || JSON.stringify(current) !== snapshot) return;
         } catch {
           return;
         }
       }
     }
-  });
+  }
+
   bot.on("message:text", async (ctx, next) => {
     const m = ctx.message;
     if (m.text.trim().toLowerCase() !== "/book") return next();
@@ -419,6 +433,16 @@ export function bindBooking(
       });
       return;
     }
+    if (q.data.startsWith("jb_read:")) {
+      const id = q.data.slice(8);
+      if (!uuid.test(id) || !m.text?.endsWith("\n/journey " + id)) return;
+      const startedAt = Math.floor(Date.now() / 1000);
+      const zone = await serviceZone?.(m.chat.id);
+      const value = await rpc("status", m.chat.id, { p_journey: id }).catch(() => null);
+      // Even a pending quote must never restore write buttons on this path.
+      if (enabled()) await sendReceipt(ctx, m.chat.id, value, id, q.from.language_code || "vi", zone, startedAt);
+      return;
+    }
     const id = q.data.slice(6);
     const cancel = q.data.startsWith("jb_no:");
     if ((!cancel && !q.data.startsWith("jb_ok:")) || !uuid.test(id)) return;
@@ -433,7 +457,7 @@ export function bindBooking(
       });
       return;
     }
-    let result;
+    let result, lostResponse = false;
     try {
       // A late click on the opposite button only retrieves the stored receipt.
       if (state.status === "AWAITING_CONFIRMATION") {
@@ -448,6 +472,7 @@ export function bindBooking(
         } catch {
           // The write may have committed. Re-read once without resubmitting either action.
           if (!enabled()) return;
+          lostResponse = true;
           result = await rpc("status", m.chat.id, args);
           if (result?.id !== id || result.status === "AWAITING_CONFIRMATION") {
             throw Error("unresolved booking");
@@ -478,6 +503,14 @@ export function bindBooking(
       !result || result.id !== id ||
       lines.length === 1 && !["EXPIRED", "CANCELLED"].includes(result.status)
     ) {
+      if (lostResponse) {
+        const [warning, label] = uncertainBooking[language(q.from.language_code || "vi")];
+        await ctx.reply(warning + "\n/journey " + id, {
+          protect_content: true, disable_notification: true,
+          reply_markup: { inline_keyboard: [[{ text: label, callback_data: "jb_read:" + id }]] },
+        });
+        return;
+      }
       await ctx.reply("/journey " + id, { protect_content: true });
       return;
     }

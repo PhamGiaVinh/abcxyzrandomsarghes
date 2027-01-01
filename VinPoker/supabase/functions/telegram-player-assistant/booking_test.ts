@@ -169,7 +169,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   await click(2);
   if (!text.includes("3 VND") || !text.includes(id)) throw Error("preview");
   await click(0, { ...from, id: 82 });
-  const quote = text;
+  const quote = text, originalButtons = markup;
   if (quote.split("GMT+07:00").length !== 4) throw Error("room, ride or expiry in wrong zone");
   zone = "Asia/Tokyo";
   await click(0, from, quote);
@@ -190,7 +190,9 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   enabled = true;
   stop = false;
   await click(0);
-  if (String(text) !== "/journey " + id) throw Error("recovery");
+  if (!String(text).endsWith("/journey " + id) || !text.includes("Không đặt lại") ||
+    markup.inline_keyboard[0]?.[0]?.callback_data !== "jb_read:" + id) throw Error("recovery");
+  markup = originalButtons;
   const past = calls.join();
   if (past !== "options,quote,quote,status,status,status,status,status,confirm,status,confirm,status") throw Error("unexpected pre-recovery writes");
   await send({ message: { ...message, text: "/journey" } });
@@ -222,6 +224,30 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
         markup.inline_keyboard.map(r => r[0].callback_data).join() !== "jb_ok:" + id + ",jb_no:" + id ||
         locale === "vi" && text !== quote) throw Error("lost pending quote " + locale);
   }
+  const warnings = new Set<string>();
+  for (const language_code of ["en", "ja", "ko", "zh-CN", "th", "vi"]) {
+    const actor = {...from,language_code};
+    await resume(language_code);
+    const start = calls.length;
+    await click(0,actor);
+    if (markup.inline_keyboard.flat().length !== 1 || markup.inline_keyboard[0][0].callback_data !== "jb_read:"+id ||
+      !text.endsWith("/journey "+id) || text.includes("VND") || pages.at(-1)!==text) throw Error("unsafe warning");
+    warnings.add(text);
+    const warning = text, readButton = markup;
+    await click(0,actor,warning);
+    if (markup !== readButton || text.includes("VND") || text.includes(id)) throw Error("pending recovery offered a write");
+    linked = false;
+    await click(0,actor,warning);
+    if (text.includes(id) || text.includes("VND")) throw Error("revoked recovery");
+    linked = true;
+    recovered = true;
+    await click(0,actor,warning);
+    if (!text.includes(orders[0].id) || !text.includes(orders[1].id) ||
+      calls.slice(start).join()!=="status,confirm,status,status,status,status") throw Error("read-only recovery");
+    recovered = false;
+  }
+  if (warnings.size!==6) throw Error("recovery languages");
+  await resume();
   const beforeReceipt = calls.length;
   recovered = true;
   const buttons = markup;
@@ -364,7 +390,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     const start = calls.length;
     await click(i,from,quote);
     if (calls.slice(start).join() !== "status,"+(i?"cancel":"confirm")+",status" ||
-      (expected.startsWith("/") ? text !== expected : !text.includes(expected))) throw Error("lost booking outcome");
+      (expected.startsWith("/") ? !text.endsWith(expected) || !text.includes("Không đặt lại") || text.includes("VND") : !text.includes(expected))) throw Error("lost booking outcome");
   }
   recovered = false;
   afterLoss = undefined;

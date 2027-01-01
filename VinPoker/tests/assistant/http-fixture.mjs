@@ -890,12 +890,23 @@ export async function httpFixture(
           sql(`INSERT INTO public.assistant_inventory(club_id,resource,kind,label,starts_at,capacity,price)
             SELECT club_id,gen_random_uuid(),'ride','Later TEST',now()+interval '25 hours',1,95
             FROM public.assistant_inventory WHERE kind='ride'`);
-          const ride=check("--replace-ride");
+          const {ride,warning}=JSON.parse(check("--replace-ride"));
           if(!/^[a-f0-9-]{36}$/.test(ride) || ride===id) throw Error("replacement ID");
           const fresh=JSON.parse(sql(`SELECT result FROM public.assistant_journeys WHERE id='${ride}'`));
           if(fresh.status!=="CONFIRMED" || fresh.orders.length!==1 || fresh.orders[0].kind!=="ride" ||
              fresh.confirmed_total!==95) throw Error("replacement contents");
-          check("--recover-ride",ride,fresh.orders[0].id);
+          const recoveryEvents=()=>sql(`SELECT r.id,r.update_id,r.message_id,j.id FROM public.assistant_lookup_receipts r
+            LEFT JOIN public.assistant_journeys j ON j.binding=r.binding AND j.id='${ride}'
+            WHERE r.bot=111 AND r.update_id BETWEEN 951 AND 978 ORDER BY r.update_id`).trim();
+          if(recoveryEvents()) throw Error("automatic ride lookup counted");
+          const readRide = retry=>check("--recover-ride",ride,fresh.orders[0].id,JSON.stringify(warning),retry);
+          readRide("first");
+          const acceptedRide=recoveryEvents();
+          if(!/^[a-f0-9-]{36}$/.test(acceptedRide.split("|")[0]) || acceptedRide.split("|").slice(1).join("|")!=="978|778|"+ride)
+            throw Error("missing ride lookup source");
+          readRide("retry");
+          if(recoveryEvents()!==acceptedRide) throw Error("ride replay changed receipt");
+          console.log("PASS replacement ride double loss, read-only button after restart and one original lookup receipt");
           check("--recover-trip",id,partial.registration.reference,...partial.services.orders.map(o=>o.id));
           const recoverBoth=()=>check("--recent-loss",id,ride,fresh.orders[0].id,partial.registration.reference,
             ...["room","ride"].map(kind=>partial.services.orders.find(o=>o.kind===kind).id));

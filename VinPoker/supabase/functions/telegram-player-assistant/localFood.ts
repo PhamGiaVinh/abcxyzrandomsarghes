@@ -229,12 +229,37 @@ if (tripMode) {
     }
     const ride = button("jb_ok:");
     const rideId = ride.callback_query.data.slice(6);
-    await send(++seq, ride);
-    if (!text.includes("Later TEST") || !text.includes(rideId)) throw Error("replacement " + text);
-    console.log(rideId);
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+    globalThis.fetch = async (input, init) => {
+      const path = new URL(input instanceof Request ? input.url : input).pathname;
+      const response = await originalFetch(input, init);
+      if (!path.startsWith("/rpc/assistant_journey_")) return response;
+      calls.push(path.slice("/rpc/assistant_journey_".length));
+      if (calls.length === 1) return response;
+      const outcome = await response.json();
+      if (!response.ok || outcome?.id !== rideId || outcome.status !== "CONFIRMED" ||
+        outcome.confirmed_total !== 95) calls.push("unexpected");
+      throw new TypeError("simulated loss of committed response");
+    };
+    try {
+      await send(++seq, ride);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    if (calls.join() !== "status,confirm,status" || !text.includes("Không đặt lại") || text.includes("VND") ||
+      rows.flat().length !== 1 || rows[0][0].callback_data !== "jb_read:" + rideId) throw Error("ride recovery");
+    console.log(JSON.stringify({ride:rideId, warning:button("jb_read:")}));
     Deno.exit(0);
   }
   if (Deno.args[0] === "--recover-ride") {
+    const tap = JSON.parse(Deno.args[3]);
+    tap.callback_query.message.date = date - 3600;
+    replyId = Deno.args[4] === "retry" ? 779 : 778;
+    await send(978, tap);
+    if (!text.includes(Deno.args[2]) || !text.includes("Later TEST") || !text.includes("95 VND") ||
+      !text.includes("/journey " + Deno.args[1]) || rows.length) throw Error("ride button lookup");
+    if (Deno.args[4] === "retry") Deno.exit(0);
     seq = 980;
     await say("/journey " + Deno.args[1]);
     if (!text.includes(Deno.args[2]) || !text.includes("Later TEST") || !text.includes("95 VND")) {
