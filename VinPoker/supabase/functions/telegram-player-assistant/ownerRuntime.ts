@@ -717,8 +717,20 @@ function foodRevenueLine(revenue?: {
     (breakdown.bot.reversals || breakdown.assisted.reversals ? "\nHủy đơn chưa xác nhận đã hoàn tiền" : "") + costs;
 }
 
+function effortDuration(total: number) {
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  return [
+    hours ? hours.toLocaleString("vi-VN") + " giờ" : "",
+    minutes ? minutes + " phút" : "",
+    seconds || !total ? seconds.toLocaleString("vi-VN") + " giây" : "",
+  ].filter(Boolean).join(" ");
+}
+
 export function effortLine(
-  row?: { cases: number; samples: number; savedSeconds: number | null; followups?: number },
+  row?: { cases: number; samples: number; savedSeconds: number | null; followups?: number;
+    seconds?: { manual: number; handling: number; rework: number } },
   coverage?: { cases: number; measured: number; missingTime: number; missingSample: number },
   cohort?: { closed: number; closedForRelink?: number; verifiedCases?: number; resolved: number },
 ) {
@@ -767,20 +779,26 @@ export function effortLine(
     typeof row.savedSeconds !== "number" ||
     !Number.isSafeInteger(2 * row.savedSeconds)
   ) return label + "Chưa đủ dữ liệu";
-  const total = Math.abs(row.savedSeconds);
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  const duration = [
-    hours ? hours.toLocaleString("vi-VN") + " giờ" : "",
-    minutes ? minutes + " phút" : "",
-    seconds || !total ? seconds.toLocaleString("vi-VN") + " giây" : "",
-  ].filter(Boolean).join(" ");
+  const original = row.cases - (row.followups ?? 0);
+  const conflict = label + "Cần đối soát thời gian";
+  if (!original && (row.savedSeconds > 0 || !Number.isInteger(row.savedSeconds))) return conflict;
+  if (row.seconds !== undefined) {
+    if (!row.seconds) return conflict;
+    const { manual, handling, rework } = row.seconds;
+    if (typeof manual !== "number" || !Number.isSafeInteger(2 * manual) ||
+      (original ? manual < original : manual !== 0) ||
+      ![handling, rework].every(n => Number.isSafeInteger(n) && n >= 0) ||
+      manual - handling - rework !== row.savedSeconds) return conflict;
+    breakdown += "\nThủ công ước tính " + effortDuration(manual) + " · Xử lý " +
+      effortDuration(handling) + " · Sửa lại " + effortDuration(rework);
+  }
+  const duration = effortDuration(Math.abs(row.savedSeconds));
   return (row.savedSeconds < 0 ? "Tốn thêm ước tính · " : label) +
     duration + " · " +
     row.cases + " phiếu · " + row.samples +
     " mẫu trong 30 ngày trước ngày báo cáo" + breakdown +
-    "\nSo với trung vị xử lý thủ công cùng loại, ngôn ngữ và độ khó, đã trừ thời gian xử lý và sửa sai.";
+    (row.seconds ? "\nTheo trung vị cùng loại, ngôn ngữ và độ khó." :
+      "\nSo với trung vị xử lý thủ công cùng loại, ngôn ngữ và độ khó, đã trừ thời gian xử lý và sửa sai.");
 }
 
 export function usageLine(

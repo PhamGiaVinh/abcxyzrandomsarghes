@@ -148,16 +148,16 @@ try {
       native("native_baseline");
       console.log("PASS native Tournament, Cashier, Floor, Dealer Swing, F&B, reentry access and intent conflicts before assistant migrations");
       const all = [...selected, ...next];
-      const finalChanges=all.slice(-7);
-      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql") throw Error("Unexpected final migrations");
-      const rest=all.at(-8);
+      const finalChanges=all.slice(-8);
+      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql") throw Error("Unexpected final migrations");
+      const rest=all.at(-9);
       if(rest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
-      sql(all.slice(0,-8).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
+      sql(all.slice(0,-9).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
       const reader=()=>sql("SELECT pg_get_functiondef('public.assistant_shift_review_state(uuid,date)'::regprocedure)",db);
       const priorReader=reader();
       sql("\\i supabase/pending-migrations/"+rest,db);
       // Git on Windows can check out the baseline SQL with CRLF.
-      const journeyDefinitions=()=>sql("SELECT replace(pg_get_functiondef(oid),chr(13)||chr(10),chr(10)),proacl,proowner FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('assistant_journey_recent','assistant_journey_confirm_item','assistant_request_journey_help','assistant_tour_expenses','assistant_digest_payroll_sources','assistant_snapshot_service_usage','assistant_claim_before_seat_counts') ORDER BY proname",db);
+      const journeyDefinitions=()=>sql("SELECT replace(pg_get_functiondef(oid),chr(13)||chr(10),chr(10)),proacl,proowner FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('assistant_claim_before_food_margin','assistant_journey_recent','assistant_journey_confirm_item','assistant_request_journey_help','assistant_tour_expenses','assistant_digest_payroll_sources','assistant_snapshot_service_usage','assistant_claim_before_seat_counts') ORDER BY proname",db);
       const priorJourney=journeyDefinitions();
       for(const file of finalChanges) sql("\\i supabase/pending-migrations/"+file,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
@@ -209,8 +209,8 @@ try {
       if (!ownerTiming && !reminderMode && !ownerMargin && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
-      const finalChanges=next.splice(-7);
-      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql") throw Error("Unexpected final migrations");
+      const finalChanges=next.splice(-8);
+      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql") throw Error("Unexpected final migrations");
       const shiftRest=next.pop();
       if(shiftRest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
       const dailyZone=next.pop();
@@ -439,9 +439,9 @@ try {
       const beforeFollowup = claimDefinition(), beforeWork = workDefinition();
       sql("\\i supabase/pending-migrations/" + followupEffort,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
-      sql("\\i supabase/pending-migrations/"+finalChanges.at(-1),db);
+      sql("\\i supabase/pending-migrations/"+finalChanges.at(-2),db);
       checkToolCatalog(query => sql(query, db));
-      sql("\\i supabase/pending-migrations/ROLLBACK_"+finalChanges.at(-1),db);
+      sql("\\i supabase/pending-migrations/ROLLBACK_"+finalChanges.at(-2),db);
       const netDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_food_revenue(jsonb)'::regprocedure)",db);
       const beforeBreakdown = netDefinition();
       sql("\\i supabase/pending-migrations/" + foodReversals,db);

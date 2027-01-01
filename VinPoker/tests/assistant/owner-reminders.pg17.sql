@@ -77,7 +77,7 @@ BEGIN
  THEN RAISE EXCEPTION 'followup savings expected -20, got %',work->>'savedSeconds'; END IF;
  SET LOCAL ROLE service_role;
  job:=public.assistant_owner_claim(a,222);
- IF job->'effort' IS DISTINCT FROM '{"cases":3,"samples":1,"savedSeconds":-20,"followups":2}'::jsonb
+ IF job->'effort' IS DISTINCT FROM '{"cases":3,"samples":1,"savedSeconds":-20,"followups":2,"seconds":{"manual":100,"handling":90,"rework":30}}'::jsonb
  OR public.assistant_owner_claim(a,222) IS NOT NULL THEN RAISE EXCEPTION 'claim totals %',job->'effort'; END IF;
  RESET ROLE;
  IF NOT EXISTS(SELECT FROM public.assistant_delivery_effort WHERE attempt=(job->>'attempt')::uuid AND evidence=work)

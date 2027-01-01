@@ -409,7 +409,7 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     telegramReach: { privateReplies: n, privatePeers: n, channelPosts: n },
     privateCampaigns: { accepted: n, accounts: n, responded: n },
     returns: { 7: period, 30: period, 90: period },
-    effort: { cases: 2 * n, samples: n, savedSeconds: n },
+    effort: { cases: 2 * n, samples: n, savedSeconds: n, seconds: { manual: 3*n, handling: n, rework: n } },
     modelCosts: { calls: 2 * n, settled: n, actual: "9".repeat(32), held: "9".repeat(32) },
     orders: 5 * n, players: n, botOrders: n, reentries: 4 * n, paidOrders: 5 * n,
     seatCheck: { botPaid: n, seated: n, waiting: n, review: n, closed: n, refunded: n },
@@ -459,7 +459,7 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
         "Hạn phản hồi lúc 06:00 · " + (1.5 * n) + " chờ phản hồi đầu · " + (1.5 * n) + " quá hạn",
         "Theo dõi giải " + n / 4,
       ] : ["Hạn phản hồi lúc 06:00 · Chưa đủ dữ liệu"]),
-      "Tiết kiệm ước tính",
+      "Tiết kiệm ước tính", "Thủ công ước tính",
       "Chờ ghế " + n + " · Cần kiểm tra " + n,
       "đăng ký cần kiểm tra · Bot tạo " + n,
       "Tin nhân viên chưa rõ kết quả: " + n,
@@ -1207,6 +1207,29 @@ Deno.test("linked turns use one opening cohort and do not round before combining
     const line=sends[0].split("\n").find(s=>s.startsWith("Tính cả 2 lượt hỏi tiếp"));
     if(expected ? !line?.endsWith("trên 6 yêu cầu: "+expected) : !!line) throw Error("turn total");
   }
+});
+
+Deno.test("effort components reconcile manual work, handling and corrections on the delivered day", async () => {
+  const seconds = { manual: 100.5, handling: 90, rework: 30 };
+  const effort = { cases: 3, samples: 2, savedSeconds: -19.5, followups: 2, seconds };
+  const {runtime,sends,enable} = fixture("ok", {
+    closed:3,closedForRelink:0,verifiedCases:0,resolved:0,effort,
+  });
+  enable();
+  if (await runtime.dispatch() !== "accepted" || sends.length !== 1) throw Error("missing day");
+  for (const part of ["Tốn thêm ước tính · 19,5 giây",
+    "Thủ công ước tính 1 phút 40,5 giây · Xử lý 1 phút 30 giây · Sửa lại 30 giây",
+    "2 phiếu tiếp nối"]) {
+    if (!sends[0].includes(part)) throw Error("missing " + part);
+  }
+  for (const bad of [null, {}, {...seconds,manual:101}, {...seconds,rework:-1,handling:121},
+    {...seconds,handling:90.5,rework:29.5}]) {
+    if (!effortLine({...effort,seconds:bad} as typeof effort).includes("Cần đối soát")) throw Error("bad components");
+  }
+  if (!effortLine({...effort,followups:3}).includes("Cần đối soát")) throw Error("follow-up credit");
+  const debit = {...effort,followups:3,savedSeconds:-120,seconds:{...seconds,manual:0}};
+  const follow = effortLine(debit);
+  if (!follow.includes("Tốn thêm ước tính · 2 phút") || !follow.includes("Thủ công ước tính 0 giây")) throw Error("follow-up debit");
 });
 
 Deno.test("follow-up effort explains why the same baseline is not counted twice", async () => {
