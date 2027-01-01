@@ -330,6 +330,15 @@ if (Deno.args[0] === "selector") {
   if (/71[12]:|Flight B|UTC\+7|Tài khoản Telegram tương tác|phản hồi CSKH cho 13/.test(text)) {
     throw Error("raw sources in digest");
   }
+  const link = text.split("\n").at(-1)!;
+  const buttons = JSON.stringify(sent[0].markup);
+  if (!link.includes("club=" + club(2) + "&date=") || !link.endsWith("&supportRevision=1#support-day") ||
+    text.indexOf("Còn mở phía AI:") > text.indexOf("Lượt đăng ký tạo trong ngày") ||
+    !["open","verified"].every(group => buttons.includes(link.replace("#", "&supportGroup=case-" + group + "#"))) ||
+    buttons.includes("supportGroup=case-staff") || buttons.includes("supportGroup=case-unknown")) {
+    throw Error("Owner intake order or source links");
+  }
+  console.log("PASS morning intake before registrations and same-revision open and verified links");
   console.log(
     "PASS owner delivery once, 12 peers served in support, 13 queued, 6 independent requests, 3 confirmed and 3 open",
   );

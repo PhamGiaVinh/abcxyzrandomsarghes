@@ -158,8 +158,11 @@ export function createOwnerRuntime(
       const hasBundles = bundles != null &&
         [bundles.confirmed, bundles.partial, bundles.review, bundles.expired,
           bundles.cancelled, bundles.undated].every((n) => Number.isSafeInteger(n) && n >= 0);
-      const intake = intakeLines(job.queue, job.verifiedCases, job.opened, job.closed, job.waiting + job.assigned,
-        job.contacts === 0 && job.answers === 0);
+      // Never derive rates, costs or drill-downs from more AI cases than confirmed outcomes.
+      const intake = validResolutions(job.verifiedCases, job.resolved)
+        ? intakeLines(job.queue, job.verifiedCases, job.opened, job.closed, job.waiting + job.assigned,
+          job.contacts === 0 && job.answers === 0)
+        : [];
       const [verified, ...survey] = resolutionLine(
         job.verifiedCases, job.resolved, job.invitationCounts,
       ).split("\n");
@@ -217,7 +220,9 @@ export function createOwnerRuntime(
         ...lookupLines,
       ];
       const effort = effortSummary(job.effort, job.effortCoverage, job);
+      const requests = intake.length ? intake : ["Yêu cầu độc lập qua Telegram: Chưa đủ dữ liệu"];
       const core = [
+        ...requests,
         verified,
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
         count(job.assigned),
@@ -246,7 +251,6 @@ export function createOwnerRuntime(
       const serviceCounts =
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
         " đêm · Đơn xe: " + count(job.rides);
-      const requests = intake.length ? intake : ["Yêu cầu độc lập qua Telegram: Chưa đủ dữ liệu"];
       const complaints = complaintLines(job.queue, job.waiting, job.assigned);
       const uncertain = "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain);
       const reminders = reminderDeliveryLine(job.reminderDelivery);
@@ -287,7 +291,6 @@ export function createOwnerRuntime(
         ...heading, ...contactDetails, ...core, ...registrationDetails, contribution.text, serviceCounts,
         "",
         ...survey,
-        ...requests,
         intake.length ? "Tổng yêu cầu toàn CLB: Chưa đủ dữ liệu" :
           "Tổng yêu cầu toàn CLB và số còn ở AI: Chưa đủ dữ liệu",
         "",
@@ -351,7 +354,7 @@ export function createOwnerRuntime(
       // Preserve financial amounts and operational alerts before per-source order counts.
       const brief = [...heading, ...core, sla, contribution.compact];
       const priority = [
-        requests.join("\n"), ...complaints, uncertain, seating.join("\n"), flight,
+        ...complaints, uncertain, seating.join("\n"), flight,
         ...serviceWork, bundleWork, reminders, backlog, unitCosts?.compact ?? "", registrationDetails.join("\n"),
         serviceCounts, ...contactDetails, ...outcomes,
       ];
@@ -1042,6 +1045,10 @@ export function bookingSupportLine(
     " · Thiếu dữ liệu " + missing;
 }
 
+function validResolutions(verified: number, resolved: number) {
+  return Number.isSafeInteger(verified) && verified >= 0 && Number.isSafeInteger(resolved) && verified <= resolved;
+}
+
 export function resolutionLine(
   verified: number,
   resolved: number,
@@ -1049,7 +1056,7 @@ export function resolutionLine(
 ) {
   const valid = (n: number) => Number.isSafeInteger(n) && n >= 0;
   const cases = "Phiếu AI được khách xác nhận đủ điều kiện đo: " +
-    (valid(verified) && valid(resolved) && verified <= resolved
+    (validResolutions(verified, resolved)
       ? String(verified) + (resolved > verified
         ? "\nPhản hồi đã giải quyết chưa đủ điều kiện tính cho AI: " + (resolved - verified)
         : "")

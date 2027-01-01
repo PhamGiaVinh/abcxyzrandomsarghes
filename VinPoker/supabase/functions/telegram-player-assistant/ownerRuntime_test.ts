@@ -492,6 +492,8 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     if(!JSON.stringify(crowded.buttons[0]).includes("&supportRevision=1&supportGroup=campaign#support-day"))
       throw Error("compact campaign link");
     const compact = crowded.sends[0];
+    if (compact.indexOf("Còn mở phía AI:")<0 || compact.indexOf("Còn mở phía AI:")>compact.indexOf("Hạn phản hồi lúc 06:00"))
+      throw Error("missing core intake in compact report");
     if (compact.length > 4096 || !compact.endsWith("&supportRevision=1#support-day") ||
       !compact.includes("Xem báo cáo đầy đủ trên web.")) throw Error("compact link");
     for (const marker of [
@@ -989,6 +991,27 @@ Deno.test("distinct staff requests are bounded by tickets and independent of bac
   }
   const empty = queueLine({ ...queue, staffRequests: 0, carried: 3 }, 0, 1, 1, 2);
   if (!empty.includes("phiếu mở mới: 0\n")) throw Error("zero new requests");
+});
+
+Deno.test("Owner morning intake precedes registrations and requires consistent resolution evidence", async () => {
+  const queue = {opening:0,backlog:0,carried:0,oldestSeconds:0,staffRequests:0,
+    intakeTotal:6,intakeVerified:3,intakeStaff:0,intakeOpen:3,intakeUnknown:0,
+    intakeUsage:{cases:6,verified:3,without:4,pending:0,verifiedPending:0,micros:"13",verifiedMicros:"10"}};
+  for(const resolved of [2, null, undefined, 3.5, -1, 3, 5]){
+    const {runtime,sends,buttons,enable}=fixture("ok",{
+      resolved,verifiedCases:3,opened:0,closed:0,waiting:0,assigned:0,queue,
+    });
+    enable();
+    if(await runtime.dispatch()!=="accepted" || sends.length!==1) throw Error("dispatch");
+    const text=sends[0], valid=resolved===3||resolved===5;
+    for(const marker of ["Yêu cầu độc lập qua Telegram: 6","AI giải quyết có xác nhận: 3 (50%)",
+      "Còn mở phía AI: 3 (50%)","Mỗi yêu cầu AI đã xác nhận: 0,000003 USD"]){
+      if(text.includes(marker)!==valid) throw Error("resolution evidence "+marker);
+    }
+    if(JSON.stringify(buttons).includes("supportGroup=case-")!==valid) throw Error("unverified link");
+    if(!valid && !text.includes("Yêu cầu độc lập qua Telegram: Chưa đủ dữ liệu")) throw Error("missing notice");
+    if(valid && text.indexOf("Còn mở phía AI:")>text.indexOf("Lượt đăng ký tạo trong ngày")) throw Error("buried intake");
+  }
 });
 
 Deno.test("independent requests use the frozen intake denominator, not votes or staff backlog", async () => {
