@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, reentryBundle = false, journey = false, journeyRace, recoveryRows, bookingReport = false, food, mealFlow=false, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, foodLedger=false, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, agendaBrowser, crmBrowser, periodOrders=false, topicSwitch=false },
+  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, reentryBundle = false, journey = false, journeyRace, recoveryRows, bookingReport = false, food, mealFlow=false, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, foodLedger=false, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, agendaBrowser, crmBrowser, periodOrders=false, wageEvidence, topicSwitch=false },
 ) {
   const realCron = ownerMode && (Boolean(cronDay) || (bookingReport && process.env.VP_TEST_OWNER_CRON === "1"));
   const secret = randomBytes(32).toString("hex");
@@ -342,6 +342,15 @@ export async function httpFixture(
       const result=runWebhook("owner-margin");
       if(result.status!==0)throw Error((result.stderr||"margin delivery failed").replaceAll(token,"[hidden]").slice(-900));
       console.log(result.stdout.trim());
+      const {wageRead}=await import("./wage-read.mjs");
+      await wageRead(sql,wageEvidence,async(method,args)=>{
+        const response=await fetch("http://127.0.0.1:56484/rpc/"+method,{
+          method:"POST",redirect:"error",body:JSON.stringify(args),
+          headers:{"Content-Type":"application/json",Authorization:"Bearer "+player},
+        });
+        if(!response.ok)throw Error(method+" returned "+response.status);
+        return response.json();
+      });
       return;
     }
     if(topicSwitch){

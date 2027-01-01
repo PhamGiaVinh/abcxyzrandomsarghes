@@ -697,7 +697,7 @@ try {
         sql(String.raw`\i tests/assistant/archived-owner.pg17.sql
 \i tests/assistant/owner-margin-delivery.pg17.sql`,db);
         const {httpFixture}=await import("./http-fixture.mjs");
-        await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"owner-margin",archivedOwner});
+        await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"owner-margin",archivedOwner,wageEvidence:dir});
         const receipts=()=>sql(`SELECT jsonb_agg(to_jsonb(t) ORDER BY club_id) FROM public.assistant_owner_deliveries t`,db).trim();
         console.log(sql("\\i tests/assistant/wage-review.pg17.sql",db).trim());
         const {wageRace}=await import("./wage-race.mjs");
