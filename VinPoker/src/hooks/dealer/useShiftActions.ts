@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { z } from "zod";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { dealerKeys } from "@/lib/dealerApp/queryKeys";
@@ -11,7 +12,7 @@ import type { TFunction } from "i18next";
 
 // dealer_* RPCs aren't in the generated types yet (same as useShiftPlanner) — use
 // an untyped client for the .rpc() calls. Reads still go through the typed hooks.
-const db = supabase as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: any; error: any }> };
+const db = supabase as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }> };
 
 export type ShiftAction = "confirm" | "checkIn" | "checkOut";
 
@@ -21,8 +22,26 @@ const RPC: Record<ShiftAction, string> = {
   checkOut: "dealer_check_out",
 };
 
-/** The status a shift advances to for each action, in MOCK mode (optimistic). */
-function mockNextStatus(action: ShiftAction): ShiftStatus {
+const receiptSchema = z.object({
+  outcome: z.string(),
+  assignment_id: z.string().optional(),
+  idempotent: z.boolean().optional(),
+  pending_pool: z.boolean().optional(),
+  entered_pool: z.boolean().optional(),
+  late: z.boolean().optional(),
+  pool_entry_at: z.unknown(),
+});
+
+function plannedTime(value: unknown) {
+  if (typeof value !== "string") return;
+  // PostgreSQL OF can emit a whole-hour offset without the minutes.
+  const iso = value.replace(/([+-]\d{2})$/, "$1:00");
+  if (z.string().datetime({ offset: true }).safeParse(iso).success && Number.isFinite(Date.parse(iso))) {
+    return formatHm(iso);
+  }
+}
+
+function expectedStatus(action: ShiftAction): ShiftStatus {
   return action === "confirm" ? "confirmed" : action === "checkIn" ? "checked_in" : "closed";
 }
 
@@ -30,12 +49,12 @@ function mockNextStatus(action: ShiftAction): ShiftStatus {
  *  Handles both the single-object `today` cache and the array `week` cache so the
  *  preview demo advances live with no DB. */
 function patchShiftInCaches(qc: QueryClient, shiftId: string, patch: Partial<DealerShiftView>) {
-  qc.setQueriesData<any>({ queryKey: dealerKeys.all }, (prev) => {
+  qc.setQueriesData<unknown>({ queryKey: dealerKeys.all }, (prev) => {
     if (!prev) return prev;
     if (Array.isArray(prev)) {
       return prev.map((s) => (s && s.id === shiftId ? { ...s, ...patch } : s));
     }
-    if (typeof prev === "object" && prev.id === shiftId) {
+    if (typeof prev === "object" && "id" in prev && prev.id === shiftId) {
       return { ...prev, ...patch };
     }
     return prev;
@@ -65,22 +84,24 @@ export function useShiftActions() {
   const source = dealerDataSource();
 
   const mutation = useMutation({
+    retry: false,
+    onError: async () => {
+      toast.error(t("dealer.toast.shiftUnknown"));
+      await qc.invalidateQueries({ queryKey: dealerKeys.all });
+    },
     mutationFn: async ({ action, shift }: { action: ShiftAction; shift: DealerShiftView }) => {
       if (source === "mock") {
-        const patch: Partial<DealerShiftView> = { status: mockNextStatus(action) };
+        const patch: Partial<DealerShiftView> = { status: expectedStatus(action) };
         if (action === "checkIn") patch.checkedInAt = new Date().toISOString();
         if (action === "checkOut") patch.checkedOutAt = new Date().toISOString();
         patchShiftInCaches(qc, shift.id, patch);
         toast.success(successToast(action, false, t));
-        return { outcome: mockNextStatus(action), mock: true } as const;
+        return { outcome: expectedStatus(action), mock: true } as const;
       }
 
       const { data, error } = await db.rpc(RPC[action], { p_assignment_id: shift.id });
-      if (error) {
-        toast.error(t("dealer.toast.failed", "Thao tác không thành công. Vui lòng thử lại."));
-        throw error;
-      }
-      const outcome = (data as any)?.outcome as string | undefined;
+      if (error) throw error;
+      const outcome = (data as { outcome?: unknown } | null)?.outcome;
 
       if (outcome === "too_early") {
         toast.error(t("dealer.toast.tooEarly", "Chưa tới giờ check-in (mở 30 phút trước ca)."));
@@ -96,16 +117,18 @@ export function useShiftActions() {
         return data;
       }
 
-      // Scheduled-pool bridge: an early check-in records arrival but enters the
-      // pool at the scheduled start — reflect that instead of a generic success.
-      if (action === "checkIn" && (data as any)?.pending_pool) {
-        toast.success(
-          t("dealer.pool.pendingToast", "Đã check-in. Vào pool lúc {{time}}.", {
-            time: formatHm((data as any).pool_entry_at),
-          })
-        );
+      const receipt = receiptSchema.safeParse(data).data;
+      // The legacy replay shape omits assignment_id only for an explicit idempotent result.
+      const matches = receipt && (receipt.assignment_id === shift.id ||
+        (receipt.assignment_id === undefined && receipt.idempotent === true));
+      if (!matches || receipt.outcome !== expectedStatus(action) ||
+          (receipt.pending_pool && (action !== "checkIn" || receipt.entered_pool))) {
+        toast.error(t("dealer.toast.shiftUnknown"));
       } else {
-        toast.success(successToast(action, !!(data as any)?.late, t));
+        const planned = receipt.pending_pool ? plannedTime(receipt.pool_entry_at) : undefined;
+        toast.success(planned
+          ? t("dealer.pool.pendingToast", { time: planned })
+          : successToast(action, receipt.late === true, t));
       }
       await qc.invalidateQueries({ queryKey: dealerKeys.all });
       return data;
