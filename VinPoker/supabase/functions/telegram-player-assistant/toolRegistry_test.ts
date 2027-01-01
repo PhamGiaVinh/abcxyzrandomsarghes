@@ -6,9 +6,18 @@ const owner = { channel: "owner", club: "club-A", bot: 21, customerBot: 20 } as 
 const guest = { p_club: "club-A", p_bot: 20, p_chat: 44 };
 const quote = crypto.randomUUID();
 
+Deno.test("journey history uses the private lookup gate and follows the list stop",()=>{
+  const target=new URL("http://localhost/rest/v1/rpc/assistant_journey_older");
+  const init={method:"POST",body:JSON.stringify({...guest,p_sent:123,p_journey:quote})};
+  const pausedTools=readBotStops(k=>k==="VP_AI_PAUSED_TOOLS"?"journey_recent":undefined,"club-A");
+  if(!pausedTools || !permits(customer,target,init) || permits({...customer,pausedTools},target,init) ||
+    permits(owner,target,init) || permits(customer,target,{...init,body:JSON.stringify({...guest,p_sent:123})}))
+    throw Error("journey history gate");
+});
+
 Deno.test("only declared customer tools can confirm orders, managerial approval stays on the web", () => {
   const tools = botTools();
-  if (tools.length !== 67 || tools.filter(t => t.channel === "owner").length !== 5) {
+  if (tools.length !== 68 || tools.filter(t => t.channel === "owner").length !== 5) {
     throw Error("review changed bot surface");
   }
   for (const tool of tools) {

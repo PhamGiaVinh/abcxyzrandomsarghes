@@ -66,6 +66,7 @@ declare("register_quote reentry_quote", 1, "draft", "player", "chat", "linked", 
 declare("fnb_quote", 1, "draft", "player", "chat", "linked", "reference request", "food.quote", "private");
 declare("journey_quote", 1, "draft", "player", "chat", "linked", "slots request", "journey.quote", "private");
 declare("bundle_select", 1, "draft", "player", "chat", "linked", "kind sent", "bundle.selection", "private");
+declare("journey_older", 1, "read", "player", "chat", "linked", "sent journey", "journey.lookup", "private");
 declare("journey_recent", 1, "read", "player", "chat", "linked", "sent", "journey.lookup", "private");
 declare("bundle_status journey_status keep_preview", 1, "read", "player", "chat", "linked", "journey", "journey.lookup", "private");
 declare("register_confirm reentry_confirm fnb_confirm", 3, "execute", "player", "chat", "quote", "quote", "order.receipt", "private");
@@ -127,6 +128,7 @@ export function readBotStops(env: (key: string) => string | undefined, club: str
   ]) {
     if (paused.has(finalizer)) paused.add(admission);
   }
+  if (paused.has("journey_recent")) paused.add("journey_older");
   if (paused.has("private_claim")) paused.add("private_claim_due");
   return paused;
 }

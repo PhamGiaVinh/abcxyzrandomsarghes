@@ -92,6 +92,10 @@ const recentType = {
   th: ["แยก", "แพ็กเกจ"],
   "zh-CN": ["单项", "套餐"],
 };
+const olderCopy = {
+  vi: "Xem hành trình cũ hơn", en: "View earlier journeys", ja: "以前の旅程を見る",
+  ko: "이전 일정 보기", th: "ดูแผนการเดินทางก่อนหน้า", "zh-CN": "查看更早的行程",
+};
 const recentCopy = {
   vi: ["Chọn giờ bắt đầu dịch vụ để sao chép lệnh, rồi gửi lại để xem hành trình.", "Chưa có hành trình để xem."],
   en: ["Tap a service start time to copy the command, then send it to view the journey.", "No journeys to show."],
@@ -203,17 +207,21 @@ export function bindBooking(
       !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0
     ) return;
     const code = m.from.language_code || "vi";
-    if (recent && (id !== undefined || !Number.isSafeInteger(m.date))) return;
+    if (recent && (rest.length || (id !== undefined && !uuid.test(id)) || !Number.isSafeInteger(m.date))) return;
     const zone = recent || (uuid.test(id) && !rest.length) ? await serviceZone?.(m.chat.id) : undefined;
     if (recent) {
       const locale = language(code);
       const labels = recentCopy[locale];
       let rows: { text: string; copy_text: { text: string } }[][] | undefined;
       try {
-        const list = await rpc("recent", m.chat.id, { p_sent: m.date });
+        const list = id
+          ? await rpc("older", m.chat.id, { p_sent: m.date, p_journey: id })
+          : await rpc("recent", m.chat.id, { p_sent: m.date });
         if (!Array.isArray(list) || list.length > 5) throw Error("invalid list");
         const seen = new Set<string>();
-        rows = list.map(item => {
+        if (id) seen.add(id);
+        rows = list.map((item, index) => {
+          if (item.more !== undefined && (item.more !== true || index !== 4)) throw Error("invalid continuation");
           if (typeof item.id !== "string" || !uuid.test(item.id) || seen.has(item.id) ||
             typeof item.bundle !== "boolean") throw Error("invalid journey");
           seen.add(item.id);
@@ -223,6 +231,9 @@ export function bindBooking(
             copy_text: { text: prefix + item.id },
           }];
         });
+        if (list[4]?.more) {
+          rows.push([{ text: olderCopy[locale], copy_text: { text: "/journeys " + list[4].id } }]);
+        }
       } catch {
         rows = undefined;
       }

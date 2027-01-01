@@ -28,11 +28,14 @@ Deno.test("recent journeys are private, bounded, localized and copy only", async
     replies.push(JSON.parse(JSON.stringify(payload)));
     return Promise.resolve({ok:true,result:true}) as never;
   });
+  const older:string[]=[];
   const handle = createServerWebhook({
     bot, secret:"fixture", clubId:"A", journeyEnabled:()=>enabled, bundleEnabled:()=>enabled,
   }, (path, init) => {
     const b = JSON.parse(String(init.body));
-    if (!path.endsWith("assistant_journey_recent") || b.p_chat!==81 || b.p_bot!==12 ||
+    if (path.endsWith("assistant_journey_older")) older.push(b.p_journey);
+    else if(!path.endsWith("assistant_journey_recent"))throw Error("unknown list");
+    if (b.p_chat!==81 || b.p_bot!==12 ||
       b.p_club!=="A" || b.p_sent!==date) throw Error("scope");
     reads++;
     if (pause) enabled = false;
@@ -68,6 +71,35 @@ Deno.test("recent journeys are private, bounded, localized and copy only", async
     await send();
     if (replies.at(-1)?.reply_markup || replies.at(-1)?.text.includes(id)) throw Error("invalid list");
   }
+  const firstFive=Array.from({length:5},()=>({...item,id:crypto.randomUUID()}));
+  const cursor=firstFive[4].id;
+  const more="/journeys "+cursor;
+  const labels=new Set<string>();
+  for(const language_code of ["vi","en","ja","ko","th","zh-CN"]){
+    data=[...firstFive.slice(0,4),{...firstFive[4],more:true}];
+    await send({from:{...from,language_code}});
+    const buttons=replies.at(-1)?.reply_markup?.inline_keyboard;
+    if(buttons?.length!==6 || buttons[5][0].copy_text.text!==more || JSON.stringify(buttons).includes("callback_data"))
+      throw Error("missing continuation");
+    labels.add(buttons[5][0].text);
+    data=[item];
+    await send({from:{...from,language_code},text:more});
+    const last=replies.at(-1);
+    if(!last?.protect_content || !last.disable_notification || last.reply_markup?.inline_keyboard.length!==1 ||
+       last.reply_markup.inline_keyboard[0][0].copy_text.text!=="/journey "+id)throw Error("earlier page");
+  }
+  if(labels.size!==6 || older.join()!==Array(6).fill(cursor).join())throw Error("page scope");
+  const before=replies.length;
+  for(const extra of [{text:more+" x"},{text:more,chat:{...chat,type:"group"}},{text:more,forward_origin:{type:"user"}}])
+    await send(extra);
+  if(replies.length!==before || older.length!==6)throw Error("non-private continuation");
+  for(data of [[{...item,more:true}],[{...item,more:1}],[firstFive[4]],null]){
+    await send({text:more});
+    if(replies.at(-1)?.reply_markup || replies.at(-1)?.text.includes(cursor))throw Error("invalid continuation");
+  }
+  data=firstFive;
+  await send();
+  if(replies.at(-1)?.reply_markup?.inline_keyboard.length!==5)throw Error("phantom page");
   const count = replies.length;
   data = [item];
   pause = true;
