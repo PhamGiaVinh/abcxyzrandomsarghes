@@ -5022,3 +5022,10 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - svz05-pins.log báo sai mã băm do xuống dòng Windows. svz05-lf.log đạt 2/2 sau chuẩn hóa LF của hai file mới. svz05-journey-http-20270101175220.log đạt PostgreSQL 17, PostgREST 14, Deno, Telegram mô phỏng. Kiểm menu gần đây, báo giá, biên nhận, xe đón, mất mạng, hủy liên kết, tách CLB và rollback RPC. Gói kết hợp và hủy dịch vụ kiểm giờ bằng Deno với nguồn mô phỏng.
 - svz05-archived-off-20270101175316.log đạt trên schema lưu trữ cục bộ, 66 RPC và phép đọc lịch, nghiệp vụ gốc trước và sau 252 migration khi khóa 69 bảng AI, hoàn tác nhóm cuối. Không kiểm catalog đích, không bật lịch, chưa UAT hay phát hành. Giữ cổng CRITICAL.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-294904516.sha256 gồm 9 log, SHA-256 97F756527F6C050AB9B326BF08EDD1EA985DE3B334FA364DAD9E5B0B8D85DDE3.
+
+## VP-AI-00 / 04 · 1ea9932b7 · 01/01/2027 · Giờ nhắc lịch giải
+
+- Migration chờ duyệt 20270130000096_assistant_reminder_zone.sql dùng hàm đọc múi giờ của 095 sau bước giữ lượt gửi. Hoàn tác 096 trước 095. Giữ nguyên thời điểm UTC và số lần gọi RPC. Không thay đổi lịch chạy, điều kiện gửi hay quyết định đăng ký.
+- Deno reminder_test.ts với Telegram mô phỏng từ 6 lỗi lên 21/21 đạt. Sáu ngôn ngữ, qua năm, hai độ lệch GMT khi trùng giờ, lệch 45 phút, dự phòng UTC, chặn ngày sai và 24:00. Bao gồm dừng gửi và rút đồng ý mô phỏng.
+- Node release-order.test.mjs đạt 2/2. PostgreSQL 17 cục bộ --archived-off với schema lưu 44958496021 kiểm đăng ký giả, đúng giờ CLB, giữ nguyên UTC, sai CLB hoặc bot và gọi lại không nhận lượt. 66 hợp đồng RPC, nghiệp vụ gốc trước và sau 253 migration khi khóa 69 bảng AI, hoàn tác khôi phục định nghĩa, chủ sở hữu và quyền. Kế thừa kiểm tra bàn giao trước đó, chưa chạy Telegram thật, UAT hay production. Giữ cổng CRITICAL.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-1ea9932b7.sha256 gồm 4 log, SHA-256 FCB6F8BFCB26D5539418A94A81DFEFA370F2009D25EF90BF2DEAD0DE9F54EF59.
