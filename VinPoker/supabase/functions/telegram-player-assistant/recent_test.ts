@@ -26,13 +26,21 @@ Deno.test("recent journeys are private, bounded, localized and copy only", async
   bot.api.config.use((_prev, method, payload) => {
     if (method !== "sendMessage") throw Error(method);
     replies.push(JSON.parse(JSON.stringify(payload)));
-    return Promise.resolve({ok:true,result:true}) as never;
+    return Promise.resolve({ok:true,result:{chat,message_id:replies.length}}) as never;
   });
   const older:string[]=[];
+  const metrics:number[]=[];
+  let measure = false;
   const handle = createServerWebhook({
-    bot, secret:"fixture", clubId:"A", journeyEnabled:()=>enabled, bundleEnabled:()=>enabled,
+    lookupMetricsEnabled:()=>measure, bot, secret:"fixture", clubId:"A", journeyEnabled:()=>enabled, bundleEnabled:()=>enabled,
   }, (path, init) => {
     const b = JSON.parse(String(init.body));
+    if (path.endsWith("assistant_lookup_accepted")) {
+      if (b.p_club!=="A" || b.p_chat!==81 || b.p_bot!==12 || b.p_kind!=="journey" ||
+        b.p_update!==update-1 || b.p_message!==replies.length) throw Error("metric scope");
+      metrics.push(b.p_message);
+      return Promise.resolve(Response.json(true));
+    }
     if (path.endsWith("assistant_journey_older")) older.push(b.p_journey);
     else if(!path.endsWith("assistant_journey_recent"))throw Error("unknown list");
     if (b.p_chat!==81 || b.p_bot!==12 ||
@@ -97,6 +105,22 @@ Deno.test("recent journeys are private, bounded, localized and copy only", async
     await send({text:more});
     if(replies.at(-1)?.reply_markup || replies.at(-1)?.text.includes(cursor))throw Error("invalid continuation");
   }
+  measure=true;
+  const hints=new Set<string>();
+  for(const language_code of ["vi","en","ja","ko","th","zh-CN"]){
+    for(data of [[],null,[firstFive[4]],[item]]){
+      const prior=metrics.length, count=replies.length;
+      await send({from:{...from,language_code},text:more});
+      const reply=replies.at(-1);
+      const valid=Array.isArray(data) && data[0]===item;
+      if(replies.length!==count+1 || !reply?.protect_content || !reply.disable_notification ||
+        !reply.text.endsWith("/journeys") || JSON.stringify(reply).includes(cursor) ||
+        !!reply.reply_markup!==valid) throw Error("missing private restart "+language_code);
+      if(metrics.length!==prior+Number(valid))throw Error("history metric");
+      if(!Array.isArray(data))hints.add(reply.text.split("\n").at(-1)!);
+    }
+  }
+  if(hints.size!==6)throw Error("restart localization");
   data=firstFive;
   await send();
   if(replies.at(-1)?.reply_markup?.inline_keyboard.length!==5)throw Error("phantom page");

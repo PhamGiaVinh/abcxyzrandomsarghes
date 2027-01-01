@@ -96,6 +96,14 @@ const olderCopy = {
   vi: "Xem hành trình cũ hơn", en: "View earlier journeys", ja: "以前の旅程を見る",
   ko: "이전 일정 보기", th: "ดูแผนการเดินทางก่อนหน้า", "zh-CN": "查看更早的行程",
 };
+const restartCopy = {
+  vi: ["Không còn hành trình cũ hơn.", "Xem danh sách mới nhất bằng cách gửi /journeys"],
+  en: ["No earlier journeys.", "For the latest list, send /journeys"],
+  ja: ["これより前の旅程はありません。", "最新の一覧を表示するには次のコマンドを送信してください /journeys"],
+  ko: ["더 이전 일정이 없습니다.", "최신 목록을 보려면 다음 명령어를 보내세요 /journeys"],
+  th: ["ไม่มีแผนการเดินทางก่อนหน้านี้", "ดูรายการล่าสุดโดยส่ง /journeys"],
+  "zh-CN": ["没有更早的行程。", "查看最新列表，请发送 /journeys"],
+};
 const recentCopy = {
   vi: ["Chọn giờ bắt đầu dịch vụ để sao chép lệnh, rồi gửi lại để xem hành trình.", "Chưa có hành trình để xem."],
   en: ["Tap a service start time to copy the command, then send it to view the journey.", "No journeys to show."],
@@ -238,7 +246,11 @@ export function bindBooking(
         rows = undefined;
       }
       if (!enabled()) return;
-      const response = await ctx.reply(rows ? labels[rows.length ? 0 : 1] : receipt(null, "", code)[0], {
+      const [end, restart] = restartCopy[locale];
+      let text = rows ? labels[0] : receipt(null, "", code)[0];
+      if (rows?.length === 0) text = id ? end : labels[1];
+      if (id) text += "\n" + restart;
+      const response = await ctx.reply(text, {
         protect_content: true,
         disable_notification: true,
         reply_markup: rows?.length ? { inline_keyboard: rows } : undefined,
