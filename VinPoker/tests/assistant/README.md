@@ -4962,3 +4962,10 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - 72 mã có thêm Deno và webhook 948b8eeef, sáu biến thể câu ghép. 14 mã khác có tham chiếu theo chủ đề từ các hành trình 58548572d, 77c7e4fa8, eafa2e89a và kiểm V1/V2 1601a39c4. T392 và T398 có nguồn nhóm bổ sung, giữ nguyên kỳ và kỳ vọng của ca gốc. Chưa chạy lại giao dịch. Chưa xác minh UAT cả 500 mã.
 - Node --test-name-pattern="Journey trace" tests/assistant/acceptance-checks.local.mjs <kho> phát hiện cả chín sai lệch trên bản sao trong bộ nhớ. PowerShell đọc ô trống cuối tệp cũ thành null, kiểm lại bằng Papa Parse cho 500 × 44 ô gốc giống hệt. 361 dòng webhook, 40 phục hồi, 6 đồng thời, 70 Owner và CRM giữ nguyên.
 - D:/wt/vp-ai-deno-cache/continue-1230/journeys-matrix-20270101171651.csv và evidence-63d5c4e2e.sha256 gồm 4 tệp, SHA-256 chỉ mục 1151696B1A52281B4A4FF46E2450170A61AFBD023FCFF692E7D1F7DF10B52FD6.
+
+## VP-AI-06 · 9225cbd88 · 01/01/2027 · Kiểm tra tích hợp Draft PR 2280
+
+- GitHub báo Draft đang mở. git merge-tree với origin/main 96a96b0017b95f11c57f03568d8ae434deab059e phát hiện sáu xung đột đầu tệp dịch ở 6ab443e77. Chuyển hai nhóm ownerApproval và tourAgenda sau ownerDigest, không đổi giá trị. Không nhập commit từ main và không merge PR.
+- Cây ghép thử c80daf6094ab73aca3e515005bd7c721f12e3811 tại 9225cbd88 khớp toàn bộ khóa và giá trị từ main cộng ba phần bổ sung ownerApproval, tourAgenda và paymentHold trong mỗi ngôn ngữ. FnbServe.tsx khớp mã nhánh cùng lớp giao diện mới của main. Không chạy lại giao diện do không thay nội dung hiển thị.
+- Trạng thái Vercel target-source tại 6ab443e77 là failure. Không có quyền đọc danh sách preview qua Vercel (403), chưa kết luận nguyên nhân, chưa xác nhận CI bắt buộc, UAT hoặc production.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-9225cbd88.sha256 gồm 2 log, SHA-256 6E8B17579140A5292D7467B02675F63BCBD1C82C1C66BE2E4C4070EDCA7E683D.
