@@ -130,6 +130,8 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     : target;
   const responses = [], scopeReads = [], artifactReads = [];
   const pgV2=local?.archivedOwner && process.env.VINPOKER_PG_DIGEST_V2==="1";
+  const delayed = local?.delayedLookup;
+  const gate = delayed ? Promise.withResolvers() : null;
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
@@ -253,6 +255,11 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       return send(result.data,result.status);
     }
     if (p === "/rest/v1/rpc/assistant_owner_digest_v2") {
+      if (gate) {
+        artifactReads.push(req.postDataJSON());
+        await gate.promise;
+        return send(delayed.v2);
+      }
       if(!pgV2) return send(null);
       const payload=req.postDataJSON();
       const result=await local.read("assistant_owner_digest_v2",payload,denied);
@@ -260,6 +267,10 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       return send(result.data,result.status);
     }
     if (p === "/rest/v1/rpc/get_latest_owner_daily_digest_artifact") {
+      if (gate) {
+        artifactReads.push(req.postDataJSON());
+        return send(delayed.v1 ?? null);
+      }
       return send(v2);
     }
     if (p.startsWith("/rest/v1/rpc/assistant_") ||
@@ -553,6 +564,25 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       const report=responses[0].data;
       assert.equal(report.day,reportDay);
       assert.equal(report.revision,revision);
+      if (gate) {
+        await panel.locator("details[open]").first().waitFor();
+        await page.waitForFunction(()=>document.activeElement?.getAttribute("data-morning")==="lookups");
+        assert.equal(await page.getByText(/^V2 · Bản /).count(),0);
+        gate.resolve();
+        const scope={p_club_id:club,p_business_date:reportDay};
+        const reads=[{...scope,p_revision:revision}];
+        if (delayed.kind==="missing") {
+          await page.getByText("Đây là khoản phải trả, không phải doanh thu của CLB.",{exact:true}).waitFor();
+          await page.locator("dd").filter({hasText:/^17$/}).first().waitFor();
+          reads.push(scope);
+        } else if (delayed.kind==="stale") {
+          await page.getByText("Không đọc được báo cáo",{exact:true}).waitFor();
+          assert.equal(await page.getByText("Đối chiếu tài chính ngày này",{exact:true}).count(),0);
+        } else {
+          await page.getByText("V2 · Bản "+revision+" · "+report.timezone,{exact:false}).first().waitFor();
+        }
+        assert.deepEqual(artifactReads,reads);
+      }
       const source=report.privateLookups;
       assert.equal(source.accounts.length,2);
       assert.deepEqual(new Set(source.accounts),new Set([...source.ticket,...source.journey]));
@@ -582,7 +612,9 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       }
       assert.equal(calls.length,1);
-      await panel.screenshot({path:join(out,"lookup-link-"+width+".png")});
+      await panel.screenshot({path:join(out,"lookup-link-"+(delayed ? delayed.kind+"-" : "")+width+".png")});
+      assert.deepEqual(errors,[]);
+      if (gate) console.log("PASS delayed V2 after pinned lookup focus",delayed.kind,"support revision",revision,width);
       console.log("PASS pinned lookups after login and summary, 2 accounts, 3 receipts",width);
       return;
     }
@@ -2235,6 +2267,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     await page.screenshot({ path: join(out, "failed.png") });
     throw e;
   } finally {
+    gate?.resolve();
     await context.close();
   }
 }
@@ -2246,6 +2279,24 @@ async function checkRoute(directory, local) {
   );
   const browser = await chromium.launch({ headless: true });
   try {
+    if (!local && process.env.VINPOKER_TEST_SHORTCUTS==="late-lookups") {
+      const v1={
+        artifact_id:charge(9),club_id:club,artifact_type:"OWNER_DAILY_DIGEST",schema_version:1,generated_at:snap.generatedAt,
+        content_payload:{business_date:day,freshness_state:"FRESH",money_state:"PROVISIONAL",
+          metrics:{registrations:17,attendance:12,entries:12,staff:2,rake_retained_vnd:1200000,
+            fnb_net_revenue_vnd:300000,pending_liabilities_vnd:3000000,payroll_provisional_vnd:1500000},
+          warning_codes:["MONEY_PROVISIONAL","LIABILITY_PENDING"],action_codes:["REVIEW_DAILY_CLOSE","REVIEW_PENDING_LIABILITIES"]},
+      };
+      const variants=[{kind:"missing",v2:null,v1},{kind:"stale",v2:await generatedDigest(snap.revision-1)},
+        {kind:"matching",v2:await generatedDigest(snap.revision)}];
+      const privateLookups={accounts:[charge(5),charge(7)],ticket:[charge(5)],food:[charge(6)],journey:[charge(7)]};
+      const report={...snap,privateLookups,crmSource:{club,day,revision:snap.revision,readAt:snap.generatedAt}};
+      for (const delayedLookup of variants) for(const width of [390,820,1440]) await run(browser,width,root,{
+        delayedLookup,day,revision:snap.revision,destination:target+"&supportGroup=lookups#support-day",
+        read:async method=>method==="assistant_support_version"?{status:200,data:report}:{status:400,data:null},
+      },"owner","lookups");
+      return;
+    }
     if(local?.periodOrders){
       const date="2024-07-02";
       const queries=[
