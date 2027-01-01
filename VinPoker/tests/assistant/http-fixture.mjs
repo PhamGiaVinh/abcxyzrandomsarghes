@@ -880,6 +880,9 @@ export async function httpFixture(
           if(sql("SELECT sum(reserved) FROM public.assistant_inventory").trim()!=="0") throw Error("preview reserved");
           sql("UPDATE public.assistant_inventory SET capacity=0 WHERE kind='ride'");
           check("--confirm-trip",id);
+          if(sql("SELECT count(*) FROM public.assistant_lookup_receipts WHERE bot=111 AND update_id BETWEEN 851 AND 853").trim()!=="0")
+            throw Error("automatic bundle recovery counted as customer lookup");
+          console.log("PASS automatic partial receipt after response loss, one write, no extra lookup KPI");
           const original=receipt(), partial=JSON.parse(original);
           if(partial.status!=="PARTIALLY_CONFIRMED" || partial.registration.status!=="pending" ||
              partial.services.confirmed_total!==1000 || partial.services.orders.length!==2 ||

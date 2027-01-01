@@ -555,8 +555,20 @@ export function bindBundle(
       if (!state.result && summary(state.preview, code, zone) !== m.text) {
         throw Error();
       }
-      const outcome = state.result ??
-        await rpc(cancel ? "cancel" : "confirm", m.chat.id, args);
+      let outcome = state.result;
+      if (outcome == null) {
+        try {
+          outcome = await rpc(cancel ? "cancel" : "confirm", m.chat.id, args);
+        } catch (error) {
+          // The write may have committed. Read the same linked bundle once, never resubmit.
+          if (!allowed(offer, flags)) return;
+          const current = await rpc("status", m.chat.id, args);
+          if (!allowed(offer, flags)) return;
+          if (current?.preview?.id !== id || !current.result || !allowed(current.preview, flags) ||
+            summary(current.preview, code, zone) !== m.text) throw error;
+          outcome = current.result;
+        }
+      }
       if (!allowed(offer, flags)) return;
       text = await resultText(offer, outcome, code, flags,
         (op, args) => rpc(op, m.chat.id, args), zone);

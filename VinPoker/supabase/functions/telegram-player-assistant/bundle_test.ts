@@ -64,7 +64,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
   };
   let liveTicket: unknown = paid;
   let disableTicket = false;
-  let stop = false;
+  let stop = false, fault = "", statusReads = 0;
   let result: unknown = null, enabled = true, text = "", writes = 0;
   const metrics: string[] = [];
   let recipient = 81, tracking = true;
@@ -132,11 +132,21 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
       (result as { services: object }).services,
     ));
     if (path.endsWith("bundle_status")) {
+      statusReads++;
+      if (fault && result) {
+        if (fault === "offline") return Promise.reject(Error("lost read"));
+        if (fault === "pending") return Promise.resolve(Response.json({ preview, result: null }));
+        if (fault === "changed") return Promise.resolve(Response.json({
+          preview: { ...preview, food: { ...preview.food, tableNumber: 12 } }, result,
+        }));
+        if (fault === "shutdown") enabled = false;
+      }
       return Promise.resolve(Response.json(recovered ?? { preview, result }));
     }
     if (path.endsWith("bundle_cancel")) {
       writes++;
       result = { id, status: "CANCELLED" };
+      if (fault === "cancel") return Promise.reject(Error("lost cancellation"));
       return Promise.resolve(Response.json(result));
     }
     if (!path.endsWith("bundle_confirm")) throw Error("route");
@@ -606,4 +616,29 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     Number(writes) !== 2 || !text.includes("/bundle " + id) ||
     text.includes("REENTRY-12345678")
   ) throw Error("stale callback");
+
+  tickets = true;
+  liveTicket = paid;
+  recovered = undefined;
+  fault = "cancel";
+  result = null;
+  const beforeCancel = { writes, statusReads };
+  if ((await send({ callback_query: decline })).status !== 204 || writes !== beforeCancel.writes + 1 ||
+    statusReads !== beforeCancel.statusReads + 2 || !text.endsWith("/bundle " + id) ||
+    text.includes("Chưa xác minh") || text.includes("REENTRY-")) throw Error("lost cancellation");
+  for (fault of ["", "offline", "pending", "changed", "shutdown"]) {
+    result = null;
+    text = "";
+    const start = { writes, statusReads, metrics: metrics.length };
+    if ((await send({ callback_query: cb })).status !== 204 || writes !== start.writes + 1 ||
+      statusReads !== start.statusReads + 2 || metrics.length !== start.metrics) {
+      throw Error("expected one confirmation and one recovery read " + fault);
+    }
+    if (!fault) {
+      if (!text.includes(room.id) || !text.includes("/ticket REENTRY-12345678") ||
+        !text.includes("F&B · Cần nhân viên") || !text.includes("/bundle " + id)) throw Error("missing partial receipt");
+    } else if (fault === "shutdown" ? text || enabled :
+      !text.includes("Chưa xác minh được") || !text.endsWith("/bundle " + id) ||
+      text.includes(room.id) || text.includes("REENTRY-")) throw Error("unsafe automatic recovery " + fault);
+  }
 });

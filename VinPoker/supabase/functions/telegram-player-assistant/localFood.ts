@@ -248,9 +248,10 @@ if (tripMode) {
     const confirm = button("bundle:" + Deno.args[1]);
     // Lose only the response, after PostgREST committed the real partial booking.
     const originalFetch = globalThis.fetch;
-    let writes = 0, dropped = false;
+    let writes = 0, dropped = false, reads = 0;
     globalThis.fetch = async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
+      if (new URL(url).pathname === "/rpc/assistant_bundle_status") reads++;
       if (new URL(url).pathname !== "/rpc/assistant_bundle_confirm") {
         return originalFetch(input, init);
       }
@@ -263,14 +264,18 @@ if (tripMode) {
     };
     try {
       await send(++seq, confirm);
-      if (!dropped || writes !== 1 || !text.endsWith("\n/bundle " + Deno.args[1]) || text.includes("VINREG")) {
-        throw Error("missing uncertain booking recovery link");
+      if (!dropped || writes !== 1 || reads !== 2 || !text.endsWith("\n/bundle " + Deno.args[1]) ||
+        !text.includes("VINREG") || !/Twin.* · Đã đặt/.test(text) ||
+        !/Airport TEST.* · Hết chỗ.*\/book/.test(text) || text.includes("/arrival ")) {
+        throw Error("missing automatic partial receipt");
       }
+      const first = text;
+      text = "";
       // A second tap on the original preview must use status, without a second write.
       await send(++seq, {
         callback_query: { ...confirm.callback_query, id: String(seq) },
       });
-      if (writes !== 1) throw Error("replayed booking confirmation");
+      if (writes !== 1 || Number(reads) !== 3 || text !== first) throw Error("replayed booking confirmation");
     } finally {
       globalThis.fetch = originalFetch;
     }
