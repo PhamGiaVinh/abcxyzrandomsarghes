@@ -1,7 +1,7 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const f=vi.hoisted(()=>({delegated:false,role:'owner',monthRead:vi.fn(),markPaid:vi.fn(),month:{data:undefined as any,isError:true,isLoading:false,isFetching:false,isPaused:false,refetch:vi.fn()},clubsError:false,clubsPaused:false}));
+const f=vi.hoisted(()=>({delegated:false,role:'owner',monthRead:vi.fn(),markPaid:vi.fn(),month:{data:undefined as Record<string, unknown> | undefined,isError:true,isLoading:false,isFetching:false,isPaused:false,refetch:vi.fn()},clubsError:false,clubsPaused:false}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:'owner'},loading:false,isClubOwner:true})}));
 vi.mock('@/lib/staffSalary/dataSource',()=>({staffSalarySource:()=> 'live'}));
 vi.mock('@/lib/featureFlags',()=>({FEATURES:{staffSalaryChot:true,get staffMonthDelegation(){return f.delegated;}}}));
@@ -62,8 +62,11 @@ it.each(['accountant', 'admin'])('removes payment on a change to %s while retain
   const view = () => <MemoryRouter><StaffSalaryChot embedded scopedClubId="club" /></MemoryRouter>;
   const {rerender} = render(view());
   expect(screen.getByRole('button', {name:'Đánh dấu trả'})).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', {name:'Đánh dấu trả'}));
+  expect(screen.getByRole('alertdialog')).toBeTruthy();
   f.role = role;
   rerender(view());
+  expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(screen.queryByRole('button', {name:'Đánh dấu trả'})).toBeNull();
   expect(screen.getByText('Đã trả')).toBeTruthy();
   expect(screen.getByText('Chưa trả')).toBeTruthy();
@@ -109,4 +112,32 @@ it.each(['vi','en','zh-CN','ja','ko','th'])('localizes monthly amounts and revie
     cleanup();
     await i18n.changeLanguage('vi');
   }
+});
+
+it('reviews the current FT cash receipt before a single explicit confirmation', () => {
+  vi.useFakeTimers({toFake:['Date']});
+  vi.setSystemTime(new Date('2027-01-02T00:00:00Z'));
+  const ft = {...pt, employmentType:'full_time', fullName:'Mai Anh', staffId:'ft', runId:'run-ft'};
+  f.month = {...f.month, isError:false, data:{
+    status:'approved', hasRuns:true, lockedRows:[ft], totalGrossVnd:15792, totalNetVnd:15792,
+  }};
+  const {rerender} = mount();
+  const open = () => fireEvent.click(screen.getByRole('button', {name:'Đánh dấu trả'}));
+  open();
+  const dialog = screen.getByRole('alertdialog');
+  for (const value of ['LOCAL TEST', '01/2027', 'Mai Anh', /15[.,]792/, /tiền mặt/]) {
+    expect(dialog).toHaveTextContent(value);
+  }
+  fireEvent.click(within(dialog).getByRole('button', {name:'Quay lại'}));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  open();
+  f.month.data.lockedRows = [{...ft, netVnd:14000}];
+  rerender(<MemoryRouter><StaffSalaryChot/></MemoryRouter>);
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(f.markPaid).not.toHaveBeenCalled();
+  open();
+  expect(screen.getByRole('alertdialog')).toHaveTextContent(/14[.,]000/);
+  fireEvent.click(screen.getByRole('button', {name:'Xác nhận đã trả'}));
+  expect(f.markPaid).toHaveBeenCalledTimes(1);
+  expect(f.markPaid).toHaveBeenCalledWith('run-ft');
 });

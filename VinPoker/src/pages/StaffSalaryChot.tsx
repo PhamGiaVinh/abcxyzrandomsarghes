@@ -22,6 +22,10 @@ import { useTranslation } from 'react-i18next';
 import { useSalaryActions, useSalaryClubs, useStaffSalaryMonth } from "@/hooks/staffSalary/useStaffSalary";
 import type { SalaryPeriodStatus, SalaryRow } from "@/lib/staffSalary/types";
 import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -197,7 +201,10 @@ export default function StaffSalaryChot({ embedded, scopedClubId }: { embedded?:
               <div className="divide-y divide-border">
                 {rows.map((row) => (
                   <SalaryRowItem
-                    key={row.runId ?? row.staffId}
+                    key={JSON.stringify([user?.id, source, activeClubId, activeClub?.name, year, month,
+                      row.runId, row.staffId, row.fullName, row.netVnd])}
+                    clubName={activeClub?.name ?? t('club')}
+                    period={`${String(month).padStart(2, "0")}/${year}`}
                     row={row}
                     showPaymentStatus={hasRuns && status === "approved"}
                     canMarkPaid={canMarkPaid}
@@ -250,12 +257,16 @@ function MetricCard({
 }
 
 function SalaryRowItem({
+  clubName,
+  period,
   row,
   showPaymentStatus,
   canMarkPaid,
   onMarkPaid,
   markPaidPending,
 }: {
+  clubName: string;
+  period: string;
   row: SalaryRow;
   showPaymentStatus: boolean;
   canMarkPaid: boolean;
@@ -302,9 +313,32 @@ function SalaryRowItem({
             {row.status === "locked" ? t('unpaid') : t('unknown')}
           </span>
         ) : (
-          <Button variant="outline" size="sm" className="h-auto max-w-full whitespace-normal py-2" disabled={markPaidPending} onClick={onMarkPaid}>
-            {t('mark')}
-          </Button>
+          <AlertDialog key={String(markPaidPending)}>
+            <AlertDialogTrigger asChild>
+              <Button variant="outline" size="sm" className="h-auto min-h-11 max-w-full whitespace-normal py-2" disabled={markPaidPending}>
+                {t('mark')}
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent className="max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-xl p-5 [overflow-wrap:anywhere]">
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t('cashTitle')}</AlertDialogTitle>
+                <AlertDialogDescription>{t('cashHint')}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <div className="space-y-1 rounded-lg border bg-muted/40 p-4">
+                <p className="text-sm text-muted-foreground">{clubName} · {period}</p>
+                <p className="font-semibold"><bdi>{row.fullName}</bdi></p>
+                <p className="text-xs text-muted-foreground">ID · <bdi>{row.staffId}</bdi></p>
+                <p className="pt-2 text-sm text-muted-foreground">{t('net')}</p>
+                <p className="text-2xl font-bold tabular-nums">{formatVND(row.netVnd)}</p>
+              </div>
+              <AlertDialogFooter>
+                <AlertDialogCancel className="h-auto min-h-11 whitespace-normal">{t('cashBack')}</AlertDialogCancel>
+                <AlertDialogAction className="h-auto min-h-11 whitespace-normal" disabled={markPaidPending} onClick={onMarkPaid}>
+                  {t('cashConfirm')}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         ))}
     </div>
   );
