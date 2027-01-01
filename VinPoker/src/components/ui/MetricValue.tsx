@@ -17,37 +17,43 @@ export function MetricValue(props: Props) {
 function Reading({ value, live }: Props) {
   const output = useRef<HTMLSpanElement>(null);
   const amount = live?.amount;
-  const baseline = useRef(amount);
+  const [baseline, setBaseline] = useState(amount);
+  const [visible, setVisible] = useState(false);
   const previous = useRef(value);
-  const [change, setChange] = useState<{ delta: number } | null>(null);
+  const delta = amount !== undefined && baseline !== undefined
+    ? amount - baseline : 0;
+  const valid = Number.isSafeInteger(amount) && Number.isSafeInteger(baseline) && Number.isSafeInteger(delta);
+  const moving = valid && delta !== 0;
 
-  // Only debounce feedback. The displayed reading always follows the server.
+  // Start the reveal once. A continuous stream must not keep postponing it.
   useEffect(() => {
-    if (amount === undefined || baseline.current === amount) return;
-    setChange(null);
-    const start = baseline.current;
-    const timer = window.setTimeout(() => {
-      baseline.current = amount;
-      if (start === undefined || !Number.isSafeInteger(start) || !Number.isSafeInteger(amount)) return;
-      const delta = amount - start;
-      if (Number.isSafeInteger(delta) && delta !== 0) setChange({ delta });
-    }, 250);
+    if (!moving) {
+      setVisible(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setVisible(true), 250);
     return () => window.clearTimeout(timer);
-  }, [amount]);
+  }, [moving]);
 
+  // Keep a single net delta until the stream goes quiet. Only feedback is
+  // batched. The total above it always comes directly from the latest reading.
   useEffect(() => {
-    if (!change) return;
-    const timer = window.setTimeout(() => setChange(null), 2200);
+    if (!valid) {
+      setBaseline(amount);
+      return;
+    }
+    if (!visible || !moving) return;
+    const timer = window.setTimeout(() => setBaseline(amount), 2200);
     return () => window.clearTimeout(timer);
-  }, [change]);
+  }, [amount, moving, valid, visible]);
 
   const legacyValue = live ? undefined : value;
-  const expense = live?.expense;
+  const showDelta = visible && moving;
+  const loss = showDelta && (live?.expense ? delta > 0 : delta < 0);
   useEffect(() => {
-    if (legacyValue === undefined ? !change : previous.current === legacyValue) return;
+    if (legacyValue === undefined ? !showDelta : previous.current === legacyValue) return;
     if (legacyValue !== undefined) previous.current = legacyValue;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    const loss = change && (expense ? change.delta > 0 : change.delta < 0);
     const animation = output.current?.animate?.(
       [
         { backgroundColor: "transparent" },
@@ -57,11 +63,11 @@ function Reading({ value, live }: Props) {
       { duration: 850, easing: "ease-out" },
     );
     return () => animation?.cancel();
-  }, [legacyValue, change, expense]);
+  }, [legacyValue, showDelta, loss]);
 
-  const badge = live && change && (
+  const badge = live && showDelta && (
     <small className="inline-block max-w-full rounded bg-black/80 px-1.5 text-xs font-medium tabular-nums text-white">
-      {change.delta > 0 ? "+" : ""}{live.format ? live.format(change.delta) : change.delta}
+      {delta > 0 ? "+" : ""}{live.format ? live.format(delta) : delta}
     </small>
   );
   return <>
