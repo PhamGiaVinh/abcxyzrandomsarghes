@@ -1,5 +1,5 @@
 import type { LookupRecorder } from "./webhook.ts";
-import { mealButton, serviceReply } from "./ticket.ts";
+import { mealButton, mealRecovery, serviceReply } from "./ticket.ts";
 import { editBookingReceipt } from "./receiptEdit.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
@@ -334,7 +334,17 @@ export function bindMenu(
       // Confirmation only identifies the original cash order. A replay can
       // arrive after payment, cancellation or a seat move. Read the current
       // receipt even if the write response was lost. Never retry the write.
-      const current = await rpc("status", { p_quote: id }).catch(() => null);
+      let current;
+      try {
+        current = await rpc("status", { p_quote: id });
+      } catch {
+        if (enabled() && orders()) {
+          await ctx.reply(mealRecovery[locale], {
+            protect_content: true, disable_notification: true, reply_markup: mealButton(locale, id),
+          });
+        }
+        return;
+      }
       if (!enabled() || !orders()) return;
       if (v === null && current && Object.keys(current).length === 1 &&
         (current.status === "quoted" || current.status === "quote_expired" || current.status === "quote_cancelled")) {

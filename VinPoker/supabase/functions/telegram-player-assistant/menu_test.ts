@@ -185,7 +185,7 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
     if (p.text) text = p.text;
     return Promise.resolve({ ok: true, result: true }) as never;
   });
-  let active = true, stop = false, stopOnRead = false;
+  let active = true, stop = false, stopOnRead = false, offline = false;
   let receipt: Record<string, unknown> | null = null;
   const handle = createServerWebhook({
     bot,
@@ -225,6 +225,7 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
     }
     if (op === "status" && p.p_quote === id) {
       if (stopOnRead) active = false;
+      if (offline) return Promise.reject(Error("lost status"));
       return Promise.resolve(Response.json(receipt));
     }
     if (op === "confirm" && p.p_quote === id) {
@@ -335,6 +336,28 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
   if ((await click(0, 0)).status !== 204 || recovered.join() !== "/food " + id ||
     calls.slice(offset).join() !== "confirm,status") throw Error("lost meal receipt");
   deleted = false;
+  lost = true;
+  const warnings = new Set<string>();
+  for (const language_code of ["vi","en","zh-CN","ja","ko","th"]) {
+    const actor = {...from,language_code}, start = calls.length;
+    rows = keyboard;
+    offline = true;
+    await click(0,0,actor);
+    offline = false;
+    const data = rows[0]?.[0]?.callback_data;
+    if (rows.flat().length !== 1 || data !== "vp_meal:"+id || text.includes(id) || text.includes(order) ||
+      text.includes("VND")) throw Error("missing read-only meal recovery");
+    warnings.add(text);
+    const warning = { chat, date, from:bot.botInfo, message_id:35, has_protected_content:true,
+      text, reply_markup:{inline_keyboard:rows} };
+    const tap = (source:string)=>send({callback_query:{id:"meal",from:actor,data,message:{...warning,text:source}}});
+    await tap(warning.text+" changed");
+    await tap(warning.text);
+    if (!text.includes(order) || !text.includes("40,000 VND") || calls.slice(start).join()!=="confirm,status,status")
+      throw Error("recovery must only read original meal");
+  }
+  if (warnings.size!==6) throw Error("meal recovery translations");
+  lost = false;
   for (const status of ["shipped", "cancelled", "expired"]) {
     receipt = { ...paid, status };
     for (const language_code of ["vi", "en", "ja", "ko", "th", "zh-CN"] as const) {

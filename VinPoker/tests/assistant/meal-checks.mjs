@@ -88,6 +88,17 @@ export async function mealChecks({sql,check,ref,sign}) {
     (SELECT jsonb_agg(to_jsonb(i) ORDER BY menu_item_id) FROM public.fnb_order_items i),
     (SELECT to_jsonb(q) FROM public.assistant_fnb_quotes q WHERE id='${id}'))`);
   const saved=evidence();
+  const warning=JSON.parse(check("--meal-flow","loss",JSON.stringify(replay),"2771",order));
+  const recoveryEvents=()=>read(`SELECT r.id,r.update_id,r.message_id FROM public.assistant_lookup_receipts r
+    JOIN public.assistant_fnb_quotes q ON q.binding=r.binding AND q.id='${id}' AND q.order_id='${order}'
+    WHERE r.bot=111 AND r.kind='food' AND r.update_id BETWEEN 2771 AND 2775 ORDER BY r.update_id`);
+  if (evidence()!==saved || recoveryEvents()) throw Error("automatic meal recovery changed records");
+  const recover = (n,expected,snapshot) => {
+    const result=tap(warning,n);
+    if(result.text!==expected || evidence()!==snapshot || result.buttons.join()!=="vp_meal:"+id)
+      throw Error("meal recovery after restart "+n);
+  };
+  recover(2772,pending,saved);
   if (tap(replay,2770).text!==pending+"\n/food "+id || count()!=="1" || evidence()!==saved ||
     read("SELECT on_hand=0.5 FROM public.fnb_ingredients WHERE id='"+water+"'")!=="t") throw Error("duplicate or early debit");
   pass(277,"two lost responses and replay retain one pending order");
@@ -161,6 +172,10 @@ export async function mealChecks({sql,check,ref,sign}) {
   assert.deepEqual(await location(),staff("paid","review"));
   pass(287,"staff must verify new destination");
   if (status(2880).text!=="Đã thanh toán\n"+order+"\n40,000 VND\n"+review) throw Error("moved customer");
+  recover(2773,"Đã thanh toán\n"+order+"\n40,000 VND\n"+review,paid);
+  const movedEvents=recoveryEvents();
+  recover(2773,"Đã thanh toán\n"+order+"\n40,000 VND\n"+review,paid);
+  if(recoveryEvents()!==movedEvents) throw Error("meal tap replay changed receipts");
   pass(288,"customer sees paid status without stale coordinates");
   assert.deepEqual(await kitchen(),{[order]:"review"});
   pass(289,"kitchen must verify destination");
@@ -170,12 +185,19 @@ export async function mealChecks({sql,check,ref,sign}) {
   if (status(2910).text!=="Đã giao\n"+order+"\n40,000 VND") throw Error("shipped customer");
   pass(291,"delivered receipt without destination");
   const shipped=evidence();
+  recover(2774,"Đã giao\n"+order+"\n40,000 VND",shipped);
+  const accepted=recoveryEvents();
+  assert.deepEqual(accepted.split(/\r?\n/).map(line=>line.split("|").slice(1).join("|")),["2772|7772","2773|7773","2774|7774"]);
   const unlinked = read(`SELECT set_config('request.jwt.claim.sub',actor::text,false),club_id,id
     FROM public.assistant_links WHERE bot=111 AND chat=81 AND revoked_at IS NULL \\gset
     SET ROLE authenticated;
     SELECT public.assistant_unlink(:'club_id',:'id');`);
   if (unlinked!=="t" || status(2920).text!==hidden || tap(replay,2921).text!==hidden || evidence()!==shipped)
     throw Error("unlinked receipt");
+  const revoked=tap(warning,2775);
+  if(revoked.text!==hidden || revoked.buttons.length || recoveryEvents()!==accepted || evidence()!==shipped)
+    throw Error("stale meal recovery");
+  console.log("PASS lost confirmation and status on replay, pending, seat change, delivery, unlink and three stable meal lookups");
   pass(292,"unlink hides lookup and confirmation replay");
   console.log("PASS one synthetic food order across customer staff and kitchen");
 }

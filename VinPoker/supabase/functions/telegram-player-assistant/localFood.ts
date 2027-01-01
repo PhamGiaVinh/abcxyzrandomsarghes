@@ -29,6 +29,8 @@ bot.api.config.use((_prev, method, payload) => {
     throw Error("unsafe recovery");
   }
   if (p.reply_markup) rows = p.reply_markup.inline_keyboard;
+  if (method === "sendMessage" && Deno.args[0] === "--meal-flow" && Deno.args[1] === "loss" &&
+    (!p.disable_notification || p.chat_id!==81)) throw Error("unsafe meal recovery");
   if (method === "sendMessage" && !p.protect_content) {
     throw Error("unprotected reply");
   }
@@ -809,6 +811,36 @@ if (Deno.args[0] === "--closed-bundle") {
 if (Deno.args[0] === "--meal-flow") {
   const [,phase,input,seq,extra] = Deno.args;
   const n = Number(seq);
+  if (n >= 2771 && n <= 2775) replyId = 5000+n;
+  if (phase==="loss") {
+    const callback = JSON.parse(input);
+    const quote = callback.callback_query.data.split(":")[1];
+    const originalFetch = globalThis.fetch;
+    const operations: string[] = [];
+    globalThis.fetch = async (input,init) => {
+      const response = await originalFetch(input,init);
+      const path = new URL(response.url).pathname;
+      if (!path.startsWith("/rpc/assistant_fnb_")) return response;
+      const result = await response.json();
+      if (!response.ok || result?.order !== extra || result.total !== 40000) operations.push("unexpected");
+      operations.push(path.slice("/rpc/assistant_fnb_".length));
+      throw new TypeError("simulated reply loss");
+    };
+    try {
+      await send(n,callback);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    const data = rows[0]?.[0]?.callback_data;
+    if (operations.join()!=="confirm,status" || !text.includes("Chưa xác minh được đơn món") ||
+      /VND|Ghế|Bàn/.test(text) || text.includes(quote) || text.includes(extra) ||
+      rows.flat().length!==1 || data!=="vp_meal:"+quote) throw Error("meal recovery warning");
+    console.log(JSON.stringify({callback_query:{id:String(n+1),from,data,message:{
+      ...message,from:bot.botInfo,message_id:replyId,date:date-600,has_protected_content:true,
+      text,reply_markup:{inline_keyboard:rows},
+    }}}));
+    Deno.exit(0);
+  }
   if (phase==="tap" || phase==="peer") {
     const callback = JSON.parse(input);
     if (phase==="peer") {

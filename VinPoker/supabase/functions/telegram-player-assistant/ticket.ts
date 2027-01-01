@@ -203,6 +203,15 @@ export function paymentButtons(source: string, locale: Locale, tickets: boolean,
   return buttons.length ? { inline_keyboard: [buttons] } : undefined;
 }
 
+export const mealRecovery: Record<Locale, string> = {
+  vi: "Chưa xác minh được đơn món. Hãy kiểm tra đơn hoặc hỏi nhân viên trước khi đặt lại hay thanh toán thêm.",
+  en: "Food order unverified. Check the order or ask staff before ordering again or paying more.",
+  ja: "注文状況を確認できません。再注文や追加のお支払いの前に、注文状況を確認するかスタッフにお尋ねください。",
+  ko: "음식 주문을 확인할 수 없습니다. 재주문하거나 추가 결제하기 전에 주문을 조회하거나 직원에게 문의하세요.",
+  th: "ยังยืนยันคำสั่งอาหารไม่ได้ โปรดตรวจสอบรายการหรือสอบถามพนักงานก่อนสั่งซ้ำหรือชำระเงินเพิ่ม",
+  "zh-CN": "暂时无法核实餐饮订单。请先查看订单或咨询工作人员，避免重复下单或付款。",
+};
+
 const mealLabels: Record<Locale, string> = {
   vi: "Kiểm tra đơn món", en: "Check food order", "zh-CN": "查看餐饮订单",
   ja: "料理の注文を確認", ko: "음식 주문 확인", th: "ตรวจสอบคำสั่งอาหาร",
@@ -222,6 +231,11 @@ export function paymentChoice(ctx: Context) {
   if (keyboard.length === 1 && keyboard[0].length === 1 && item && "callback_data" in item &&
     item.callback_data.startsWith("vp_meal:") && Object.values(mealLabels).includes(item.text)) {
     const id = /^vp_meal:([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/.exec(item.callback_data)?.[1];
+    // A protected recovery notice has no order number yet. Only its own button
+    // can request status. A typed reply still needs an actual receipt.
+    if (id && q?.data === item.callback_data && (Object.keys(mealRecovery) as Locale[]).some(
+      locale => source === mealRecovery[locale] && item.text === mealLabels[locale],
+    )) return { kind: "food", id, sent: m.date, chat: m.chat.id };
     if (!id || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/m.test(source) ||
       (q ? q.data !== item.callback_data : !matchesQuestion(ctx.message?.text ?? "", serviceQuestions.food) &&
         !isPaymentQuestion(ctx.message?.text ?? ""))) return;
