@@ -420,7 +420,7 @@ for (const [path, text] of files) {
 assert.equal(validators.size, 0);
 assert.equal(records.size, 500);
 const ownerAndCrm=traceOwnerAndCrm(files,days);
-const journeys=traceJourneys(files,matrix.data);
+const journeys=traceJourneys(files,matrix.data,days);
 const result = matrix.data.map((row, i) => {
   const id = "T" + String(i + 1).padStart(3, "0");
   assert.equal(row["Mã"], id);

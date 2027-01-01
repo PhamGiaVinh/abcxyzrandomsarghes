@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 export const managementFile = "continue-1230/management-eafa2e89a.json";
 
 // Supplemental records only. A shared journey is not an independent rerun of each case.
-export function traceJourneys(files, matrix) {
+export function traceJourneys(files, matrix, days) {
   const refs = new Map();
   function suite(name, revision, layer) {
     const path = "continue-1230/" + name;
@@ -65,6 +65,15 @@ export function traceJourneys(files, matrix) {
       "group","direct","private","reaction","followup","cost","link"],
     steps:["claim","authorize","sendMessage","finish"],
   });
+  const votes=suite("vote07-windows.log","1804efd99",
+    "Owner · dữ liệu phản hồi PG17 đã lưu, RPC và Telegram mô phỏng");
+  for (const [i,[zone,,,hours]] of days.entries()) {
+    const n=395+8*i;
+    const tag=zone+" "+hours+" ";
+    votes(["T"+n,"T"+(n+1)],"T"+n+" T"+(n+1)+" "+tag+"2/3 ratings, CSAT 3.5");
+    votes(["T"+(n+2)],"T"+(n+2)+" "+tag+"0/1 ratings, one outside, CSAT 1");
+    votes(["T"+(n+3)],"T"+(n+3)+" "+tag+"unchanged text and links");
+  }
   const fallback=suite("guard-reminder-20261230182213.log","1601a39c4","Digest V2 tắt · V1 · TEST");
   fallback(["T398"],"previous-day booking, distinct daily orders, disabled V2 after snapshot and before send, V1 fallback, single claim");
   return refs;
