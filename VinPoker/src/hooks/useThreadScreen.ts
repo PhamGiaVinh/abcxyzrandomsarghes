@@ -105,5 +105,5 @@ export function useThreadViewport(ready: boolean) {
 
 export const threadFrame = "fixed inset-x-0 top-[var(--thread-top,0px)] h-[var(--thread-height,100dvh)] z-[45] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col overflow-hidden bg-card text-foreground dark:bg-[#130d0e] lg:static lg:mx-auto lg:h-[calc(100dvh-10rem)] lg:max-w-3xl lg:rounded-2xl lg:border lg:data-[thread-occluded]:!fixed lg:data-[thread-occluded]:!mt-0 lg:data-[thread-occluded]:!h-[var(--thread-height)]";
 export const threadHeader = "flex shrink-0 items-center gap-2 p-2 border-b border-border bg-gradient-to-r from-[#b21025]/10 to-transparent dark:from-[#661520]/60 dark:border-[#ebc891]/20";
-export const threadField = "flex-1 min-w-0 resize-none rounded-3xl border border-border bg-muted dark:bg-[#302527] px-4 py-2.5 text-base leading-6 focus:outline-none focus:ring-2 focus:ring-primary max-h-32 [field-sizing:content]";
+export const threadField = "flex-1 min-w-0 resize-none rounded-3xl border border-border bg-muted dark:bg-[#302527] px-4 py-2.5 text-base leading-6 focus:outline-none focus:ring-2 focus:ring-primary max-h-[clamp(2.75rem,calc(var(--thread-height,100dvh)*0.25_-_1.5rem),8rem)] overflow-y-auto [field-sizing:content]";
 export const threadSend = "size-11 shrink-0 rounded-full bg-[#b81029] text-white hover:bg-[#980d20]";

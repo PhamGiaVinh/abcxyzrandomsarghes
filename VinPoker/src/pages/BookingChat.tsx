@@ -114,6 +114,8 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   const replyInput = useRef<HTMLInputElement>(null);
   const recovery = FEATURES.bookingSendRecovery;
   const [pending, setPending] = useState<DirectTextIntent | null>(null);
+  const showRecovery = pending && !sending && !uploading;
+  const recoveryFailed = showRecovery && messageError === "bookingRetry.failed";
   const [missing, setMissing] = useState(false);
   const [journalError, setJournalError] = useState(false);
   const locked = journalError || (!!pending && (!missing || pending.kind === "image"));
@@ -661,7 +663,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
       <ThreadFind key={chat.id} history={scrollRef} paging={historyPaging} messages={messages}/>
       </div>
 
-      <Card ref={infoRef} tabIndex={0} role="region" aria-label={t("bookingDesk.entries")} className={`min-h-0 max-h-[42%] shrink-0 overflow-y-auto overscroll-contain gradient-card border-primary/30 mb-2 [overflow-wrap:anywhere] ${compact ? "px-3 py-2" : "p-3"}`}>
+      <Card ref={infoRef} tabIndex={0} role="region" aria-label={t("bookingDesk.entries")} className={`min-h-0 max-h-[42%] shrink overflow-y-auto overscroll-contain gradient-card border-primary/30 mb-2 [overflow-wrap:anywhere] ${compact ? "px-3 py-2" : "p-3"}`}>
         <div className="text-xs text-muted-foreground">
           {isReceptionist ? t("bookingChat.receptionist", { club: club?.name }) : t("bookingChat.stackBooking", { club: club?.name })}
         </div>
@@ -763,29 +765,33 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
         })}
       </div>
 
-      {newBelow&&<Button className="min-h-11 h-auto shrink-0 self-center whitespace-normal rounded-full" variant="outline" onClick={()=>{
-        const area=scrollRef.current;
-        if(area)area.scrollTop=area.scrollHeight;
-        anchor.current=undefined;
-        pinned.current=true;
-        setNewBelow(false);
-      }}>{t("bookingSupport.more")}</Button>}
+      <div className="min-h-0 max-h-[38%] shrink-0 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">
+        {newBelow&&<Button className="flex mx-auto min-h-11 h-auto shrink-0 self-center whitespace-normal rounded-full" variant="outline" onClick={()=>{
+          const area=scrollRef.current;
+          if(area)area.scrollTop=area.scrollHeight;
+          anchor.current=undefined;
+          pinned.current=true;
+          setNewBelow(false);
+        }}>{t("bookingSupport.more")}</Button>}
 
-      {writable && reply.composer}
-      {checkingChat && <p role="status" className="text-xs text-muted-foreground">{t("dmResume.loading")}</p>}
-      {journalError && <p role="alert">{t("bookingRetry.storage")}</p>}
-      {pending && !sending && !uploading && (
-        <div className="mt-2 space-y-2 text-sm" role="status">
-          <p>{t(missing ? pending.kind ? "bookingRetry.imageMissing" : "bookingRetry.missing" : "bookingRetry.wait")}</p>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => void resolvePending("check")}>{t("bookingRetry.check")}</Button>
-            {FEATURES.bookingPrivateUploads && missing && pending.kind && writable &&
-              <Button onClick={() => void resolvePending("image")}>{t("bookingRetry.image")}</Button>}
-            {missing && <Button variant="ghost" onClick={() => void resolvePending("discard")}>{t("bookingRetry.discard")}</Button>}
+        {writable && reply.composer}
+        {checkingChat && <p role="status" className="text-xs text-muted-foreground">{t("dmResume.loading")}</p>}
+        {journalError && <p role="alert">{t("bookingRetry.storage")}</p>}
+        {showRecovery && (
+          <div className="space-y-1 text-sm" role="status">
+            {recoveryFailed ?
+              <p role="alert">{t(messageError)}</p> :
+              <p>{t(missing ? pending.kind ? "bookingRetry.imageMissing" : "bookingRetry.missing" : "bookingRetry.wait")}</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => void resolvePending("check")}>{t("bookingRetry.check")}</Button>
+              {FEATURES.bookingPrivateUploads && missing && pending.kind && writable &&
+                <Button onClick={() => void resolvePending("image")}>{t("bookingRetry.image")}</Button>}
+              {missing && <Button variant="ghost" onClick={() => void resolvePending("discard")}>{t("bookingRetry.discard")}</Button>}
+            </div>
           </div>
-        </div>
-      )}
-      {messageError&&<p role="alert" className="text-sm mt-2">{t(messageError)}</p>}
+        )}
+        {messageError && !recoveryFailed && <p role="alert" className="text-sm mt-2">{t(messageError)}</p>}
+      </div>
       <div className="flex shrink-0 items-center gap-2 py-2">
         {FEATURES.bookingPrivateUploads && <>
         <input
