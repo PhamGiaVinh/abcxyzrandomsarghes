@@ -1,4 +1,13 @@
 import { receipt } from "./journey.ts";
+Deno.test("expired bookings offer a fresh quote without suggesting that a seat was held", () => {
+  const id = crypto.randomUUID(), replies = new Set<string>();
+  for (const code of ["vi","en","ja","ko","th","zh-CN"]) {
+    const [text] = receipt({id,status:"EXPIRED"},id,code);
+    if (!text.includes("/book") || text.includes("/arrival")) throw Error(code);
+    replies.add(text);
+  }
+  if (replies.size!==6) throw Error("expired translations");
+});
 const roomTerms = {
   kind: "room", resource: crypto.randomUUID(),
   slots: [

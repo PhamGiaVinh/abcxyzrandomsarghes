@@ -5,6 +5,20 @@ import type { Bot } from "grammy";
 import { editBookingReceipt } from "./receiptEdit.ts";
 import { language } from "./publicKnowledge.ts";
 import { receipt, time, validOrderSlots, verifyOrderTerms } from "./journey.ts";
+const selectionHelp = {
+  vi: ["Chọn ít nhất một đêm phòng hoặc chuyến xe rồi bấm Xem giá.",
+    "Chưa tạo được báo giá. Dùng /book để chọn lại. Nếu đặt nhiều đêm cùng phòng, hãy chọn các đêm liên tiếp."],
+  en: ["Select at least one room night or ride, then tap Get quote.",
+    "No quote available. Choose again with /book. For the same room, select consecutive nights."],
+  ja: ["宿泊日または送迎を一つ以上選び、見積もりを表示してください。",
+    "見積もりを作成できませんでした。/book で選び直してください。同じ部屋では連続する宿泊日を選んでください。"],
+  ko: ["숙박일이나 차량을 하나 이상 선택한 후 견적을 확인하세요.",
+    "견적을 만들 수 없습니다. /book 으로 다시 선택하세요. 같은 객실은 연속된 숙박일을 선택하세요."],
+  th: ["เลือกคืนที่พักหรือรถอย่างน้อยหนึ่งรายการ แล้วกดดูราคา",
+    "ยังออกใบเสนอราคาไม่ได้ ใช้ /book เพื่อเลือกใหม่ หากพักห้องเดิมหลายคืน โปรดเลือกคืนที่ต่อเนื่องกัน"],
+  "zh-CN": ["请至少选择一晚住宿或一趟接送，再查看报价。",
+    "暂时无法生成报价。请使用 /book 重新选择。同一房间请选择连续的住宿日期。"],
+};
 const emptyInventory = {
   vi: "Hiện không còn phòng hoặc chuyến xe nào để đặt. Bạn có thể hỏi nhân viên hoặc xem lại sau bằng /book.",
   en: "No rooms or rides are available to book right now. Ask staff or check again later with /book.",
@@ -328,23 +342,28 @@ export function bindBooking(
     if (q.data === "jb_quote") {
       const slots = buttons.filter((b) => b.callback_data.startsWith("jb_del:"))
         .map((b) => b.callback_data.slice(7));
-      if (!slots.length) return;
+      const help = selectionHelp[language(q.from.language_code || "vi")];
+      if (!slots.length || slots.some(id => !uuid.test(id)) || new Set(slots).size !== slots.length) {
+        await ctx.reply(slots.length ? help[1] : help[0], { protect_content: true, disable_notification: true });
+        return;
+      }
       let offer;
       try {
-        offer = preview(
-          await rpc("quote", m.chat.id, {
-            p_sent: m.date,
-            p_request: m.message_id,
-            p_slots: slots,
-          }),
-          slots,
-          c,
-        );
+        const quote = await rpc("quote", m.chat.id, {
+          p_sent: m.date,
+          p_request: m.message_id,
+          p_slots: slots,
+        });
+        if (quote !== null) offer = preview(quote, slots, c);
       } catch {
-        if (enabled()) await ctx.reply(c[4], { protect_content: true });
+        if (enabled()) await ctx.reply(c[4], { protect_content: true, disable_notification: true });
         return;
       }
       if (!enabled()) return;
+      if (!offer) {
+        await ctx.reply(help[1], { protect_content: true, disable_notification: true });
+        return;
+      }
       await ctx.editMessageText(offer.text, {
         reply_markup: offer.reply_markup,
       });

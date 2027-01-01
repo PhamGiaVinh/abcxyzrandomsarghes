@@ -207,7 +207,7 @@ scopeLabels.forEach((label,i)=>{
 });
 assert.equal(turns.size,265);
 assert.equal(ticketApi.size,3);
-const journeyPath = log("jourrecover-http-",[
+const journeyPath = log("jinputs-http-",[
   "PASS recent list after restart recovered identical partial receipt and stock",
   "PASS private booking, concurrent retries, stored receipt, inventory and status via PostgREST",
   "PASS recent journey scope, stale request, revoke, fresh link and rollback",
@@ -218,6 +218,11 @@ const bookingLabels = [
   "private preview restored","other chat no preview or confirmation","ride receipt after lost response",
   "repeat read preserves receipt after restart","two nights retained after lost response and sold out ride",
   "empty menu without sale","exactly three additional reservations",
+  "changed room price requires review","repeated expired lookup unchanged",
+  "expired confirmation offers fresh quote","duplicate night requests reselection",
+  "missing slot requests reselection","empty selection prompts guest","future menu refused",
+  "menu before link refused","departed ride refused","inconsistent check-in times refused",
+  "missing middle night refused","renamed nonconsecutive room refused",
 ];
 assert.equal(journeyLines.filter(l=>/^PASS T\d{3} journey webhook /.test(l)).length,bookingLabels.length);
 bookingLabels.forEach((label,i)=>{
@@ -227,7 +232,7 @@ bookingLabels.forEach((label,i)=>{
   assert.equal(matrix.data[230+i]["Bộ chạy"],"--journey + --journey-http");
   turns.set(id,{path:journeyPath,line:"L"+(line+1)});
 });
-assert.equal(turns.size,275);
+assert.equal(turns.size,287);
 
 // Eight distinct assertions per frozen Owner day. Check actual outputs independently of SQL.
 const days = [

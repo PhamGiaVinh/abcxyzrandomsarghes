@@ -118,6 +118,50 @@ if (Deno.args[0] === "--partial-replay" || Deno.args[0] === "--partial-loss") {
   console.log(JSON.stringify(text));
   Deno.exit(0);
 }
+if (Deno.args[0] === "--selection") {
+  const n = Number(Deno.args[1]);
+  const action = JSON.parse(Deno.args[2]);
+  action.callback_query.message.message_id = n;
+  if (n===247) action.callback_query.message.date = date+60;
+  if (n===248) action.callback_query.message.date = Number(Deno.args[3]);
+  await send(3000+n,action);
+  if (n===241 || n===242) {
+    if (!text.includes("Σ 1,001 VND") || !text.includes("Chưa giữ chỗ") ||
+      !rows[0]?.[0]?.callback_data.startsWith("jb_ok:")) throw Error("missing two-night quote");
+    const confirm = click(0);
+    confirm.callback_query.message.message_id = n;
+    console.log(JSON.stringify(confirm));
+  } else {
+    const expected = n===246 ? "Chọn ít nhất" : "Chưa tạo được báo giá. Dùng /book";
+    if (!text.startsWith(expected) || rows.length || text.includes("VND")) throw Error("selection T"+n);
+    console.log("true");
+  }
+  Deno.exit(0);
+}
+if (Deno.args[0] === "--check-room") {
+  const action = JSON.parse(Deno.args[1]);
+  const id = action.callback_query.data.slice(6);
+  const state = Deno.args[2];
+  if (state==="read") {
+    const query = {message:{...message,text:"/journey "+id}};
+    await send(3420,query);
+    const first = text;
+    text = "";
+    await send(3421,query);
+    if (first!==text) throw Error("inconsistent expiry");
+  } else await send(state==="review"?3410:3430,action);
+  if (rows.length || text.includes("Đã đặt") || text.includes("/cancelservice") || text.includes("/arrival")) {
+    throw Error("unexpected booking privileges");
+  }
+  if (state==="review") {
+    if (!text.includes("Twin · Cần nhân viên kiểm tra") || !text.includes(" · 0 VND") ||
+      text.includes("Hết chỗ") || !text.includes("/journey "+id)) throw Error("price change");
+  } else if (!text.includes("đã hết hạn") || !text.includes("/book") || text.includes("VND")) {
+    throw Error("expiry");
+  }
+  console.log(JSON.stringify(text));
+  Deno.exit(0);
+}
 if (Deno.args[0] !== "--withdraw") await send(1, { message });
 
 function click(i: number) {
@@ -176,6 +220,16 @@ if (Deno.args[0] === "--empty") {
   Deno.exit(0);
 }
 if (rows.length !== 4) throw Error("missing inventory");
+if (Deno.args[0] === "--room-menu") {
+  const empty = click(3);
+  const rideIndex = rows.findIndex(row=>row[0].callback_data==="jb_add:"+Deno.args[1]);
+  if (rideIndex<0) throw Error("ride missing from menu");
+  for (let i=0;i<3;i++) if (i!==rideIndex) await send(3100+i,click(i));
+  const room = click(3);
+  await send(3103,click(rideIndex));
+  console.log(JSON.stringify({empty,room,all:click(3)}));
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--ride-only") {
   const pos = rows.findIndex(r=>r[0].callback_data==="jb_add:"+Deno.args[1]);
   if (pos<0) throw Error("ride slot");
@@ -193,7 +247,7 @@ if (Deno.args[0] === "--foreign-slot") {
   const choice = click(3);
   choice.callback_query.message.reply_markup.inline_keyboard[0][0].callback_data = "jb_del:"+Deno.args[1];
   await send(2310,choice);
-  if (text!=="Thử lại /book hoặc liên hệ nhân viên.") throw Error("foreign slot");
+  if (!text.startsWith("Chưa tạo được báo giá. Dùng /book")) throw Error("foreign slot");
   console.log("true");
   Deno.exit(0);
 }

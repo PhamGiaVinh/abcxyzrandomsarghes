@@ -137,6 +137,8 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   enabled = true;
   await send({ message: { ...message, chat: { ...chat, type: "group" } } });
   await send({ message });
+  await click(2);
+  if (!text.includes("Chọn ít nhất") || calls.join()!=="options") throw Error("empty selection guidance");
   await click(0);
   await click(1);
   await click(2);
@@ -269,6 +271,25 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     !text.includes(orders[0].id) || !text.includes(ride.id) || text.includes("/arrival ")) {
     throw Error("lost valid partial receipt");
   }
+  options = slots;
+  const prompts = new Set<string>(), rejected = new Set<string>();
+  for (const language_code of ["vi","en","zh-CN","ko","ja","th"]) {
+    const actor = {...from,language_code};
+    await send({message:{...message,from:actor}});
+    const start = calls.length;
+    await click(2,actor);
+    prompts.add(text);
+    const menu = structuredClone(markup);
+    for (const second of ["",slots[0].id]) {
+      markup = structuredClone(menu);
+      markup.inline_keyboard[0][0].callback_data = "jb_del:"+slots[0].id;
+      markup.inline_keyboard[1][0].callback_data = "jb_del:"+second;
+      await click(2,actor);
+      if (!text.includes("/book") || text.includes("VND") || calls.length!==start) throw Error("invalid slots");
+      rejected.add(text);
+    }
+  }
+  if (prompts.size!==6 || rejected.size!==6) throw Error("selection guidance translations");
   options = [];
   const empty = new Set<string>();
   for (const language_code of ["vi","en","zh-CN","ko","ja","th"]) {

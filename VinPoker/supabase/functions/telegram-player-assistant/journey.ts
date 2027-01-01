@@ -3,7 +3,7 @@ import { language } from "./publicKnowledge.ts";
 const words = {
   vi: [
     "Chưa giữ chỗ",
-    "Hết hạn",
+    "Báo giá đã hết hạn. Dùng /book để chọn lại và xem giá mới.",
     "Đã đặt",
     "Cần nhân viên kiểm tra",
     "Giá trị đặt chỗ, chưa xác minh thanh toán",
@@ -11,7 +11,7 @@ const words = {
   ],
   en: [
     "No hold",
-    "Expired",
+    "Quote expired. Use /book to select again and get a new quote.",
     "Booked",
     "Staff review needed",
     "Booked amount, payment unverified",
@@ -19,7 +19,7 @@ const words = {
   ],
   ja: [
     "未確保",
-    "期限切れ",
+    "見積もりの期限が切れました。/book で選び直し、新しい料金をご確認ください。",
     "予約済み",
     "要スタッフ確認",
     "予約額・支払未確認",
@@ -27,7 +27,7 @@ const words = {
   ],
   ko: [
     "미확정",
-    "만료",
+    "견적이 만료되었습니다. /book 으로 다시 선택하고 새 요금을 확인하세요.",
     "예약 완료",
     "직원 확인 필요",
     "예약 금액, 결제 미확인",
@@ -35,7 +35,7 @@ const words = {
   ],
   th: [
     "ไม่ได้กันที่",
-    "หมดอายุ",
+    "ใบเสนอราคาหมดอายุแล้ว ใช้ /book เพื่อเลือกใหม่และดูราคาล่าสุด",
     "จองแล้ว",
     "ต้องให้พนักงานตรวจสอบ",
     "ยอดจอง ยังไม่ยืนยันการชำระเงิน",
@@ -43,7 +43,7 @@ const words = {
   ],
   "zh-CN": [
     "未保留名额",
-    "已过期",
+    "报价已过期。请使用 /book 重新选择并查看最新价格。",
     "已预订",
     "需员工核实",
     "预订金额，付款未核实",
