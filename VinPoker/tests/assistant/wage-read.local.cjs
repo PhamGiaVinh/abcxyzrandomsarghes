@@ -11,8 +11,15 @@ for(const reads of captures){
 }
 const cross=process.argv[4] && JSON.parse(require("zlib").gunzipSync(fs.readFileSync(process.argv[4])));
 // The SQL receipt is captured later than the day-only reads. Reuse only the frozen report.
-const mixed=cross?.base && cross;
-if(mixed){
+const delayed=cross?.report && cross.result;
+const mixed=delayed || (cross?.base && cross);
+if(delayed){
+ const report=cross.report,scope={p_club:captures[0][0].args.p_club,p_day:report.day};
+ assert.equal(report.registrations.bot.length,1);
+ const tour=report.registrations.botTours[report.registrations.bot[0]];
+ captures.splice(0,captures.length,[{name:"assistant_owner_support",args:scope,data:report},
+   {name:"assistant_tour_dealer_days",args:{...scope,p_tour:tour,p_revision:1},data:delayed}]);
+}else if(mixed){
  const reads=captures[0];
  captures.splice(0,captures.length,[reads[0],{name:"assistant_tour_dealer_days",args:reads[3].args,data:mixed}]);
 }else if(cross)for(const reads of captures)reads.push({name:"assistant_tour_base_days",args:reads[3].args,data:cross});
@@ -38,6 +45,24 @@ await p.getByText(/1 lượt qua bot/).first().click();
 if(mixed){
  const days=p.getByRole("region",{name:"Lương đứng bàn qua các ngày"});
  await days.getByRole("button",{name:"Đối chiếu lương đứng bàn qua các ngày"}).click();
+ if(delayed){
+   await days.getByText("Lương đứng bàn và phiếu bán thời gian · 71.000 ₫").waitFor();
+   const receipt=delayed.receipts[0];
+   assert.equal(await days.locator("details").count(),2);
+   const work=days.locator("details").first(),pay=days.locator("details").last();
+   await work.locator("summary").click();
+   await pay.locator("summary").click();
+   assert.ok(!(await work.innerText()).includes(receipt.id));
+   assert.ok((await pay.locator("summary").innerText()).includes(cross.report.day+" · Bản 1"));
+   const body=await pay.innerText();
+   for(const key of [receipt.id,...receipt.sessions,...receipt.assignments,"71.000 ₫","06:30:00"])assert.equal(body.split(key).length,2);
+   assert.ok(!(await days.innerText()).includes("70.000 ₫"));
+   assert.deepEqual(await p.evaluate(()=>window.requests),reads.map(({name,args})=>({name,args})));
+   assert.ok(await days.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1));
+   console.log("PASS",width,"previous shift, only 71000 on payment day at 06:30, exact IDs, cutoff excluded");
+   await p.close();
+   continue;
+ }
  await days.getByText("Lương đứng bàn và phiếu bán thời gian · 161.000 ₫").waitFor();
  assert.equal(await days.locator("details").count(),2);
  for(const detail of await days.locator("summary").all())await detail.click();
