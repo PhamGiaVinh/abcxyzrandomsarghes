@@ -549,11 +549,13 @@ export function useStandaloneHandInput(tournamentId: string) {
     setTableSelectionNotice(null);
   }, [tournamentId]);
 
+  const [recheckingTables, setRecheckingTables] = useState(false);
   const pickerRead = useRef<((active: () => boolean) => Promise<void>) | null>(null);
 
   // ----- Load tables (read-only enrichment, no new RPC) -------------------
   useEffect(() => {
     let cancelled = false;
+    setRecheckingTables(false);
     const requestToken = tableListLoadGuardRef.current.begin(tournamentId);
     loadedTablesTournamentRef.current = null;
     setAvailableTables([]);
@@ -756,24 +758,39 @@ export function useStandaloneHandInput(tournamentId: string) {
     if (tableLoadState !== "ready" && tableLoadState !== "error") return;
     let active = true;
     let pending = false;
+    let generation = 0;
+    const disconnect = () => {
+      // A response from the previous connection cannot confirm the current list.
+      generation++;
+      pending = false;
+      setRecheckingTables(false);
+    };
+    const reconnect = () => {
+      setRecheckingTables(true);
+      void refresh();
+    };
     const refresh = async () => {
       if (pending || document.hidden || !navigator.onLine) return;
+      const request = generation;
       pending = true;
       try {
-        await pickerRead.current?.(() => active);
+        await pickerRead.current?.(() => active && request === generation);
+        if (active && request === generation) setRecheckingTables(false);
       } finally {
-        pending = false;
+        if (request === generation) pending = false;
       }
     };
     // A failed read can coincide with a disconnect. Keep recovery events armed
     // without repeatedly polling a server that rejected the request.
     const timer = tableLoadState === "ready" ? window.setInterval(refresh, 5000) : undefined;
-    window.addEventListener("online", refresh);
+    window.addEventListener("online", reconnect);
+    window.addEventListener("offline", disconnect);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       active = false;
       window.clearInterval(timer);
-      window.removeEventListener("online", refresh);
+      window.removeEventListener("online", reconnect);
+      window.removeEventListener("offline", disconnect);
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [tableId, tournamentId, tableLoadState, tableReloadAttempt, user?.id]);
@@ -4464,7 +4481,9 @@ export function useStandaloneHandInput(tournamentId: string) {
     tableLoadState,
     tableLoadError,
     retryTableLoad,
-    tableSelectionNotice,
+    tableSelectionNotice: recheckingTables && !tableId
+      ? ["Đang xác minh lại danh sách bàn. Số người chơi có thể đã thay đổi.", tableSelectionNotice].filter(Boolean).join(" ")
+      : tableSelectionNotice,
     tableContextReadState,
     blindLineageUnavailable,
     players,

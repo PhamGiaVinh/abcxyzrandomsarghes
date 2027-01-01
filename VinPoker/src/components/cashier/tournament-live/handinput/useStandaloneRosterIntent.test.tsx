@@ -1109,7 +1109,7 @@ it("refreshes visible picker counts and catches up on reconnect", async () => {
   await tick(5000);
   expect(reads).toBe(before);
   online.mockReturnValue(true);
-  window.dispatchEvent(new Event("online"));
+  act(() => { window.dispatchEvent(new Event("online")); });
   await tick(0);
   expect(shown()).toBe(0);
   h.unmount();
@@ -1141,10 +1141,40 @@ it("recovers picker when a pending poll fails during disconnection", async () =>
   await tick(10000);
   expect(reads).toBe(2);
   online.mockReturnValue(true);
-  window.dispatchEvent(new Event("online"));
+  act(() => { window.dispatchEvent(new Event("online")); });
   await tick(0);
   expect(h.result.current.tableLoadState).toBe("ready");
   expect(h.result.current.tableLoadError).toBeFalsy();
   expect(h.result.current.availableTables[0]?.playerCount).toBe(1);
   expect(reads).toBe(3);
+});
+it("keeps the reconnect notice until a fresh picker read succeeds", async () => {
+  vi.useFakeTimers();
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+  let reads = 0;
+  const finish: (() => void)[] = [];
+  mock.rpc.mockImplementation(async (name: string) => {
+    if (name !== "get_tracker_hand_input_tables_v4") return { data: [], error: null };
+    const count = ++reads;
+    const result = { data: { ok: true, tables: tables.map(t => ({ ...t, player_count: count })) }, error: null };
+    if (count === 1) return result;
+    return new Promise(resolve => finish.push(() => resolve(result)));
+  });
+  const h = renderHook(() => useStandaloneHandInput("tour"), { wrapper });
+  const connect = async (up: boolean) => {
+    online.mockReturnValue(up);
+    await act(async () => { window.dispatchEvent(new Event(up ? "online" : "offline")); });
+  };
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  await connect(false);
+  await connect(true);
+  expect(h.result.current.tableSelectionNotice).toContain("Đang xác minh");
+  await connect(false);
+  await connect(true);
+  await act(async () => finish[0]());
+  expect(h.result.current.tableSelectionNotice).toContain("Đang xác minh");
+  expect(h.result.current.availableTables[0].playerCount).toBe(1);
+  await act(async () => finish[1]());
+  expect(h.result.current.tableSelectionNotice).toBeNull();
+  expect(h.result.current.availableTables[0].playerCount).toBe(3);
 });
