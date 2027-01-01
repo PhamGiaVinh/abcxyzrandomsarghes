@@ -222,3 +222,23 @@ it("releases a stalled mark and refreshes without retrying the write",async()=>{
   expect(h.rpc.mock.calls.filter(([name])=>name!=="dealer_dispatch_notices_v1")).toHaveLength(1);
  }finally{cleanup();vi.useRealTimers()}
 });
+
+it("shares a fresh dispatch read between the bell and inbox after a frozen page returns",async()=>{
+ mount();
+ await screen.findByText("Table 1");
+ const initial=h.rpc.mock.calls.length;
+ fireEvent(window,new PageTransitionEvent("pagehide",{persisted:true}));
+ try {
+  expect(screen.queryByText("Table 1")).toBeNull();
+  expect(screen.queryByRole("link",{name:/dispatch.unreadTables/})).toBeNull();
+  fireEvent(window,new Event("online"));
+  expect(h.rpc).toHaveBeenCalledTimes(initial);
+ } finally {
+  h.seen=true;
+  fireEvent(window,new PageTransitionEvent("pageshow",{persisted:true}));
+ }
+ await screen.findByText("Table 1");
+ expect(screen.queryByText("dispatch.mark")).toBeNull();
+ expect(h.rpc).toHaveBeenCalledTimes(initial+1);
+ expect(h.rpc.mock.calls.every(([name])=>name==="dealer_dispatch_notices_v1")).toBe(true);
+});

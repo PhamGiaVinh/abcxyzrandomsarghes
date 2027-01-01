@@ -26,6 +26,18 @@ describe("dealer arrival acknowledgement", () => {
     expect(screen.getByText("12:00")).toHaveAttribute("datetime", row.dispatch_at);
     expect(screen.getByText("12:03")).toHaveAttribute("datetime", "2026-10-30T05:03:00Z");
   });
+  it("revalidates a restored assignment without acknowledging or reusing the old prompt", async () => {
+    mount();
+    await screen.findByText(/Bàn 4/);
+    fireEvent(window,new PageTransitionEvent("pageshow",{persisted:false}));
+    expect(state.rpc).toHaveBeenCalledTimes(1);
+    state.rpc.mockResolvedValue({data:[{...row,assignment_id:"assignment-b",table_name:"Bàn 8"}],error:null});
+    fireEvent(window,new PageTransitionEvent("pageshow",{persisted:true}));
+    expect(screen.queryByText(/Bàn 4/)).toBeNull();
+    await screen.findByText(/Bàn 8/);
+    expect(state.rpc).toHaveBeenCalledTimes(2);
+    expect(state.rpc.mock.calls.some(([name])=>name==="dealer_ack_table_arrival_v1")).toBe(false);
+  });
   it("never queries or simulates success in preview mode", () => {
     state.live = false;
     const view = mount();
