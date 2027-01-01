@@ -188,6 +188,7 @@
     "exitToMain": "Main app"
   },
   "tv": {
+    "updateDelay": "Updates may be delayed",
     "levelSoundOn": "Sound on",
     "levelSoundOff": "Enable sound", "testSound": "Test sound", "soundUnavailable": "Audio could not be enabled. Check this tab and your device sound settings.",
     "level": "Level",

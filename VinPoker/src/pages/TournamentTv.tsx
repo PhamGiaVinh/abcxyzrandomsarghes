@@ -63,9 +63,13 @@ const TournamentTv = () => {
           ) : null}
           {!isMock && live.state === "ready" && live.realtimeStatus === "offline" ? (
             <span
+              role="status"
               title={t("tv.offline")}
-              className="absolute bottom-[1.5vmin] left-[1.5vmin] h-[1.2vmin] w-[1.2vmin] animate-pulse rounded-full bg-amber-500/80"
-            />
+              className="absolute bottom-0 left-0 flex items-center gap-[0.7vmin] rounded-tr-lg bg-amber-950 px-[1.4vmin] py-[0.4vmin] text-[max(12px,1.8vmin)] font-semibold leading-tight text-amber-100"
+            >
+              <span aria-hidden="true" className="size-[0.9vmin] rounded-full bg-amber-400" />
+              {t("tv.updateDelay")}
+            </span>
           ) : null}
           {redrawActive && redraw.state === "stale" ? (
             <span className="absolute right-[1.5vmin] top-[1.5vmin] rounded-full border border-amber-400/40 bg-amber-400/15 px-[1.2vmin] py-[0.5vmin] text-[1.4vmin] font-bold text-amber-200">

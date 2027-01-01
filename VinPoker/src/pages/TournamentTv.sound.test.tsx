@@ -39,3 +39,18 @@ it('keeps the audio opt-in across temporary clock screen removal and chimes on t
   rerender(<TournamentTv />);
   expect(fixture.playTvLevelChime).toHaveBeenCalledTimes(1);
 });
+
+it('shows a readable warning while the live TV falls back to polling and removes it on reconnect', () => {
+  const previous = fixture.live;
+  fixture.live = { state: 'ready', realtimeStatus: 'offline', data: { tournamentId: 'test', tournamentName: 'TEST', status: 'live', currentLevel: { levelNumber: 1 }, isBreak: false } as TvData };
+  try {
+    const { rerender } = render(<TournamentTv />);
+    expect(screen.getByRole('status')).toHaveTextContent('tv.updateDelay');
+    expect(screen.getByRole('status')).toHaveAttribute('title', 'tv.offline');
+    fixture.live.realtimeStatus = 'online';
+    rerender(<TournamentTv />);
+    expect(screen.queryByText('tv.updateDelay')).not.toBeInTheDocument();
+  } finally {
+    fixture.live = previous;
+  }
+});
