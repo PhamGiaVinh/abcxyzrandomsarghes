@@ -80,7 +80,9 @@ export function useSalaryClubs(source: StaffSalarySource, requested: boolean) {
       if(!enabled||active.current!==context)throw Error('STAFF_SALARY_AUTH_REQUIRED');
       if(source==='mock')return mockSalaryClubs();
       if(!user?.id)throw Error('STAFF_SALARY_AUTH_REQUIRED');
-      if(isAdmin||isClubAdmin){
+      // Only Super Admin has the recovery roster. A club_admin may own A
+      // and be an accountant at B. Resolve each membership independently.
+      if(isAdmin){
         return clubs(await read(db.from('clubs').select('id,name').order('name').limit(50)))
           .map(c=>({id:c.id,name:c.name,role:'admin' as const}));
       }

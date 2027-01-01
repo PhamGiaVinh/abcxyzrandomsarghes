@@ -141,7 +141,7 @@ export default function DealerPtWageTab(props: Props) {
 }
 
 function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false, ownerClubIds }: Props & { activeClub: ClubRow }) {
-  const { user, isAdmin, isClubAdmin, isClubOwner } = useAuth();
+  const { user, isAdmin } = useAuth();
   const { t } = useTranslation();
   const activeClubId = activeClub.id;
 
@@ -182,8 +182,16 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
   const [policyAcknowledged, setPolicyAcknowledged] = useState(false);
   const [savingPolicy, setSavingPolicy] = useState(false);
   const policySubmitRef = useRef(false);
-  const canFinalizeForClub = scoped ? rights?.owner === true && !readOnly : isAdmin || isClubAdmin || (ownerClubIds ? ownerClubIds.includes(activeClubId) : isClubOwner);
-  const canManagePolicy = !readOnly && canFinalizeForClub;
+  const canFinalizeForClub = !readOnly && (scoped
+    ? rights?.owner === true
+    : isAdmin || ownerClubIds?.includes(activeClubId) === true);
+  const canManagePolicy = canFinalizeForClub;
+  useLayoutEffect(() => {
+    if (canManagePolicy) return;
+    setPolicyOpen(false);
+    setPolicyReason("");
+    setPolicyAcknowledged(false);
+  }, [canManagePolicy]);
   useLayoutEffect(() => {
     activeClubIdRef.current = activeClubId;
     return () => {
@@ -298,7 +306,7 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
     const targetClubId = activeClubId;
     const nextEnabled = !standbyAccrualEnabled;
 
-    if (policySubmitRef.current) return;
+    if (!canManagePolicy || !policyOpen || policySubmitRef.current) return;
     if (!policyAcknowledged) {
       toast.error(i18n.t("ptWage.ack"));
       return;
@@ -324,7 +332,7 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
       policySubmitRef.current = false;
       setSavingPolicy(false);
     }
-  }, [activeClubId, fetchData, policyAcknowledged, policyReason, standbyAccrualEnabled]);
+  }, [activeClubId, canManagePolicy, fetchData, policyAcknowledged, policyOpen, policyReason, standbyAccrualEnabled]);
 
   const handleGlobalPolicySave = useCallback(async (nextEnabled: boolean, reason: string) => {
     try {
@@ -500,7 +508,7 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
                 </div>
                 {finalizeStatements && (scoped ? !!rights : !readOnly) && <PtStatementControl
                   clubId={activeClubId} dealerId={d.dealer_id} dealerName={d.full_name} onFinalized={() => { void fetchData(); }}
-                  canFinalize={canFinalizeForClub} canPay={scoped ? rights?.pay === true : canFinalizeForClub && !readOnly} showSource={scoped}
+                  canFinalize={canFinalizeForClub} canPay={scoped ? rights?.pay === true : canFinalizeForClub} showSource={scoped}
                 />}
               </div>
             );
@@ -550,7 +558,7 @@ function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false,
         </DialogContent>
       </Dialog>
 
-      <Dialog open={policyOpen} onOpenChange={setPolicyOpen}>
+      <Dialog open={canManagePolicy && policyOpen} onOpenChange={setPolicyOpen}>
         <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere]">
           <DialogHeader>
             <DialogTitle className="px-5 leading-snug sm:pl-0">{standbyAccrualEnabled ? t("ptWage.stopTitle") : t("ptWage.startTitle")}</DialogTitle>
