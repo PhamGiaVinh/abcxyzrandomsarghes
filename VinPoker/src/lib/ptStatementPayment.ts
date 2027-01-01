@@ -5,6 +5,7 @@ export const ptStatementReceiptSchema = z.object({
   statement_id: z.string().uuid(), request_id: z.string().uuid(), club_id: z.string().uuid(),
   dealer_id: z.string().uuid(), state: z.enum(['finalized', 'pdf_rendered', 'delivery_failed', 'sent', 'voided', 'replaced']),
   net_amount_vnd: z.number().int().nonnegative(), finalized_at: z.string().datetime({ offset: true }),
+  payment_method: z.enum(['cash', 'bank']).nullish(),
   payment_id: z.string().uuid().nullable(), statement_hash: z.string().regex(/^[a-f0-9]{64}$/),
 });
 export type PtStatementReceipt = z.infer<typeof ptStatementReceiptSchema>;
