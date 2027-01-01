@@ -18,7 +18,7 @@ import type { DealerShiftView } from "@/types/dealerApp";
 export function ShiftActionButton({ shift, className }: { shift: DealerShiftView; className?: string }) {
   const { t } = useTranslation();
   const s = computeCheckInState(shift.status, shift.scheduledStartAt);
-  const { confirm, checkIn, isPending } = useShiftActions();
+  const { confirm, checkIn, isPending } = useShiftActions(shift.id);
 
   const cta = (() => {
     if (s.canConfirm)

@@ -28,7 +28,7 @@ export function DealerHomeScreen() {
   const { t } = useTranslation();
   const { dealer, isDealer, loading: linkLoading } = useDealerLink();
   const today = localTodayDate();
-  const { data: todayShift, isLoading: todayLoading } = useTodayShift(dealer?.dealerId, today);
+  const { data: todayShift, isLoading: todayLoading, isError, isFetching, refetch } = useTodayShift(dealer?.dealerId, today);
   const { data: weekShifts } = useWeeklySchedule(dealer?.dealerId, today);
 
   if (linkLoading) return <HomeSkeleton />;
@@ -60,6 +60,18 @@ export function DealerHomeScreen() {
 
       {todayLoading ? (
         <Skeleton className="h-40 w-full rounded-2xl" />
+      ) : isError ? (
+        <Card className="p-6 text-center space-y-3">
+          <p role="alert">{t("dealer.day.readError", "Chưa tải được lịch làm việc.")}</p>
+          <button
+            type="button"
+            className="min-h-11 px-4 rounded-xl border border-border text-primary disabled:opacity-50"
+            disabled={isFetching}
+            onClick={() => void refetch()}
+          >
+            {t("common.retry", "Thử lại")}
+          </button>
+        </Card>
       ) : todayShift ? (
         <TodayShiftCard shift={todayShift} />
       ) : (
