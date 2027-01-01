@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 type Props = { club: string; order: string; status: string };
@@ -15,15 +15,15 @@ function CheckLocation({ club, order, status }: Props) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const active = useRef<number | null>(null);
-  function invalidate() {
+  const invalidate = useCallback(() => {
     if (active.current !== null) window.clearTimeout(active.current);
     active.current = null;
-  }
-  function clearLocation() {
+  }, []);
+  const clearLocation = useCallback(() => {
     invalidate();
     setBusy(false);
     setMessage("");
-  }
+  }, [invalidate]);
   useEffect(() => {
     document.addEventListener("visibilitychange", clearLocation);
     window.addEventListener("pagehide", clearLocation);
@@ -32,7 +32,7 @@ function CheckLocation({ club, order, status }: Props) {
       document.removeEventListener("visibilitychange", clearLocation);
       window.removeEventListener("pagehide", clearLocation);
     };
-  }, []);
+  }, [clearLocation, invalidate]);
   async function check() {
     invalidate();
     // Count network time against the same 15-second window as the displayed seat.
