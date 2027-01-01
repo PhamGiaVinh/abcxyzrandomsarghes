@@ -3014,6 +3014,42 @@ it.each(["off","ok","absent","event","mispriced","duplicate","foreign","review",
     }
   }finally{vi.unstubAllEnvs();}
 });
+it.each(["off","days","missing","duplicate","wrong-total","different-tour","revision","pending","gap","denied"])("tour wage days · %s",async mode=>{
+  vi.stubEnv("VITE_ASSISTANT_TOUR_BASE_DAYS",mode==="off"?"false":"true");
+  try{
+    render(panel());
+    const tour=crypto.randomUUID();
+    rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
+    load();
+    fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+    const name="Đối chiếu lương đứng bàn qua các ngày";
+    if(mode==="off")return void expect(screen.queryByText(name)).toBeNull();
+    const button=screen.getByText(name);
+    const item={assignment:crypto.randomUUID(),session:crypto.randomUUID(),period:crypto.randomUUID(),payroll:crypto.randomUUID(),
+      us:1800000000,amount:30000};
+    const first={day:"2026-11-30",revision:2,start:"2026-11-30T06:00:00+07:00",endExclusive:data.start,pending:0,items:[item]};
+    const second={day,revision:1,start:data.start,endExclusive:data.endExclusive,pending:0,items:[{...item,us:3600000000,amount:60000}]};
+    if(mode==="duplicate")second.items.push(second.items[0]);
+    if(mode==="gap")second.start="2026-12-01T06:01:00+07:00";
+    if(mode==="revision")second.revision=2;
+    if(mode==="pending")second.pending=1;
+    const missing=mode==="missing";
+    rpc.mockResolvedValueOnce(mode==="denied"?{status:403}:{data:{club:"a",tour:mode==="different-tour"?id:tour,day,revision:1,
+      asOf:data.generatedAt,endExclusive:data.endExclusive,assignments:1,verified:missing?0:1,pendingDays:0,
+      amount:missing?null:mode==="wrong-total"?"90001":mode==="duplicate"?"150000":"90000",days:missing?[second]:[first,second]}});
+    fireEvent.click(button);
+    await waitFor(()=>expect(rpc).toHaveBeenLastCalledWith("assistant_tour_base_days",{p_club:"a",p_day:day,p_revision:1,p_tour:tour}));
+    if(mode==="days"){
+      await screen.findByText("Lương cơ bản đứng bàn đến hết ngày · 90.000 ₫");
+      expect(screen.getAllByText(new RegExp(item.assignment))).toHaveLength(2);
+      screen.getByText(/2026-11-30 · Bản 2/);
+      return;
+    }
+    if(mode==="denied")await waitFor(()=>expect(screen.queryByText(name)).toBeNull());
+    else await screen.findByText(missing?"Chưa đủ dữ liệu để cộng lương qua các ngày.":"Chưa xác minh được lương qua các ngày.");
+    expect(screen.queryByText(/Lương cơ bản đứng bàn đến hết ngày/)).toBeNull();
+  }finally{vi.unstubAllEnvs();}
+});
 it.each(["wages-only","wages-missing","no-journal","empty-total","match","pending","foreign","denied","empty","split","refresh","unpaid","orphan","net","changed","delta","owner","stale","lost","mismatch","revoked","wrong-receipt","instant","subtotal","invalid-total","duplicate-cost","no-costs","wrong-category","missing-outside","double-outside","wrong-outside","legacy-cost"])("tour base review · %s",async mode=>{
   render(panel());
   const tour=crypto.randomUUID();

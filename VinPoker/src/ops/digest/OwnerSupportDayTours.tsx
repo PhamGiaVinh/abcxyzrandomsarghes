@@ -584,6 +584,78 @@ function elapsed(us:number|bigint) {
   return (minutes?minutes+" phút ":"")+(rest/1000000).toLocaleString("vi-VN",{maximumFractionDigits:6})+" giây";
 }
 
+const dayStamp=z.string().datetime({offset:true});
+const tourBaseDays=z.object({
+  club:z.string(),day:z.string().date(),revision:micros.positive(),tour:z.string().uuid(),
+  endExclusive:dayStamp,asOf:dayStamp,assignments:micros,verified:micros,pendingDays:micros,
+  amount:z.string().regex(/^(0|[1-9]\d*)$/).nullable(),
+  days:z.array(z.object({
+    day:z.string().date(),revision:micros.positive(),start:dayStamp,endExclusive:dayStamp,pending:micros,
+    items:z.array(z.object({
+      assignment:z.string().uuid(),session:z.string().uuid(),period:z.string().uuid(),payroll:z.string().uuid(),
+      us:micros.positive(),amount:micros,
+    }).strict()),
+  }).strict()),
+}).strict();
+
+function TourBaseDays({club,day,revision,tour,start,endExclusive,zone,onDenied}:Scope & {tour:string}){
+  const [result,setResult]=useState<z.infer<typeof tourBaseDays>|"loading"|"failed"|null>(null);
+  async function read(){
+    setResult("loading");
+    try{
+      const {supabase}=await import("@/integrations/supabase/client");
+      const {data,error,status}=await supabase.rpc("assistant_tour_base_days" as never,{
+        p_club:club,p_day:day,p_revision:revision,p_tour:tour,
+      } as never);
+      if(status===401||status===403||error?.code==="42501")return onDenied();
+      if(error)throw error;
+      const r=tourBaseDays.parse(data);
+      const cutoff=Date.parse(endExclusive);
+      if(r.club!==club||r.tour!==tour||r.day!==day||r.revision!==revision||
+        Date.parse(r.endExclusive)!==cutoff||!(Date.parse(r.asOf)>=cutoff)||r.verified>r.assignments||
+        r.pendingDays!==r.days.filter(d=>d.pending>0).length)throw Error("scope");
+      const seen=new Map<string,{session:string;stop:number}>();
+      let total=0n;
+      for(const [index,d] of r.days.entries()){
+        const previous=r.days[index-1],lo=Date.parse(d.start),stop=Date.parse(d.endExclusive);
+        if(!(lo<stop&&stop<=cutoff)||d.day>day||
+          (d.day===day&&(d.revision!==revision||stop!==cutoff||lo!==Date.parse(start)))||
+          (previous&&(previous.day>=d.day||Date.parse(previous.endExclusive)>lo)))throw Error("day");
+        for(const item of d.items){
+          const last=seen.get(item.assignment);
+          if(last&&(last.session!==item.session||last.stop!==lo))throw Error("assignment");
+          seen.set(item.assignment,{session:item.session,stop});
+          total+=BigInt(item.amount);
+        }
+      }
+      if(r.amount!==null&&(!r.assignments||r.pendingDays||r.verified!==r.assignments||
+        seen.size!==r.assignments||total!==BigInt(r.amount)))throw Error("subtotal");
+      setResult(r);
+    }catch{setResult("failed");}
+  }
+  return <section aria-label="Lương đứng bàn qua các ngày" className="space-y-2 text-sm [overflow-wrap:anywhere]">
+    <button type="button" className="py-3 underline" disabled={result==="loading"} onClick={read}>
+      {result==="loading"?"Đang đối chiếu…":"Đối chiếu lương đứng bàn qua các ngày"}
+    </button>
+    {result==="failed"&&<p role="alert">Chưa xác minh được lương qua các ngày.</p>}
+    {result&&typeof result==="object"&&<>
+      <p>Đã xác minh {result.verified}/{result.assignments} phân công đến trước <ClubTime at={endExclusive} zone={zone}/> ({zone}).</p>
+      {result.amount===null?<p>Chưa đủ dữ liệu để cộng lương qua các ngày.</p>:
+        <p className="font-semibold">Lương cơ bản đứng bàn đến hết ngày · {BigInt(result.amount).toLocaleString("vi-VN")} ₫</p>}
+      <p>Đã gồm phần của ngày đang xem. Không cộng lại vào chi phí ngày. Giờ chờ giữ ở cấp ngày, chưa gồm tăng ca và phiếu bán thời gian.</p>
+      {result.days.map(d=><details key={d.day}>
+        <summary className="cursor-pointer py-2">{d.day} · Bản {d.revision} · {d.items.length} phân công</summary>
+        {d.pending>0&&<p>Còn {d.pending} dòng lương cần đối chiếu trong ngày.</p>}
+        {d.items.map(i=><div key={i.assignment} className="mb-2">
+          <p>{elapsed(i.us)} · {i.amount.toLocaleString("vi-VN")} ₫</p>
+          <p>Phân công {i.assignment} · Phiên bàn {i.session}</p>
+          <p>Kỳ {i.period} · Dòng lương {i.payroll}</p>
+        </div>)}
+      </details>)}
+    </>}
+  </section>;
+}
+
 function TourTableHours({club,day,revision,tour,endExclusive,zone,onDenied}: Scope & {tour:string}) {
   const [result,setResult]=useState<z.infer<typeof tableHours> | "loading" | "failed" | null>(null);
   async function read() {
@@ -787,6 +859,7 @@ export default function BotTours({ bot, sources, ...scope }: Scope & { bot: stri
       {import.meta.env.VITE_ASSISTANT_TOUR_FUNDING==="true" &&
         <TourFunding key={JSON.stringify([scope.club,scope.day,scope.revision,tour])} {...scope} tour={tour} />}
       <TourExpenses {...scope} tour={tour} />
+      {import.meta.env.VITE_ASSISTANT_TOUR_BASE_DAYS==="true"&&<TourBaseDays {...scope} tour={tour}/>}
       <TourTableHours {...scope} tour={tour} />
     </details>)}
   </section>;

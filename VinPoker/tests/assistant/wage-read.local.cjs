@@ -9,7 +9,9 @@ for(const reads of captures){
  assert.equal(reads[0].args.p_club,"92000000-0000-4000-8000-000000000001");
  assert.equal(reads[3].args.p_revision,1);
 }
-const result=await require('esbuild').build({write:false,bundle:true,jsx:"automatic",define:{"import.meta.env":JSON.stringify({VITE_ASSISTANT_WAGE_REVIEW:"true"}),"process.env.NODE_ENV":'"production"'},
+const cross=process.argv[4] && JSON.parse(require("zlib").gunzipSync(fs.readFileSync(process.argv[4])));
+if(cross)for(const reads of captures)reads.push({name:"assistant_tour_base_days",args:reads[3].args,data:cross});
+const result=await require('esbuild').build({write:false,bundle:true,jsx:"automatic",define:{"import.meta.env":JSON.stringify({VITE_ASSISTANT_WAGE_REVIEW:"true",VITE_ASSISTANT_TOUR_BASE_DAYS:cross?"true":"false"}),"process.env.NODE_ENV":'"production"'},
  plugins:[{name:"mock",setup(b){b.onResolve({filter:/integrations\/supabase\/client$/},()=>({path:"mock",namespace:"local"}));
  b.onLoad({filter:/.*/,namespace:"local"},()=>({contents:'export const supabase={rpc:async (name,args)=>{window.requests.push({name,args});return {data:window.fixture.find(x=>x.name===name)?.data}}}'}))}}],
  stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
@@ -42,6 +44,23 @@ if(!unpaid){
  await panel.getByText("Loại khỏi phép tính · 1 phiếu chưa trả").waitFor();
 }
 await panel.getByText("Lương cơ bản đứng bàn · 60.000 ₫").waitFor();
+if(cross){
+ const days=p.getByRole("region",{name:"Lương đứng bàn qua các ngày"});
+ await days.getByRole("button",{name:"Đối chiếu lương đứng bàn qua các ngày"}).click();
+ await days.getByText("Lương cơ bản đứng bàn đến hết ngày · 90.000 ₫").waitFor();
+ assert.equal(await days.locator("details").count(),2);
+ for(const [index,day] of cross.days.entries()){
+   const detail=days.locator("details").nth(index);
+   await detail.locator("summary").click();
+   const body=await detail.innerText();
+   const item=day.items[0];
+   for(const value of [day.day,"Bản "+day.revision,item.assignment,item.session,item.payroll,item.period,
+     index?"60 phút · 60.000 ₫":"30 phút · 30.000 ₫"])assert.ok(body.includes(value),"cross-day source "+index);
+ }
+ assert.ok(await days.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ assert.ok(!(await days.innerText()).includes("90.001 ₫"));
+ console.log("PASS",width,"90000 verified over two days, both revision, payroll, assignment and session references");
+}
 assert.deepEqual(await p.evaluate(()=>window.requests),reads.map(({name,args})=>({name,args})));
 assert.equal(await panel.getByRole("button").count(),1);
 assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1));
@@ -51,7 +70,7 @@ for(const id of [wage.payroll,assignment.assignment,assignment.session,...reads[
  assert.ok(source.includes(id),"missing wage or expense source");
 }
 assert.equal(await p.getByRole("button",{name:"Xác nhận và lưu"}).count(),0);
-console.log("PASS",width,unpaid?"60000 assigned, idle and unpaid excluded":"empty journal, no subtotal","exact payroll, assignment, session and receipt IDs, four RPC payloads, no overflow");await p.close()
+console.log("PASS",width,unpaid?"60000 assigned, idle and unpaid excluded":"empty journal, no subtotal","exact payroll, assignment, session and receipt IDs, exact RPC payloads, no overflow");await p.close()
 }
 }finally{await browser.close()}
 })().catch(e=>{console.error(e.message.slice(0,360));process.exitCode=1})
