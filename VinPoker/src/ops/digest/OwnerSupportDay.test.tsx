@@ -1401,7 +1401,7 @@ it.each(["ok","wrongPaid","wrongUnpaid","missing","extra","count","legacy"])("va
     expect(screen.getByText("Điều chỉnh · -1.000 ₫ · "+lines[1].id)).toBeTruthy();
   }else await screen.findByText("Chưa xác minh được sổ chi theo giải.");
 });
-it.each(["ok","empty","open","conflict","wrongClub","wrongTour","wrongDay","wrongRevision","repeated","shared","sum","denied"])(
+it.each(["ok","empty","open","conflict","wrongClub","wrongTour","wrongDay","wrongRevision","repeated","shared","sum","dedicated","badTime","badAssignment","partialBasis","denied"])(
   "checks tournament table time against attendance · %s",async mode=>{
     const tour=crypto.randomUUID(),session=crypto.randomUUID(),other=crypto.randomUUID(),assignment=crypto.randomUUID();
     render(panel());
@@ -1412,6 +1412,10 @@ it.each(["ok","empty","open","conflict","wrongClub","wrongTour","wrongDay","wron
     const second={session:mode==="repeated"?session:other,openUs:work,coveredUs:work,
       assignments:[mode==="shared"?assignment:crypto.randomUUID()]};
     const issue=mode==="open"||mode==="conflict";
+    if(["dedicated","badTime","badAssignment","partialBasis"].includes(mode)){
+      Object.assign(first,{basis:[{assignment:mode==="badAssignment"?other:assignment,us:work+Number(mode==="badTime"),exclusive:true}]});
+      if(mode!=="partialBasis")Object.assign(second,{basis:[{assignment:second.assignments[0],us:work,exclusive:false}]});
+    }
     rpc.mockResolvedValueOnce(mode==="denied"?{status:403}:{data:{
       club:mode==="wrongClub"?"b":"a",day:mode==="wrongDay"?"2026-11-30":day,revision:mode==="wrongRevision"?2:1,
       tour:mode==="wrongTour"?other:tour,asOf:data.generatedAt,
@@ -1421,6 +1425,13 @@ it.each(["ok","empty","open","conflict","wrongClub","wrongTour","wrongDay","wron
     }});
     fireEvent.click(screen.getByText("Đối chiếu giờ bàn và ca dealer"));
     await waitFor(()=>expect(rpc).toHaveBeenLastCalledWith("assistant_tour_table_hours",{p_club:"a",p_day:day,p_revision:1,p_tour:tour}));
+    if(mode==="dedicated"){
+      await screen.findByText("Ca chỉ phục vụ giải trong ngày · 25 phút");
+      screen.getByText("Ca cần đối chiếu thêm · 25 phút");
+      screen.getByText("Chỉ giải này · 25 phút");
+      screen.getByText("Cần đối chiếu · 25 phút");
+      return;
+    }
     if(mode==="ok"){
       await screen.findByText("Thời gian mở bàn · 55 phút");
       screen.getByText("Có phân công dealer · 50 phút");

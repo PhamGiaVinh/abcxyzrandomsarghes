@@ -406,6 +406,7 @@ const tableHours=z.object({
   asOf:z.string().datetime({offset:true}),openUs:micros.nullable(),coveredUs:micros.nullable(),
   sessions:z.array(z.object({
     session:z.string().uuid(),openUs:micros.positive(),coveredUs:micros,assignments:z.array(z.string().uuid()),
+    basis:z.array(z.object({assignment:z.string().uuid(),us:micros.positive(),exclusive:z.boolean()}).strict()).optional(),
   }).strict()),
   pending:z.array(z.object({session:z.string().uuid(),reason:z.enum(["open","conflict"])}).strict()),
 }).strict().refine(r=>{
@@ -413,6 +414,9 @@ const tableHours=z.object({
   const assignments=r.sessions.flatMap(x=>x.assignments);
   if(new Set(ids).size!==ids.length || new Set(assignments).size!==assignments.length ||
     r.sessions.some(x=>x.coveredUs>x.openUs || Boolean(x.coveredUs)!==Boolean(x.assignments.length)))return false;
+  if(r.sessions.some(x=>x.basis) && r.sessions.some(x=>!x.basis ||
+    x.basis.length!==x.assignments.length || x.basis.some((b,i)=>b.assignment!==x.assignments[i]) ||
+    x.basis.reduce((sum,b)=>sum+b.us,0)!==x.coveredUs))return false;
   if(r.pending.length || !r.sessions.length)return r.openUs===null && r.coveredUs===null;
   return r.sessions.reduce((n,x)=>n+x.openUs,0)===r.openUs &&
     r.sessions.reduce((n,x)=>n+x.coveredUs,0)===r.coveredUs;
@@ -441,6 +445,8 @@ function TourTableHours({club,day,revision,tour,endExclusive,zone,onDenied}: Sco
       setResult(r);
     } catch {setResult("failed");}
   }
+  const exclusive=result && typeof result==="object" && result.sessions[0]?.basis
+    ? result.sessions.flatMap(x=>x.basis??[]).reduce((n,b)=>b.exclusive?n+b.us:n,0) : null;
   return <section aria-label="Giờ bàn theo giải" className="space-y-2 text-sm">
     <button type="button" className="py-2 text-left underline" disabled={result==="loading"} onClick={read}>
       Đối chiếu giờ bàn và ca dealer
@@ -459,6 +465,11 @@ function TourTableHours({club,day,revision,tour,endExclusive,zone,onDenied}: Sco
         <p>Thời gian mở bàn · {elapsed(result.openUs)}</p>
         <p>Có phân công dealer · {elapsed(result.coveredUs)}</p>
         <p>Chưa có phân công khớp · {elapsed(result.openUs-result.coveredUs)}</p>
+        {exclusive!==null && <div className="border-l-2 border-emerald-300/40 pl-3">
+          <p>Ca chỉ phục vụ giải trong ngày · {elapsed(exclusive)}</p>
+          <p>Ca cần đối chiếu thêm · {elapsed(result.coveredUs-exclusive)}</p>
+          <p>Chỉ tính giờ đứng bàn. Ca qua ngày hoặc có phân công ngoài giải cần đối chiếu riêng.</p>
+        </div>}
         <p>Chỉ tính thời gian trong ngày của giải. Chưa phân bổ lương.</p>
         <details>
           <summary className="cursor-pointer py-2">Xem {result.sessions.length} phiên bàn</summary>
@@ -466,7 +477,10 @@ function TourTableHours({club,day,revision,tour,endExclusive,zone,onDenied}: Sco
             {result.sessions.map(x=><div key={x.session}>
               <p>Mã phiên · {x.session}</p>
               <p>Mở {elapsed(x.openUs)} · Có dealer {elapsed(x.coveredUs)}</p>
-              {x.assignments.map(id=><p key={id}>Mã phân công · {id}</p>)}
+              {x.assignments.map((id,i)=><div key={id}>
+                <p>Mã phân công · {id}</p>
+                {x.basis && <p>{x.basis[i].exclusive?"Chỉ giải này":"Cần đối chiếu"} · {elapsed(x.basis[i].us)}</p>}
+              </div>)}
             </div>)}
           </div>
         </details>

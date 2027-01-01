@@ -1202,11 +1202,15 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         await hours.getByText(label,{exact:true}).waitFor();
       assert.deepEqual(calls[4],["assistant_tour_table_hours",args]);
       assert.equal(responses[4].status,200);
+      await hours.getByText("Ca chỉ phục vụ giải trong ngày · 55 phút",{exact:true}).waitFor();
+      await hours.getByText("Ca cần đối chiếu thêm · 0 phút",{exact:true}).waitFor();
       const timed=responses[4].data.sessions;
+      for(const row of timed)assert.deepEqual(row.basis.map(b=>b.assignment),row.assignments);
       assert.deepEqual(new Set(timed.map(x=>x.session)),new Set(sessions));
       assert.equal(timed.flatMap(x=>x.assignments).length,3);
       await hours.getByText("Xem 2 phiên bàn",{exact:true}).click();
       for(const id of sessions)await hours.getByText("Mã phiên · "+id,{exact:true}).waitFor();
+      for(const minutes of [30,10,15])await hours.getByText("Chỉ giải này · "+minutes+" phút",{exact:true}).waitFor();
       const deniedHours=await local.read("assistant_tour_table_hours",args,true);
       assert.equal(deniedHours.status,403);
       assert.equal(deniedHours.data.code,"42501");

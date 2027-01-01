@@ -328,6 +328,10 @@ BEGIN
      OR journal::text LIKE '%private%' OR has_function_privilege('anon','public.assistant_tour_table_hours(uuid,date,integer,uuid)','EXECUTE')
      OR has_function_privilege('service_role','public.assistant_tour_table_hours(uuid,date,integer,uuid)','EXECUTE')
    THEN RAISE EXCEPTION 'table hours handoff or grants %, %, %',journal->'openUs',journal->'coveredUs',journal->'pending'; END IF;
+   IF (SELECT sum((segment->>'us')::bigint) FROM jsonb_array_elements(journal->'sessions') s,
+      jsonb_array_elements(s->'basis') segment WHERE segment->>'exclusive'='true') IS DISTINCT FROM 3300000000
+      OR journal::text LIKE '%attendance_id%' OR journal::text LIKE '%dealer_id%'
+   THEN RAISE EXCEPTION 'single event hours or identity'; END IF;
    DECLARE tbl uuid; extra uuid:=gen_random_uuid(); lo_ts timestamptz:=(snap->>'start')::timestamptz;
    BEGIN
      RESET ROLE;
@@ -390,6 +394,18 @@ BEGIN
      SET LOCAL ROLE authenticated;
      IF public.assistant_tour_expenses(a,d,1,tour)->'ptReceipts' IS DISTINCT FROM '[]'::jsonb
      THEN RAISE EXCEPTION 'shared shift attributed'; END IF;
+     DECLARE mixed jsonb:=public.assistant_tour_table_hours(a,d,1,tour);
+     BEGIN
+       IF mixed->'coveredUs' IS DISTINCT FROM '3300000000'::jsonb
+         OR (SELECT sum((segment->>'us')::bigint) FROM jsonb_array_elements(mixed->'sessions') s,
+           jsonb_array_elements(s->'basis') segment WHERE segment->>'exclusive'='false') IS DISTINCT FROM 2400000000
+         OR (SELECT sum((segment->>'us')::bigint) FROM jsonb_array_elements(mixed->'sessions') s,
+           jsonb_array_elements(s->'basis') segment WHERE segment->>'exclusive'='true') IS DISTINCT FROM 900000000
+         OR mixed::text LIKE '%'||sid::text||'%' OR mixed::text LIKE '%'||extra::text||'%'
+         OR mixed-'asOf' IS DISTINCT FROM public.assistant_tour_table_hours(a,d,1,tour)-'asOf'
+       THEN RAISE EXCEPTION 'shared shift coverage %, pending %, sessions %',mixed->'coveredUs',
+           jsonb_array_length(mixed->'pending'),jsonb_array_length(mixed->'sessions'); END IF;
+     END;
      RAISE SQLSTATE 'Z0002';
    EXCEPTION WHEN SQLSTATE 'Z0002' THEN NULL;
    END;
