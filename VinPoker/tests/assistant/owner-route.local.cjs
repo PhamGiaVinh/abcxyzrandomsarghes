@@ -1361,6 +1361,16 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         assert.equal((await local.read("assistant_wage_review",calls[5][1],true)).status,403);
         assert.equal(await decisions.evaluate(el=>el.scrollWidth>el.clientWidth),false);
         await receipt.screenshot({path:join(out,"wage-choice-"+width+".png")});
+        const costs=decisions.getByRole("region",{name:"Chi phí theo quyết định"});
+        const paidCount=responses[2].data.rows.filter(x=>x.paid).length;
+        await costs.getByText("Lương cơ bản đứng bàn · 30.000 ₫",{exact:true}).waitFor();
+        await costs.getByText("Còn "+(paidCount-1)+" phiếu đã trả cần quyết định",{exact:true}).waitFor();
+        await costs.getByText((selected?"Trong lương, không cộng lại":"Đã xác nhận ngoài lương")+" · 41.000 ₫",{exact:true}).waitFor();
+        await costs.getByText("Chưa đủ căn cứ cộng chi phí.",{exact:true}).waitFor();
+        assert.equal(await costs.getByText(/Chi phí đã đối chiếu/).count(),0);
+        assert.equal(await costs.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+        await costs.screenshot({path:join(out,"tour-costs-"+width+".png")});
+        console.log("PASS wage allocation, Owner decision, pending receipts and withheld subtotal",width);
         console.log("PASS paid receipt decision, cancel, scope, version, foreign refusal",width,version+1);
       }
       return;

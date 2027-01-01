@@ -660,13 +660,67 @@ const basePay=z.object({
 });
 
 type WageReview={journal:z.infer<typeof expenses>;pay:z.infer<typeof basePay>;zone:string};
+const costHolds = {
+  decisions:"Còn phiếu chưa xác nhận",
+  adjustments:"Cần kiểm tra phiếu gốc và các điều chỉnh",
+  overhead:"Cần tách mặt bằng và điện nước khỏi chi phí trực tiếp",
+  hours:"Còn giờ chấm công cần đối chiếu",
+  wages:"Chưa có lương dealer đủ căn cứ cho giải",
+  partTime:"Kiểm tra phiếu bán thời gian trùng ca hoặc trùng kỳ lương",
+  amounts:"Số tiền phân loại chưa khớp với lương hoặc điều chỉnh",
+};
+const costAmount=z.string().regex(/^(0|-?[1-9]\d*)$/).nullable();
+const reviewedCosts=z.object({
+  base:costAmount,partTime:costAmount,inside:costAmount,outside:costAmount,
+  pending:micros,unpaid:micros,subtotal:costAmount,
+  holds:z.array(z.enum(["decisions","adjustments","overhead","hours","wages","partTime","amounts"])),
+}).strict();
+
 const wageDecision = z.object({
+  costs:reviewedCosts.optional(),
   basis:z.string().regex(/^[0-9a-f]{64}$/),journal:expenses,pay:basePay,
   decisions:z.array(z.object({
     expense:z.string().uuid(),version:z.number().int().positive().safe(),
     at:z.string().datetime({offset:true}),inSalary:z.boolean().nullable(),
   }).strict()),
 }).strict();
+
+// Validate the server's partition against the exact receipts being displayed.
+function checkReviewedCosts({costs,journal,pay,decisions}:z.infer<typeof wageDecision>){
+  if(!costs)return; // 098 still supports decisions after rolling back 099.
+  const choices=new Map(decisions.map(d=>[d.expense,d.inSalary]));
+  const paid=journal.rows.filter(r=>r.paid);
+  const sum=(amounts:number[])=>amounts.length?amounts.reduce((n,value)=>n+BigInt(value),0n).toString():null;
+  const assigned=pay.rows.flatMap(r=>r.items.filter(i=>i.tour===journal.tour));
+  const pending=paid.filter(r=>choices.get(r.id)==null).length;
+  if(costs.base!==sum(assigned.map(i=>i.amount))||costs.partTime!==sum(journal.ptReceipts.map(r=>r.amount))||
+    costs.inside!==sum(paid.filter(r=>choices.get(r.id)===true).map(r=>r.amount))||
+    costs.outside!==sum(paid.filter(r=>choices.get(r.id)===false).map(r=>r.amount))||
+    costs.pending!==pending||costs.unpaid!==journal.rows.length-paid.length)throw Error("cost sources");
+  if(costs.subtotal===null)return;
+  const wages=BigInt(costs.base??0)+BigInt(costs.partTime??0);
+  const inside=BigInt(costs.inside??0),outside=BigInt(costs.outside??0);
+  if(costs.holds.length||pending||pay.pending||journal.ptOverlaps?.length||journal.ptMonths?.length||
+    (!assigned.length&&!journal.ptReceipts.length)||paid.some(r=>r.category==="rent"||r.category==="utilities")||
+    [...correctionIssues(journal.rows).values()].some(Boolean)||inside<0n||inside>wages||outside<0n||
+    BigInt(costs.subtotal)!==wages+outside)throw Error("cost subtotal");
+}
+
+function TourCostSummary({costs:c}: {costs:z.infer<typeof reviewedCosts>}){
+  const vnd=(n:string)=>BigInt(n).toLocaleString("vi-VN")+" ₫";
+  return <section aria-label="Chi phí theo quyết định" className="space-y-1 border-y border-white/15 py-3">
+    <p className="font-medium">Chi phí của giải trong ngày · Tạm tính</p>
+    <p>Lương cơ bản đứng bàn · {c.base===null?"Chưa có phân bổ":vnd(c.base)}</p>
+    <p>Phiếu bán thời gian · {c.partTime===null?"Chưa có phiếu đủ căn cứ":vnd(c.partTime)}</p>
+    {c.inside!==null&&<p>Trong lương, không cộng lại · {vnd(c.inside)}</p>}
+    {c.outside!==null&&<p>Đã xác nhận ngoài lương · {vnd(c.outside)}</p>}
+    {c.unpaid>0&&<p>Loại khỏi phép tính · {c.unpaid} phiếu chưa trả</p>}
+    {c.pending>0&&<p className="text-amber-200">Còn {c.pending} phiếu đã trả cần quyết định</p>}
+    {c.holds.filter(h=>h!=="decisions").map(h=><p key={h} className="text-amber-200">{costHolds[h]}</p>)}
+    {c.subtotal!==null?<p className="font-semibold">Chi phí đã đối chiếu · {vnd(c.subtotal)}</p>:<p>Chưa đủ căn cứ cộng chi phí.</p>}
+    <p>Chỉ gồm các nguồn trên. Giờ chờ giữ ở cấp ngày. Chưa tính biên đóng góp của toàn giải.</p>
+  </section>;
+}
 
 function WageDecisionPanel({journal,pay,zone,onDenied}:WageReview & Pick<Scope,"onDenied">){
   const [state,setState]=useState<z.infer<typeof wageDecision>|"loading"|"failed"|"changed"|null>(null);
@@ -707,6 +761,7 @@ function WageDecisionPanel({journal,pay,zone,onDenied}:WageReview & Pick<Scope,"
         result.decisions.some(d=>!ids.has(d.expense)) ||
         (decision && !result.decisions.some(d=>d.expense===decision.id &&
           d.inSalary===decision.included && d.version===version+1)))throw Error("receipt");
+      checkReviewedCosts(result);
       setState(result);
     }catch{setState("failed");}
     finally{busy.current=false;}
@@ -721,6 +776,7 @@ function WageDecisionPanel({journal,pay,zone,onDenied}:WageReview & Pick<Scope,"
       </button>
       {state==="failed"&&<p role="alert">Chưa xác minh được kết quả. Đọc lại quyết định trước khi thử lại.</p>}
     </>}
+    {ready?.costs&&<TourCostSummary costs={ready.costs}/>}
     {ready&&paid.map(row=>{
       const previous=ready.decisions.find(d=>d.expense===row.id);
       const label=(included:boolean)=>included?"Đã nằm trong lương":"Ngoài lương";
