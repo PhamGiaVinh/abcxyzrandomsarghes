@@ -40,7 +40,8 @@ const app = createCustomerRuntime({
   enabled: () => true,
   journeyEnabled: () => active,
 });
-const from = { id: 81, is_bot: false }, chat = { type: "private", id: 81 };
+const peer = ["--ride-only","--peer-preview"].includes(Deno.args[0]) ? 82 : 81;
+const from = { id: peer, is_bot: false }, chat = { type: "private", id: peer };
 async function send(update_id: number, data: object) {
   const res = await app.webhook(
     new Request("http://localhost", {
@@ -70,9 +71,48 @@ if (Deno.args[0] === "--lost-edit") {
   console.log(JSON.stringify(text));
   Deno.exit(0);
 }
-if (Deno.args[0] === "--partial-replay") {
+if (Deno.args[0] === "--peer-preview") {
+  const action = JSON.parse(Deno.args[1]);
+  const id = action.callback_query.data.slice(6);
+  await send(2350,{message:{...message,text:"/journey "+id}});
+  if (text!=="Kiểm tra liên kết và mã hành trình." || rows.length) throw Error("peer preview");
+  text = "";
+  action.callback_query.from = from;
+  action.callback_query.message.chat = chat;
+  await send(2351,action);
+  if (text!=="Kiểm tra liên kết và mã hành trình." || rows.length) throw Error("peer confirmation");
+  console.log("true");
+  Deno.exit(0);
+}
+if (Deno.args[0] === "--resume-quote") {
+  const action = JSON.parse(Deno.args[1]).callback_query;
+  await send(2340,{message:{...message,text:"/journey "+action.data.slice(6)}});
+  if (text!==action.message.text || rows[0]?.[0]?.callback_data!==action.data) throw Error("preview restore");
+  console.log("true");
+  Deno.exit(0);
+}
+async function loseResponse(seq:number, callback:object, op:"confirm"|"cancel") {
+  const original = globalThis.fetch;
+  const operations: string[] = [];
+  globalThis.fetch = async (input,init) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.origin!=="http://127.0.0.1:56484") throw Error("isolated only");
+    const result = await original(input,init);
+    const route = url.pathname.split("/rpc/assistant_journey_")[1];
+    if (route) operations.push(route);
+    if (route===op) {
+      if (!result.ok || !(await result.json())?.id) throw Error("no outcome");
+      throw new TypeError("simulated response loss");
+    }
+    return result;
+  };
+  try { await send(seq,callback); } finally { globalThis.fetch = original; }
+  if (operations.join()!=="status,"+op+",status") throw Error("expected one recovery read");
+}
+if (Deno.args[0] === "--partial-replay" || Deno.args[0] === "--partial-loss") {
   const callback = JSON.parse(Deno.args[1]);
-  await send(Number(Deno.args[2]), callback);
+  if (Deno.args[0] === "--partial-loss") await loseResponse(Number(Deno.args[2]),callback,"confirm");
+  else await send(Number(Deno.args[2]), callback);
   if (!text.includes("Twin · Đã đặt") || !text.includes("Airport · Hết chỗ. Dùng /book") ||
       !text.includes("1,001 VND") || text.includes("/arrival ")) throw Error("partial receipt");
   console.log(JSON.stringify(text));
@@ -130,12 +170,45 @@ if (Deno.args[0] === "--withdraw") {
   }
   Deno.exit(0);
 }
+if (Deno.args[0] === "--empty") {
+  if (!text.startsWith("Hiện không còn phòng") || rows.length) throw Error("empty menu");
+  console.log("true");
+  Deno.exit(0);
+}
 if (rows.length !== 4) throw Error("missing inventory");
+if (Deno.args[0] === "--ride-only") {
+  const pos = rows.findIndex(r=>r[0].callback_data==="jb_add:"+Deno.args[1]);
+  if (pos<0) throw Error("ride slot");
+  await send(2360,click(pos));
+  await send(2361,click(3));
+  if (!text.includes("80 VND") || text.includes("Twin")) throw Error("ride preview");
+  const action = click(0);
+  const id = action.callback_query.data.slice(6);
+  await loseResponse(2362,action,"confirm");
+  if (!text.includes("Airport · Đã đặt") || !text.includes("80 VND") || !text.includes("/arrival ")) throw Error("ride receipt");
+  console.log(JSON.stringify({id,text}));
+  Deno.exit(0);
+}
+if (Deno.args[0] === "--foreign-slot") {
+  const choice = click(3);
+  choice.callback_query.message.reply_markup.inline_keyboard[0][0].callback_data = "jb_del:"+Deno.args[1];
+  await send(2310,choice);
+  if (text!=="Thử lại /book hoặc liên hệ nhân viên.") throw Error("foreign slot");
+  console.log("true");
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--partial-quote") {
+  const slots = rows.slice(0,3).map(r=>r[0].callback_data.slice(7)).sort();
+  if (slots.join()!==Deno.args[1]) throw Error("inventory scope");
   for (let i = 0; i < 4; i++) {
     const choice = click(i);
     choice.callback_query.message.message_id = 31;
     await send(31 + i, choice);
+    if (i===3) {
+      const first = JSON.stringify({text,rows});
+      await send(31 + i, choice);
+      if (first!==JSON.stringify({text,rows})) throw Error("duplicate quote");
+    }
   }
   const buttons = [click(0), click(1)];
   for (const button of buttons) button.callback_query.message.message_id = 31;
@@ -153,7 +226,7 @@ const wrongCancel = structuredClone(cancel);
 wrongCancel.callback_query.message.text += " changed";
 await send(99, wrongCancel);
 if (text !== "/journey " + cancelledId) throw Error("changed cancellation accepted");
-await send(6, cancel);
+await loseResponse(6, cancel,"cancel");
 if (!text.includes("Đã hủy báo giá")) throw Error("cancel receipt");
 const cancelledText = text;
 await send(7, stale);

@@ -207,6 +207,27 @@ scopeLabels.forEach((label,i)=>{
 });
 assert.equal(turns.size,265);
 assert.equal(ticketApi.size,3);
+const journeyPath = log("jourrecover-http-",[
+  "PASS recent list after restart recovered identical partial receipt and stock",
+  "PASS private booking, concurrent retries, stored receipt, inventory and status via PostgREST",
+  "PASS recent journey scope, stale request, revoke, fresh link and rollback",
+]);
+const journeyLines = files.get(journeyPath).split(/\r?\n/);
+const bookingLabels = [
+  "other club slot refused","three linked slots only","identical preview one quote",
+  "private preview restored","other chat no preview or confirmation","ride receipt after lost response",
+  "repeat read preserves receipt after restart","two nights retained after lost response and sold out ride",
+  "empty menu without sale","exactly three additional reservations",
+];
+assert.equal(journeyLines.filter(l=>/^PASS T\d{3} journey webhook /.test(l)).length,bookingLabels.length);
+bookingLabels.forEach((label,i)=>{
+  const id="T"+(231+i), marker="PASS "+id+" journey webhook "+label;
+  const line=journeyLines.indexOf(marker);
+  assert(line>=0 && line===journeyLines.lastIndexOf(marker) && !turns.has(id),id);
+  assert.equal(matrix.data[230+i]["Bộ chạy"],"--journey + --journey-http");
+  turns.set(id,{path:journeyPath,line:"L"+(line+1)});
+});
+assert.equal(turns.size,275);
 
 // Eight distinct assertions per frozen Owner day. Check actual outputs independently of SQL.
 const days = [

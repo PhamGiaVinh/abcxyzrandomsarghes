@@ -33,7 +33,8 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     status: s.kind === "room" ? "CONFIRMED" : "NEEDS_REVIEW",
   }));
   let stop = false, linked = true, recovered = false;
-  let confirmation: unknown;
+  let afterLoss: unknown, confirmation: unknown;
+  let options: unknown = slots;
   let scope: unknown = "standalone";
   const expires = new Date(Date.now() + 60000).toISOString();
   let enabled = false,
@@ -69,7 +70,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
       throw Error("scope");
     }
     calls.push(op);
-    if (op === "options") return Promise.resolve(Response.json(slots));
+    if (op === "options") return Promise.resolve(Response.json(options));
     if (
       op === "quote" && b.p_request === 10 &&
       b.p_slots.join() === slots.map((s) => s.id).join()
@@ -85,12 +86,14 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
         }),
       );
     }
-    if (op === "confirm" && b.p_journey === id) {
+    if ((op === "confirm" || op === "cancel") && b.p_journey === id) {
       if (confirmation) return Promise.resolve(Response.json(confirmation));
       if (stop) enabled = false;
+      if (afterLoss) recovered = true;
       return Promise.reject(Error("lost"));
     }
     if (op === "status" && b.p_journey === id) {
+      if (recovered && afterLoss) return Promise.resolve(Response.json(afterLoss));
       if (!linked) return Promise.resolve(Response.json(null));
       if (!recovered) return Promise.resolve(Response.json({
         id, orders, currency: "VND", status: "AWAITING_CONFIRMATION", expires, total: 3, scope,
@@ -150,7 +153,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   if (calls.includes("cancel") || text !== "/journey " + id) throw Error("changed cancellation");
   linked = false;
   await click(0, from, quote);
-  if (calls.includes("confirm")) throw Error("unverified confirmation");
+  if (calls.includes("confirm") || text.includes(id) || text.includes("VND")) throw Error("unverified confirmation");
   linked = true;
   text = quote;
   stop = true;
@@ -162,7 +165,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   await click(0);
   if (String(text) !== "/journey " + id) throw Error("recovery");
   const past = calls.join();
-  if (past !== "options,quote,quote,status,status,status,status,confirm,status,confirm") throw Error("unexpected pre-recovery writes");
+  if (past !== "options,quote,quote,status,status,status,status,confirm,status,confirm,status") throw Error("unexpected pre-recovery writes");
   await send({ message: { ...message, text: "/journey" } });
   if (!text || text.includes(id) || calls.join() !== past) throw Error("missing ID");
   scope = "bundle";
@@ -242,6 +245,23 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     await click(0, from, quote);
     if (text !== "/journey " + id) throw Error("conflicting terminal state");
   }
+  confirmation = undefined;
+  for (const [i,outcome,expected] of [
+    [0,accepted,"room · Đã đặt"],
+    [1,{id,status:"CANCELLED"},"Đã hủy báo giá"],
+    [0,{...accepted,orders:[orders[0],{...ride,label:"different"}]},"/journey "+id],
+    [0,{...accepted,id:crypto.randomUUID()},"/journey "+id],
+  ] as const) {
+    recovered = false;
+    markup = buttons;
+    afterLoss = outcome;
+    const start = calls.length;
+    await click(i,from,quote);
+    if (calls.slice(start).join() !== "status,"+(i?"cancel":"confirm")+",status" ||
+      (expected.startsWith("/") ? text !== expected : !text.includes(expected))) throw Error("lost booking outcome");
+  }
+  recovered = false;
+  afterLoss = undefined;
   confirmation = accepted;
   markup = buttons;
   await click(0, from, quote);
@@ -249,4 +269,17 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     !text.includes(orders[0].id) || !text.includes(ride.id) || text.includes("/arrival ")) {
     throw Error("lost valid partial receipt");
   }
+  options = [];
+  const empty = new Set<string>();
+  for (const language_code of ["vi","en","zh-CN","ko","ja","th"]) {
+    markup = {inline_keyboard:[]};
+    await send({message:{...message,from:{...from,language_code}}});
+    if (!text || markup.inline_keyboard.length || (language_code==="vi" && !text.includes("không còn"))) {
+      throw Error("empty inventory");
+    }
+    empty.add(text);
+  }
+  options = null;
+  await send({message});
+  if (empty.size !== 6 || empty.has(text) || !text.includes("Thử lại")) throw Error("missing inventory response");
 });

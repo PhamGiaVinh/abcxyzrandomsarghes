@@ -847,15 +847,38 @@ export async function httpFixture(
       sql(`UPDATE public.assistant_inventory SET capacity=reserved+1 WHERE club_id='${club}';
         INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
         VALUES('${club}','91000000-0000-4000-8000-000000000002',12,82,now()-interval '1 minute');`);
-      const [ok, no] = restart("--partial-quote");
+      const inventory = () => sql("SELECT sum(reserved) FROM public.assistant_inventory WHERE club_id='"+club+"'").trim();
+      const foreign = sql("SELECT id FROM public.assistant_inventory WHERE club_id<>'"+club+"'").trim();
+      const slots = sql("SELECT string_agg(id::text,',' ORDER BY id) FROM public.assistant_inventory WHERE club_id='"+club+"'").trim();
+      const initial = Number(inventory());
+      const count = () => Number(sql("SELECT count(*) FROM public.assistant_journeys").trim());
+      const base = count();
+      if (!/^[a-f0-9-]{36}$/.test(foreign) || !restart("--foreign-slot",foreign) || count()!==base) throw Error("foreign quote");
+      console.log("PASS T231 journey webhook other club slot refused");
+      const [ok, no] = restart("--partial-quote",slots);
+      console.log("PASS T232 journey webhook three linked slots only");
       const journeyId = ok.callback_query.data.slice(6);
       if (!/^jb_ok:[a-f0-9-]{36}$/.test(ok.callback_query.data) ||
           no.callback_query.data !== "jb_no:" + journeyId) throw Error("quote buttons");
-      const competitor = sql(`SELECT public.assistant_journey_confirm('${club}',12,82,
-        (public.assistant_journey_quote('${club}',12,82,32,floor(extract(epoch FROM now()))::bigint,
-          ARRAY['${slot}'::uuid])->>'id')::uuid)->>'status';`).trim();
-      if (competitor !== "CONFIRMED") throw Error("last ride not taken");
-      const receipt = restart("--partial-replay",JSON.stringify(ok),"35");
+      const current = () => sql("SELECT to_jsonb(j) FROM public.assistant_journeys j WHERE id='"+journeyId+"'").trim();
+      const pending = current();
+      const {quote,result:outcome} = JSON.parse(pending);
+      if (count()!==base+1 || outcome!==null || quote.total!==1081 || quote.orders.length!==2 ||
+        quote.orders.flatMap(o=>o.slots.map(s=>s.id)).sort().join()!==slots) throw Error("duplicate journey");
+      console.log("PASS T233 journey webhook identical preview one quote");
+      if (!restart("--resume-quote",JSON.stringify(ok)) || current()!==pending) throw Error("restore preview");
+      if (!restart("--peer-preview",JSON.stringify(ok)) || current()!==pending ||
+        Number(inventory())!==initial || count()!==base+1) throw Error("chat mismatch");
+      console.log("PASS T234 journey webhook private preview restored");
+      console.log("PASS T235 journey webhook other chat no preview or confirmation");
+      const competitor = restart("--ride-only",slot);
+      if (!/^[a-f0-9-]{36}$/.test(competitor.id)) throw Error("ride journey");
+      const rideResult = JSON.parse(sql("SELECT result FROM public.assistant_journeys WHERE id='"+competitor.id+"'").trim());
+      if (rideResult.status!=="CONFIRMED" || rideResult.confirmed_total!==80 || rideResult.orders.length!==1 ||
+        rideResult.orders[0].slots[0].id!==slot || !competitor.text.includes("/arrival "+rideResult.orders[0].id) ||
+        Number(inventory())!==initial+1) throw Error("last ride not taken");
+      console.log("PASS T236 journey webhook ride receipt after lost response");
+      const receipt = restart("--partial-loss",JSON.stringify(ok),"35");
       const evidence = () => sql(`SELECT jsonb_build_object(
         'journey',(SELECT to_jsonb(j) FROM public.assistant_journeys j WHERE id='${journeyId}'),
         'stock',(SELECT jsonb_agg(to_jsonb(i) ORDER BY id) FROM public.assistant_inventory i),
@@ -878,6 +901,13 @@ export async function httpFixture(
         throw Error("lost edit changed receipt or stock");
       if (restart("--recent",journeyId) !== recovered || evidence() !== before)
         throw Error("recent lookup changed receipt or stock");
+      console.log("PASS T237 journey webhook repeat read preserves receipt after restart");
+      console.log("PASS T238 journey webhook two nights retained after lost response and sold out ride");
+      if (!restart("--empty")) throw Error("sold out");
+      console.log("PASS T239 journey webhook empty menu without sale");
+      if (Number(inventory())!==initial+3 || count()!==base+2 || evidence()!==before ||
+        sql("SELECT reserved FROM public.assistant_inventory WHERE id='"+foreign+"'").trim()!=="0") throw Error("inventory delta");
+      console.log("PASS T240 journey webhook exactly three additional reservations");
       console.log("PASS recent list after restart recovered identical partial receipt and stock");
       console.log("PASS deleted Telegram quote, protected lookup and unchanged partial booking after restart");
       console.log("PASS final ride taken, room retained, stale cancel and confirm after restart preserve receipt and inventory");

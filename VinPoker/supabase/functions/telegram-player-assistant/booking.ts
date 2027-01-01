@@ -5,6 +5,14 @@ import type { Bot } from "grammy";
 import { editBookingReceipt } from "./receiptEdit.ts";
 import { language } from "./publicKnowledge.ts";
 import { receipt, time, validOrderSlots, verifyOrderTerms } from "./journey.ts";
+const emptyInventory = {
+  vi: "Hiện không còn phòng hoặc chuyến xe nào để đặt. Bạn có thể hỏi nhân viên hoặc xem lại sau bằng /book.",
+  en: "No rooms or rides are available to book right now. Ask staff or check again later with /book.",
+  ja: "現在予約できる客室や送迎はありません。スタッフにお問い合わせいただくか、後ほど /book でご確認ください。",
+  ko: "현재 예약 가능한 객실이나 차량이 없습니다. 직원에게 문의하거나 나중에 /book 으로 다시 확인하세요.",
+  th: "ขณะนี้ไม่มีห้องพักหรือรถให้จอง โปรดสอบถามพนักงานหรือตรวจสอบอีกครั้งภายหลังด้วย /book",
+  "zh-CN": "目前没有可预订的客房或接送车辆。请咨询工作人员，或稍后使用 /book 再次查看。",
+};
 export const copy = {
   vi: [
     "Chọn từng đêm phòng hoặc chuyến xe",
@@ -256,11 +264,11 @@ export function bindBooking(
       m.from.is_bot !== false || m.forward_origin ||
       !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0
     ) return;
-    const c = copy[language(m.from.language_code || "vi")];
+    const locale = language(m.from.language_code || "vi"), c = copy[locale];
     let rows;
     try {
       const list = await rpc("options", m.chat.id, { p_sent: m.date });
-      if (!Array.isArray(list) || !list.length || list.length > 16) {
+      if (!Array.isArray(list) || list.length > 16) {
         throw Error("menu");
       }
       rows = list.map((s, i) => {
@@ -270,12 +278,16 @@ export function bindBooking(
           callback_data: "jb_add:" + s.id,
         }];
       });
-      rows.push([{ text: c[1], callback_data: "jb_quote" }]);
+      if (rows.length) rows.push([{ text: c[1], callback_data: "jb_quote" }]);
     } catch {
       if (enabled()) await ctx.reply(c[4], { protect_content: true });
       return;
     }
     if (!enabled()) return;
+    if (!rows.length) {
+      await ctx.reply(emptyInventory[locale], { protect_content: true, disable_notification: true });
+      return;
+    }
     await ctx.reply(
       [c[0], ...rows.slice(0, -1).map((row) => row[0].text.slice(2))].join(
         "\n",
@@ -342,12 +354,18 @@ export function bindBooking(
     const cancel = q.data.startsWith("jb_no:");
     if ((!cancel && !q.data.startsWith("jb_ok:")) || !uuid.test(id)) return;
     const args = { p_journey: id };
+    // Never echo a journey identifier if the server could not verify this chat's quote.
+    const state = await rpc("status", m.chat.id, args).catch(() => null);
+    if (!enabled()) return;
+    if (state?.id !== id) {
+      await ctx.reply(receipt(null, id, q.from.language_code || "vi")[0], {
+        protect_content: true, disable_notification: true,
+      });
+      return;
+    }
     let result;
     try {
-      // Both actions target the exact displayed quote. Once decided, even a
-      // late click on the opposite button only retrieves the stored receipt.
-      const state = await rpc("status", m.chat.id, args);
-      if (state?.id !== id) throw Error("unavailable quote");
+      // A late click on the opposite button only retrieves the stored receipt.
       if (state.status === "AWAITING_CONFIRMATION") {
         if (state.scope === "bundle") {
           if (enabled() && bundleEnabled()) await ctx.reply("/bundle " + id, { protect_content: true });
@@ -355,7 +373,16 @@ export function bindBooking(
         }
         if (state.scope !== undefined && state.scope !== "standalone") throw Error("scope");
         if (restorePreview(state, c).text !== m.text) throw Error("changed quote");
-        result = await rpc(cancel ? "cancel" : "confirm", m.chat.id, args);
+        try {
+          result = await rpc(cancel ? "cancel" : "confirm", m.chat.id, args);
+        } catch {
+          // The write may have committed. Re-read once without resubmitting either action.
+          if (!enabled()) return;
+          result = await rpc("status", m.chat.id, args);
+          if (result?.id !== id || result.status === "AWAITING_CONFIRMATION") {
+            throw Error("unresolved booking");
+          }
+        }
         // A concurrent action can win even when this click was a cancellation.
         // Accept the stored outcome only for the orders the guest reviewed.
         if (["EXPIRED", "CANCELLED", "BUNDLED"].includes(result?.status)) {
