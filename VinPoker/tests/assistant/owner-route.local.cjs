@@ -231,13 +231,14 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       return send([{ club_id: club, club_name: "VinPoker TEST" }]);
     }
     if (!local && ["/rest/v1/rpc/assistant_effort_receipt","/rest/v1/rpc/assistant_work_report"].includes(p)) {
+      const median=p.endsWith("assistant_effort_receipt")?100:150;
       const sample="98000000-0000-4000-8000-000000000003";
       const group={locale:"vi",kind:"faq",complexity:2};
-      const row={...group,n:1,samples:[sample],median:100,handling:50,rework:10};
+      const row={...group,n:1,samples:[sample],median,handling:50,rework:10};
       return send({club,day,revision:2,from:"2026-11-01",until:"2026-11-30",
-        sampleEvidence:{[sample]:{...group,day:"2026-11-12",seconds:100}},
+        sampleEvidence:{[sample]:{...group,day:"2026-11-12",seconds:median}},
         cases:[{...row,id:followup,previous,saved:-60},
-          {...row,id:Object.keys(snap.verifiedCases)[0],saved:40}],savedSeconds:-20});
+          {...row,id:Object.keys(snap.verifiedCases)[0],saved:median-60}],savedSeconds:median-120});
     }
     if (local?.archivedOwner && group!=="work" && p === "/rest/v1/rpc/assistant_effort_receipt") {
       const result=await local.read("assistant_effort_receipt",req.postDataJSON(),denied);
@@ -2161,8 +2162,9 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await note.locator("..").getByText("Tốn thêm 20 giây",{exact:true}).waitFor();
       await note.locator("..").screenshot({path:join(out,"followup-"+width+".png")});
       await page.getByText("Xem cách tính và mã phiếu",{exact:true}).click();
-      await page.getByText("Đối chiếu thời gian",{exact:true}).click();
-      const detail=page.getByText("Tiếp nối phiếu "+previous+" · Chỉ trừ thời gian xử lý và sửa lại.",{exact:true});
+      const frozen=page.getByRole("region",{name:"Số đo đã lưu · Bản 2"});
+      await frozen.getByText("Thủ công ước tính 100 giây · Tổng xử lý 100 giây · Sửa lại 20 giây",{exact:true}).waitFor();
+      const detail=frozen.getByText("Tiếp nối phiếu "+previous+" · Chỉ trừ thời gian xử lý và sửa lại.",{exact:true});
       await detail.waitFor();
       const card=detail.locator("..");
       await card.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
@@ -2171,6 +2173,12 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         return el.scrollWidth<=el.clientWidth && el.contains(document.elementFromPoint(r.left+r.width/2,r.bottom-4));
       }),true);
       await card.screenshot({path:join(out,"previous-"+width+".png")});
+      const updated=page.locator('details[data-morning="work"]');
+      await updated.locator(":scope > summary").click();
+      await updated.getByText("Đối chiếu thời gian",{exact:true}).click();
+      await updated.getByText("Tiết kiệm 30 giây",{exact:true}).waitFor();
+      await note.locator("..").getByText("Tốn thêm 20 giây",{exact:true}).waitFor();
+      await frozen.getByText(/Thủ công ước tính 100 giây/).waitFor();
       console.log("PASS follow-up cost, previous case and morning estimate",width);
       const linked=page.getByRole("region",{name:"Chi phí gồm lượt hỏi tiếp"});
       await linked.getByText("Bình quân trên 2 yêu cầu · 0,000005 USD",{exact:true}).waitFor();

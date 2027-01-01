@@ -188,6 +188,41 @@ it.each(["negative","partial","missing","wrong","denied"])("Telegram shortcut re
   expect(rpc).toHaveBeenCalledTimes(2);
 });
 
+it.each(["complete","missing sample","missing time"])("morning receipt drilldown stays frozen · %s", async mode=>{
+  const ticket=crypto.randomUUID(),previous=crypto.randomUUID(),sample=crypto.randomUUID();
+  const extra=crypto.randomUUID();
+  const base={kind:"faq",locale:"vi",complexity:1,handling:65,rework:15,n:1,samples:[sample],median:100};
+  const missing={id:extra,locale:"vi",kind:mode==="missing time"?null:"ride",
+    complexity:mode==="missing time"?null:2,handling:mode==="missing time"?null:10,rework:mode==="missing time"?null:0,
+    n:null,samples:null,median:null,saved:null};
+  const closed=mode==="complete"?[ticket]:[ticket,extra];
+  rpc.mockResolvedValueOnce({data:{...data,closed:closed.length,sources:{...data.sources,closed},
+    feedback:{...data.feedback,resolved:["882:1"]},verifiedCases:{[id]:"882:1"}}});
+  rpc.mockResolvedValueOnce({data:{club:"a",day,revision:1,from:"2026-11-01",until:"2026-11-30",
+    savedSeconds:mode==="complete"?-60:null,
+    cases:[{...base,id:ticket,previous,saved:-80},{...base,id,saved:20},...(mode==="complete"?[]:[missing])],
+    sampleEvidence:{[sample]:{day:"2026-11-12",seconds:100,locale:"vi",kind:"faq",complexity:1}}}});
+  render(panel());
+  load();
+  const morning=within(await screen.findByRole("navigation",{name:"Tóm tắt đầu ngày"}));
+  fireEvent.click(morning.getByText("Xem thời gian tiết kiệm"));
+  fireEvent.click(await morning.findByText("Xem cách tính và mã phiếu"));
+  const evidence=within(await morning.findByRole("region",{name:"Số đo đã lưu · Bản 1"}));
+  expect(evidence.getByText("AI · Tin 882:1 · "+id+" · vi")).toBeTruthy();
+  expect(evidence.getByText("Tiếp nối phiếu "+previous+" · Chỉ trừ thời gian xử lý và sửa lại.")).toBeTruthy();
+  expect(evidence.getAllByText(sample)).toHaveLength(2);
+  expect(evidence.queryAllByRole("button")).toHaveLength(0);
+  if(mode==="complete"){
+    expect(morning.getByText("Tốn thêm 60 giây")).toBeTruthy();
+    expect(evidence.getByText("Thủ công ước tính 100 giây · Tổng xử lý 130 giây · Sửa lại 30 giây")).toBeTruthy();
+  } else {
+    expect(morning.getByText("Chưa đủ số đo để ước tính")).toBeTruthy();
+    expect(evidence.queryByText(/Thủ công ước tính/)).toBeNull();
+    expect(evidence.getByText(mode==="missing time"?/Thiếu thời gian xử lý và sửa lại/:/Thiếu mẫu thủ công phù hợp/)).toBeTruthy();
+  }
+  expect(rpc).toHaveBeenCalledTimes(2);
+});
+
 it.each(["negative","missing","wrong","denied"])("loads morning effort only from the matching delivery · %s",async mode=>{
   const ticket=crypto.randomUUID(),sample=crypto.randomUUID();
   rpc.mockResolvedValueOnce({data:{...data,closed:1,sources:{...data.sources,closed:[ticket]}}});

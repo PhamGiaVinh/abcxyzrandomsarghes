@@ -34,6 +34,36 @@ function Coverage({cases,onSample}:{cases:z.infer<typeof schema>["cases"];onSamp
   </div>;
 }
 
+type WorkReport=z.infer<typeof schema>;
+
+function TimeBreakdown({report}:{report:WorkReport}) {
+  if (report.savedSeconds===null) return null;
+  // verifyWork requires a complete set for any published total. Follow-ups
+  // contribute labour only, even when their reference samples are available.
+  let manual=0,handling=0,rework=0;
+  for (const c of report.cases) {
+    if (c.median===null || c.handling===null || c.rework===null) return null;
+    if (!c.previous) manual+=c.median;
+    handling+=c.handling;
+    rework+=c.rework;
+  }
+  return <p>Thủ công ước tính {manual.toLocaleString("vi-VN")} giây · Tổng xử lý {handling.toLocaleString("vi-VN")} giây · Sửa lại {rework.toLocaleString("vi-VN")} giây</p>;
+}
+
+export function FrozenWork({report,verified}:{report:WorkReport;verified?:Props["verified"]}) {
+  const [expanded,setExpanded]=useState(false);
+  return <details onToggle={e=>setExpanded(e.currentTarget.open)}>
+    <summary className="min-h-11 cursor-pointer py-3 text-emerald-200 underline">Xem cách tính và mã phiếu</summary>
+    {expanded && <section aria-label={"Số đo đã lưu · Bản "+report.revision} className="space-y-2">
+      <h4 className="font-semibold">Số đo đã lưu · Bản {report.revision}</h4>
+      <p>Lấy trung vị thủ công cùng loại, ngôn ngữ và độ phức tạp, trừ thời gian xử lý và sửa lại. Phiếu tiếp nối không cộng thêm trung vị.</p>
+      <TimeBreakdown report={report}/>
+      <Coverage cases={report.cases}/>
+      <WorkCases report={report} verified={verified} missing="Chưa có số đo khi lập bản tin"/>
+    </section>}
+  </details>;
+}
+
 export default function Work({ club, day, revision, ids, verified, pinned, onDenied }: Props & {
   pinned?: boolean;
   onDenied?: () => void;
@@ -196,6 +226,7 @@ export default function Work({ club, day, revision, ids, verified, pinned, onDen
             <strong className="block">
               {report.cases.length > 0 && effortLabel(report.savedSeconds)}
             </strong>
+            {frozen && <TimeBreakdown report={report}/>}
             <Coverage cases={report.cases} onSample={frozen ? undefined : setEditor}/>
             {!frozen && (
               <button type="button" className={button} onClick={() => setEditor("sample")}>

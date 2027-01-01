@@ -16,7 +16,7 @@ import BotTours, { DealerBasePay } from "./OwnerSupportDayTours";
 import FoodSales,{MorningFood} from "./OwnerSupportDayFoodSales";
 import Queue, { Policy } from "./OwnerSupportDayQueue";
 import { Timing, timingSchema, timingMatchesSources } from "./OwnerSupportDayTiming";
-import Work from "./OwnerSupportDayWork";
+import Work, { FrozenWork } from "./OwnerSupportDayWork";
 import { effortLabel, shift, verifyWork } from "./ownerWorkEvidence";
 import IntakeCosts from "./OwnerSupportDayIntakeCosts";
 import Costs, { SnapshotCosts } from "./OwnerSupportDayCosts";
@@ -1090,14 +1090,17 @@ function Morning({club,report,onDenied,sourceGroup,work,guests}:{guests:ReturnTy
         <span className="py-3">Chưa có phiếu để đo thời gian</span>}
       <button type="button" className="min-h-11 underline" onClick={e=>jump(e.currentTarget,"finance")}>Đối chiếu tài chính</button>
     </div>
-    {effort && effort!=="loading" && <div role="status" className="text-sm">
+    {effort && effort!=="loading" && <div className="text-sm">
+      <div role="status">
       {typeof effort==="string" ? <p>{effort==="missing"?"Chưa có số đo của bản tin này.":"Chưa xác minh được số đo."}</p> : <>
         <strong>{effortLabel(effort.savedSeconds)}</strong>
         <p>Ước tính lúc lập bản tin · Đủ số đo {effort.cases.filter(c=>c.saved!==null).length}/{ids.length} phiếu</p>
         {effort.cases.some(c=>c.previous) && <p>{effort.cases.filter(c=>c.previous).length} phiếu tiếp nối chỉ trừ thời gian xử lý và sửa lại.</p>}
         <p>{effort.from} – {effort.until} · {new Set(effort.cases.flatMap(c=>c.samples??[])).size} mẫu riêng biệt</p>
       </>}
-      <button type="button" className="min-h-11 underline" onClick={e=>jump(e.currentTarget,"work")}>Xem cách tính và mã phiếu</button>
+      </div>
+      {typeof effort!=="string" && <FrozenWork report={effort} verified={report.verifiedCases}/>}
+
     </div>}
   </nav>;
 }
