@@ -984,6 +984,48 @@ export async function httpFixture(
       console.log("PASS food quote, concurrent confirmation, private recovery after restart and closed session");
       return;
     }
+    if (journey && process.env.VINPOKER_TEST_SHORTCUTS==="compact") {
+      const restart = (...args) => {
+        const out = runWebhook(...args);
+        if (out.status!==0) throw Error((out.stderr || "compact journey failed").replaceAll(token,"[hidden]").slice(-900));
+        return JSON.parse(out.stdout);
+      };
+      const club="92000000-0000-4000-8000-000000000001";
+      const id=sql(`INSERT INTO public.assistant_inventory(club_id,resource,kind,label,starts_at,capacity,price)
+        SELECT '${club}',gen_random_uuid(),'ride','TEST LONG '||i||repeat(' shuttle',12),
+          now()+i*interval '1 day',1,80000 FROM generate_series(1,16) i;
+        SELECT public.assistant_journey_quote('${club}',12,81,5500,floor(extract(epoch FROM now()))::bigint,
+          array_agg(id ORDER BY starts_at))->>'id' FROM public.assistant_inventory
+          WHERE club_id='${club}' AND label LIKE 'TEST LONG %';`).trim();
+      if(!/^[a-f0-9-]{36}$/.test(id)) throw Error("missing long quote");
+      const [ok,no]=restart("--compact-quote",id);
+      const state=()=>sql(`SELECT jsonb_build_object('result',j.result,'count',
+        (SELECT count(*) FROM public.assistant_journeys),'stock',
+        (SELECT jsonb_object_agg(id,reserved) FROM public.assistant_inventory WHERE id=ANY(j.slots)))
+        FROM public.assistant_journeys j WHERE j.id='${id}'`).trim();
+      const before=JSON.parse(state());
+      if(before.result || Object.keys(before.stock).length!==16 || Object.values(before.stock).some(Boolean))
+        throw Error("early hold");
+      sql(`UPDATE public.assistant_inventory SET capacity=0 WHERE club_id='${club}' AND label LIKE 'TEST LONG 16 %'`);
+      const text=restart("--compact-tap",JSON.stringify(ok),"5501");
+      const frozen=state();
+      const {result,count,stock}=JSON.parse(frozen);
+      if(count!==before.count || result.status!=="PARTIALLY_CONFIRMED" || result.confirmed_total!==1200000 ||
+        result.orders.length!==16 || !text.includes("/journey "+id) || !text.includes("1,200,000 VND") ||
+        text.includes("1,280,000 VND") || text.split("80,000 VND").length!==16 ||
+        result.orders.filter(o=>o.reason==="SOLD_OUT").length!==1) throw Error("long receipt mismatch");
+      for(const o of result.orders) {
+        const booked=o.status==="CONFIRMED";
+        if(stock[o.slots[0].id]!==Number(booked) || text.split(o.id).length!==2 ||
+          !text.split("\n").includes("🚐 "+o.id+(booked?" · 80,000 VND":""))) throw Error("ride or stock mismatch");
+      }
+      for(const [button,seq] of [[no,"5502"],[ok,"5503"]]) {
+        if(restart("--compact-tap",JSON.stringify(button),seq)!==text || state()!==frozen)
+          throw Error("changed long receipt on replay");
+      }
+      console.log("PASS compact Telegram receipt 16 rides, 15 confirmed, 1 sold out, 1200000 VND, both retries after restart unchanged");
+      return;
+    }
     if (journey) {
       const result = runWebhook();
       if (result.status !== 0) throw Error((result.stderr || "journey failed").replaceAll(token, "[hidden]"));

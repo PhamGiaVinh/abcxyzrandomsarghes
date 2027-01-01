@@ -115,7 +115,7 @@ const soldOut = {
   "zh-CN": "已满。请用 /book 仅重新选择此项服务。",
 };
 
-export function receipt(value: unknown, id: string, code: string, zone?: string) {
+export function receipt(value: unknown, id: string, code: string, zone?: string, format: "full" | "compact" = "full") {
   const c = words[language(code)], v = value as Record<string, unknown>;
   if (!v || v.id !== id) return [c[5]];
   if ((v.status === "CANCELLED" || v.status === "EXPIRED") &&
@@ -140,6 +140,7 @@ export function receipt(value: unknown, id: string, code: string, zone?: string)
   ) return [c[5]];
   let amount = 0, booked = 0, released = 0, unavailable = 0;
   const lines: string[] = [], ids = new Set<string>();
+  const groups = new Map<string, string[]>();
   const seen = new Set<string>();
   for (const o of v.orders) {
     if (
@@ -163,12 +164,21 @@ export function receipt(value: unknown, id: string, code: string, zone?: string)
       return [c[5]];
     }
     if (o.cancellation === "CANCELLED") released += o.price;
+    const label = o.reason === "SOLD_OUT" ? soldOut[language(code)] : change ?? c[o.status === "CONFIRMED" ? 2 : 3];
+    const kind = o.kind === "room" ? "🏨 " : "🚐 ";
+    const price = o.status === "CONFIRMED" && o.cancellation !== "CANCELLED"
+      ? o.price.toLocaleString("en-US") + " VND" : "";
+    if (format === "compact") {
+      // A single edited Telegram message must retain every order ID and its current state.
+      const items = groups.get(label) ?? [];
+      items.push(kind + o.id + (price ? " · " + price : ""));
+      groups.set(label, items);
+      continue;
+    }
     lines.push(
-      o.label + " · " + (o.reason === "SOLD_OUT" ? soldOut[language(code)] : change ?? c[o.status === "CONFIRMED" ? 2 : 3]) + "\n" +
+      o.label + " · " + label + "\n" +
         o.id + "\n" + o.slots.map((s: { start: number }) => time(s.start, zone)).join(" · ") +
-        (o.status === "CONFIRMED" && o.cancellation !== "CANCELLED"
-          ? "\n" + (o.kind === "room" ? "🏨 " : "🚐 ") + o.price.toLocaleString("en-US") + " VND"
-          : "") +
+        (price ? "\n" + kind + price : "") +
         (o.status === "CONFIRMED" && !change
           ? "\n/cancelservice " + o.id
           : "") +
@@ -178,9 +188,9 @@ export function receipt(value: unknown, id: string, code: string, zone?: string)
           : ""),
     );
   }
-  const status = unavailable === lines.length ? "DRAFT" : booked === 0
+  const status = unavailable === ids.size ? "DRAFT" : booked === 0
     ? "NEEDS_REVIEW"
-    : booked === lines.length
+    : booked === ids.size
     ? "CONFIRMED"
     : "PARTIALLY_CONFIRMED";
   if (
@@ -189,6 +199,7 @@ export function receipt(value: unknown, id: string, code: string, zone?: string)
     ((released > 0 || v.active_total !== undefined) &&
       v.active_total !== amount - released)
   ) return [c[5]];
+  for (const [label, items] of groups) lines.push(label, ...items);
   return [
     ...lines,
     c[4] + " · " +

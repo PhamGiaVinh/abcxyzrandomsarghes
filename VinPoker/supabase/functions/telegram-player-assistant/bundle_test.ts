@@ -414,6 +414,17 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
   if (text.length > 4000 || !text.includes("/journey " + id) ||
     !text.includes("Đăng ký giải chưa được xác nhận") || !text.includes("/triphelp " + id) ||
     Number(writes) !== 1) throw Error("long receipt lost recovery instructions");
+  for (const language_code of ["vi", "en", "zh-CN", "ko", "th", "ja"]) {
+    const count = metrics.length;
+    await send({ message: { ...message, from: { ...from, language_code }, text: "/bundle " + id } });
+    if (text.length > 4000 || !text.includes("1,920,000 VND") || text.split("80,000 VND").length !== 25 ||
+      !text.includes("/journey " + id) || !text.includes("/triphelp " + id) || !text.includes("/tripkeep " + id) ||
+      rides.some(o => text.split(o.id).length !== 2) || !text.includes("🚐") ||
+      text.includes("/ticket") || text.includes("100,000") || Number(writes) !== 1 ||
+      metrics.length !== count + 1 || metrics.at(-1) !== "journey/" + update + "/37") {
+      throw Error("missing compact ride receipt " + language_code);
+    }
+  }
   recovered = undefined;
   const original = result as {
     services: { orders: typeof room[] };

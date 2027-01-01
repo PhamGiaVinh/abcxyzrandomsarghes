@@ -124,6 +124,19 @@ Deno.test("room cancellation retains the ride and verifies server totals in all 
       lines[0].includes("VND") || !lines[1].includes("🚐 80 VND") ||
       !lines[1].includes("/arrival " + ride) || !lines[2].endsWith("80 VND")
     ) throw Error(code);
+    const short = receipt(v, id, code, undefined, "compact");
+    if (short.length !== 5 || !lines[0].startsWith("Twin · " + short[0] + "\n") ||
+      short[1] !== "🏨 " + room || !lines[1].startsWith("Airport · " + short[2] + "\n") ||
+      short[3] !== "🚐 " + ride + " · 80 VND" || short[4] !== lines[2]) {
+      throw Error("compact cancellation " + code);
+    }
+    for (const patch of [{ active_total:580 }, { confirmed_total:80 },
+      { orders:[v.orders[0], {...v.orders[1], id:room}] }]) {
+      const rejected = receipt({...v,...patch}, id, code, undefined, "compact");
+      if (rejected.length !== 1 || rejected[0].includes(room) || rejected[0].includes("VND")) {
+        throw Error("conflicting compact receipt " + code);
+      }
+    }
     seen.add(lines[0]);
     if (receipt({ ...v, active_total: 580 }, id, code).length !== 1) {
       throw Error("stale total");

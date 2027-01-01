@@ -326,7 +326,10 @@ async function resultText(
   const render = (details: string[]) =>
     [...heading, ...details, ...lines].join("\n") + help;
   const full = render([...services, "/journey " + v.id]);
-  return full.length <= 4000 ? full : render(["/journey " + v.id]);
+  if (full.length <= 4000) return full;
+  const compact = receipt(result.services, v.id, code, zone, "compact");
+  const short = render([...compact, "/journey " + v.id]);
+  return short.length <= 4000 ? short : render(["/journey " + v.id]);
 }
 export function bindBundle(
   bot: Bot,

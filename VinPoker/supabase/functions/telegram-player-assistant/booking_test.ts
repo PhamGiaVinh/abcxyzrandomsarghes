@@ -256,6 +256,25 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   linked = true;
 
   markup = buttons;
+  const batch = [...many, ...many.map(o => ({ ...o, id: crypto.randomUUID(),
+    slots: [{ ...o.slots[0], id: crypto.randomUUID() }] }))];
+  const mixed = batch.map((o,i) => ({
+    ...o, ...(i === 0 ? {cancellation:"CANCELLED"} : i === 1 ? {cancellation:"REQUESTED"} :
+      i === 2 ? {cancellation:"DECLINED"} : i === 3 ? {status:"NEEDS_REVIEW",reason:"SOLD_OUT"} :
+      i === 4 ? {status:"NEEDS_REVIEW"} : {}),
+  }));
+  afterLoss = { id, orders:mixed, status:"PARTIALLY_CONFIRMED", confirmed_total:30, active_total:29, currency:"VND" };
+  const beforeLong = calls.length;
+  await click(0, from, quote);
+  if (calls.slice(beforeLong).join() !== "status" || text.length > 4096 ||
+    !text.includes("/journey " + id) || !text.includes("/triphelp " + id) || !text.includes("/tripkeep " + id) ||
+    !text.includes("29 VND") || text.includes("30 VND") || text.split("1 VND").length !== 30 ||
+    batch.some(o => text.split(o.id).length !== 2) ||
+    !["Đã hủy","Chờ CLB duyệt hủy","CLB từ chối hủy","/book","Cần nhân viên kiểm tra"].every(s => text.includes(s))) {
+    throw Error("missing compact receipt for 32 mixed room orders");
+  }
+  afterLoss = undefined;
+  markup = buttons;
   const startRetry = calls.length;
   editFailure = "message is not modified: specified new message content is the same";
   if ((await click(0, from, quote)).status !== 204 || recovery.length) throw Error("duplicate receipt");

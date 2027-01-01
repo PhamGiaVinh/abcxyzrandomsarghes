@@ -441,7 +441,7 @@ export function bindBooking(
     }
     const lines = receipt(result, id, q.from.language_code || "vi", zone);
     if (
-      !result || result.id !== id || lines.join("\n").length > 3900 ||
+      !result || result.id !== id ||
       lines.length === 1 && !["EXPIRED", "CANCELLED"].includes(result.status)
     ) {
       await ctx.reply("/journey " + id, { protect_content: true });
@@ -449,6 +449,9 @@ export function bindBooking(
     }
     const lookup = "/journey " + id;
     const help = helpLink(result.status, id, result.keep_state, q.from.language_code);
-    await editBookingReceipt(ctx, [...lines, lookup + help].join("\n"), lookup, enabled);
+    const render = (details: string[]) => [...details, lookup + help].join("\n");
+    const full = render(lines);
+    const text = full.length <= 4096 ? full : render(receipt(result, id, q.from.language_code || "vi", zone, "compact"));
+    await editBookingReceipt(ctx, text.length <= 4096 ? text : lookup + help, lookup, enabled);
   });
 }

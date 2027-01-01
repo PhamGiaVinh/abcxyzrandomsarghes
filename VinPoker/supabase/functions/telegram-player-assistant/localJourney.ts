@@ -68,6 +68,25 @@ async function send(update_id: number, data: object) {
 }
 const date = Math.floor(Date.now() / 1000);
 const message = { from, chat, date, message_id: 9, text: "/book" };
+if (Deno.args[0] === "--compact-quote") {
+  const id = Deno.args[1];
+  await send(5500, {message:{...message, text:"/journey " + id}});
+  if (text.length > 4096 || !text.includes("1,280,000 VND") ||
+    rows[0]?.[0]?.callback_data !== "jb_ok:" + id || rows[1]?.[0]?.callback_data !== "jb_no:" + id) {
+    throw Error("long quote not actionable");
+  }
+  console.log(JSON.stringify([click(0),click(1)]));
+  Deno.exit(0);
+}
+if (Deno.args[0] === "--compact-tap") {
+  await send(Number(Deno.args[2]), JSON.parse(Deno.args[1]));
+  if (rows.length || !text || text.length > 4096 || !text.includes("/triphelp ") ||
+    !text.includes("/tripkeep ") || !text.includes("/journey ") || !text.includes("Hết chỗ")) {
+    throw Error("compact receipt actions");
+  }
+  console.log(JSON.stringify(text));
+  Deno.exit(0);
+}
 if(race) {
   const [,chatId,seq,id]=Deno.args;
   if(!["81","82"].includes(chatId)) throw Error("TEST peer");
