@@ -391,11 +391,35 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await list.locator("summary").waitFor();
       const expected=group.startsWith("case-") ? Object.entries(responses[0].data.standaloneCases)
         .filter(([,row])=>"case-"+row.outcome===group).map(([id])=>id)
+        :local?.staffRows ? [...responses[0].data.sources.waiting,...responses[0].data.sources.assigned]
         :local ? Object.entries(responses[0].data.registrations.seatCheck.states)
         .filter(([,state])=>state==="waiting").map(([id])=>id)
         :group==="backlog"?[ticket]:[registrations[0],registrations[5]];
-      if(local) assert.equal(expected.length,1);
-      if(group==="case-staff") {
+      if(local?.staffRows) {
+        const report = responses[0].data;
+        assert.equal(report.day, reportDay);
+        assert.equal(report.revision, revision);
+        assert.equal(await page.locator('details[open][data-morning]').count(),1);
+        const lines = await list.locator("li").allTextContents();
+        const transferred = group==="case-staff";
+        assert.equal(lines.length,transferred ? 12 : 3);
+        const tickets = transferred ? local.staffRows : local.staffRows.filter(row=>row.probe>=499);
+        for (const {ticket,source,probe} of tickets) {
+          const row = lines.filter(line=>line.includes(ticket));
+          assert.equal(row.length,1);
+          const state = probe===500 ? "Chờ nhận" : probe===499 ? "Đang xử lý" : "Đã đóng";
+          assert.ok(row[0].includes(state));
+          if (transferred) {
+            const id = expected.find(key=>report.standaloneCases[key].source===source);
+            assert.ok(id && report.intakeHandoffs[id]===ticket);
+            assert.ok(row[0].includes(id) && row[0].includes("Nguồn "+source) && row[0].includes("Phiếu gốc"));
+          } else assert.ok(row[0].includes("Mở trong ngày"));
+        }
+        const prior = lines.filter(row=>row.includes(local.ticket));
+        assert.equal(prior.length,transferred ? 0 : 1);
+        if (!transferred) assert.ok(prior[0].includes("Từ ngày trước") && prior[0].includes("Chờ nhận"));
+      } else if(local) assert.equal(expected.length,1);
+      if(group==="case-staff" && !local?.staffRows) {
         const text = await list.innerText();
         assert.ok(text.includes(ticket) && text.includes("Chờ nhận") && !text.includes(followup));
       }
@@ -1657,6 +1681,14 @@ async function checkRoute(directory, local) {
   );
   const browser = await chromium.launch({ headless: true });
   try {
+    if (local?.staffLinks) {
+      assert.deepEqual(Object.keys(local.staffLinks).sort(),["backlog","case-staff"]);
+      assert.deepEqual(local.staffRows.map(row=>row.probe),Array.from({length:12},(_,i)=>489+i));
+      for (const [group,destination] of Object.entries(local.staffLinks)) {
+        for (const width of [390,820,1440]) await run(browser,width,root,{...local,destination},"owner",group);
+      }
+      return;
+    }
     if(local?.archivedOwner && process.env.VINPOKER_PT_OVERLAP==="1") {
       for(const width of [390,820,1440]) await run(browser,width,root,{
         ...local,ptOverlap:true,day:local.supportDay,revision:1,

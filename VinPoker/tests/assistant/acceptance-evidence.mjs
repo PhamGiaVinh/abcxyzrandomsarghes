@@ -49,7 +49,7 @@ const topic = log("topic-http-", [
   "PASS 52 accepted events, 12 intake IDs", "12 peers served in support, 13 queued",
   "6 independent requests, 3 confirmed and 3 open", "PASS per-intake costs",
 ]);
-const handoff = log("handoff-", [
+const handoff = log("handoff-20261230104518", [
   "PASS T489-T500 12 consented handoffs, 12 refusals", "PASS 12 protected staff deliveries",
   "12 linked receipts and zero AI resolutions", "PASS blocked stale take after return 99 to 100",
 ]);
@@ -125,7 +125,20 @@ function qualityLines(path, first, last, current) {
 qualityLines(log("selectorflow-",[]),475,488,false);
 qualityLines(log("kbflow-http-",[]),461,488,true);
 qualityLines(log("kbflow-handoff-",["PASS T489-T500 12 consented handoffs, 12 refusals",
-  "PASS 12 protected staff deliveries", "12 linked receipts and zero AI resolutions"]),489,500,true);
+  "PASS 12 protected staff deliveries", "12 linked receipts and zero AI resolutions"]),489,500,false);
+const handoffs = log("handoff-pg-20270101131712",[
+  "PASS T489-T500 12 consented handoffs, 12 refusals", "PASS 12 protected staff deliveries",
+  "12 linked receipts and zero AI resolutions",
+  "PASS owner delivery once with 12 new, 10 closed, 2 waiting including carryover, 1 assigned",
+]);
+qualityLines(handoffs,489,500,true);
+const handoffLines = files.get(handoffs).split(/\r?\n/);
+const screens = ["case-staff","backlog"].flatMap(group=>[390,820,1440].map(width=>{
+  const line = "PASS revision and list after login "+group+" "+width;
+  const i = handoffLines.indexOf(line);
+  assert(i>=0 && i===handoffLines.lastIndexOf(line),line);
+  return "L"+(i+1);
+})).join(", ");
 assert.equal(turns.size,220);
 const ticketTrace = log("tickettrace-http-",["PASS protected Telegram ticket: partial, paid waiting",
   "PASS receipt refunded vi en zh-CN ja ko th"]);
@@ -364,6 +377,7 @@ const result = matrix.data.map((row, i) => {
     "SHA256":pins[path], "Bằng chứng nhóm":shared, "SHA256 nhóm":pins[shared] ?? "",
     "Webhook hội thoại":turns.get(id)?.path??"", "Dòng webhook":turns.get(id)?.line??"",
     "SHA256 webhook":turns.has(id)?pins[turns.get(id).path]:"",
+    "Dòng nhóm chuyển người và tồn trên web":turns.get(id)?.path===handoffs?screens:"",
     "API vé riêng":ticketApi.get(id)?.path??"", "Dòng API vé":ticketApi.get(id)?.line??"",
     "SHA256 API vé":ticketApi.has(id)?pins[scopePath]:"",
     "API điều phối":dispatchApi.get(id)?.path??"", "Dòng API điều phối":dispatchApi.get(id)?.line??"",

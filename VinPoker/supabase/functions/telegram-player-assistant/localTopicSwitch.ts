@@ -27,7 +27,7 @@ function offline(id: number, start = 101, loseReceipt = false) {
       has_main_web_app: false,
     },
   });
-  const sent: { chat: number; text: string; message: number }[] = [];
+  const sent: { chat: number; text: string; message: number; markup?: unknown }[] = [];
   bot.api.config.use((_prev, method, payload) => {
     if (method === "answerCallbackQuery") {
       return Promise.resolve({ ok: true, result: true }) as never;
@@ -38,7 +38,8 @@ function offline(id: number, start = 101, loseReceipt = false) {
       !("protect_content" in payload) || !payload.protect_content
     ) throw Error("unexpected delivery");
     const chat = Number(payload.chat_id), message = start + sent.length * 2;
-    sent.push({ chat, message, text: String(payload.text) });
+    sent.push({ chat, message, text: String(payload.text),
+      markup: "reply_markup" in payload ? payload.reply_markup : undefined });
     if (loseReceipt) throw Error("simulated lost receipt");
     return Promise.resolve({
       ok: true,
@@ -744,6 +745,16 @@ if (Deno.args[0] === "selector") {
     link.hash !== "#support-day" ||
     [...link.searchParams.keys()].length !== 3
   ) throw Error("wrong report link scope");
+  const markup = sent[0].markup as { inline_keyboard: { text: string; url: string }[][] };
+  const buttons = markup.inline_keyboard.flat();
+  for (const [group, label] of [["case-staff", "Chuyển nhân viên · 12"], ["backlog", "Phiếu còn mở · 3"]]) {
+    const matches = buttons.filter(button => button.text === label);
+    const expected = new URL(link);
+    expected.searchParams.set("supportGroup", group);
+    if (matches.length !== 1 || matches[0].url !== expected.href) throw Error("wrong shortcut " + group);
+    const actual = new URL(matches[0].url);
+    console.log("STAFF_PATH " + group + " " + actual.pathname + actual.search + actual.hash);
+  }
   console.log("FIXTURE_PATH " + link.pathname + link.search + link.hash);
   console.log(
     "PASS owner delivery once with 12 new, 10 closed, 2 waiting including carryover, 1 assigned",

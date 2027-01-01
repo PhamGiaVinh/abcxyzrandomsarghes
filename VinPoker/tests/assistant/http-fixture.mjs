@@ -271,6 +271,12 @@ export async function httpFixture(
         console.log(run.stdout.trim());
         if (phase==="staff-owner" && process.env.VINPOKER_OWNER_BUILD) {
           const destination = run.stdout.split(/\r?\n/).find(line=>line.startsWith("FIXTURE_PATH "))?.slice(13);
+          const staffLinks = process.env.VINPOKER_TEST_SHORTCUTS === "handoffs"
+            ? Object.fromEntries(run.stdout.split(/\r?\n/).filter(line=>line.startsWith("STAFF_PATH "))
+                .map(line=>line.split(" ").slice(1))) : null;
+          const staffRows = staffLinks && JSON.parse(sql(`SELECT json_agg(json_build_object(
+            'ticket',id,'source',offer_key,'probe',chat_id-9000) ORDER BY chat_id)
+            FROM public.assistant_support_cases WHERE bot_id=721 AND club_id='92000000-0000-4000-8000-000000000001'`));
           const receipt = JSON.parse(sql(`SELECT json_build_object('day',d.business_day,'revision',d.revision,
             'ticket',c.id) FROM public.assistant_owner_deliveries d
             JOIN public.assistant_support_cases c ON c.club_id=d.club_id AND c.decision_key='422:2'
@@ -349,7 +355,7 @@ export async function httpFixture(
           await checkRoute(process.env.VINPOKER_OWNER_BUILD, {
             renewMarketing:approvals?()=>sql(String.raw`\i tests/assistant/approval-marketing.pg17.sql`):null,
             changeAudience:approvals ? ()=>sql("UPDATE public.club_channel_integrations SET target_ref='TEST_B' WHERE club_id='92000000-0000-4000-8000-000000000001' AND channel='telegram' AND target_ref='TEST_A'") : null,
-            destination, ...receipt, archivedOwner, supportDay, feeReceipts,
+            destination, ...receipt, archivedOwner, supportDay, feeReceipts, staffLinks, staffRows,
             retry: retry ? {queued,text:retryText,uncertainText,dispatch} : null,
             read: async (method, payload, denied) => {
               const replyCall = retry && ["assistant_case_messages","assistant_staff_send","assistant_case_action"].includes(method);
