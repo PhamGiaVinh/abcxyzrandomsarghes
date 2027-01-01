@@ -919,13 +919,13 @@ function Morning({club,report,onDenied,sourceGroup}:{sourceGroup?:SupportGroup;c
   function jump(button:HTMLElement,key:string) {
     const target=button.closest("[data-support-panel]")?.querySelector<HTMLElement>(`[data-morning="${key}"]`);
     if (!target) return;
-    if (((key==="served" || key==="ratings" || key==="campaign") && button===nav.current) || key==="lookups" || key==="food-bot" || key==="food-staff") target.querySelectorAll("details").forEach(d=>{d.open=true;});
+    if (((key==="served" || key==="model-costs" || key==="ratings" || key==="campaign") && button===nav.current) || key==="lookups" || key==="food-bot" || key==="food-staff") target.querySelectorAll("details").forEach(d=>{d.open=true;});
     if (key==="cases") target.querySelectorAll<HTMLDetailsElement>("details[data-morning^='case-']").forEach(d=>{d.open=true;});
     if (target instanceof HTMLDetailsElement) target.open=true;
     const focus=target instanceof HTMLDetailsElement ? target.querySelector("summary") : target;
     focus?.focus({preventScroll:true});
     const anchor = key==="food-bot" || key==="food-staff" ? target.querySelector("h4") : focus;
-    (anchor ?? target).scrollIntoView?.({block:key==="lookups" || key==="cases" || key==="ratings" || key==="campaign"?"start":"center",behavior:"instant"});
+    (anchor ?? target).scrollIntoView?.({block:key==="model-costs" || key==="lookups" || key==="cases" || key==="ratings" || key==="campaign"?"start":"center",behavior:"instant"});
   }
   function metric(label:string,value:number|null|undefined,key:string,attention=false) {
     const number=value==null?"—":key==="case-verified" ? (cases?.length ? value+"/"+cases.length : "Không có yêu cầu") : value;

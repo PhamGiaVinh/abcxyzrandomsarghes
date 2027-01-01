@@ -1503,6 +1503,47 @@ Deno.test("request costs isolate the verified subset and never count unknown usa
   }
 });
 
+Deno.test("Owner links model costs to the opening cohort and rejects impossible no-call shares", async () => {
+  const send = async (without:number, micros:string, openingPending=0) => {
+    const {runtime,sends,buttons,enable}=fixture("ok", {
+      verifiedCases:1,resolved:1,queue:{intakeTotal:2,intakeVerified:1,intakeStaff:0,
+        intakeOpen:1,intakeUnknown:0,staffRequests:0,conversations:{count:1,turns:2},
+        intakeUsage:{cases:2,verified:1,without:2-openingPending,pending:openingPending,
+          verifiedPending:0,micros:openingPending?null:"0",verifiedMicros:openingPending?"4":"0"},
+        directTurns:{turns:2,threads:1,pending:0,micros,usage:{
+          without,unknown:0,verifiedPending:0,verifiedMicros:micros}},
+      },
+    });
+    enable();
+    if(await runtime.dispatch()!=="accepted")throw Error("delivery");
+    return {text:sends[0],actions:JSON.stringify(buttons)};
+  };
+  const paid=await send(1,"9");
+  for(const marker of ["Bình quân trên 2 yêu cầu: 0,000005 USD","Bình quân trên 1 hội thoại Telegram có yêu cầu trong ngày: 0,000009 USD",
+    "AI giải quyết có xác nhận (1): 0,000009 USD/yêu cầu · Không gọi model: 1/2 (50%)"]){
+    if(!paid.text.includes(marker))throw Error(marker);
+  }
+  const free=await send(2,"0");
+  if(!free.text.includes("Không gọi model: 2/2 (100%)"))throw Error("free cohort");
+  const zeroPrice=await send(1,"0");
+  if(!zeroPrice.text.includes("Không gọi model: 1/2 (50%)") ||
+    !zeroPrice.text.includes("AI giải quyết có xác nhận (1): 0,000000 USD/yêu cầu"))throw Error("free call lost");
+  const conflict=await send(2,"9");
+  if(conflict.text.includes("Không gọi model: 2/2") || !conflict.text.includes("Gồm hỏi tiếp · Cần đối soát")) {
+    throw Error("paid turn attributed to zero calls");
+  }
+  const pending=await send(1,"4",1);
+  if(pending.text.includes("Mỗi yêu cầu AI đã xác nhận:") || pending.actions.includes("supportGroup=model-costs")) {
+    throw Error("paid opening with only stopped and pending cases");
+  }
+  const expected="https://vinpoker.vercel.app/club/admin/daily-digest?club=92000000-0000-4000-8000-000000000001"+
+    "&date=2026-12-01&supportRevision=1&supportGroup=model-costs#support-day";
+  for(const report of [paid,free,zeroPrice]) {
+    if(!report.actions.includes("Chi phí model · 2 yêu cầu") ||
+      report.actions.split(expected).length!==2) throw Error("cost receipt link");
+  }
+});
+
 Deno.test("Telegram chat cost groups multiple requests and never substitutes a missing denominator", async () => {
   for (const [count,turns,pending,expected] of [
     [2,1,false,"0,000007 USD"],[2,1,true,"Chờ đối soát"],[1,0,false,"0,000009 USD"],

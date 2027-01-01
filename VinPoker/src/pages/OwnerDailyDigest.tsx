@@ -138,10 +138,10 @@ function ScopedDigest({ auth, onRefresh, onDenied }: DigestProps & { onDenied: (
       const frame=requestAnimationFrame(()=>{
         const target=heading?.closest("[data-support-panel]")?.querySelector(
           supportGroup==="food-bot" || supportGroup==="food-staff" ? `section[data-morning="${supportGroup}"] > h4` :
-          supportGroup==="lookups" || supportGroup==="ratings" || supportGroup==="campaign" ? `[data-morning="${supportGroup}"]` :
+          supportGroup==="model-costs" || supportGroup==="lookups" || supportGroup==="ratings" || supportGroup==="campaign" ? `[data-morning="${supportGroup}"]` :
           supportGroup==="served" ? 'section[data-morning="served"]' :
             `details[open][data-morning="${supportGroup}"] > summary`);
-        target?.scrollIntoView({block:supportGroup==="lookups" || supportGroup==="ratings" || supportGroup==="campaign" ? "start" : "center",behavior:"instant"});
+        target?.scrollIntoView({block:supportGroup==="model-costs" || supportGroup==="lookups" || supportGroup==="ratings" || supportGroup==="campaign" ? "start" : "center",behavior:"instant"});
       });
       return ()=>cancelAnimationFrame(frame);
     }

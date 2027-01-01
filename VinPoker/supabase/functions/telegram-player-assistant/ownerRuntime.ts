@@ -395,6 +395,8 @@ export function createOwnerRuntime(
       const food = contribution.groups.map(({text,group}) => ({
         text, url: link.replace("#support-day","&supportGroup=" + group + "#support-day"),
       }));
+      const costRow = unitCosts?.cases ? [[{ text: "Chi phí model · " + unitCosts.cases + " yêu cầu",
+        url: link.replace("#support-day","&supportGroup=model-costs#support-day") }]] : [];
       const effortRow = typeof effort === "string" ? [] : [[{ text: effort.button,
         url: link.replace("#support-day","&supportGroup=work#support-day") }]];
       const campaignRow = campaign.button ? [[{ text: campaign.button,
@@ -421,7 +423,7 @@ export function createOwnerRuntime(
               link_preview_options: { is_disabled: true },
               reply_markup: {
                 inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []),
-                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...lookupRow, ...effortRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratingRow, ...campaignRow],
+                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...lookupRow, ...effortRow, ...costRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratingRow, ...campaignRow],
               },
             },
           );
@@ -664,8 +666,8 @@ function intakeCostLine(total: number, verified: number, usage?: {
   turns: number; threads: number; pending: number; micros: string | null;
   usage?: { without: number; unknown: number; verifiedPending: number; verifiedMicros: string | null };
 }, conversations?: { count: number; turns: number }) {
-  if (!total) return { full: "Chi phí câu hỏi mở đầu · Không áp dụng", compact: "" };
-  const missing = { full: "Chi phí câu hỏi mở đầu · Chưa đủ dữ liệu", compact: "" };
+  if (!total) return { full: "Chi phí câu hỏi mở đầu · Không áp dụng", compact: "", cases: 0 };
+  const missing = { full: "Chi phí câu hỏi mở đầu · Chưa đủ dữ liệu", compact: "", cases: 0 };
   if (!usage || usage.cases !== total || usage.verified !== verified) return missing;
   const { without, pending, verifiedPending, micros, verifiedMicros } = usage;
   const amount = (value: string | null, available: boolean) => available
@@ -676,7 +678,8 @@ function intakeCostLine(total: number, verified: number, usage?: {
     without + pending > total || verifiedPending > Math.min(verified, pending) ||
     pending - verifiedPending > total - verified ||
     !amount(micros, pending === 0) || !amount(verifiedMicros, verified > 0 && !verifiedPending) ||
-    (without === total && micros !== "0") ||
+    // Stopped and unreserved requests have zero cost. A settled model call can also be free.
+    (without + pending === total && [micros, verifiedMicros].some(v => v !== null && v !== "0")) ||
     (micros !== null && verifiedMicros !== null && BigInt(verifiedMicros) > BigInt(micros)) ||
     (verified === total && micros !== verifiedMicros)
   ) return missing;
@@ -706,18 +709,24 @@ function intakeCostLine(total: number, verified: number, usage?: {
         all.without <= without && without - all.without <= linked.threads &&
         all.without + all.unknown <= without + pending &&
         all.unknown <= pending + linked.pending &&
+        pending + without - all.without - all.unknown <= linked.turns - linked.pending &&
+        all.verifiedPending - verifiedPending <= linked.threads &&
         all.verifiedPending >= verifiedPending && all.verifiedPending <= Math.min(verified, verifiedPending + linked.pending) &&
         amount(all.verifiedMicros, verified > 0 && !all.verifiedPending) &&
         (all.verifiedMicros === null || (verifiedMicros !== null &&
           BigInt(all.verifiedMicros) >= BigInt(verifiedMicros) &&
           (linked.micros === null || BigInt(all.verifiedMicros) <= BigInt(verifiedMicros) + BigInt(linked.micros)))) &&
-        (verified !== total || all.verifiedMicros === combined)) {
+        (verified !== total || all.verifiedMicros === combined) &&
+        (all.without + all.unknown < total ||
+          [micros, linked.micros, all.verifiedMicros].every(v => v === null || v === "0"))) {
       verifiedCost = all.verifiedMicros;
       noModel = all.unknown ? "Chờ đối soát" : percentage(all.without, total);
       const avg = mean(all.verifiedMicros, verified);
       const share = all.unknown ? "Chờ đối soát" : all.without + "/" + total + " (" + percentage(all.without, total) + ")";
       extra.push("Gồm hỏi tiếp · AI giải quyết có xác nhận (" + verified + "): " +
         avg + (avg.endsWith(" USD") ? "/yêu cầu" : "") + " · Không gọi model: " + share);
+    } else if (all !== undefined) {
+      extra.push("Gồm hỏi tiếp · Cần đối soát tỷ lệ gọi model và chi phí nhóm AI giải quyết.");
     }
   }
   if (conversations && Number.isSafeInteger(conversations.count) &&
@@ -739,7 +748,7 @@ function intakeCostLine(total: number, verified: number, usage?: {
       " · Mỗi yêu cầu AI đã xác nhận: " + mean(verifiedMicros, verified),
     ...extra,
   ].join("\n");
-  return { full, compact };
+  return { full, compact, cases: total };
 }
 
 export function costLine(

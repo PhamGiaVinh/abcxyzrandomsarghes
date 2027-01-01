@@ -1888,6 +1888,28 @@ it.each([false,true])("Telegram shortcut separates private lookups from accounts
   expect(rpc.mock.calls).toEqual([["assistant_support_version",{p_club:"a",p_day:day,p_revision:1}]]);
 });
 
+it("Telegram shortcut opens model cost sources at the pinned revision", async()=>{
+  const second=crypto.randomUUID(),turn=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,
+    activity:{...data.activity,answers:["882:1","882:2","882:3"]},
+    feedback:{...data.feedback,resolved:["882:1"]},verifiedCases:{[crypto.randomUUID()]:"882:1"},
+    standaloneCases:{[id]:{source:"882:1",outcome:"verified"},[second]:{source:"882:2",outcome:"open"}},
+    chatDay:{roots:{[id]:id,[second]:id},turns:1},
+    intakeUsage:{
+      [id]:{source:"882:1",request:crypto.randomUUID(),state:"no_hold",day:null,micros:"0"},
+      [second]:{source:"882:2",request:crypto.randomUUID(),state:"no_hold",day:null,micros:"0"},
+    },
+    directTurns:{"882:3":{case:id,parent:"882:1",request:turn,state:"used",day,micros:"9"}},
+  }});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup="model-costs"/>);
+  const panel=await screen.findByRole("region",{name:"Chi phí câu hỏi mở đầu"});
+  await waitFor(()=>expect(document.activeElement).toBe(panel));
+  expect(panel.querySelectorAll("details[open]")).toHaveLength(3);
+  for(const marker of ["Mã đối soát · "+turn,"Bình quân trên 2 yêu cầu · 0,000005 USD",
+    "Bình quân trên 1 hội thoại Telegram · 0,000009 USD"])within(panel).getByText(marker);
+  expect(rpc.mock.calls).toEqual([["assistant_support_version",{p_club:"a",p_day:day,p_revision:1}]]);
+});
+
 it.each(["served","support"] as const)("Telegram shortcut distinguishes %s receipt sources",async sourceGroup=>{
   const lookup=crypto.randomUUID(),shared=crypto.randomUUID();
   rpc.mockResolvedValueOnce({data:{...data,

@@ -135,7 +135,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","lookups","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries","ratings","campaign"].includes(scenario) ? scenario : null;
+  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","model-costs","lookups","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries","ratings","campaign"].includes(scenario) ? scenario : null;
   const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
     : scoped) + (group ? "&supportGroup="+group : "");
@@ -555,6 +555,35 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       }
       await panel.screenshot({path:join(out,"receipt-"+width+".png")});
       console.log("PASS frozen effort receipt",local.archivedOwner?"partial 1/10":"negative with two samples",width);
+      return;
+    }
+    if (group==="model-costs") {
+      const panel=page.locator('[data-morning="model-costs"]');
+      await panel.waitFor();
+      await page.waitForFunction(()=>document.activeElement?.getAttribute("data-morning")==="model-costs");
+      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
+      assert.equal(await panel.locator("details[open]").count(),3);
+      for(const label of ["Bình quân trên 1 hội thoại Telegram · 0,000009 USD",
+        "Bình quân trên 2 yêu cầu · 0,000005 USD",
+        "Bình quân trên 1 yêu cầu khách xác nhận AI đã giải quyết · 0,000009 USD",
+        "Không gọi model trong cả yêu cầu · 1/2 (50%)",
+        "Mã đối soát · "+charge(3),"Mã đối soát · "+charge(4)]) {
+        await panel.getByText(label,{exact:true}).waitFor();
+      }
+      await page.waitForTimeout(400);
+      const heading=await panel.locator("h4").first().boundingBox();
+      assert.ok(heading && heading.y>=65 && heading.y<250,JSON.stringify(heading));
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await page.screenshot({path:join(out,"cost-start-"+width+".png")});
+      const last=panel.getByText("Mã đối soát · "+charge(4),{exact:true});
+      assert.ok(await last.evaluate(el=>{
+        el.scrollIntoView({block:"center",behavior:"instant"});
+        const b=el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2));
+      }));
+      assert.deepEqual(errors,[]);
+      await page.screenshot({path:join(out,"cost-turn-"+width+".png")});
+      console.log("PASS model cost shortcut after login, one chat, two cases, two linked charges, one confirmed",width);
       return;
     }
     if (local?.netPayTest) {
@@ -2305,6 +2334,13 @@ async function checkRoute(directory, local) {
   );
   const browser = await chromium.launch({ headless: true });
   try {
+    if (!local && process.env.VINPOKER_TEST_SHORTCUTS==="model-costs") {
+      for (const width of [390,820,1440]) await run(browser,width,root,{
+        day,revision:1,destination:path+"?club="+club+"&date="+day+"&supportRevision=1&supportGroup=model-costs#support-day",
+        read:async method=>method==="assistant_support_version"?{status:200,data:{...snap,revision:1}}:{status:400,data:null},
+      },"owner","model-costs");
+      return;
+    }
     if (!local && process.env.VINPOKER_TEST_SHORTCUTS==="net-pay") {
       const tour=charge(8);
       const scope={club,day,revision:snap.revision,asOf:snap.generatedAt};

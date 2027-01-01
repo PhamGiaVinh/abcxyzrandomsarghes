@@ -178,7 +178,7 @@ export default function IntakeCosts({ value, cases, resolved, direct, chatDay }:
   const pending = rows.filter(r => r.state === "pending").length;
   const share = (without / rows.length).toLocaleString("vi-VN", { style: "percent", maximumFractionDigits: 1 });
   const confirmed = mean(Array.from(verified, id => byCase[id]));
-  return <section aria-label="Chi phí câu hỏi mở đầu" className="my-3 space-y-1 rounded-lg bg-white/5 p-3 text-sm tabular-nums">
+  return <section data-morning="model-costs" tabIndex={-1} aria-label="Chi phí câu hỏi mở đầu" className="scroll-mt-24 my-3 space-y-1 rounded-lg bg-white/5 p-3 text-sm tabular-nums">
     <h4 className="font-semibold">Chi phí câu hỏi mở đầu</h4>
     <p>Không ghi nhận gọi model · {without}/{rows.length} ({share})</p>
     {pending > 0 && <p>Chưa rõ · {pending}/{rows.length}</p>}
