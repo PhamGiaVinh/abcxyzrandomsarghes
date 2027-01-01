@@ -1822,6 +1822,27 @@ it.each(["served","support"] as const)("Telegram shortcut distinguishes %s recei
     .toEqual(sourceGroup==="served"?["882:1",lookup,"882:2 · "+shared]:["882:1","882:2"]);
 });
 
+it.each(["seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed"] as const)("Telegram shortcut distinguishes %s in the paid cohort",async sourceGroup=>{
+  const [seated,refunded,closed,unpaid,receipt,assignment]=Array.from({length:6},()=>crypto.randomUUID());
+  const paid=[seated,refunded,closed];
+  rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,
+    created:[...paid,unpaid],players:[seated],paid,bot:[seated,unpaid],
+    seatCheck:{asOf:data.generatedAt,states:{[seated]:"seated",[refunded]:"refunded",[closed]:"closed"},
+      botPaid:[seated],history:{[closed]:{at:data.generatedAt,assignment,receipt}}}}}});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup={sourceGroup}/>);
+  await screen.findByText(/Bản 1 · Lịch sử/);
+  const target=await waitFor(()=>{
+    const list=document.querySelector('details[open][data-morning="'+sourceGroup+'"]');
+    expect(list).not.toBeNull();
+    return list!;
+  });
+  expect(document.activeElement).toBe(target.querySelector("summary"));
+  expect(document.querySelectorAll("details[open][data-morning]")).toHaveLength(1);
+  const expected={"seat-paid":paid,"seat-bot":[seated],"seat-history":[closed,assignment,receipt],
+    "seat-seated":[seated],"seat-refunded":[refunded],"seat-closed":[closed]}[sourceGroup];
+  for (const ref of [...paid,unpaid,assignment,receipt]) expect(target.textContent?.includes(ref)).toBe(expected.includes(ref));
+});
+
 it.each(["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review"] as const)("Telegram shortcut opens only the pinned %s list", async sourceGroup=>{
   const dayReview=crypto.randomUUID();
   rpc.mockClear();

@@ -22,6 +22,7 @@ const club = "92000000-0000-4000-8000-000000000001";
 const sent: string[] = [];
 let waitingPath = "", workPath = "";
 let reviewPath = "", ordersPath = "";
+const seatPaths: Record<string,string> = {};
 const casePaths: Record<string, string> = {};
 bot.api.config.use((_prev, method, payload) => {
   if (
@@ -82,10 +83,20 @@ bot.api.config.use((_prev, method, payload) => {
         return count ? [{text:(bot?"F&B bot":"F&B hỗ trợ")+" · "+count+" đơn",
           url:url.replace("#","&supportGroup="+(bot?"food-bot":"food-staff")+"#")}] : [];
       });
+    const paid = text.match(/Khi lập báo cáo, trong (\d+) lượt thu đủ · Có ghế (\d+) · Chờ ghế \d+ · Cần kiểm tra \d+ · Đã hoàn (\d+) · Đã đóng\/hủy (\d+)/);
+    const botPaid = text.match(/Trong đó qua bot: (\d+)/);
+    const historical = text.match(/Có chứng từ từng xếp ghế: (\d+)\//);
+    const seat = (key:string,label:string,n?:string) => Number(n)>0 ?
+      [{text:label+" · "+n,url:url.replace("#","&supportGroup=seat-"+key+"#")}] : [];
+    const seatRows = paid ? [
+      [...seat("paid","Thu đủ",paid[1]), ...seat("bot","Qua bot thu đủ",botPaid?.[1])],
+      [...seat("seated","Có ghế",paid[2]), ...seat("history","Từng xếp ghế",historical?.[1])],
+      [...seat("refunded","Đã hoàn",paid[3]), ...seat("closed","Đã đóng/hủy",paid[4])],
+    ].filter(row=>row.length) : [];
     if (!text.endsWith(url) || !("reply_markup" in payload) ||
         JSON.stringify(payload.reply_markup) !== JSON.stringify({
           inline_keyboard: [[{ text: "Mở báo cáo CLB", url }], ...(actions.length ? [actions] : []),
-            ...(receipts.length ? [receipts] : []), ...aiRows, ...reachRow, ...workRow, ...(food.length ? [food] : [])],
+            ...(receipts.length ? [receipts] : []), ...aiRows, ...reachRow, ...workRow, ...(food.length ? [food] : []), ...seatRows],
         })) throw Error("unmatched digest revision");
     const markup = payload.reply_markup as {inline_keyboard:{url:string}[][]};
     for (const button of markup.inline_keyboard.flat()) {
@@ -93,6 +104,7 @@ bot.api.config.use((_prev, method, payload) => {
       const group = shortcut.searchParams.get("supportGroup");
       const path = shortcut.pathname + shortcut.search + shortcut.hash;
       if (group?.startsWith("case-")) casePaths[group] = path;
+      if (group?.startsWith("seat-")) seatPaths[group] = path;
       if (group === "seat-review") reviewPath = path;
       if (group === "orders") ordersPath = path;
       if (group === "work") workPath = path;
@@ -201,6 +213,7 @@ if (Deno.args.includes("--bookings")) {
   if (!casePaths["case-open"]) throw Error("missing open AI request link");
   console.log("CASE_PATHS " + JSON.stringify(casePaths));
   if (!reviewPath || !ordersPath) throw Error("missing seat review or order list");
+  console.log("SEAT_PATHS " + JSON.stringify(seatPaths));
   console.log("REVIEW_PATH " + reviewPath);
   if (!workPath) throw Error("missing time receipt");
   console.log("WORK_PATH " + workPath);

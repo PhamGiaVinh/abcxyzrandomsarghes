@@ -1129,6 +1129,7 @@ export async function httpFixture(
           END $$;
           COMMIT;`);
         await checkRoute(process.env.VINPOKER_OWNER_BUILD,{
+          seatPaths:JSON.parse(result.stdout.split(/\r?\n/).find(line=>line.startsWith("SEAT_PATHS "))?.slice(11) ?? "{}"),
           casePaths:JSON.parse(result.stdout.split(/\r?\n/).find(line=>line.startsWith("CASE_PATHS "))?.slice(11) ?? "{}"),
           workPath:result.stdout.split(/\r?\n/).find(line=>line.startsWith("WORK_PATH "))?.slice(10),
           reviewPath:result.stdout.split(/\r?\n/).find(line=>line.startsWith("REVIEW_PATH "))?.slice(12),
@@ -1146,7 +1147,9 @@ export async function httpFixture(
           },
         });
         if(evidence()!==before) throw Error("Seat refresh modified snapshots, delivery or cashier receipts");
-        console.log(process.env.VINPOKER_TEST_SHORTCUTS==="1"
+        console.log(process.env.VINPOKER_TEST_SHORTCUTS==="paidlinks"
+          ? "PASS immutable report, delivery and cashier movements after six paid cohort shortcuts"
+          : process.env.VINPOKER_TEST_SHORTCUTS==="1"
           ? "PASS immutable report, delivery and cashier movements after waiting shortcut"
           : "PASS immutable report, delivery and cashier movements after compiled seat refresh");
       }

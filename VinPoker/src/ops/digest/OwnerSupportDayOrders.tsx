@@ -162,7 +162,7 @@ export function dailyTourGroups(bot:string[], sources:unknown) {
 }
 
 export function RegistrationSources({value}:{value:z.infer<typeof registrationSchema>}) {
-  return <>{regKeys.map(key => <details key={key} className="border-t border-white/10">
+  return <>{regKeys.map(key => <details key={key} data-morning={key==="paid" ? "seat-paid" : undefined} className="border-t border-white/10">
     <summary className="cursor-pointer py-3">
       <strong className="float-right pl-2 tabular-nums">{value[key].length}</strong>
       <span>{regLabels[key]}</span>
@@ -195,7 +195,7 @@ function SeatHistory({ history, paid, asOf }: { history: unknown; paid: string[]
   if (rows.some(([id, proof]) => !cohort.has(id) || Date.parse(proof.at) > Date.parse(asOf)) ||
       new Set(rows.map(([, proof]) => proof.assignment)).size !== rows.length ||
       new Set(rows.map(([, proof]) => proof.receipt)).size !== rows.length) return unavailable;
-  return <details className="border-t border-white/10">
+  return <details data-morning="seat-history" className="border-t border-white/10">
     <summary className="cursor-pointer py-3">Có chứng từ từng xếp ghế · {rows.length}/{paid.length} lượt thu đủ</summary>
     <p className="text-sm">Mỗi lượt chỉ tính một lần, kể cả khi chuyển bàn. Lịch sử có thể trùng với nhóm có ghế hiện tại và không xác nhận khách đã đến chơi.</p>
     {rows.length < paid.length && <p>Còn {paid.length - rows.length} lượt chưa xác minh được lịch sử xếp ghế.</p>}
@@ -308,7 +308,7 @@ export function PaidSeats({ registrations, zone, scope }: { scope: SeatScope; re
       {bot.size === 0 ? <p>Không có lượt đăng ký do bot tạo.</p> : <>
         <p className="tabular-nums">Thu đủ trước 06:00 · {botPaid.length}/{bot.size} lượt ({(botPaid.length / bot.size).toLocaleString("vi-VN", { style: "percent", maximumFractionDigits: 1 })})</p>
         <p className="text-sm">Tính cả lượt đã hủy, chưa trừ hoàn tiền.</p>
-        {botPaid.length > 0 && <details>
+        {botPaid.length > 0 && <details data-morning="seat-bot">
           <summary className="cursor-pointer py-3">
             <span>Thu đủ qua bot · {botPaid.length}</span>
             <span className="block text-sm text-amber-200">

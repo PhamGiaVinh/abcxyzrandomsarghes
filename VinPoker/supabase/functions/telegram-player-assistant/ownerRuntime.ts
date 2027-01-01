@@ -372,6 +372,9 @@ export function createOwnerRuntime(
         if (pending.length) caseRows.push(pending);
         if (outcomes.length) caseRows.push(outcomes);
       }
+      const seatRows = seats.groups.map(row => row.map(({text,group}) => ({
+        text, url: link.replace("#support-day","&supportGroup=seat-" + group + "#support-day"),
+      })));
       const food = contribution.groups.map(({text,group}) => ({
         text, url: link.replace("#support-day","&supportGroup=" + group + "#support-day"),
       }));
@@ -395,7 +398,7 @@ export function createOwnerRuntime(
               link_preview_options: { is_disabled: true },
               reply_markup: {
                 inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []),
-                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...effortRow, ...(food.length ? [food] : [])],
+                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...effortRow, ...(food.length ? [food] : []), ...seatRows],
               },
             },
           );
@@ -942,7 +945,7 @@ function seatSummary(
   orders: number,
   botSeats?: Record<string, number>,
 ) {
-  const missing = { text: "Ghế của nhóm thu đủ · Chưa có dữ liệu", count: 0, review: 0 };
+  const missing = { text: "Ghế của nhóm thu đủ · Chưa có dữ liệu", count: 0, review: 0, groups: [] as { text: string; group: string }[][] };
   if (!row) return missing;
   const { seated, waiting, review, closed, refunded, botPaid } = row;
   if (
@@ -968,7 +971,16 @@ function seatSummary(
       } else subset += "\nGhế qua bot · Chưa đủ dữ liệu";
     }
   }
-  return { count: waiting, review, text: "Trong đó qua bot: " + botPaid +
+  const history = Number.isSafeInteger(row.historyVerified) && row.historyVerified >= 0 &&
+    row.historyVerified <= paid ? row.historyVerified : 0;
+  const source = (group: string, label: string, n: number) =>
+    n > 0 ? [{ group, text: label + " · " + n }] : [];
+  const groups = [
+    [...source("paid","Thu đủ",paid), ...source("bot","Qua bot thu đủ",botPaid)],
+    [...source("seated","Có ghế",seated), ...source("history","Từng xếp ghế",history)],
+    [...source("refunded","Đã hoàn",refunded), ...source("closed","Đã đóng/hủy",closed)],
+  ].filter(row => row.length);
+  return { count: waiting, review, groups, text: "Trong đó qua bot: " + botPaid +
     "\nKhi lập báo cáo, trong " + paid + " lượt thu đủ · Có ghế " + seated +
     " · Chờ ghế " +
     waiting +

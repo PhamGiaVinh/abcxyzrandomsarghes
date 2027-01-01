@@ -130,7 +130,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","support","work","food-bot"].includes(scenario) ? scenario : null;
+  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed"].includes(scenario) ? scenario : null;
   const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
     : scoped) + (group ? "&supportGroup="+group : "");
@@ -495,12 +495,24 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       const saved=responses[0]?.data;
       const sources=group==="orders" ? [saved.registrations.bot,Object.keys(saved.bookings.rooms),
         saved.bookings.rides,saved.food.created] : null;
-      const expected=sources ? sources.flat() : group.startsWith("case-") ? Object.entries(responses[0].data.standaloneCases)
+      const seats=saved.registrations?.seatCheck;
+      const cohort=group==="seat-paid" ? saved.registrations.paid :
+        group==="seat-bot" ? seats.botPaid : group==="seat-history" ? Object.keys(seats.history) : null;
+      const expected=cohort ?? (sources ? sources.flat() : group.startsWith("case-") ? Object.entries(responses[0].data.standaloneCases)
         .filter(([,row])=>"case-"+row.outcome===group).map(([id])=>id)
         :local?.staffRows ? [...responses[0].data.sources.waiting,...responses[0].data.sources.assigned]
         :local ? Object.entries(responses[0].data.registrations.seatCheck.states)
         .filter(([,state])=>"seat-"+state===group).map(([id])=>id)
-        :group==="backlog"?[ticket]:[registrations[0],registrations[5]];
+        :group==="backlog"?[ticket]:[registrations[0],registrations[5]]);
+      if(cohort) {
+        assert.equal(cohort.length,group==="seat-paid"?5:group==="seat-bot"?2:1);
+        assert.equal(await page.locator("details[open][data-morning]").count(),1);
+        if(group==="seat-history") {
+          const proof=seats.history[cohort[0]];
+          const line=await list.locator("li").innerText();
+          assert.ok(line.includes(proof.assignment) && line.includes(proof.receipt));
+        }
+      }
       if(local?.staffRows) {
         const report = responses[0].data;
         assert.equal(report.day, reportDay);
@@ -533,12 +545,14 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         }
         assert.ok(saved.food.cancelled.some(id=>saved.food.created.includes(id)));
         assert.equal(await page.locator('details[open][data-morning]').count(),1);
-      } else if(local) assert.equal(expected.length,1);
+      } else if(local && !cohort) assert.equal(expected.length,1);
       if(group==="case-staff" && !local?.staffRows) {
         const text = await list.innerText();
         assert.ok(text.includes(ticket) && text.includes("Chờ nhận") && !text.includes(followup));
       }
-      assert.deepEqual((await list.locator("li").allTextContents()).map(row=>expected.find(id=>row.includes(id))),expected);
+      const displayed=(await list.locator("li").allTextContents()).map(row=>expected.find(id=>row.includes(id)));
+      if(group==="seat-bot") assert.deepEqual(displayed.sort(),[...expected].sort());
+      else assert.deepEqual(displayed,expected);
       assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
       await page.evaluate(()=>document.fonts.ready.then(()=>true));
       // Let the page finish smooth scrolling and positioning its digest.
@@ -2019,6 +2033,14 @@ async function checkRoute(directory, local) {
           destination:path+"?club="+club+"&date="+report.day+"&supportRevision="+report.revision+"#support-day",
           read:async method=>method==="assistant_support_version"?{status:200,data:report}:{status:400,data:null},
         }),out);
+      return;
+    }
+    if (local?.seatRefresh && process.env.VINPOKER_TEST_SHORTCUTS==="paidlinks") {
+      for(const group of ["seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed"]) {
+        const destination=local.seatPaths[group];
+        assert.ok(destination && destination.endsWith("&supportRevision=4&supportGroup="+group+"#support-day"));
+        for(const width of [390,820,1440]) await run(browser,width,root,{...local,destination},"owner",group);
+      }
       return;
     }
     if (local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="foodreceipts") {

@@ -768,6 +768,23 @@ Deno.test("morning effort keeps half seconds and total hours across staff", () =
   }
 });
 
+Deno.test("paid receipt links separate bot, snapshot, historical assignments and terminal states", async () => {
+  for (const [paidOrders,historyVerified] of [[5,2],[5,0],[5,6],[4,1]]) {
+    const f=fixture("ok",{revision:4,orders:6,paidOrders,botOrders:3,
+      seatCheck:{botPaid:2,seated:1,waiting:1,closed:1,review:1,refunded:1,historyVerified},
+      botSeats:{seated:1,waiting:1,closed:0,review:0,refunded:0}});
+    f.enable();
+    if (await f.runtime.dispatch()!=="accepted") throw Error("dispatch");
+    const markup=JSON.stringify(f.buttons[0]);
+    for (const [key,label] of Object.entries({paid:"Thu đủ · 5",bot:"Qua bot thu đủ · 2",
+      seated:"Có ghế · 1",history:"Từng xếp ghế · 2",refunded:"Đã hoàn · 1",closed:"Đã đóng/hủy · 1"})) {
+      const show=paidOrders===5 && (key!=="history" || historyVerified===2);
+      if (markup.includes("&supportRevision=4&supportGroup=seat-"+key+"#support-day")!==show ||
+          markup.includes(label)!==show) throw Error(key);
+    }
+  }
+});
+
 Deno.test("paid review shortcut is independent of waiting and requires matching receipts", async () => {
   for (const review of [0,1,2]) {
     const { runtime, buttons, enable } = fixture("ok", {
