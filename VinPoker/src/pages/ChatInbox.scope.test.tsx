@@ -32,6 +32,16 @@ function packet(table:string){return{data:table==='booking_chats'?[booking]:tabl
 function deferred(){let resolve!:(v:unknown)=>void;const promise=new Promise(r=>{resolve=r;});return{promise,resolve};}
 const view=()=> <MemoryRouter><ChatInbox/></MemoryRouter>;
 describe('ChatInbox private account incarnation',()=>{
+ it('reserves booking titles and counts for the booking tab even for admins',async()=>{
+  h.admin=true;
+  render(view());
+  await screen.findByText('PRIVATE FRIEND');
+  expect(screen.getByRole('heading',{level:1})).toHaveTextContent('chatInbox.titleUser');
+  expect(screen.queryByText('chatInbox.bookingsCount')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Open booking tab'}));
+  expect(screen.getByRole('heading',{level:1})).toHaveTextContent('chatInbox.titleAdmin');
+  await screen.findByText('chatInbox.bookingsCount');
+ });
  afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
  beforeEach(()=>{h.user={id:'actor-a'};h.session={access_token:'test-a'};h.admin=false;h.write.mockReset();h.read.mockReset().mockImplementation(packet);h.search.mockReset().mockResolvedValue({data:[],error:null});h.signals=[];h.unread.error=null;h.unread.refresh.mockReset().mockResolvedValue(undefined);});
  it('keeps group drafts separate from DM and suppresses ambiguous sends and blank text',()=>{
