@@ -658,6 +658,29 @@ describe('GroupChat scoped reads',()=>{
   await waitFor(()=>expect(h.error).toHaveBeenCalledWith('threadActions.unconfirmed'));
   expect(input).toHaveValue('UNCONFIRMED TEST');expect(input).toBeEnabled();
  });
+  it('unlocks a stalled private upload without publishing its late result',async()=>{
+
+    const mounted=render(view());
+    await screen.findByText('PRIVATE GROUP MESSAGE');
+    let finish!:(result:{error:null})=>void;
+    h.upload.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}));
+    const input=mounted.container.querySelector('input[type=file]')!;
+    const control=screen.getByRole('textbox');
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(input,{target:{files:[new File(['TEST'],'test.txt',{type:'text/plain'})]}});
+      fireEvent.keyDown(control,{key:'Enter'});
+      await act(async()=>{await vi.waitFor(()=>expect(h.upload).toHaveBeenCalledOnce());});
+      expect(control).toBeDisabled();
+      await act(async()=>{await vi.advanceTimersByTimeAsync(90001);});
+      expect(control).toBeEnabled();
+      await act(async()=>finish({error:null}));
+      expect(h.write.mock.calls.filter(([,op])=>op==='insert')).toHaveLength(0);
+      expect(h.upload).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
  it('does not insert an attachment into the old group after an actor switch during upload',async()=>{
   const mounted=render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
   const delayed=deferred();h.upload.mockReturnValue(delayed.promise);

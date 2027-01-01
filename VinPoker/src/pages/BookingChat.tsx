@@ -15,7 +15,7 @@ import { ThreadFind } from "@/components/groups/ThreadFind";
 import { personalBookingReads, useBookingSeen } from "@/hooks/useBookingSeen";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { waitForManualPlayerResponse } from "@/lib/floorManualPlayerIntent";
-import { CHAT_ATTACHMENT_BUCKET, privateChatAttachmentReference } from "@/lib/chatAttachment";
+import { waitForChatUpload, CHAT_ATTACHMENT_BUCKET, privateChatAttachmentReference } from "@/lib/chatAttachment";
 import { PrivateChatAttachment } from "@/components/groups/PrivateChatAttachment";
 import { ClubPlayerPortrait } from "@/components/players/ClubPlayerPortrait";
 import { useTranslation } from "react-i18next";
@@ -567,8 +567,13 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
       if(!["image/jpeg","image/png"].includes(file.type)) { toast.error(t("supportImage.format")); return; }
       const ext = file.type === "image/png" ? "png" : "jpg";
       const path = `${user.id}/booking/${chat.id}/${crypto.randomUUID()}.${ext}`;
-      const { error: upErr } = await supabase.storage.from(CHAT_ATTACHMENT_BUCKET).upload(path, file, { upsert: false, contentType: file.type });
+      const uploaded = await waitForChatUpload(supabase.storage.from(CHAT_ATTACHMENT_BUCKET).upload(path, file, { upsert: false, contentType: file.type }));
       if(verifying.current || !FEATURES.bookingPrivateUploads || !mounted.current || chatRef.current?.id !== chat.id || !acceptsMessages(chatRef.current)) return;
+      if (!uploaded) {
+        setMessageError("threadActions.uploadInterrupted");
+        return;
+      }
+      const { error: upErr } = uploaded;
       if(upErr)throw upErr;
       if (recovery) return await publish(privateChatAttachmentReference(path), "image");
       const { error: msgErr } = await supabase.from("chat_messages").insert<TablesInsert<"chat_messages">>({
@@ -581,7 +586,11 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
     }catch{
       if(mounted.current)setMessageError(recovery ? 'bookingRetry.failed' : 'bookingDesk.imageFailed');
     }finally{
-      messageFlight.current=false;if(mounted.current)setUploading(false);
+      messageFlight.current=false;
+      if(mounted.current){
+        if(fileRef.current)fileRef.current.value='';
+        setUploading(false);
+      }
     }
   };
 
