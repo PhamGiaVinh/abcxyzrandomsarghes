@@ -206,24 +206,6 @@ describe("TV canonical participation and scope", () => {
   });
 });
 
-it('refreshes the same authenticated TV on tournament Broadcast without legacy changes',async()=>{
- state.broadcast=true;
- let onChanged!:(message:unknown)=>void;
- let onStatus!:(status:string)=>void;
- const channel={
-  on:vi.fn((_type,_filter,callback)=>{onChanged=callback;return channel;}),
-  subscribe:vi.fn(callback=>{onStatus=callback;return channel;}),
- };
- state.client.channel=vi.fn(()=>channel);
- const {result}=renderHook(()=>useTournamentTvDataCore(a,{userId:'owner',authLoading:false}));
- await waitFor(()=>expect(result.current.data?.status).toBe('live'));
- expect(state.client.channel).toHaveBeenCalledWith(`public:tournament-viewer-v2:${a}`,{config:{private:false}});
- expect(channel.on).toHaveBeenCalledWith('broadcast',{event:'changed'},expect.any(Function));
- act(()=>onStatus('SUBSCRIBED'));
- state.readTour.mockResolvedValue({...tourRow(a),data:{...tourRow(a).data,status:'completed'}});
- act(()=>onChanged({payload:{tournamentId:a,components:['clock']}}));
- await waitFor(()=>expect(result.current.data?.status).toBe('finished'),{timeout:4000});
-});
 it('keeps the delay warning through a pre-reconnect response until a fresh clock read succeeds', async () => {
   state.broadcast = true;
   let status!: (event: string) => void;
@@ -250,4 +232,23 @@ it('keeps the delay warning through a pre-reconnect response until a fresh clock
   expect(result.current.awaitingClockRefresh).toBe(true);
   await act(async () => { await result.current.refetch(); });
   expect(result.current.awaitingClockRefresh).toBe(false);
+});
+
+it('refreshes the same authenticated TV on tournament Broadcast without legacy changes',async()=>{
+ state.broadcast=true;
+ let onChanged!:(message:unknown)=>void;
+ let onStatus!:(status:string)=>void;
+ const channel={
+  on:vi.fn((_type,_filter,callback)=>{onChanged=callback;return channel;}),
+  subscribe:vi.fn(callback=>{onStatus=callback;return channel;}),
+ };
+ state.client.channel=vi.fn(()=>channel);
+ const {result}=renderHook(()=>useTournamentTvDataCore(a,{userId:'owner',authLoading:false}));
+ await waitFor(()=>expect(result.current.data?.status).toBe('live'));
+ expect(state.client.channel).toHaveBeenCalledWith(`public:tournament-viewer-v2:${a}`,{config:{private:false}});
+ expect(channel.on).toHaveBeenCalledWith('broadcast',{event:'changed'},expect.any(Function));
+ act(()=>onStatus('SUBSCRIBED'));
+ state.readTour.mockResolvedValue({...tourRow(a),data:{...tourRow(a).data,status:'completed'}});
+ act(()=>onChanged({payload:{tournamentId:a,components:['clock']}}));
+ await waitFor(()=>expect(result.current.data?.status).toBe('finished'),{timeout:4000});
 });
