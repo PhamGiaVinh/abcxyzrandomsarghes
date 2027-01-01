@@ -5546,3 +5546,9 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Kiểm tra danh mục cục bộ, thứ tự, mã băm và hoàn tác 4/4. PostgreSQL 17 TEST --archived-owner-margin nhận 71.000 ₫ lúc 06:30 hôm sau, loại 70.000 ₫ đúng mốc kết thúc. Đọc lại giữ nguyên, hoàn tác khôi phục 113 rồi 112, giữ hai biên nhận V2. PostgREST kiểm riêng lương cơ bản, Telegram mô phỏng. --archived-off trước và sau 271 migration với 70 bảng AI khóa đạt.
 - b929c09c3902abf10c297af257796fc6dcc486ab · node tests/assistant/wage-read.local.cjs <wage-reads.json.gz> <CSS> <delayed-wages.json.gz>. Chromium 390/820/1440 px phát lại bản tin và kết quả SQL TEST đã lưu của vp-ai-00-O4hjhM. Kiểm đúng ngày trả, mã phiên, phân công và phiếu, không tính lại ngày trước. Dùng lại CSS 616a276d7. Chưa UAT, chưa kiểm thiết bị thật, catalog đích hoặc production. Không công bố biên toàn giải.
 - Nén NTFS hai DB TEST sau dừng, đối chiếu 3.124 + 3.128 tệp. D:/wt/vp-ai-deno-cache/continue-1230/evidence-69944a2a5.sha256.
+
+## VP-AI-07 · 0d82e1dbbe9e2431cca1fc7ca172037e988ad9f8 · 02/01/2027 · Telegram Owner
+
+- Khi bản tin vượt 4.096 ký tự, giữ tổng tài khoản và tồn toàn CLB đã đối soát, hiển thị riêng số cần kiểm tra. Thiếu tồn AI thì giữ trạng thái phiếu nhân viên. Các phân tích chi tiết chỉ hiện khi còn chỗ.
+- Windows Deno 2.8.0 --cached-only --frozen --allow-env, ownerRuntime_test.ts. Tái hiện mất tổng tồn, sau sửa đạt 106/106. Mở rộng riêng ca tin dài đạt cả bốn tổ hợp có/thiếu tồn AI và có/thiếu số liệu tài chính bổ sung. Kiểm tra cảnh báo, hạn, liên kết đúng phiên bản và một lần gửi mô phỏng. Không tạo DB, không gửi thật, chưa UAT T001–T500 hoặc phát hành. Giữ cổng Edge.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-0d82e1dbb.sha256 và brief07a-results.zip (đối chiếu SHA-256 từng log).
