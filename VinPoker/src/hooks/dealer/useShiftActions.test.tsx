@@ -28,7 +28,7 @@ it.each(["error", "reject"])("reads the schedule before allowing another check-i
   let finish!: (next: DealerShiftView) => void;
   const read = vi.fn(() => new Promise<DealerShiftView>(resolve => { finish = resolve; }));
   const { result } = renderHook(() => ({
-    actions: useShiftActions(),
+    actions: useShiftActions(shift.id),
     day: useQuery({ queryKey: key, queryFn: read, staleTime: Infinity }),
   }), { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
 
@@ -44,5 +44,29 @@ it.each(["error", "reject"])("reads the schedule before allowing another check-i
   expect(h.rpc).toHaveBeenCalledWith("dealer_check_in", { p_assignment_id: shift.id });
   expect(h.success).not.toHaveBeenCalled();
   expect(h.error).toHaveBeenCalledWith("dealer.toast.checkInUnknown");
+  client.clear();
+});
+
+it("keeps the same shift pending across navigation without blocking another shift", async () => {
+  const client = new QueryClient();
+  let finish!: () => void;
+  h.rpc.mockImplementation(() => new Promise(resolve => {
+    finish = () => resolve({ data: { outcome: "checked_in" } });
+  }));
+  const mount = (id: string) => renderHook(() => useShiftActions(id), {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+  const first = mount(shift.id);
+  act(() => first.result.current.checkIn(shift));
+  await waitFor(() => expect(h.rpc).toHaveBeenCalledOnce());
+  first.unmount();
+  const other = mount("shift-b");
+  expect(other.result.current.isPending).toBe(false);
+  const back = mount(shift.id);
+  expect(back.result.current.isPending).toBe(true);
+  act(() => back.result.current.checkIn(shift));
+  finish();
+  await waitFor(() => expect(back.result.current.isPending).toBe(false));
+  expect(h.rpc).toHaveBeenCalledOnce();
   client.clear();
 });

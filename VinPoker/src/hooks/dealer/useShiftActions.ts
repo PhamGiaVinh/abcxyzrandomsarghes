@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -59,12 +59,17 @@ function successToast(action: ShiftAction, late: boolean, t: TFunction) {
  *   outcome to a toast, then invalidates the dealer queries.
  * NEVER touches the live Dealer Swing / attendance / payroll system.
  */
-export function useShiftActions() {
+export function useShiftActions(shiftId: string) {
   const qc = useQueryClient();
   const { t } = useTranslation();
   const source = dealerDataSource();
 
+  // A day change can unmount the button while its request is still in flight.
+  const mutationKey = [...dealerKeys.all, "shiftAction", shiftId] as const;
+  const pending = useIsMutating({ mutationKey });
+
   const mutation = useMutation({
+    mutationKey,
     retry: false,
     onError: async (_error, { action }) => {
       if (action !== "checkIn") return;
@@ -121,8 +126,11 @@ export function useShiftActions() {
 
   return {
     confirm: (shift: DealerShiftView) => mutation.mutateAsync({ action: "confirm", shift }),
-    checkIn: (shift: DealerShiftView) => mutation.mutate({ action: "checkIn", shift }),
+    checkIn: (shift: DealerShiftView) => {
+      if (qc.isMutating({ mutationKey })) return;
+      mutation.mutate({ action: "checkIn", shift });
+    },
     checkOut: (shift: DealerShiftView) => mutation.mutateAsync({ action: "checkOut", shift }),
-    isPending: mutation.isPending,
+    isPending: pending > 0,
   };
 }
