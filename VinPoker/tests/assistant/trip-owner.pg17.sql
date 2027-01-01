@@ -61,7 +61,7 @@ BEGIN
  IF (job @> '{"revision":2,"chat":82,"botOrders":1,"rooms":1,"nights":2,"rides":1,"seatCheck":{"botPaid":1}}') IS NOT TRUE
  OR job#>>'{seatCheck,seated}' IS DISTINCT FROM (SELECT count(*)::text FROM jsonb_each_text(registrations#>'{seatCheck,states}') WHERE value='seated')
  OR job#>>'{seatCheck,waiting}' IS DISTINCT FROM (SELECT count(*)::text FROM jsonb_each_text(registrations#>'{seatCheck,states}') WHERE value='waiting')
- OR job->'privateLookups' IS DISTINCT FROM '{"accounts":1,"ticket":15,"food":0,"journey":6}'::jsonb
+ OR job->'privateLookups' IS DISTINCT FROM '{"accounts":1,"ticket":27,"food":0,"journey":6}'::jsonb
  OR job::text LIKE '%'||rid::text||'%'
  OR public.assistant_owner_claim(club,222) IS NOT NULL
  THEN RAISE EXCEPTION 'owner claim mismatch %',job; END IF;

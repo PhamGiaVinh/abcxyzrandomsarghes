@@ -907,8 +907,33 @@ export async function httpFixture(
         if(receipts()!=="1|unknown|0|t") throw Error("ambiguous owner receipt");
         sql(`SET fixture.service_reference='${ref}';\n\\i tests/assistant/service-seat.pg17.sql`);
         check("--ticket",ref,"service","1103",id);
+        // Same paid registration as the room and ride. The kitchen order is after revision one's cutoff.
+        const {quote,replay}=JSON.parse(check(ref,"--capture-food"));
+        if(!/^[a-f0-9-]{36}$/.test(quote)) throw Error("trip meal quote");
+        sql(`UPDATE public.fnb_orders SET status='paid',paid_at=clock_timestamp()
+          WHERE client_request_id='assistant:${quote}' AND status='pending'`);
+        const mealProof=()=>sql(`SELECT to_jsonb(o),to_jsonb(q),
+          (SELECT jsonb_agg(to_jsonb(i) ORDER BY i.menu_item_id) FROM public.fnb_order_items i WHERE i.order_id=o.id)
+          FROM public.fnb_orders o JOIN public.assistant_fnb_quotes q ON q.order_id=o.id
+          JOIN public.tournament_registrations r ON r.id=q.registration_id AND r.club_id=o.club_id
+          JOIN public.assistant_journeys j ON j.binding=q.binding AND j.id='${id}'
+          WHERE r.reference_code='${ref}' AND q.id='${quote}' AND o.guest_seat=4 AND o.status='paid'
+            AND o.subtotal_vnd=40000 AND (SELECT count(*) FROM public.fnb_orders)=1
+            AND (SELECT sum(qty) FROM public.fnb_order_items WHERE order_id=o.id)=2`).trim();
+        const kitchen=()=>sql(`SELECT set_config('request.jwt.claim.sub',owner_id::text,false) FROM public.clubs
+            WHERE id='92000000-0000-4000-8000-000000000001';
+          SELECT club_id, id AS oid FROM public.fnb_orders WHERE client_request_id='assistant:${quote}' \\gset
+          SET ROLE authenticated;
+          SELECT public.assistant_kitchen_review(:'club_id',ARRAY[:'oid'::uuid])->>:'oid';`).trim().split(/\s+/).at(-1);
+        const originalMeal=mealProof();
+        check("--replay-food",JSON.stringify(replay),"current","1601");
+        if(!originalMeal || originalMeal!==mealProof() || kitchen()!=="current") throw Error("trip meal before move");
         sql(String.raw`\i tests/assistant/service-move.pg17.sql`);
         check("--ticket",ref,"service-moved","1104",id);
+        check("--replay-food",JSON.stringify(replay),"moved","1602");
+        check("--service-status",quote,"moved","1603");
+        if(originalMeal!==mealProof() || kitchen()!=="review") throw Error("trip meal after move");
+        console.log("PASS same trip registration and binding, one paid meal after two lost replies, seat 4 to 6, kitchen current to review");
         check("--ticket",ref,"other","1105");
         check("--recover-trip",id,ref,...result.services.orders.map(o=>o.id),"--ask-seat");
         if(receipt()!==before || sql(`SELECT count(*),sum(m.amount)::bigint,sum(m.applied_amount)::bigint,
@@ -919,7 +944,8 @@ export async function httpFixture(
         check("--trip-owner","send",ref);
         check("--trip-owner","restart",ref);
         if(receipts()!=="1|unknown|0|t,2|accepted|42|t") throw Error("owner receipt mismatch");
-        console.log(sql(String.raw`\i tests/assistant/lookup-receipts.pg17.sql`));
+        console.log(sql(ownerTrip("lookup-receipts")));
+        console.log("PASS three original bot orders in both Owner deliveries, one later meal in expanded TEST window, four order IDs and two Cashier receipts");
         console.log("PASS protected trip revisions, lost response, correction and no replay after both restarts");
         console.log("PASS Owner trip sources, cutoff and isolation across clubs");
         console.log("PASS webhook registration selection, Cashier installments and retries, protected ticket and move");

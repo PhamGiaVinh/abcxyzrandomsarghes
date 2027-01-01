@@ -568,6 +568,7 @@ if (Deno.args[0] === "--ticket") {
       }
     }
     if (state === "moved" || state === "waiting") {
+      const received = Deno.args[4] ? "1,100,000 VND" : "1,000,000 VND";
       const payments = [
         ["Đã thanh toán chưa?", "Đã nhận"], ["Have I paid?", "Received"],
         ["我付款了吗？", "已收"], ["支払いは完了していますか？", "入金済み"],
@@ -588,7 +589,7 @@ if (Deno.args[0] === "--ticket") {
             }}),
           }});
           if (deliveries !== before + 1 + Number(direct) ||
-            text !== label + " 1,000,000 VND\n" + probes[i][2+index]) {
+            text !== label + " " + received + "\n" + probes[i][2+index]) {
             throw Error("payment mismatch " + state + " " + language_code);
           }
         }

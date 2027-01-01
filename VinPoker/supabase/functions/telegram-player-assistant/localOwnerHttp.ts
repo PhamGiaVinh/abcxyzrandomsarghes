@@ -72,6 +72,9 @@ bot.api.config.use((_prev, method, payload) => {
       text: reach[1] ? "CSKH · "+reach[2]+" tài khoản" : "Đã phục vụ · "+reach[2]+" tài khoản Telegram",
       url: url.replace("#","&supportGroup="+(reach[1]?"support":"served")+"#"),
     }]] : [];
+    const lookup = text.match(/Tra cứu riêng đã ghi nhận · \d+ tài khoản VinPoker · Vé (\d+) · Món (\d+) · Hành trình (\d+)/);
+    const lookupRow = lookup ? [[{text:"Tra cứu riêng · "+(Number(lookup[1])+Number(lookup[2])+Number(lookup[3]))+" lượt",
+      url:url.replace("#","&supportGroup=lookups#")}]] : [];
     const measured = text.match(/(?:Tiết kiệm|Tốn thêm) ước tính · [^\n]+? · (\d+) phiếu · \d+ mẫu/);
     const partial = text.match(/Đã đo (\d+)\/(\d+) phiếu/);
     const effort = measured ? "Đối chiếu thời gian · "+measured[1]+" phiếu" :
@@ -105,7 +108,7 @@ bot.api.config.use((_prev, method, payload) => {
     if (!text.endsWith(url) || !("reply_markup" in payload) ||
         JSON.stringify(payload.reply_markup) !== JSON.stringify({
           inline_keyboard: [[{ text: "Mở báo cáo CLB", url }], ...(actions.length ? [actions] : []),
-            ...(receipts.length ? [receipts] : []), ...aiRows, ...reachRow, ...workRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratings, ...campaignRow],
+            ...(receipts.length ? [receipts] : []), ...aiRows, ...reachRow, ...lookupRow, ...workRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratings, ...campaignRow],
         })) throw Error("unmatched digest revision");
     const markup = payload.reply_markup as {inline_keyboard:{url:string}[][]};
     for (const button of markup.inline_keyboard.flat()) {
@@ -156,7 +159,8 @@ if (trip) {
     const text = sent[0];
     if (
       !text.includes(loseReceipt ? " · Bản 1\n" : " · Bản 2\n") ||
-      !text.includes("Tra cứu riêng đã ghi nhận · 1 tài khoản VinPoker · Vé 15 · Món 0 · Hành trình 6") ||
+      !text.includes("Tra cứu riêng đã ghi nhận · 1 tài khoản VinPoker · Vé 27 · Món 0 · Hành trình 6") ||
+      !text.includes("Bot tạo trong ngày (kể cả hủy) · 3 đơn · Trong đó F&B 0 · Đăng ký 1 · Phòng 1 · Xe 1") ||
       !text.includes("Bot tạo: 1 · Tổng re-entry:") ||
       !text.includes("Trong đó qua bot: 1\n") ||
       (loseReceipt ? !/Chờ ghế [1-9]\d*/.test(text) : !/Có ghế [1-9]\d* · Chờ ghế \d+/.test(text)) ||
