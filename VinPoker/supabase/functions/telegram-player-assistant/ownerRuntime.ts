@@ -198,8 +198,9 @@ export function createOwnerRuntime(
         if (!Number.isSafeInteger(total) || !supportFits(supportOnly + both) ||
           lookupOnly + both === 0 || lookupOnly + both > lookupCount ||
           (support != null && support !== supportOnly + both)) return conflict;
-        return { text: "Telegram đã nhận phản hồi cho " + total + " tài khoản · Chỉ CSKH " + supportOnly +
-          " · Chỉ tra cứu " + lookupOnly + " · Cả hai " + both,
+        const totalLine = "Telegram đã nhận phản hồi cho " + total + " tài khoản";
+        const split = "Chỉ CSKH " + supportOnly + " · Chỉ tra cứu " + lookupOnly + " · Cả hai " + both;
+        return { text: totalLine + " · " + split, totalLine, split,
           button: { group: "served", text: "Đã phục vụ · " + total + " tài khoản Telegram" } };
       })();
       const guests = (() => {
@@ -231,20 +232,16 @@ export function createOwnerRuntime(
       const heading = [
         "CSKH · " + clubLabel(job.name),
         job.day + " · Bản " + count(job.revision),
-        reach.text,
-        ...(guests ? [guests.text] : []),
       ];
+      const guestLines = guests ? [guests.text] : [];
       const contactDetails = [
         "Tài khoản có tin CSKH xếp hàng: " + count(job.contacts),
         ...lookupLines,
       ];
       const effort = effortSummary(job.effort, job.effortCoverage, job);
       const requests = intake.length ? intake : ["Yêu cầu độc lập qua Telegram: Chưa đủ dữ liệu"];
+      const staffStatus = "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " + count(job.assigned);
       const core = [
-        ...requests,
-        verified,
-        "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
-        count(job.assigned),
         typeof effort === "string" ? effort : effort.text,
         orderTotal.text,
         costLine(job.modelCosts),
@@ -302,9 +299,9 @@ export function createOwnerRuntime(
       const clubTotal = queue.today && Number.isSafeInteger(aiOpen) && aiOpen >= 0 &&
           Number.isSafeInteger(aiReview) && aiReview >= 0 && Number.isSafeInteger(aiOpen + queue.count)
         ? aiOpen + queue.count : null;
-      const backlog = clubTotal == null ? queue.text :
+      const clubBacklog = clubTotal == null ? "" :
         "Tồn toàn CLB lúc 06:00: " + clubTotal + " · AI " + aiOpen + " · Nhân viên " +
-        queue.count + " · Cần kiểm tra riêng " + aiReview + "\n" + queue.text;
+        queue.count + " · Cần kiểm tra riêng " + aiReview;
       const rating = ratingSummary(job.csat, job.ratingCount);
       const campaign = campaignSummary(job.privateCampaigns, job.campaignRegistrations, job.orders, job.reentries);
       const outcomes = [
@@ -318,7 +315,7 @@ export function createOwnerRuntime(
           " hành trình toàn CLB chưa phân bổ theo ngày"] : [];
       const reopen = reopenSummary(job.queue);
       const summary = [
-        ...heading, ...contactDetails, ...core, ...registrationDetails, contribution.text, serviceCounts,
+        ...heading, reach.text, ...guestLines, ...contactDetails, ...requests, verified, staffStatus, ...core, ...registrationDetails, contribution.text, serviceCounts,
         "",
         ...survey,
         intake.length || clubTotal != null ? "Tổng yêu cầu toàn CLB: Chưa đủ dữ liệu" :
@@ -326,7 +323,8 @@ export function createOwnerRuntime(
         "",
         "Phiếu chuyển nhân viên · Mở mới: " + count(job.opened) +
         " · Đã đóng: " + count(job.closed),
-        backlog,
+        ...(clubBacklog ? [clubBacklog] : []),
+        queue.text,
         ...complaints,
         ...(reopen ? [reopen.text] : []),
         ...(Number.isSafeInteger(job.waiting) && job.waiting > 0 ||
@@ -377,11 +375,13 @@ export function createOwnerRuntime(
       // Keep each alert with its cohort and cutoff when the daily summary alone exceeds Telegram's limit.
       // In the short version reserve space for the response deadline before optional breakdowns.
       // Preserve financial amounts and operational alerts before per-source order counts.
-      const brief = [...heading, ...core, sla, contribution.compact];
+      const brief = [...heading, reach.totalLine ?? reach.text, ...guestLines, ...requests, verified,
+        clubBacklog || staffStatus, ...core, sla, contribution.compact];
       const priority = [
         ...complaints, uncertain, ...deliveryAlert, seats.compact || seats.text, flight,
         cancellations, delivery.attention ? foodStatus.alert : foodStatus.text, bookingReview, ...bookingAlerts, bundleWork, reminders,
-        ...undatedAlerts, backlog, unitCosts?.compact ?? "", delivery.attention ? foodStatus.details : "", registrationDetails.join("\n"),
+        ...undatedAlerts, clubBacklog ? staffStatus : "", queue.text, unitCosts?.compact ?? "",
+        reach.split ? "Tài khoản Telegram · " + reach.split : "", delivery.attention ? foodStatus.details : "", registrationDetails.join("\n"),
         serviceCounts, ...contactDetails, ...outcomes, seats.subset,
       ];
       const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup), brief, priority, unitCosts);

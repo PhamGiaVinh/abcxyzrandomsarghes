@@ -545,14 +545,14 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     slaAtClose: Object.fromEntries(["support", "floor", "cashier", "service", "security", "tracker"].map(dept =>
       [dept, { late: n / 4, within: 0, unrated: 0, replied: dept === "support" ? n / 2 : 0 }])),
   };
-  for (const extra of [undefined, measured]) {
+  for (const backlog of [undefined, { aiOpen: 2*n, aiReview: n }]) for (const extra of [undefined, measured]) {
     const crowded = fixture("ok", {
       ...large,
       ...extra,
       privateLookups: { ticket: n, food: n, journey: n, accounts: n },
       telegramServed: { supportOnly: 0, both: n, lookupOnly: n },
       reminderDelivery: { accepted: n, suppressed: n, unknown: n, pending: n },
-      queue: { ...large.queue, intakeStaffOpen: n, intakeStaffClosed: 0,
+      queue: { ...large.queue, ...backlog, intakeStaffOpen: n, intakeStaffClosed: 0,
         conversations: { count: 2*n, turns: n },
         intakeUsage: { cases: 4*n, verified: n, without: 2*n, pending: 0,
           verifiedPending: 0, micros: String(4*n), verifiedMicros: String(n) },
@@ -574,9 +574,13 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
       throw Error("compact seat cohort");
     if (compact.indexOf("Còn mở phía AI:")<0 || compact.indexOf("Còn mở phía AI:")>compact.indexOf("Hạn phản hồi lúc 06:00"))
       throw Error("missing core intake in compact report");
+    if (!backlog && compact.includes("Tồn toàn CLB lúc 06:00:")) throw Error("invented AI backlog");
     if (compact.length > 4096 || !compact.endsWith("&supportRevision=1#support-day") ||
       !compact.includes("Xem báo cáo đầy đủ trên web.")) throw Error("compact link");
     for (const marker of [
+      "Telegram đã nhận phản hồi cho " + 2*n + " tài khoản",
+      backlog ? "Tồn toàn CLB lúc 06:00: " + 4*n + " · AI " + 2*n + " · Nhân viên " + 2*n + " · Cần kiểm tra riêng " + n
+        : "Chờ nhận: " + n + " · Đang xử lý: " + n,
       ...(!extra ? ["Model Telegram gồm hỏi tiếp · USD bình quân · Hội thoại 0,000004 · Yêu cầu 0,000002 · AI giải quyết có xác nhận 0,000001 · Không gọi model 50%"] : []),
       costLine(large.modelCosts),
       "Bot tạo trong ngày (kể cả hủy) · " + (6 * n) + " đơn · Trong đó F&B " + (3 * n) +
