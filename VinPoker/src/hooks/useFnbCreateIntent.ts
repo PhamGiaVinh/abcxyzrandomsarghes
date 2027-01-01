@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import {useEffect,useRef,useState} from 'react';
 import {toast} from 'sonner';
 import {supabase} from '@/integrations/supabase/client';
@@ -6,11 +7,13 @@ import {fnbShiftBackend} from '@/lib/fnbShiftIntent';
 import {fnbCreateOutcome} from '@/lib/fnbMutationOutcome';
 import {fnbCreateJournalKey,parseFnbCreateIntent,persistFnbCreateIntent,readFnbCreateJournal,fnbCreateWrite,fnbCreateCancel,resolveFnbCreateReceipt,
  type FnbCreateIntent,type FnbCreatePayload,type FnbCreateReceipt} from '@/lib/fnbCreateIntent';
-const unknown='Yêu cầu tạo đơn chưa được xác minh. Giữ mã gốc; chưa tạo đơn mới hoặc thu tiền dựa trên giỏ này.';
+const unknown = 'fnbDesk.unknown';
+const missingReceipt = new Error('FNB_RECEIPT_NOT_FOUND');
 const rpc=supabase.rpc.bind(supabase) as unknown as (name:string,args:Record<string,unknown>)=>PromiseLike<{data:unknown;error:unknown}>;
 /** Parent must remount on actor/credential/backend/club. Contains no bearer credentials. */
 export function useFnbCreateIntent(actorId:string,clubId:string,onSettled:(i:FnbCreateIntent,o:FnbCreateReceipt,resumed:boolean)=>Promise<void>,onCancelled?:(i:FnbCreateIntent)=>void){
- const [pending,setPending]=useState<FnbCreateIntent|null>(null),[blocked,setBlocked]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState<string|null>(null);
+ const { t } = useTranslation();
+ const [pending,setPending]=useState<FnbCreateIntent|null>(null),[blocked,setBlocked]=useState(true),[busy,setBusy]=useState(false),[messageKey,setMessageKey]=useState<string|null>(null);
  const [readOnlyRecovery,setReadOnlyRecovery]=useState(false);
  const alive=useRef(false),writing=useRef(false),activeIntent=useRef<FnbCreateIntent|null>(null);
  const retain=(intent:FnbCreateIntent|null)=>{activeIntent.current=intent;setPending(intent);};
@@ -21,10 +24,10 @@ export function useFnbCreateIntent(actorId:string,clubId:string,onSettled:(i:Fnb
   setReadOnlyRecovery(!!activeIntent.current&&(journal?.state!=='pending'||journal.intent.requestId!==activeIntent.current.requestId));
   if(activeIntent.current){
    if(journal?.state!=='pending'||journal.intent.requestId!==activeIntent.current.requestId)
-    setMessage('Yêu cầu đã thay đổi ở tab khác. Đối chiếu receipt của mã gốc trước khi tạo đơn mới.');
+    setMessageKey('fnbDesk.changed');
   }else retain(journal?.state==='pending'?journal.intent:null);
   setBlocked(false);
- }catch{setBlocked(true);setMessage('Không đọc/lưu được yêu cầu tạo đơn an toàn. Chưa thể gửi thao tác mới.');}};
+ }catch{setBlocked(true);setMessageKey('fnbDesk.storage');}};
  useEffect(()=>{
   alive.current=true;refresh();
   const changed=(event:StorageEvent)=>{if(backend&&(event.key===null||event.key===fnbCreateJournalKey(actorId,clubId,backend)))refresh();};
@@ -35,7 +38,7 @@ export function useFnbCreateIntent(actorId:string,clubId:string,onSettled:(i:Fnb
  },[actorId,clubId,backend]);
  const execute=async(mode:'submit'|'read'|'retry'|'cancel',draft?:{operation:'order'|'comp';requestId:string;payload:FnbCreatePayload})=>{
   if(!alive.current||writing.current||blocked||!backend)return;
-  writing.current=true;setBusy(true);setMessage(null);
+  writing.current=true;setBusy(true);setMessageKey(null);
   try{return await navigator.locks.request(fnbCreateJournalKey(actorId,clubId,backend),async()=>{
    if(!alive.current)return;
    const prior=readFnbCreateJournal(localStorage,actorId,clubId,backend);
@@ -52,7 +55,7 @@ export function useFnbCreateIntent(actorId:string,clubId:string,onSettled:(i:Fnb
    const settle=()=>{
     const current=readFnbCreateJournal(localStorage,actorId,clubId,backend);
     if(current?.intent.requestId===intent.requestId)persistFnbCreateIntent(localStorage,intent,true);
-    retain(null);setMessage(null);
+    retain(null);setMessageKey(null);
    };
    const read=async()=>{
     const r=await waitForManualPlayerResponse(Promise.resolve(rpc('fnb_get_create_receipt_v1',{p_club_id:clubId,p_request_id:intent.requestId,p_expected_actor:actorId})));
@@ -63,7 +66,7 @@ export function useFnbCreateIntent(actorId:string,clubId:string,onSettled:(i:Fnb
    if(mode==='read'||mode==='retry'){
     resolved=await read();if(!alive.current)return;
     if(resolved.status==='unknown')throw new Error(unknown);
-    if(resolved.status==='not_found'&&mode==='read')throw new Error('Chưa tìm thấy receipt. Không thể kết luận chưa ghi; chỉ gửi lại cùng mã hoặc hủy an toàn, không tạo mã mới.');
+    if(resolved.status==='not_found'&&mode==='read')throw missingReceipt;
    }
    if(mode==='submit'||mode==='retry'&&resolved.status==='not_found'){
     const call=fnbCreateWrite(intent);
@@ -93,10 +96,17 @@ export function useFnbCreateIntent(actorId:string,clubId:string,onSettled:(i:Fnb
    await onSettled(intent,resolved.order,resumed);
    refresh();
    return {order:resolved.order,resumed};
-  });}catch(error){if(alive.current){const text=error instanceof Error&&error.message.startsWith('Chưa tìm thấy receipt')?error.message:unknown;setMessage(text);toast.error(text);refresh();}}
+  });}catch(error){
+   if(alive.current){
+    const key = error === missingReceipt ? 'fnbDesk.missing' : unknown;
+    setMessageKey(key);
+    toast.error(t(key));
+    refresh();
+   }
+  }
   finally{writing.current=false;if(alive.current)setBusy(false);}
  };
- return {pending,blocked,busy,message,readOnlyRecovery,
+ return {pending,blocked,busy,message:messageKey ? t(messageKey) : null,readOnlyRecovery,
   submit:(operation:'order'|'comp',requestId:string,payload:FnbCreatePayload)=>execute('submit',{operation,requestId,payload}),
   recover:()=>execute('read'),retry:()=>execute('retry'),cancel:()=>execute('cancel')};
 }

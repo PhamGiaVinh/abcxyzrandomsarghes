@@ -46,7 +46,7 @@ function FnbServeInner() {
     return <div className="container mx-auto max-w-2xl px-4 py-6 space-y-3"><Skeleton className="h-8 w-48" /><Skeleton className="h-64 w-full" /></div>;
   }
   if (!isOperator) {
-    return <div className="container mx-auto max-w-2xl px-4 py-6"><Card><CardContent className="py-6 text-sm text-muted-foreground">Khu vực phục vụ F&amp;B chỉ dành cho nhân viên.</CardContent></Card></div>;
+    return <div className="container mx-auto max-w-2xl px-4 py-6"><Card><CardContent className="py-6 text-sm text-muted-foreground">{t("fnbDesk.staffOnly")}</CardContent></Card></div>;
   }
   if (clubs.length === 0) {
     return <div className="container mx-auto max-w-2xl px-4 py-6"><Card><CardContent className="py-6 text-sm text-muted-foreground">{t("fnbVenue.empty")}</CardContent></Card></div>;
@@ -70,7 +70,7 @@ function FnbServeInner() {
 
       {!canServe && (
         <div className="rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning">
-          Bạn chưa có vai trò Phục vụ/Thu ngân — không thể thu tiền (chủ CLB cấp quyền ở Quản trị → Nhân sự).
+          {t("fnbDesk.noPay")}
         </div>
       )}
 
@@ -83,7 +83,7 @@ function FnbServeInner() {
             toast.error(mapFnbError(error ?? (outcome.kind === "rejected" ? outcome.code : "FNB_MUTATION_UNKNOWN")));
             return;
           }
-          toast.success(outcome.idempotent ? "Đơn đã thu trước đó." : "Đã thu tiền — đơn xuống bếp.");
+          toast.success(outcome.idempotent ? t("fnbDesk.alreadyPaid") : t("fnbDesk.paid"));
         } catch {
           toast.error(mapFnbError("FNB_MUTATION_UNKNOWN"));
         } finally {
