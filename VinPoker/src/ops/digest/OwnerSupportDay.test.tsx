@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import OwnerSupportDay from "./OwnerSupportDay";
+import { FoodOriginCheck } from "./OwnerSupportDayFoodSales";
 import { ownerDailyDigestV2Fixture } from "./ownerDailyDigestFixtures";
 import { parseOwnerDailyDigestArtifact } from "./ownerDailyDigestReadAdapter";
 const rpc = vi.hoisted(() => vi.fn());
@@ -983,6 +984,23 @@ it.each(["ok","wrongArtifact","swapped","missing","duplicate","refund","badNet",
     }
   });
 
+it.each(["empty","gift","cancel","prior"])("day gift receipts · %s",mode=>{
+  const artifact=crypto.randomUUID(), order=crypto.randomUUID(), line=crypto.randomUUID();
+  const sale=mode!=="prior", cancel=mode==="cancel"||mode==="prior", returned=cancel?3000:0;
+  const net=mode==="empty"?0:(sale?7000:0)-returned;
+  const costs={artifact,net:0,compNet:net,rows:mode==="empty"?[]:[
+    {id:order,comp:true,sale,cancel,cost:7000,returned,lines:[line]}]};
+  const support={artifact,net,belowNet:0,rows:mode==="empty"?[]:[{id:order,kind:"comp",price:0,net}]};
+  render(<FoodOriginCheck artifact={artifact} ledger={[]} costs={costs} support={support}
+    value={undefined} assisted={undefined} margins={undefined} />);
+  const scope=within(screen.getByRole("region",{name:"Món tặng và đơn bán dưới giá vốn"}));
+  scope.getByText("Đơn tặng "+support.rows.length+" · Đơn bán dưới giá vốn 0");
+  if(mode==="empty"){expect(scope.queryByText(/giá bán ban đầu/)).toBeNull();return;}
+  scope.getByText(!sale?"Hủy đơn tặng kỳ trước":cancel?"Tặng và hủy trong ngày":"Tặng trong ngày");
+  scope.getByText("Dòng hàng · "+line);
+  scope.getByText("Giá bán 0 ₫ · Giá vốn trong ngày "+net.toLocaleString("vi-VN")+" ₫");
+});
+
 it.each(["legacy","same-day","full-return","below","exact","prior","wrong-total","wrong-artifact","duplicate","omit","extra","wrong-price","wrong-sign","unequal-reversal"])(
   "food support costs · %s",async mode=>{
     const counter=crypto.randomUUID(),gift=crypto.randomUUID(),artifact=digest.digestId;
@@ -1016,10 +1034,21 @@ it.each(["legacy","same-day","full-return","below","exact","prior","wrong-total"
       scope.getByText("Giá vốn món tặng và đơn bán dưới giá vốn · "+support.net.toLocaleString("vi-VN")+" ₫");
       scope.getByText(/Chỉ tính ở cấp ngày, không phân bổ vào giải/);
       scope.getByText("Đơn bán dưới giá vốn · "+support.belowNet.toLocaleString("vi-VN")+" ₫");
+      const detail=within(scope.getByRole("region",{name:"Món tặng và đơn bán dưới giá vốn",hidden:true}));
+      detail.getByText("Đơn tặng 1 · Đơn bán dưới giá vốn "+(mode==="exact"?0:1));
+      detail.getByText("Dòng hàng · "+costs.rows[1].lines[0]);
+      if(mode!=="exact"){
+        const receipt=within(detail.getByText("Bán dưới giá vốn · "+counter).closest("li")!);
+        receipt.getByText("Dòng hàng · "+costs.rows[0].lines[0]);
+        receipt.getByText(prior?"Hủy đơn thu kỳ trước":cancel?"Thu và hủy trong ngày":"Thu trong ngày");
+        receipt.getByText("Giá vốn ban đầu 8.000 ₫ · Hoàn trong ngày "+returned.toLocaleString("vi-VN")+" ₫");
+        expect(receipt.queryByText("Dòng hàng · "+costs.rows[1].lines[0])).toBeNull();
+      }else expect(detail.queryByText("Dòng hàng · "+costs.rows[0].lines[0])).toBeNull();
       if(mode!=="exact")scope.getByText("Bán dưới giá vốn · "+counter);
       else expect(scope.queryByText("Bán dưới giá vốn · "+counter)).toBeNull();
     }else{
       scope.getByText(/Chưa khớp chi phí món tặng và đơn bán dưới giá vốn/);
+      expect(scope.queryByText(/Đơn tặng \d+ · Đơn bán dưới giá vốn/)).toBeNull();
       expect(scope.queryByText(/Giá vốn món tặng và đơn bán dưới giá vốn ·/)).toBeNull();
     }
   });

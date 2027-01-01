@@ -111,7 +111,7 @@ function FoodSupport({raw,costs,sales}:{raw:unknown;costs:z.infer<typeof foodCos
   if(raw===undefined)return null;
   const summary=foodSupport.safeParse(raw).data;
   const orders=new Map(summary?.rows.map(x=>[x.id,x]));
-  const ids=new Set(costs.rows.map(x=>x.id));
+  const receipts=new Map(costs.rows.map(x=>[x.id,x]));
   const verified=summary && summary.artifact===costs.artifact && orders.size===summary.rows.length &&
     costs.rows.every(x=>{
       const line=sales.get(x.id), item=orders.get(x.id);
@@ -121,22 +121,34 @@ function FoodSupport({raw,costs,sales}:{raw:unknown;costs:z.infer<typeof foodCos
       if(!x.comp && price>=x.cost)return !item;
       return item && item.kind===(x.comp?"comp":"below") && item.price===price &&
         item.net===(x.sale?x.cost:0)-x.returned;
-    }) && summary.rows.every(x=>ids.has(x.id)) &&
+    }) && summary.rows.every(x=>receipts.has(x.id)) &&
     summary.rows.reduce((n,x)=>n+BigInt(x.net),BigInt(0))===BigInt(summary.net) &&
     BigInt(summary.net)-BigInt(summary.belowNet)===BigInt(costs.compNet!);
   if(!verified)return <p>Chưa khớp chi phí món tặng và đơn bán dưới giá vốn.</p>;
   const money=(value:number)=>value.toLocaleString("vi-VN")+" ₫";
+  const gifts=summary.rows.filter(row=>row.kind==="comp").length;
   return <section aria-label="Món tặng và đơn bán dưới giá vốn" className="space-y-1 border-t border-white/10 py-2">
     <p className="font-semibold">Giá vốn món tặng và đơn bán dưới giá vốn · {money(summary.net)}</p>
     <p>Đơn bán dưới giá vốn · {money(summary.belowNet)}</p>
+    <p>Đơn tặng {gifts} · Đơn bán dưới giá vốn {summary.rows.length-gifts}</p>
+    <p className="text-xs text-white/75">Mỗi đơn chỉ tính một lần trong ngày, kể cả khi vừa thu vừa hủy.</p>
     <p>Chỉ tính ở cấp ngày, không phân bổ vào giải. Các khoản này đã nằm trong giá vốn toàn CLB.</p>
     {summary.rows.length>0 && <details>
       <summary className="cursor-pointer py-2">Xem {summary.rows.length} đơn và giá bán ban đầu</summary>
       <ul className="max-h-80 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
-        {summary.rows.map(x=><li key={x.id} className="py-2">
+        {summary.rows.map(x=>{
+          const receipt=receipts.get(x.id)!;
+          const activity=receipt.comp
+            ? !receipt.sale?"Hủy đơn tặng kỳ trước":receipt.cancel?"Tặng và hủy trong ngày":"Tặng trong ngày"
+            : !receipt.sale?"Hủy đơn thu kỳ trước":receipt.cancel?"Thu và hủy trong ngày":"Thu trong ngày";
+          return <li key={x.id} className="space-y-1 py-2">
           <p>{x.kind==="comp"?"Tặng":"Bán dưới giá vốn"} · {x.id}</p>
+          <p>{activity}</p>
           <p>Giá bán {money(x.price)} · Giá vốn trong ngày {money(x.net)}</p>
-        </li>)}
+          <p>Giá vốn ban đầu {money(receipt.cost!)} · Hoàn trong ngày {money(receipt.returned!)}</p>
+          {receipt.lines.map(line=><p className="text-xs text-white/75" key={line}>Dòng hàng · {line}</p>)}
+        </li>;
+        })}
       </ul>
     </details>}
   </section>;
