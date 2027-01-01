@@ -5324,3 +5324,11 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - --archived-off đạt trước và sau 262 migration, 67 hợp đồng RPC, 70 bảng AI bị khóa, kiểm tra hoàn tác. Hai pgdata TEST dừng và nén NTFS, khớp SHA-256. Không suy rộng sang môi trường thật.
 - 2 kiểm tra thứ tự và hash SQL, 586 Vitest, TypeScript và Deno --no-run đạt. Vite chỉ build OwnerSupportDay và CSS trong bộ nhớ. Chromium giả lập RPC ở 390/820/1440 px đạt sau khi khai báo import.meta.env rỗng trong trình thử.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-ba6dce7be.sha256 gồm multi03-matrix.csv, log, chỉ mục DB và ảnh. T001–T500 chưa UAT. Chưa build toàn ứng dụng tại SHA này, chưa merge, apply, deploy, bật cờ hay chạy production.
+
+## VP-AI-07 · 2e655c649f2d001da5c586f73dc3a0f99244441b · 02/01/2027 · F&B trong bản tin sáng
+
+- Chờ duyệt 20270130000106_assistant_daily_food_counts.sql và rollback tương ứng. Dừng worker nhận việc trước khi đổi hoặc hoàn tác. Không đổi người nhận, lịch, khóa phát lại hay cờ kích hoạt.
+- Số đơn thu hoặc hủy trong ngày của toàn CLB lấy từ foodSupport đã khớp sổ, giá vốn và đúng phiên bản V2. Tách đơn tặng khỏi đơn bán dưới giá vốn. Chỉ gửi số lượng của hai nhóm, không gán cho AI hoặc giải. Thiếu nguồn thì bỏ dòng, giữ báo cáo cũ. Chi tiết chi phí theo ngày nằm trên web.
+- Deno ownerRuntime_test.ts 1 lỗi mới trước sửa, 100/100 đạt sau sửa, localTopicSwitch.ts kiểm kiểu đạt. Hai ca thứ tự và SHA SQL đạt.
+- --archived-owner-margin với PostgreSQL 17 và PostgREST 14 cục bộ, Telegram giả lập. CLB 1 có 1 đơn tặng và 1 đơn dưới giá vốn, CLB 2 có 0 và 0. Hai worker đồng thời và thử lại chỉ gửi một lần mỗi CLB. Giữ hai biên nhận qua hoàn tác. Đạt kiểm tra phê duyệt khoản chi thuộc lương của chủ CLB, xung đột và truy vết.
+- --archived-off kiểm tra luồng gốc trước và sau 263 migration khi khóa 70 bảng AI. Cả hai DB TEST đã dừng, nén NTFS và xác minh SHA-256. D:/wt/vp-ai-deno-cache/continue-1230/evidence-2e655c649.sha256. Chưa UAT T001–T500, chưa phát hành hay kích hoạt trên production.
