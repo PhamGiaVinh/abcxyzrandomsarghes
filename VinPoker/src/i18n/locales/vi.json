@@ -2858,6 +2858,7 @@
     "error": "Chưa tải được tin cũ. Các tin hiện tại vẫn được giữ."
   },
   "threadActions": {
+    "uploadInterrupted": "Tải tệp bị gián đoạn. Tin nhắn chưa gửi.",
     "removeFile": "Bỏ tệp đính kèm",
     "retryFile": "Chưa tìm thấy tin. Nhấn gửi để dùng lại tệp đã tải lên và nội dung ban đầu, hoặc hủy lần gửi đang chờ.",
     "send": "Gửi tin nhắn",

@@ -166,6 +166,29 @@ describe('booking retry identity',()=>{
     expect(inserts()).toHaveLength(1);
     expect(sessionStorage.length).toBe(0);
   });
+  it('unlocks a stalled private upload without publishing its late result',async()=>{
+    Object.assign(FEATURES,{bookingPrivateUploads:true});
+    const mounted=render(<BookingChat/>);
+    await screen.findByPlaceholderText('bookingChat.typeMsg');
+    let finish!:(result:{error:null})=>void;
+    h.upload.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}));
+    const input=mounted.container.querySelector('input[type=file]')!;
+    const control=screen.getByLabelText('bookingChat.photoTip');
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(input,{target:{files:[new File(['TEST'],'test.png',{type:'image/png'})]}});
+
+      await act(async()=>{await vi.waitFor(()=>expect(h.upload).toHaveBeenCalledOnce());});
+      expect(control).toBeDisabled();
+      await act(async()=>{await vi.advanceTimersByTimeAsync(90001);});
+      expect(control).toBeEnabled();
+      await act(async()=>finish({error:null}));
+      expect(h.write.mock.calls.filter(([,op])=>op==='insert')).toHaveLength(0);
+      expect(h.upload).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('checks the exact receipt after remount, rejecting a different actor',async()=>{
     const view=render(<BookingChat/>);await submit();view.unmount();
     const retry=render(<BookingChat/>);

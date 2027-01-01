@@ -619,6 +619,29 @@ it('observes the incoming timestamp even when another device has already replied
   expect(payload.content).toBe(`private-chat:v1:${h.upload.mock.calls[0][0]}`);
   expect(payload.content).not.toContain('http');
  });
+  it('unlocks a stalled private upload without publishing its late result',async()=>{
+
+    const mounted=render(<MemoryRouter><DirectChat/></MemoryRouter>);
+    await screen.findByText('PRIVATE OLD MESSAGE');
+    let finish!:(result:{error:null})=>void;
+    h.upload.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}));
+    const input=mounted.container.querySelector('input[type=file]')!;
+    const control=screen.getByTitle('directChat.sendImg');
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(input,{target:{files:[new File(['TEST'],'test.png',{type:'image/png'})]}});
+
+      await act(async()=>{await vi.waitFor(()=>expect(h.upload).toHaveBeenCalledOnce());});
+      expect(control).toBeDisabled();
+      await act(async()=>{await vi.advanceTimersByTimeAsync(90001);});
+      expect(control).toBeEnabled();
+      await act(async()=>finish({error:null}));
+      expect(h.write.mock.calls.filter(([,op])=>op==='insert')).toHaveLength(0);
+      expect(h.upload).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
  it('serializes same-tick image picks and blocks a simultaneous text send',async()=>{
   const pending=deferred();h.upload.mockReturnValue(pending.promise);
   const mounted=render(<MemoryRouter><DirectChat/></MemoryRouter>);await screen.findByText('PRIVATE OLD MESSAGE');

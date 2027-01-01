@@ -20,7 +20,7 @@ import { toast } from "sonner";
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import {directTextHash,readDirectTextIntent,retainDirectTextIntent,settleDirectTextIntent,matchDirectTextReceipt,type DirectTextIntent} from '@/lib/directTextIntent';
 import {waitForManualPlayerResponse} from '@/lib/floorManualPlayerIntent';
-import {CHAT_ATTACHMENT_BUCKET,privateChatAttachmentReference} from '@/lib/chatAttachment';
+import {waitForChatUpload, CHAT_ATTACHMENT_BUCKET,privateChatAttachmentReference} from '@/lib/chatAttachment';
 import {PrivateChatAttachment} from '@/components/groups/PrivateChatAttachment';
 
 const PAGE = 60;
@@ -567,10 +567,15 @@ const DirectChatScope = () => {
       const suffix=file.name.split('.').pop()?.toLowerCase()??'';
       const ext=/^[a-z0-9]{1,12}$/.test(suffix)?suffix:'jpg';
       const path = `${user.id}/dm/${chatId}/${crypto.randomUUID()}.${ext}`;
-      const { error: upErr } = await supabase.storage.from(CHAT_ATTACHMENT_BUCKET).upload(path, file, {
+      const uploaded = await waitForChatUpload(supabase.storage.from(CHAT_ATTACHMENT_BUCKET).upload(path, file, {
         cacheControl: "3600", upsert: false, contentType: file.type,
-      });
+      }));
       if(!current.current)return;
+      if (!uploaded) {
+        toast.error(t("threadActions.uploadInterrupted"));
+        return;
+      }
+      const { error: upErr } = uploaded;
       if (upErr) throw upErr;
       const content=privateChatAttachmentReference(path);
       const intent:DirectTextIntent={version:1,actorId:user.id,chatId,messageId:crypto.randomUUID(),contentHash:await directTextHash(content),kind:'image',attachment:content,...(reply.id ? {replyTo:reply.id} : {})};

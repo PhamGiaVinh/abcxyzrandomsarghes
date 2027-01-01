@@ -24,7 +24,7 @@ import { toast } from "sonner";
 import { GroupMembersDialog } from "@/components/groups/GroupMembersDialog";
 import { InviteLinkDialog } from "@/components/groups/InviteLinkDialog";
 import { PrivateChatAttachment } from "@/components/groups/PrivateChatAttachment";
-import {CHAT_ATTACHMENT_BUCKET,privateChatAttachmentReference} from '@/lib/chatAttachment';
+import {waitForChatUpload, CHAT_ATTACHMENT_BUCKET,privateChatAttachmentReference} from '@/lib/chatAttachment';
 import { waitForManualPlayerResponse } from "@/lib/floorManualPlayerIntent";
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 
@@ -749,12 +749,17 @@ const GroupChatScope = () => {
       const isImg = pendingFile.type.startsWith("image/");
       const ext = pendingFile.name.split(".").pop() ?? "bin";
       const path = `${user.id}/groups/${groupId}/${crypto.randomUUID()}.${ext}`;
-      const { error: upErr } = await supabase.storage.from(CHAT_ATTACHMENT_BUCKET).upload(path, pendingFile, {
+      const uploaded = await waitForChatUpload(supabase.storage.from(CHAT_ATTACHMENT_BUCKET).upload(path, pendingFile, {
         cacheControl: "3600",
         contentType: pendingFile.type,
         upsert: false,
-      });
+      }));
       if(!current.current)return;
+      if (!uploaded) {
+        toast.error(t("threadActions.uploadInterrupted"));
+        return;
+      }
+      const { error: upErr } = uploaded;
       if (upErr) {
         setSending(false);
         toast.error(t("groupChat.chat.uploadFail", { msg: upErr.message }));

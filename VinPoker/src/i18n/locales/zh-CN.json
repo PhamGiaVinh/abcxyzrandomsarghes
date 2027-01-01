@@ -2797,6 +2797,7 @@
     "error": "无法加载更早的消息。现有消息已保留。"
   },
   "threadActions": {
+    "uploadInterrupted": "上传中断，消息未发送。",
     "removeFile": "移除附件",
     "retryFile": "未找到消息。保留原文并点发送即可复用已上传的文件，也可以取消待发送的消息。",
     "send": "发送消息",
