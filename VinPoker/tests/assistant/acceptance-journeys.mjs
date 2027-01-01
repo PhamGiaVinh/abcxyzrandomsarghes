@@ -51,6 +51,11 @@ export function traceJourneys(files, matrix, days) {
     "Biên nhận dài · chỉ xe, không có phòng"+transport);
   compact(["T237","T238"],
     "compact Telegram receipt 16 rides, 15 confirmed, 1 sold out, 1200000 VND, both retries after restart unchanged");
+  const pages=suite("pages05-pg-20270101210943.log","a2e353007",
+    "Tra lại xe qua nhiều trang và dừng khi gỡ liên kết"+transport);
+  pages(["T237","T238"],
+    "two protected pages for 16 orders, unlink after page one stops order nine, inventory unchanged",
+    "compact Telegram receipt 16 rides, 15 confirmed, 1 sold out, 1200000 VND, both retries after restart unchanged");
   const meal=suite("service04-pg-20270101171034.log","77c7e4fa8","Hành trình 2"+transport);
   meal(["T182"],"receipt partial vi en zh-CN ja ko th");
   meal(["T184"],"receipt waiting vi en zh-CN ja ko th");
