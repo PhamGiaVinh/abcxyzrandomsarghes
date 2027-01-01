@@ -15,7 +15,7 @@ const bot = new Bot("fixture", {
     has_main_web_app: false,
   },
 });
-type Keyboard = { inline_keyboard: { callback_data: string }[][] };
+type Keyboard = { inline_keyboard: { callback_data: string; text?: string }[][] };
 let markup: Keyboard = { inline_keyboard: [] }, shown = "";
 const edits: string[] = [];
 const refs: string[] = [];
@@ -200,6 +200,8 @@ await send(1, {
     text: reentry ? "/reentry" : "/register",
   },
 });
+const menuTime = markup?.inline_keyboard[0][0].text?.split(" · ")[0];
+if (!menuTime?.endsWith(" GMT+07:00")) throw Error("incorrect club time in menu");
 const pick = markup?.inline_keyboard[0][0].callback_data;
 if (pick !== (reentry ? "vp_repick:" : "vp_pick:") + Deno.args[0] || markup.inline_keyboard.length !== 1) {
   throw Error("incorrect tournament list");
@@ -219,6 +221,9 @@ await send(4, {
   },
 });
 const data = markup?.inline_keyboard[0][0].callback_data;
+if (shown.split("\n")[1] !== menuTime || !shown.split("\n")[6]?.endsWith(" GMT+07:00")) {
+  throw Error("inconsistent start or expiry time");
+}
 if (reentry && !["Đăng ký lại", "Phí CLB · 100,000 VND", "Tổng · 1,100,000 VND"].every(part => shown.includes(part))) throw Error("wrong reentry price");
 if (!data?.startsWith(reentry ? "vp_reconfirm:" : "vp_confirm:")) throw Error("missing preview");
 if (!(await checkQuote(markup, shown)).startsWith("Chưa thấy đăng ký")) throw Error("premature receipt");

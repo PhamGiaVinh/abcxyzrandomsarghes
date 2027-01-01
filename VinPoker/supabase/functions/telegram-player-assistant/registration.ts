@@ -93,7 +93,23 @@ const copy = {
 };
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const amount = (v: unknown) => typeof v === "string" && /^\d{1,19}$/.test(v);
-function date(ms: number) {
+// Use the club setting from this response, never the worker or guest timezone.
+// The numeric offset distinguishes repeated wall times at a DST transition.
+export function registrationTime(ms: number, zone: unknown) {
+  if (typeof zone === "string" && zone.includes("/")) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit",
+        hourCycle: "h23", timeZoneName: "longOffset",
+      }).formatToParts(ms);
+      const d = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+      return d.year + "-" + d.month + "-" + d.day + " " +
+        d.hour + ":" + d.minute + ":" + d.second + " " + d.timeZoneName;
+    } catch (err) {
+      if (!(err instanceof RangeError)) throw err;
+    }
+  }
   return new Date(ms).toISOString().slice(0, 19).replace("T", " ") + " UTC";
 }
 
@@ -169,7 +185,7 @@ export function bindRegistration(
     if (
       !q || typeof q.id !== "string" || !uuid.test(q.id) ||
       typeof q.name !== "string" || !q.name.trim() || q.name.length > 200 ||
-      !Number.isFinite(q.start) || typeof q.expires !== "string" ||
+      !Number.isFinite(q.start) || !Number.isFinite(new Date(q.start * 1000).getTime()) || typeof q.expires !== "string" ||
       !(Date.parse(q.expires) > now()) ||
       ![q.buyIn, q.rake, q.fee, q.total].every(amount) ||
       BigInt(q.total) <= 0n ||
@@ -180,12 +196,12 @@ export function bindRegistration(
     const money = (v: string) => BigInt(v).toLocaleString("en-US") + " VND";
     const text = [
       c[0] + " · " + q.name.replace(/[\r\n]/g, " "),
-      date(q.start * 1000),
+      registrationTime(q.start * 1000, q.zone),
       "Buy-in · " + money(q.buyIn),
       c[1] + " · " + money(q.rake),
       c[2] + " · " + money(q.fee),
       c[3] + " · " + money(q.total),
-      c[4] + " · " + date(Date.parse(q.expires)),
+      c[4] + " · " + registrationTime(Date.parse(q.expires), q.zone),
       c[6],
     ].join("\n");
     const data = await confirmationData(q.id, text);
@@ -228,7 +244,7 @@ export function bindRegistration(
         !Array.isArray(choices) || !choices.length || choices.length > 8 ||
         choices.some((t) =>
           !t || !uuid.test(t.id) || typeof t.name !== "string" ||
-          !Number.isFinite(t.start)
+          !Number.isFinite(t.start) || !Number.isFinite(new Date(t.start * 1000).getTime())
         )
       ) {
         await ctx.reply(c[7], { protect_content: true });
@@ -247,7 +263,7 @@ export function bindRegistration(
         reply_markup: {
           inline_keyboard: choices.map(
             (t) => [{
-              text: date(t.start * 1000) + " · " +
+              text: registrationTime(t.start * 1000, t.zone) + " · " +
                 Array.from(t.name.replace(/[\r\n]/g, " ")).slice(0, 35).join(
                   "",
                 ),

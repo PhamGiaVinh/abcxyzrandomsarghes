@@ -1,5 +1,18 @@
 import { createServerWebhook } from "./serverWebhook.ts";
 import { Bot } from "grammy";
+import { registrationTime } from "./registration.ts";
+
+Deno.test("registration clock distinguishes repeated local times and falls back to explicit UTC", () => {
+  const first = Date.parse("2026-11-01T05:30:00Z");
+  const later = first + 3600000;
+  if (registrationTime(first, "America/New_York") !== "2026-11-01 01:30:00 GMT-04:00" ||
+    registrationTime(later, "America/New_York") !== "2026-11-01 01:30:00 GMT-05:00" ||
+    registrationTime(first, "Asia/Kathmandu") !== "2026-11-01 11:15:00 GMT+05:45") throw Error("wrong offset");
+  for (const zone of [undefined, null, "", "Invalid/Club", "UTC"]) {
+    if (registrationTime(first, zone) !== "2026-11-01 05:30:00 UTC") throw Error("worker timezone used");
+  }
+});
+
 for (const modeName of ["register", "reentry"] as const) {
   Deno.test(
     modeName +
@@ -94,6 +107,7 @@ for (const modeName of ["register", "reentry"] as const) {
               id,
               name: "Main",
               start: 1893456000,
+              zone: "America/New_York",
               expires: "2030-01-01T01:00:00Z",
               total: mode === "waiver" ? "1000000" : "1100000",
               buyIn: "1000000",
@@ -162,7 +176,9 @@ for (const modeName of ["register", "reentry"] as const) {
       await send({ message: msg });
       if (
         !seen.at(-1)?.includes(button) || !seen.at(-1)?.includes("Main") ||
-        !seen.at(-1)?.includes("protect_content")
+        !seen.at(-1)?.includes("protect_content") ||
+        !seen.at(-1)?.includes("2029-12-31 19:00:00 GMT-05:00") ||
+        !seen.at(-1)?.includes("2029-12-31 20:00:00 GMT-05:00")
       ) throw Error("preview");
       function usePreview(payload: string) {
         const offer = JSON.parse(payload);
@@ -409,7 +425,7 @@ Deno.test("selection is private and cannot confirm before a quote", async () => 
   }, (path) => {
     if (!path.endsWith("register_options")) throw Error("unexpected write");
     return Promise.resolve(
-      Response.json([{ id, name: "Main", start: 1893456000 }]),
+      Response.json([{ id, name: "Main", start: 1893456000, zone: "Asia/Ho_Chi_Minh" }]),
     );
   });
   const r = await handle(
@@ -429,7 +445,7 @@ Deno.test("selection is private and cannot confirm before a quote", async () => 
     }),
   );
   if (
-    !r.ok || !sent[0]?.includes("vp_pick:" + id) ||
+    !r.ok || !sent[0]?.includes("vp_pick:" + id) || !sent[0]?.includes("2030-01-01 07:00:00 GMT+07:00") ||
     sent[0]?.includes("vp_confirm")
   ) throw Error("menu");
 });
