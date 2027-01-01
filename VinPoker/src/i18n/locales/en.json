@@ -1,4 +1,16 @@
 {
+  "opsAccess": {
+    "open": "Open Operations",
+    "note": "Sign in with your VBacker account to return to your workspace.",
+    "login": "Sign in to VBacker",
+    "recover": "Reset your password",
+    "hint": "Enter your VBacker account email to receive a password reset link.",
+    "send": "Send reset link",
+    "sent": "If this email is registered, you’ll receive instructions to reset your password.",
+    "back": "Back to sign in",
+    "invalid": "This link is invalid or has expired. Request a new link.",
+    "checking": "Checking your session…"
+  },
   "ownerDigest": {
     "dateLabel": "Report date",
     "latest": "Latest",

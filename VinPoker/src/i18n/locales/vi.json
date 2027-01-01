@@ -1,4 +1,16 @@
 {
+  "opsAccess": {
+    "open": "Mở cổng vận hành",
+    "note": "Dùng tài khoản VBacker để đăng nhập và quay lại công việc của bạn.",
+    "login": "Đăng nhập VBacker",
+    "recover": "Đặt lại mật khẩu",
+    "hint": "Nhập email tài khoản VBacker để nhận liên kết đặt lại mật khẩu.",
+    "send": "Gửi liên kết",
+    "sent": "Nếu email này đã đăng ký, bạn sẽ nhận được hướng dẫn đặt lại mật khẩu.",
+    "back": "Về trang đăng nhập",
+    "invalid": "Liên kết không hợp lệ hoặc đã hết hạn. Hãy yêu cầu liên kết mới.",
+    "checking": "Đang xác nhận phiên đăng nhập…"
+  },
   "ownerDigest": {
     "dateLabel": "Ngày báo cáo",
     "latest": "Mới nhất",
