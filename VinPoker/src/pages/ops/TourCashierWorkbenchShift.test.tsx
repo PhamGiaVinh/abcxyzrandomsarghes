@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {persistCashPaymentIntent} from '@/lib/cashPaymentIntent';
@@ -132,6 +133,31 @@ describe("closed Cashier shift correction", () => {
     expect(mock.rpc.mock.calls.some(([name])=>name==='cashier_open_shift_v1')).toBe(false);
     mock.bootstrapFailure='';fireEvent.click(screen.getByRole('button',{name:'Làm mới'}));
     await waitFor(()=>expect(screen.queryByText('Không tải được danh sách tour hoặc ca thu ngân. Bấm Làm mới để thử lại.')).not.toBeInTheDocument());
+  });
+
+  it.each([
+    ['vi', 'Ghi nhận tiền mặt', 'Nhận tiền mặt (VND)'],
+    ['en', 'Record cash payment', 'Cash received (VND)'],
+    ['zh-CN', '记录现金收款', '实收现金 (VND)'],
+    ['ko', '현금 수납 기록', '받은 현금 (VND)'],
+    ['ja', '現金受領を記録', '現金受取額 (VND)'],
+    ['th', 'บันทึกการรับเงินสด', 'เงินสดที่รับ (VND)'],
+  ])('localizes the buy-in dialog in %s without changing the cash amount', async (language, action, label) => {
+    const previous = i18n.language;
+    try {
+      await i18n.changeLanguage(language);
+      prepareCash(async () => { throw new Error('Unexpected payment'); });
+      render(<TourCashierWorkbench />);
+      fireEvent.click(await screen.findByRole('button', { name: /TEST-CASH-PLAYER/ }));
+      const dialog = within(await screen.findByRole('dialog', { name: /TEST-CASH-PLAYER/ }));
+      expect(dialog.getByRole('button', { name: action })).toBeEnabled();
+      expect(dialog.getByLabelText(label)).toHaveValue('100000');
+      expect(dialog.getByRole('link')).toHaveAttribute('href', '/cashier?tab=members');
+      expect(mock.rpc.mock.calls.some(([name]) => name === 'resolve_cashier_cash_buyin_intent_v1')).toBe(false);
+    } finally {
+      cleanup();
+      await i18n.changeLanguage(previous);
+    }
   });
 
   it('bounds hung bootstrap reads and aborts all three owned requests',async()=>{

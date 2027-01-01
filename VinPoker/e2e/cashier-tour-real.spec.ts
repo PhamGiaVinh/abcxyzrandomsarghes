@@ -770,6 +770,7 @@ test('Cashier browser navigation and populated tour render latency',async({page}
  // Auth session and backend. These are serial staff reads, not viewer capacity.
  for(let index=0;index<12;index++){
   const navigationStarted=performance.now();
+  await page.addInitScript(()=>localStorage.setItem('vinpoker.lang','vi'));
   await page.goto('/ops/cashier/tour?club=a2000000-0000-4000-8000-000000000001');
   await expect(page.getByText('ACTIVE',{exact:true})).toBeVisible({timeout:30_000});
   const tour=page.getByRole('button',{name:/^Cashier Edge TEST Tour ·/}).first();
@@ -813,6 +814,7 @@ test("real Auth and Cashier backend render the completed seated buy-in", async (
     requestFailures.push(`${request.method()} ${request.url()} ${request.failure()?.errorText ?? "failed"}`);
   });
   await page.setViewportSize({ width: 375, height: 844 });
+  await page.addInitScript(()=>localStorage.setItem('vinpoker.lang','vi'));
   await page.goto("/ops/cashier/tour?club=a2000000-0000-4000-8000-000000000001");
 
   try {
@@ -850,6 +852,7 @@ test("real Cashier UI refunds a waiting Tour B registration while serving Tour A
   const registrationId = process.env.LOCAL_REFUND_REGISTRATION_ID!;
   const referenceCode = process.env.LOCAL_REFUND_REFERENCE_CODE!;
   await page.setViewportSize({ width: 375, height: 844 });
+  await page.addInitScript(()=>localStorage.setItem('vinpoker.lang','vi'));
   await page.goto("/ops/cashier/tour?club=a2000000-0000-4000-8000-000000000001");
   await expect(page.getByText("ACTIVE", { exact: true })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: /^Cashier Edge TEST Tour ·/ }).first().click();
@@ -1474,6 +1477,7 @@ test('current Cashier partial-cash intent HTTP, duplicate recovery and real brow
    catch{if(diagnosticActive)browserDiagnostic.captureErrors++;}finally{probing=false;}
   })();},1000);
   stopBrowserDiagnostic=()=>{diagnosticActive=false;clearInterval(probe);page.off('response',onWorklist);};
+  await page.addInitScript(()=>localStorage.setItem('vinpoker.lang','vi'));
   await page.setViewportSize({width:1280,height:900});await page.goto('/ops/cashier/tour?club='+club);
   await page.getByRole('button',{name:/^Cashier Edge TEST Tour ·/}).first().click();await page.getByRole('button',{name:/^Chờ tại quầy/}).click();
   const participant=()=>page.getByRole('button',{name:/^Cashier latency TEST 1\b/});await participant().click();

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from 'react-router-dom';
 import {parseBookingCashierTarget,type BookingCashierTarget} from '@/lib/bookingCashierTarget';
@@ -73,6 +74,7 @@ function isShiftSummary(value: unknown, shiftId: string, clubId: string): value 
 }
 
 export default function TourCashierWorkbench() {
+  const { t } = useTranslation();
   const { user, session, loading } = useOpsAuth();
   const { selectedClubId } = useOpsWorkspace();
   const [params]=useSearchParams();
@@ -87,6 +89,7 @@ export default function TourCashierWorkbench() {
 
 function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashierTarget}) {
   const client = useSupabaseClient();
+  const { t } = useTranslation();
   const { user,session,loading:authLoading } = useOpsAuth();
   const capabilities = useOpsCapabilities();
   const { selectedClubId } = useOpsWorkspace();
@@ -173,7 +176,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
   const closeDetail = useRef<HTMLButtonElement>(null);
   const activeTour = tours.find((tour) => tour.id === tourId) ?? null;
   const selectedTour = tours.find((tour) => tour.id === selected?.tournament_id) ?? null;
-  const selectedTourName = selected?.tournament_name ?? selectedTour?.name ?? "Không xác định";
+  const selectedTourName = selected?.tournament_name ?? selectedTour?.name ?? t("buyInDetail.unknown");
   const shiftId = shift?.id ?? null;
   const closedShift = closedShifts.find((item) => item.id === closedShiftId) ?? null;
   const selectedId = selected?.id ?? null;
@@ -802,72 +805,72 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
           <div className="flex justify-between p-3 text-sm"><button type="button" disabled={busy || page===0 || !worklist} onClick={() => { requestVersion.current++; setPage((value) => value-1); setSelected(null); setWorklist(null); }} className="min-h-11 rounded-lg border border-white/15 px-3 disabled:opacity-40">Trước</button>
             <span className="self-center">Trang {page+1}</span><button type="button" disabled={busy || !worklist || worklist.rows.length<50} onClick={() => { requestVersion.current++; setPage((value) => value+1); setSelected(null); setWorklist(null); }} className="min-h-11 rounded-lg border border-white/15 px-3 disabled:opacity-40">Tiếp</button></div>
         </section>
-        {selected && <aside role="dialog" aria-label={`Chi tiết buy-in ${selected.player_name}`} className="fixed inset-0 z-50 min-w-0 overflow-y-auto bg-[var(--ops-bg,#300408)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] lg:static lg:z-auto lg:rounded-2xl lg:border lg:border-white/10 lg:bg-[var(--ops-surface,#50070d)] lg:p-5">
-          <button ref={closeDetail} type="button" disabled={busy} onClick={() => { setSelected(null); scanner.current?.focus(); }} className="mb-4 flex min-h-11 items-center gap-2 text-sm text-[var(--ops-muted,#d8bfb0)]"><ArrowLeft className="h-4 w-4" /> Đóng · khách tiếp theo</button>
+        {selected && <aside role="dialog" aria-label={t("buyInDetail.dialog", { player: selected.player_name })} className="fixed inset-0 z-50 min-w-0 overflow-y-auto bg-[var(--ops-bg,#300408)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] lg:static lg:z-auto lg:rounded-2xl lg:border lg:border-white/10 lg:bg-[var(--ops-surface,#50070d)] lg:p-5">
+          <button ref={closeDetail} type="button" disabled={busy} onClick={() => { setSelected(null); scanner.current?.focus(); }} className="mb-4 flex min-h-11 items-center gap-2 text-sm text-[var(--ops-muted,#d8bfb0)]"><ArrowLeft className="h-4 w-4" /> {t("buyInDetail.close")}</button>
           <h2 className="break-words text-xl font-bold">{selected.player_name}</h2>
-          <p className="mt-1 text-sm text-amber-200">Tour của lượt này: {selectedTourName}</p>
+          <p className="mt-1 text-sm text-amber-200">{t("buyInDetail.tour", { tour: selectedTourName })}</p>
           <p className="mt-1 break-all font-mono text-xs text-[var(--ops-muted,#d8bfb0)]">{selected.reference_code}</p>
           <div className="mt-5 space-y-2 rounded-xl border border-white/10 p-4 text-sm">
-            <p className="flex justify-between gap-3"><span>Buy-in đã chốt</span><strong>{formatMoney(selected.total_pay)}</strong></p>
-            <p className="flex justify-between gap-3"><span>Đã xác minh</span><strong>{selected.legacy_detail_missing ? "Thiếu chi tiết lịch sử" : formatMoney(selected.received)}</strong></p>
-            <p className="flex justify-between gap-3 border-t border-white/10 pt-2"><span>Còn thiếu</span><strong className="text-[var(--ops-neon,#f5c570)]">{selected.status === "confirmed" ? "Không thu thêm" : formatMoney(Math.max(0,selected.total_pay-selected.received))}</strong></p>
+            <p className="flex justify-between gap-3"><span>{t("buyInDetail.total")}</span><strong>{formatMoney(selected.total_pay)}</strong></p>
+            <p className="flex justify-between gap-3"><span>{t("buyInDetail.verified")}</span><strong>{selected.legacy_detail_missing ? t("buyInDetail.missing") : formatMoney(selected.received)}</strong></p>
+            <p className="flex justify-between gap-3 border-t border-white/10 pt-2"><span>{t("buyInDetail.due")}</span><strong className="text-[var(--ops-neon,#f5c570)]">{selected.status === "confirmed" ? t("buyInDetail.noMore") : formatMoney(Math.max(0,selected.total_pay-selected.received))}</strong></p>
           </div>
           {selected.receipt_code ? <div className="mt-5 space-y-2 text-sm text-emerald-200">
-              <p>{selected.receipt_is_historical ? 'Phiếu lịch sử' : 'Đã cấp phiếu'} · bàn {selected.table_number}, ghế {selected.seat_number}. {selected.receipt_is_historical ? 'Chỉ dùng đối chiếu, không xác nhận ghế đang hoạt động.' : 'Người chơi xem phiếu trên app.'}</p>
+              <p>{t(selected.receipt_is_historical ? "buyInDetail.archive" : "buyInDetail.issued", { table: selected.table_number ?? "—", seat: selected.seat_number ?? "—" })}</p>
               <button type="button" onClick={() => setReceiptPreview({
                 tournamentName: selectedTourName, playerName: selected.player_name,
                 tableNumber: selected.table_number, seatNumber: selected.seat_number,
                 receiptCode: selected.receipt_code!, qrValue: selected.receipt_code!,
                 clubName, totalPay: selected.total_pay, confirmationCode: selected.reference_code,
-              })} className="min-h-11 rounded-lg border border-[var(--ops-line-strong,#805638)] px-4 text-sm">Xem / in lại phiếu</button>
+              })} className="min-h-11 rounded-lg border border-[var(--ops-line-strong,#805638)] px-4 text-sm">{t("buyInDetail.print")}</button>
             </div>
-            : selected.bucket === "completed" ? <p className="mt-5 text-sm text-amber-200">Đăng ký cũ đã xác nhận nhưng không tìm thấy phiếu hiện hành. Chuyển Cần xử lý; không thu thêm tiền.</p>
-            : selected.status === "confirmed" ? <p className="mt-5 text-sm text-amber-200">Đăng ký đã xác nhận nhưng không tìm thấy phiếu hiện hành. Không thu thêm tiền; báo Floor và đối soát kiểm tra.</p>
-            : selected.bucket === "needs_review" ? <p className="mt-5 text-sm text-amber-200">Đã nhận đủ tiền nhưng không xếp ghế được: {selected.cashier_seating_error ?? "cần kiểm tra"}. Không thu lại tiền; báo Floor kiểm tra.</p>
-            : selected.bucket === "waiting_seat" ? <p className="mt-5 text-sm text-amber-200">Đã đủ tiền, chưa có ghế. Không thu lại tiền; hệ thống sẽ thử xếp khi có chỗ.</p>
-              : <div className="mt-5 space-y-3"><label className="block text-sm">Nhận tiền mặt (VND)
+            : selected.bucket === "completed" ? <p className="mt-5 text-sm text-amber-200">{t("buyInDetail.old")}</p>
+            : selected.status === "confirmed" ? <p className="mt-5 text-sm text-amber-200">{t("buyInDetail.noTicket")}</p>
+            : selected.bucket === "needs_review" ? <p className="mt-5 text-sm text-amber-200">{t("buyInDetail.review", { reason: selected.cashier_seating_error ?? t("buyInDetail.check") })}</p>
+            : selected.bucket === "waiting_seat" ? <p className="mt-5 text-sm text-amber-200">{t("buyInDetail.waiting")}</p>
+              : <div className="mt-5 space-y-3"><label className="block text-sm">{t("buyInDetail.cashInput")}
                 <input ref={cashInput} inputMode="numeric" disabled={busy||!!currentCashJournal?.pending} value={cashAmount} onChange={(event) => { setCashAmount(event.target.value); }}
                   className="mt-1 min-h-12 w-full rounded-xl border border-white/15 bg-[var(--ops-bg,#300408)] p-3 text-lg text-white" /></label>
                 <button type="button" disabled={!shift || busy || !cashReady || !currentCashJournal || !!currentCashJournal.pending || !!currentCashJournal.error || selected.legacy_detail_missing || !OPS_TOUR_CASHIER_ENABLED || !worklist?.enabled} onClick={recordCash}
-                  className="min-h-12 w-full rounded-xl bg-[var(--ops-neon,#f5c570)] px-4 font-bold text-[var(--ops-neon-ink,#291206)] disabled:opacity-40">{busy ? "Đang ghi nhận…" : "Ghi nhận tiền mặt"}</button>
-                {!shift && <p className="text-xs text-amber-200">Mở ca chung trước khi nhận tiền mặt.</p>}
-                {selected.legacy_detail_missing && <p className="text-xs text-amber-200">Đăng ký cũ chưa có giá server đã chốt. Không thu qua quầy mới; đối soát hoặc tạo lại đăng ký hợp lệ sau khi xử lý bản cũ.</p>}
+                  className="min-h-12 w-full rounded-xl bg-[var(--ops-neon,#f5c570)] px-4 font-bold text-[var(--ops-neon-ink,#291206)] disabled:opacity-40">{busy ? t("buyInDetail.saving") : t("buyInDetail.record")}</button>
+                {!shift && <p className="text-xs text-amber-200">{t("buyInDetail.shift")}</p>}
+                {selected.legacy_detail_missing && <p className="text-xs text-amber-200">{t("buyInDetail.price")}</p>}
               </div>}
-          <p className="mt-5 text-xs text-[var(--ops-muted,#d8bfb0)]">Khách chưa có tài khoản cần đăng ký app trước; sau đó <a className="underline underline-offset-2" href="/cashier?tab=members">duyệt liên kết hội viên</a>. In thẻ là tùy chọn. Không dùng ảnh chuyển khoản thay xác minh SePay.</p>
+          <p className="mt-5 text-xs text-[var(--ops-muted,#d8bfb0)]">{t("buyInDetail.member")} <a className="underline underline-offset-2" href="/cashier?tab=members">{t("buyInDetail.link")}</a>{t("buyInDetail.sepay")}</p>
           {(selected.bucket === "completed" || selected.bucket === "waiting_seat" || selected.bucket === "needs_review") &&
             <div className="mt-6 space-y-3 border-t border-white/10 pt-5">
-              <h3 className="font-semibold">Hoàn tiền lượt buy-in</h3>
-              {!currentRefundRead || currentRefundRead.loading ? <p role="status" className="text-sm text-[var(--ops-muted,#d8bfb0)]">Đang kiểm tra trạng thái hoàn tiền…</p>
-                : currentRefundRead.error ? <p role="alert" className="text-sm text-rose-200">Không đọc được trạng thái hoàn tiền: {currentRefundRead.error}. Chưa thể thao tác; hãy tải lại.</p>
-                : !refund ? <><p className="text-xs text-[var(--ops-muted,#d8bfb0)]">Chỉ hoàn đúng khoản đã ghi trong sổ giao dịch. Khách ở hàng chờ, chưa có ghế/chip hoạt động, không cần Floor xác nhận.</p>
-                <label className="block text-sm">Lý do
+              <h3 className="font-semibold">{t("buyInDetail.refund")}</h3>
+              {!currentRefundRead || currentRefundRead.loading ? <p role="status" className="text-sm text-[var(--ops-muted,#d8bfb0)]">{t("buyInDetail.loading")}</p>
+                : currentRefundRead.error ? <p role="alert" className="text-sm text-rose-200">{t("buyInDetail.failed", { error: currentRefundRead.error })}</p>
+                : !refund ? <><p className="text-xs text-[var(--ops-muted,#d8bfb0)]">{t("buyInDetail.policy")}</p>
+                <label className="block text-sm">{t("buyInDetail.reason")}
                   <input value={refundReason} onChange={(event) => setRefundReason(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/15 bg-[var(--ops-bg,#300408)] p-2" /></label>
                 <button type="button" disabled={busy || refundReason.trim().length < 8}
-                  onClick={() => void mutate("cashier_request_refund_v1", { p_registration_id: selected.id, p_reason: refundReason }, () => setNotice("Đã ghi nhận yêu cầu hoàn; thu ngân kiểm tra và ghi chi thực tế."))}
-                  className="min-h-11 rounded-lg border border-amber-300/40 px-4 text-sm text-amber-200 disabled:opacity-40">Yêu cầu hoàn tiền</button>
-                {selected.legacy_detail_missing && <p className="text-xs text-amber-200">Lượt cũ có thể thiếu sổ khoản thu. Máy chủ chỉ chấp nhận nếu đối chiếu đủ tiền; nếu bị từ chối, cần đối soát riêng, không tự tính lại.</p>}</>
-                : refund.status === "paid" ? <p className="text-sm text-emerald-200">Đã ghi nhận hoàn {formatMoney(refund.amount)}.</p>
-                  : <><p className="text-sm text-emerald-200">Cần ghi nhận chi hoàn {formatMoney(refund.amount)}.</p>
-                      <div className="grid grid-cols-2 gap-2"><label className="text-xs">Tiền mặt
+                  onClick={() => void mutate("cashier_request_refund_v1", { p_registration_id: selected.id, p_reason: refundReason }, () => setNotice(t("buyInDetail.requested")))}
+                  className="min-h-11 rounded-lg border border-amber-300/40 px-4 text-sm text-amber-200 disabled:opacity-40">{t("buyInDetail.request")}</button>
+                {selected.legacy_detail_missing && <p className="text-xs text-amber-200">{t("buyInDetail.legacy")}</p>}</>
+                : refund.status === "paid" ? <p className="text-sm text-emerald-200">{t("buyInDetail.paid", { amount: formatMoney(refund.amount) })}</p>
+                  : <><p className="text-sm text-emerald-200">{t("buyInDetail.pending", { amount: formatMoney(refund.amount) })}</p>
+                      <div className="grid grid-cols-2 gap-2"><label className="text-xs">{t("buyInDetail.cash")}
                         <input inputMode="numeric" value={refundCash} onChange={(event) => setRefundCash(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/15 bg-[var(--ops-bg,#300408)] p-2 text-sm" /></label>
-                        <label className="text-xs">Chuyển khoản
+                        <label className="text-xs">{t("buyInDetail.bank")}
                           <input inputMode="numeric" value={refundBank} onChange={(event) => setRefundBank(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/15 bg-[var(--ops-bg,#300408)] p-2 text-sm" /></label></div>
-                      <label className="block text-xs">Mã giao dịch hoàn qua ngân hàng (nếu có)
+                      <label className="block text-xs">{t("buyInDetail.ref")}
                         <input value={refundBankRef} onChange={(event) => setRefundBankRef(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/15 bg-[var(--ops-bg,#300408)] p-2 text-sm" /></label>
-                      <label className="block text-xs">Bằng chứng chi hoàn
+                      <label className="block text-xs">{t("buyInDetail.evidence")}
                         <input value={refundEvidence} onChange={(event) => setRefundEvidence(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/15 bg-[var(--ops-bg,#300408)] p-2 text-sm" /></label>
                       <button type="button" disabled={busy} onClick={() => {
                         const cash = Number(refundCash || 0); const bank = Number(refundBank || 0);
                         if (!Number.isSafeInteger(cash) || !Number.isSafeInteger(bank) || cash < 0 || bank < 0 || cash + bank !== refund.amount) {
-                          setError(`Tiền mặt + chuyển khoản phải đúng ${formatMoney(refund.amount)}.`); return;
+                          setError(t("buyInDetail.mismatch", { amount: formatMoney(refund.amount) })); return;
                         }
-                        if (!window.confirm(`Bạn xác nhận đã thực chi ${formatMoney(refund.amount)} cho lượt này?`)) return;
+                        if (!window.confirm(t("buyInDetail.confirm", { amount: formatMoney(refund.amount) }))) return;
                         void mutate("cashier_complete_refund_v1", { p_refund_id: refund.id, p_cash_amount: cash,
                           p_bank_amount: bank, p_bank_reference: refundBankRef, p_evidence: refundEvidence }, () => {
-                          setNotice("Đã ghi nhận chi hoàn; lịch sử ván không bị xóa."); setSelected(null);
+                          setNotice(t("buyInDetail.done")); setSelected(null);
                         });
-                      }} className="min-h-11 w-full rounded-lg border border-rose-300/50 px-4 text-sm text-rose-100 disabled:opacity-40">Ghi nhận đã chi hoàn</button>
-                      <p className="text-xs text-[var(--ops-muted,#d8bfb0)]">Chỉ bấm sau khi thực sự đã chi tiền. Chuyển khoản hoàn là bằng chứng thu ngân khai báo, không phải xác minh SePay.</p>
+                      }} className="min-h-11 w-full rounded-lg border border-rose-300/50 px-4 text-sm text-rose-100 disabled:opacity-40">{t("buyInDetail.recordRefund")}</button>
+                      <p className="text-xs text-[var(--ops-muted,#d8bfb0)]">{t("buyInDetail.warning")}</p>
                     </>}
             </div>}
         </aside>}
