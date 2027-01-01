@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vinpoker.lang", "vi"));
+});
+
 const clubId = "10000000-0000-4000-8000-000000000001";
 const userId = "00000000-0000-4000-8000-000000000001";
 const futureExpiry = 4_102_444_800;
@@ -128,10 +132,10 @@ test("Ops Control Deck opens every authorized module without horizontal overflow
   await installMockOpsSession(page);
   await page.goto("/ops/select-module");
 
-  await expect(page.getByRole("heading", { name: "Một lối vào cho mọi công việc vận hành" })).toBeVisible();
-  await expect(page.getByText("Tài chính & Đối soát · nhân sự", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vận hành CLB" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mở Kế toán · Bảng lương", exact: true })).toBeVisible();
   await expect(page.getByText("ACCOUNTANT_PAYROLL_GUARD_NOT_LIVE", { exact: true })).toBeHidden();
-  await expect(page.getByRole("button", { name: "Mở" })).toHaveCount(12);
+  await expect(page.getByRole("button", { name: /^Mở /u })).toHaveCount(12);
   for (const viewport of [
     { width: 360, height: 800 },
     { width: 390, height: 844 },

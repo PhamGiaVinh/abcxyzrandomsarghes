@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vinpoker.lang", "vi"));
+});
+
 const clubId = "10000000-0000-4000-8000-000000000001";
 const userId = "00000000-0000-4000-8000-000000000001";
 const eventId = "20000000-0000-4000-8000-000000000001";
@@ -69,12 +73,12 @@ test("Q1 renders the real Quant workspace, embedded views, and responsive fallba
   await page.screenshot({ path: "docs/ops/evidence/quant-q1/data-health-embedded-1920x1080.png" });
 
   await page.setViewportSize({ width: 1194, height: 834 });
-  await expect(page.getByRole("heading", { name: "Một lối vào cho mọi công việc vận hành" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vận hành CLB" })).toBeVisible();
   await expect(page.getByTestId("ops-intelligence-workspace-q1")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("heading", { name: "Một lối vào cho mọi công việc vận hành" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vận hành CLB" })).toBeVisible();
   await expect(page.getByTestId("ops-intelligence-workspace-q1")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: "docs/ops/evidence/quant-q1/mobile-fallback-390x844.png" });
@@ -95,7 +99,7 @@ test("Q1 readers stay unmounted below the desktop breakpoint", async ({ page }) 
   await installMocks(page);
   await page.setViewportSize({ width: 1194, height: 834 });
   await page.goto("/ops/select-module");
-  await expect(page.getByRole("heading", { name: "Một lối vào cho mọi công việc vận hành" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vận hành CLB" })).toBeVisible();
   await expect(page.getByTestId("ops-intelligence-workspace-q1")).toHaveCount(0);
   await expect.poll(() => observedReads).toEqual([]);
   expect(errors).toEqual([]);
@@ -265,7 +269,7 @@ for (const gate of ["spaces", "non-owner", "unverified-super-admin"] as const) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/ops/select-module${gate === "spaces" ? "?view=spaces" : gate === "unverified-super-admin" ? `?club=${clubId}` : ""}`);
     if (gate === "unverified-super-admin") await expect(page.getByRole("heading", { name: "Không xác thực được CLB yêu cầu" })).toBeVisible();
-    else await expect(page.getByRole("heading", { name: gate === "spaces" ? "Chọn không gian làm việc" : "Một lối vào cho mọi công việc vận hành" })).toBeVisible();
+    else await expect(page.getByRole("heading", { name: gate === "spaces" ? "Chọn không gian làm việc" : "Vận hành CLB" })).toBeVisible();
     await expect(page.getByTestId("ops-intelligence-workspace-q1")).toHaveCount(0);
     expect(reads).toEqual([]);
   });
