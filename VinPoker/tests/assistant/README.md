@@ -4724,3 +4724,9 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Deno kiểm tra kiểu và 3 ca menu đạt. PostgreSQL 17 và PostgREST cục bộ với Telegram, bếp và thu tiền mô phỏng. Chạy run-local.mjs với --food-flow-http đạt 22 mã qua webhook và 8 mã API trên cùng đơn. Ca đầu thiếu thiết lập mất bằng chứng Floor đã được sửa trong fixture. Sổ trỏ đến log thành công 125122.
 - --service-http kiểm tra hội thoại sáu ngôn ngữ. Dùng --ticket-service-http cho vé, thanh toán một phần, đổi ghế, mất phản hồi và thu hồi liên kết vì nhánh cũ bị lệnh hội thoại che khuất. Cả hai đạt.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-bb9d50282.sha256 gồm chín tệp, SHA-256 1054977B6B99A7AD894A4EEA6A08976823D88D48094CDB7523F9DECAA7A1B619. Chưa thử kênh thật, UAT hoặc production.
+
+## VP-AI-07 · 2eed6d440 · 01/01/2027 · Trung vị thời gian
+
+- Đối chiếu sổ 500 mã tại bb9d50282. Kế thừa 40 kết quả PostgreSQL T351–T390 theo từng mã, trạng thái, tổng tiền, tồn và đơn. Không chạy lại giao dịch.
+- Đầu vào đo theo giây nguyên. Một mẫu duy nhất hoặc một phiếu với số mẫu lẻ không thể tiết kiệm lẻ nửa giây. Bản tin Telegram Owner yêu cầu đối soát nếu gặp mâu thuẫn này. Nhiều nhóm có tổng số mẫu lẻ vẫn có thể có trung vị lẻ nửa giây.
+- Deno ownerRuntime_test.ts tái hiện trước sửa, sau sửa đạt 77/77 với dữ liệu giả. D:/wt/vp-ai-deno-cache/continue-1230/evidence-2eed6d440.sha256 gồm hai log, SHA-256 D662AC3076E645E33EB01935B6F9F0FDA3A600134A643C2EDBC4D3691C986CF0. Chưa gửi Telegram thật, UAT hoặc phát hành.
