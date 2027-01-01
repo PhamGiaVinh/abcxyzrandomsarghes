@@ -408,7 +408,7 @@ function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
   clubId: string; status: "pending" | "paid" | "shipped"; emptyText: string; canPay?: boolean;
   children: (o: FnbOrder, refreshing: boolean) => React.ReactNode;
 }) {
-  const { data, isLoading, isError, isFetching, isPaused, refetch } = useFnbOrders(clubId, [status]);
+  const { data, isLoading, isError, isFetching, isPaused, awaitingPaidRefresh, refetch } = useFnbOrders(clubId, [status]);
   const { data: linkTargets } = useFnbLinkTargets(clubId);
   if (isLoading) return <Skeleton className="h-24 w-full" />;
   if (isError) return <div role="alert" className="space-y-3 rounded-lg border border-destructive/40 p-4">
@@ -457,7 +457,7 @@ function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
               </ul>
             ) : o.items.map((it) => `${it.qty}× ${it.name_snapshot}`).join(", ") || "—"}
           </div>
-          <div className="flex flex-wrap gap-2 justify-end pt-1">{children(o, isFetching || isPaused)}</div>
+          <div className="flex flex-wrap gap-2 justify-end pt-1">{children(o, isFetching || isPaused || awaitingPaidRefresh)}</div>
         </Card>
       ))}
     </div>

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
@@ -37,6 +37,7 @@ export function useFnbOrders(clubId: string | undefined, statuses: FnbOrderStatu
   const qc = useQueryClient();
   const instanceId = useRef(Math.random().toString(36).slice(2, 8)).current;
   const paidTab = statuses.length === 1 && statuses[0] === "paid";
+  const [gap, setGap] = useState<{ clubId: string; actor: string; epoch: number; reads: number }>();
   useEffect(() => {
     if (!paidTab || !actor || !clubId) return;
     const channel = supabase.channel(`fnb-counter:${clubId}:${instanceId}:${epoch}`);
@@ -55,14 +56,29 @@ export function useFnbOrders(clubId: string | undefined, statuses: FnbOrderStatu
       }, refresh);
     }
     // An order may have changed between the initial read and joining, or while disconnected.
+    let active = true;
     channel.subscribe(status => {
-      if (status === "SUBSCRIBED") refresh();
+      if (!active) return;
+      if (status === "SUBSCRIBED") {
+        refresh();
+        return;
+      }
+      // Keep the last receipt visible, but wait for a new paid list before allowing cancellation.
+      const state = qc.getQueryState(current.queryKey);
+      if (state?.data !== undefined) {
+        setGap({ clubId, actor, epoch, reads: state.dataUpdateCount });
+        if (state.fetchStatus === "fetching") void qc.cancelQueries(current);
+      }
     });
-    return () => { void supabase.removeChannel(channel); };
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
   }, [paidTab, actor, clubId, epoch, instanceId, qc]);
 
-  return useQuery({
-    queryKey: ["fnb", "orders", clubId, statuses, actor, epoch],
+  const queryKey = ["fnb", "orders", clubId, statuses, actor, epoch];
+  const query = useQuery({
+    queryKey,
     enabled: !!actor && !!clubId && statuses.length > 0,
     refetchInterval: 15000,
     queryFn: async (): Promise<FnbOrder[]> => {
@@ -85,4 +101,7 @@ export function useFnbOrders(clubId: string | undefined, statuses: FnbOrderStatu
       return list.map((o) => ({ ...o, items: byOrder[o.id] ?? [] }));
     },
   });
+  const awaitingPaidRefresh = paidTab && !!gap && gap.clubId === clubId && gap.actor === actor &&
+    gap.epoch === epoch && gap.reads === qc.getQueryState(queryKey)?.dataUpdateCount;
+  return { ...query, awaitingPaidRefresh };
 }

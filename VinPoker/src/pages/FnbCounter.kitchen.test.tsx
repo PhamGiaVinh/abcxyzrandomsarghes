@@ -27,36 +27,47 @@ vi.mock("@/components/fnb/FnbReceiptDialog", () => ({
   FnbReceiptDialog: ({ orderId }: { orderId: string }) => <div role="dialog">{orderId}</div>,
 }));
 
-it.each(["paid", "shipped", "paused", "late"])("waits for the kitchen refresh before allowing whole-order cancellation (%s)", async status => {
+it.each(["paid", "shipped", "paused", "late", "rejoin", "fallback", "closed", "inflight"])("waits for the kitchen refresh before allowing whole-order cancellation (%s)", async status => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   load.mockResolvedValue(scope(true));
   const paid = { id: "paid-order", club_id: "club", status: "paid", subtotal_vnd: 50000 };
+  let notify!: (state: string) => void;
   let update!: () => void;
   const channel = {
     on: vi.fn((_, filter, callback) => {
       if (filter.table === "fnb_orders") update = callback;
       return channel;
     }),
-    subscribe: vi.fn(),
+    subscribe: vi.fn(callback => { notify = callback; }),
   };
   db.channel.mockReturnValue(channel);
   let finish!: () => void;
   const held = new Promise(resolve => {
-    finish = () => resolve({ data: status === "paid" || status === "late" ? [paid] : [] });
+    finish = () => resolve({ data: status === "paid" || status === "late" || status === "inflight" || status === "fallback" ? [paid] : [] });
   });
   const orders = {
     select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValueOnce({ data: [paid] })
       .mockReturnValueOnce(held).mockResolvedValue({ data: [{ ...paid, status: "shipped" }] }),
   };
-  if (status === "late") orders.limit.mockResolvedValueOnce({ data: [] });
+  if (status === "late" || status === "inflight") orders.limit.mockResolvedValueOnce({ data: [] });
   const items = { select: vi.fn().mockReturnThis(), in: vi.fn().mockResolvedValue({ data: [] }) };
   db.from.mockImplementation(table => table === "fnb_orders" ? orders : items);
   const { unmount } = render(<QueryClientProvider client={client}><FnbCounter /></QueryClientProvider>);
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Đã thu" }), { button: 0 });
   const cancel = await screen.findByRole("button", { name: "Huỷ toàn bộ đơn" });
   expect(cancel).toBeEnabled();
-  if (status === "paused") {
+  if (["rejoin", "fallback", "closed"].includes(status)) {
+    await act(async () => { notify(status === "closed" ? "CLOSED" : status === "fallback" ? "TIMED_OUT" : "CHANNEL_ERROR"); });
+    await waitFor(() => expect(cancel).toBeDisabled());
+    fireEvent.click(cancel);
+    expect(db.rpc).not.toHaveBeenCalled();
+    expect(orders.limit).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      if (status === "fallback") void client.refetchQueries({ queryKey: ["fnb", "orders"] });
+      else notify("SUBSCRIBED");
+    });
+  } else if (status === "paused") {
     try {
       onlineManager.setOnline(false);
       await act(async () => { update(); });
@@ -74,6 +85,12 @@ it.each(["paid", "shipped", "paused", "late"])("waits for the kitchen refresh be
   await waitFor(() => expect(cancel).toBeDisabled());
   fireEvent.click(cancel);
   expect(db.rpc).not.toHaveBeenCalled();
+  if (status === "inflight") {
+    await act(async () => { notify("CHANNEL_ERROR"); });
+    await act(async () => { finish(); });
+    expect(cancel).toBeDisabled();
+    await act(async () => { notify("SUBSCRIBED"); });
+  }
   if (status === "late") {
     await act(async () => { update(); });
     expect(await screen.findByText("Chưa có đơn đã thu.")).toBeVisible();
@@ -82,7 +99,7 @@ it.each(["paid", "shipped", "paused", "late"])("waits for the kitchen refresh be
   if (status === "late") {
     expect(screen.queryByRole("button", { name: "Huỷ toàn bộ đơn" })).toBeNull();
   }
-  if (status === "paid") {
+  if (status === "paid" || status === "fallback") {
     await waitFor(() => expect(cancel).toBeEnabled());
   } else {
     expect(await screen.findByText("Chưa có đơn đã thu.")).toBeVisible();
