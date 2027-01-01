@@ -196,6 +196,23 @@
     "seats": "有 {{count}} 条座位记录待核实。请联系现场主管或选择桌台或散客。",
     "tables": "有 {{count}} 个桌台场次待核实。关联前请联系现场主管。"
   },
+  "fnbKitchen": {
+    "display": "厨房屏幕",
+    "login": "登录查看订单",
+    "title": "厨房 · 已付款订单",
+    "loading": "加载中…",
+    "unassigned": "你尚未被分配到任何俱乐部的餐饮部门。",
+    "error": "无法确认订单状态。请重新加载订单后再标记完成。",
+    "retry": "重新加载订单",
+    "empty": "暂无订单",
+    "emptyHint": "柜台收款后，订单会自动显示。",
+    "walkIn": "散客",
+    "seat": "{{seat}} 号座",
+    "cancelled": "已取消",
+    "check": "需核对",
+    "done": "完成",
+    "allDone": "全部完成"
+  },
   "fnbVenue": {
     "club": "俱乐部",
     "choose": "选择俱乐部",

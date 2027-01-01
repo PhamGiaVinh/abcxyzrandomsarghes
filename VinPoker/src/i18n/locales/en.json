@@ -196,6 +196,23 @@
     "seats": "Unverified seat records · {{count}}. Check with Floor or select a table or walk-in.",
     "tables": "Unverified table sessions · {{count}}. Check with Floor before linking."
   },
+  "fnbKitchen": {
+    "display": "Kitchen display",
+    "login": "Sign in to view orders",
+    "title": "Kitchen · Paid orders",
+    "loading": "Loading…",
+    "unassigned": "You have no F&B club assignment.",
+    "error": "Order status could not be verified. Reload orders before marking them done.",
+    "retry": "Retry orders",
+    "empty": "No orders yet",
+    "emptyHint": "Orders appear automatically after payment at the counter.",
+    "walkIn": "Walk-in",
+    "seat": "Seat {{seat}}",
+    "cancelled": "Cancelled",
+    "check": "Check status",
+    "done": "Done",
+    "allDone": "All done"
+  },
   "fnbVenue": {
     "club": "Club",
     "choose": "Select a club",

@@ -196,6 +196,23 @@
     "seats": "Không xác định duy nhất bàn/ghế của {{count}} hàng người chơi. Hãy xác minh tại Floor hoặc chọn bàn hay khách lẻ.",
     "tables": "Có {{count}} bàn chưa xác minh được phiên hoạt động. Hãy kiểm tra tại Floor trước khi gắn đơn vào các bàn này."
   },
+  "fnbKitchen": {
+    "display": "Màn hình bếp",
+    "login": "Đăng nhập để xem đơn",
+    "title": "Bếp · Đơn đã thu",
+    "loading": "Đang tải…",
+    "unassigned": "Bạn chưa được gán vào câu lạc bộ F&B nào.",
+    "error": "Không tải được danh sách đơn bếp. Chưa thể xác minh trạng thái đơn; hãy tải lại trước khi đánh dấu hoàn tất.",
+    "retry": "Thử tải lại đơn",
+    "empty": "Chưa có đơn nào",
+    "emptyHint": "Đơn sẽ tự hiện khi quầy thu tiền.",
+    "walkIn": "Khách lẻ",
+    "seat": "Ghế {{seat}}",
+    "cancelled": "Đã hủy",
+    "check": "Cần đối chiếu",
+    "done": "Xong",
+    "allDone": "Tất cả xong"
+  },
   "fnbVenue": {
     "club": "Câu lạc bộ",
     "choose": "Chọn câu lạc bộ",
