@@ -179,49 +179,7 @@ export default function Work({ club, day, revision, ids, verified, pinned, onDen
                 Thêm mẫu trước khi dùng AI
               </button>
             )}
-            {report.cases.map((c) => (
-              <div key={c.id} className="break-words rounded-lg bg-white/5 p-3">
-                <p>{verified?.[c.id] ? "AI · Tin "+verified[c.id] : "Nhân viên"} · {c.id} · {c.locale}</p>
-                {c.previous && <p className="break-all">Tiếp nối phiếu {c.previous} · Chỉ trừ thời gian xử lý và sửa lại.</p>}
-                {c.kind
-                  ? (
-                    <>
-                      <p>
-                        {kinds[c.kind]} · {levels[c.complexity! - 1]} · Xử lý
-                        {" "}
-                        {c.handling} giây · Sửa lại {c.rework} giây
-                      </p>
-                      {c.samples
-                        ? (
-                          <details>
-                            <summary>
-                              {c.previous ? "Mẫu tham khảo · " : ""}Trung vị {c.median} giây · {c.n} mẫu · Chênh lệch
-                              {" "}
-                              {c.saved} giây
-                            </summary>
-                            {c.samples.map(id => {
-                              const sample = report.sampleEvidence?.[id];
-                              return <div key={id} className="py-1">
-                                {sample && <p>{sample.day} · {sample.seconds} giây</p>}
-                                <p>{id}</p>
-                              </div>;
-                            })}
-                          </details>
-                        )
-                        : <p>Thiếu mẫu phù hợp</p>}
-                    </>
-                  )
-                  : frozen ? <p>Chưa có số đo khi lập bản tin</p> : (
-                    <button
-                      type="button"
-                      className={button}
-                      onClick={() => setEditor(c.id)}
-                    >
-                      Nhập thời gian thực làm
-                    </button>
-                  )}
-              </div>
-            ))}
+            <WorkCases report={report} verified={verified} missing="Chưa có số đo khi lập bản tin" onEdit={frozen ? undefined : setEditor} />
           </>
         )}
         {editor && (
@@ -308,4 +266,54 @@ export default function Work({ club, day, revision, ids, verified, pinned, onDen
       </fieldset>
     </details>
   );
+}
+
+export function WorkCases({report,verified,missing,onEdit}:{
+  report:z.infer<typeof schema>; verified?:Props["verified"]; missing:string; onEdit?:(id:string)=>void;
+}) {
+  return <>
+  {report.cases.map((c) => (
+    <div key={c.id} className="[overflow-wrap:anywhere] rounded-lg bg-white/5 p-3">
+      <p>{verified?.[c.id] ? "AI · Tin "+verified[c.id] : "Nhân viên"} · {c.id} · {c.locale}</p>
+      {c.previous && <p className="break-all">Tiếp nối phiếu {c.previous} · Chỉ trừ thời gian xử lý và sửa lại.</p>}
+      {c.kind
+        ? (
+          <>
+            <p>
+              {kinds[c.kind]} · {levels[c.complexity! - 1]} · Xử lý
+              {" "}
+              {c.handling} giây · Sửa lại {c.rework} giây
+            </p>
+            {c.samples
+              ? (
+                <details>
+                  <summary>
+                    {c.previous ? "Mẫu tham khảo · " : ""}Trung vị {c.median} giây · {c.n} mẫu · Chênh lệch
+                    {" "}
+                    {c.saved} giây
+                  </summary>
+                  {c.samples.map(id => {
+                    const sample = report.sampleEvidence?.[id];
+                    return <div key={id} className="py-1">
+                      {sample && <p>{sample.day} · {sample.seconds} giây</p>}
+                      <p>{id}</p>
+                    </div>;
+                  })}
+                </details>
+              )
+              : <p>Thiếu mẫu phù hợp</p>}
+          </>
+        )
+        : !onEdit ? <p>{missing}</p> : (
+          <button
+            type="button"
+            className={button}
+            onClick={() => onEdit(c.id)}
+          >
+            Nhập thời gian thực làm
+          </button>
+        )}
+    </div>
+  ))}
+  </>;
 }

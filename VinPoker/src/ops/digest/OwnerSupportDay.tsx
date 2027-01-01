@@ -886,6 +886,14 @@ function workIds(report:z.infer<typeof schema>) {
     ...Object.keys(report.verifiedCases ?? {})];
 }
 
+function periodWorkSource(data:unknown, club:string, day:string, revision:number) {
+  const value = schema.parse(data);
+  if (value.day !== day || value.revision !== revision || !value.verifiedCases ||
+    !validFollowup(value) || !matchesCrmSource(club,value) ||
+    !validClubDay(day,value.timezone,value.start,value.endExclusive,value.generatedAt)) throw Error();
+  return { ids:workIds(value), verified:value.verifiedCases };
+}
+
 function Morning({club,report,onDenied,sourceGroup}:{sourceGroup?:SupportGroup;club:string;report:z.infer<typeof schema>;onDenied:()=>void}) {
   const [effort,setEffort]=useState<ReturnType<typeof verifyWork>|"loading"|"missing"|"failed"|null>(null);
   const ids=workIds(report);
@@ -1333,7 +1341,7 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
             : <p>Bản báo cáo này chưa có dữ liệu bot.</p>}
         </>
       )}
-      {!busy && <OwnerSupportDayPeriod onDenied={onDenied} club={club} day={day} />}
+      {!busy && <OwnerSupportDayPeriod workSource={periodWorkSource} onDenied={onDenied} club={club} day={day} />}
     </>
   );
 }

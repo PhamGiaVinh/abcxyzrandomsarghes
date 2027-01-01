@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { z } from "zod";
-import { effortLabel, shift } from "./ownerWorkEvidence";
+import { WorkCases } from "./OwnerSupportDayWork";
+import { effortLabel, shift, verifyWork } from "./ownerWorkEvidence";
 import { names, usd } from "./OwnerSupportDaySnapshotCosts";
 
 const labels = {
@@ -96,7 +97,15 @@ function PeriodOrders({report}:{report:z.infer<typeof schema>}) {
   </section>;
 }
 
-function PeriodEffort({report}:{report:z.infer<typeof schema>}) {
+type WorkSource = (data:unknown, club:string, day:string, revision:number) =>
+  {ids:string[]; verified:Record<string,string>};
+type WorkOptions = {workSource?:WorkSource; onDenied?:()=>void};
+type WorkDay = z.infer<typeof effortSchema>["days"][number];
+
+function PeriodEffort({report,workSource,onDenied}:{report:z.infer<typeof schema>} & WorkOptions) {
+  const [detail,setDetail]=useState<{day:string; value:"loading"|"failed"|{
+    work:ReturnType<typeof verifyWork>; verified:Record<string,string>;
+  }}>();
   const parsed=effortSchema.safeParse(report.effort);
   const missing=<p className="my-2 text-sm">Chưa đối chiếu được số đo thời gian cho cả kỳ.</p>;
   if(!parsed.success || report.metrics?.closed==null) return missing;
@@ -116,6 +125,34 @@ function PeriodEffort({report}:{report:z.infer<typeof schema>}) {
     if(r.savedSeconds!==null) return missing;
   } else if(r.savedSeconds===null ||
     r.days.reduce((n,d)=>n+BigInt(2*d.savedSeconds!),0n)!==BigInt(2*r.savedSeconds)) return missing;
+  async function inspect(d:WorkDay) {
+    if (!workSource || detail?.value==="loading") return;
+    if (detail?.day===d.day && detail.value!=="failed") return setDetail(undefined);
+    setDetail({day:d.day,value:"loading"});
+    try {
+      const {supabase}=await import("@/integrations/supabase/client");
+      const scope={p_club:report.club,p_day:d.day,p_revision:d.revision};
+      const source=await supabase.rpc("assistant_support_version" as never,scope as never);
+      if (onDenied && (source.status===401 || source.status===403 || source.error?.code==="42501")) return onDenied();
+      if (source.error) throw Error();
+      const {ids,verified}=workSource(source.data,report.club,d.day,d.revision);
+      if (ids.length!==d.cases || Object.keys(verified).length!==d.ai) throw Error();
+      const response=await supabase.rpc("assistant_work_report" as never,
+        {...scope,p_from:r.from,p_until:r.until} as never);
+      if (onDenied && (response.status===401 || response.status===403 || response.error?.code==="42501")) return onDenied();
+      if (response.error) throw Error();
+      const work=verifyWork(response.data,{club:report.club,day:d.day,revision:d.revision,ids,verified},r.from,r.until);
+      if (!work.sampleEvidence || work.savedSeconds!==d.savedSeconds ||
+        work.cases.filter(c=>c.previous).length!==d.followups ||
+        work.cases.filter(c=>!c.kind).length!==d.missingTime ||
+        work.cases.filter(c=>c.kind && c.saved===null).length!==d.missingSample ||
+        Object.keys(work.sampleEvidence).length>r.samples ||
+        (r.days.length===1 && Object.keys(work.sampleEvidence).length!==r.samples)) throw Error();
+      setDetail({day:d.day,value:{work,verified}});
+    } catch {
+      setDetail({day:d.day,value:"failed"});
+    }
+  }
   return <section aria-label="Thời gian tiết kiệm theo kỳ" className="my-3 space-y-1 rounded-xl border border-white/10 p-3 text-sm">
     <h4 className="font-semibold">Thời gian tiết kiệm theo kỳ</h4>
     {!r.cases ? <p>Không có phiếu đủ điều kiện.</p> : <>
@@ -128,12 +165,22 @@ function PeriodEffort({report}:{report:z.infer<typeof schema>}) {
       <p>Mẫu thủ công · {date(r.from)} – {date(r.until)} · {r.samples} mẫu riêng biệt</p>
       <details>
         <summary className="cursor-pointer py-2">Đối chiếu theo ngày có phiếu</summary>
-        <p className="text-white/75">Số đo hiện tại dùng chung 30 ngày mẫu trước kỳ. Chọn ngày bên dưới và nhập cùng khoảng mẫu để đối chiếu. Bản tin đã gửi giữ số đo lúc lập.</p>
+        <p className="text-white/75">Các ngày dùng chung 30 ngày mẫu trước kỳ. Bản tin đã gửi giữ số đo lúc lập.</p>
         <ul className="max-h-64 overflow-auto">{r.days.map(d=><li key={d.day} className="border-t border-white/10 py-2">
-          <a className="inline-flex min-h-11 items-center text-emerald-200 underline" href={daySource(report.club,d)}>
+          <a className="inline-flex min-h-11 items-center text-emerald-200 underline" id={"work-day-"+d.day} href={daySource(report.club,d)}>
             {date(d.day)} · Bản {d.revision} · {periodDuration(d.savedSeconds)}
           </a>
           <p>Đủ số đo {d.cases-d.missingTime-d.missingSample}/{d.cases} phiếu</p>
+          {workSource && <button type="button" className="min-h-11 text-emerald-200 underline disabled:opacity-60"
+            disabled={detail?.value==="loading"} aria-describedby={"work-day-"+d.day} aria-expanded={detail?.day===d.day} onClick={()=>inspect(d)}>
+            {detail?.day!==d.day ? "Xem phiếu và mẫu" : detail.value==="loading" ? "Đang đối chiếu…" :
+              detail.value==="failed" ? "Thử lại" : "Ẩn phiếu và mẫu"}
+          </button>}
+          {detail?.day===d.day && (detail.value==="failed"
+            ? <p role="alert">Không khớp số liệu kỳ hoặc chưa tải được nguồn. Hãy tải lại báo cáo.</p>
+            : detail.value!=="loading" && <div className="space-y-2 pb-3">
+              <WorkCases report={detail.value.work} verified={detail.value.verified} missing="Chưa có số đo cho phiếu này" />
+            </div>)}
         </li>)}</ul>
       </details>
     </>}
@@ -335,7 +382,7 @@ function StaffReopen({data}:{data:unknown}) {
 
 const date = (day: string) => day.split("-").reverse().join("/");
 
-export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;day:string;onDenied?:()=>void}) {
+export default function OwnerSupportDayPeriod({club,day,onDenied,workSource}:{club:string;day:string} & WorkOptions) {
   const [report,setReport] = useState<z.infer<typeof schema>>();
   const [busy,setBusy] = useState(false);
   const [failed,setFailed] = useState(false);
@@ -418,7 +465,7 @@ export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;d
       {report.metrics && (report.intake ? <Intake data={report.intake}/> :
         <p className="my-2 text-sm">Chưa đủ dữ liệu để tính yêu cầu độc lập qua Telegram cho cả kỳ.</p>)}
       {report.metrics && <StaffReopen data={report.staffReopen7}/>}
-      {report.metrics && <PeriodEffort report={report}/>}
+      {report.metrics && <PeriodEffort report={report} workSource={workSource} onDenied={onDenied}/>}
       {report.metrics && report.intake && <IntakeCosts report={report}/>}
       {report.metrics && <PeriodCosts report={report}/>}
       {report.metrics && <PeriodFood data={report.foodRevenue}/>}

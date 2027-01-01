@@ -52,6 +52,45 @@ const panel = (club = "a", date: string | null = day) => (
 );
 const load = () =>
   fireEvent.click(screen.getByRole("button", { name: "Xem báo cáo CSKH" }));
+it.each(["ok","denied","changed","mismatch","wrong-day","missing-sample"])("period work evidence uses the pre-period window and pinned revision %s",async mode=>{
+  rpc.mockReset();
+  const sample="33333333-3333-4333-8333-333333333333";
+  const closed="22222222-2222-4222-8222-222222222222";
+  const source={...data,revision:2,closed:1,sources:{...data.sources,closed:[closed]},verifiedCases:{}};
+  const totals={cases:1,ai:0,followups:0,missingTime:0,missingSample:0,savedSeconds:60};
+  const baseline={from:"2026-10-31",until:"2026-11-29"};
+  const period={club:"a",period:"week",from:"2026-11-30",until:day,
+    sources:[{day:"2026-11-30",revision:1},{day,revision:2}],
+    metrics:{contacts:1,answers:1,verified:0,opened:0,closed:1,backlog:1,registrations:0,rooms:0,rides:0,meals:0},
+    effort:{...baseline,...totals,samples:1,days:[{...totals,day,revision:2}]}};
+  const group={kind:"ride",locale:"vi",complexity:1};
+  const saved=mode==="changed"?61:60;
+  const work={...baseline,day,revision:2,club:"a",savedSeconds:saved,
+    cases:[{id:mode==="mismatch"?id:closed,...group,handling:100-saved,rework:0,n:1,samples:[sample],median:100,saved}],
+    sampleEvidence:mode==="missing-sample"?undefined:{[sample]:{...group,day:"2026-11-03",seconds:100}}};
+  const denied=vi.fn();
+  rpc.mockResolvedValueOnce({data:period}).mockResolvedValueOnce({data:mode==="wrong-day"?{...source,day:"2026-11-30"}:source});
+  if(mode!=="wrong-day") rpc.mockResolvedValueOnce(mode==="denied"?{status:403,error:{code:"42501"}}:{data:work});
+  render(<OwnerSupportDay club="a" day={day} onAccessDenied={denied}/>);
+  fireEvent.click(screen.getByText("Tổng hợp CSKH theo kỳ"));
+  fireEvent.click(screen.getByText("Từ thứ Hai"));
+  fireEvent.click(await screen.findByText("Đối chiếu theo ngày có phiếu"));
+  fireEvent.click(screen.getByText("Xem phiếu và mẫu"));
+  if(mode==="ok"){
+    await screen.findByText("Nhân viên · "+closed+" · vi");
+    expect(screen.getByText("2026-11-03 · 100 giây")).toBeTruthy();
+    expect(screen.getByText(sample)).toBeTruthy();
+    expect(screen.queryByText("Thêm mẫu trước khi dùng AI")).toBeNull();
+  } else {
+    if(mode==="denied") await waitFor(()=>expect(denied).toHaveBeenCalledTimes(1));
+    else await screen.findByText(/Không khớp số liệu kỳ/);
+    expect(screen.queryByText(sample)).toBeNull();
+  }
+  expect(rpc).toHaveBeenNthCalledWith(2,"assistant_support_version",{p_club:"a",p_day:day,p_revision:2});
+  if(mode!=="wrong-day") expect(rpc).toHaveBeenNthCalledWith(3,"assistant_work_report",{
+    p_club:"a",p_day:day,p_revision:2,p_from:baseline.from,p_until:baseline.until});
+  expect(rpc).toHaveBeenCalledTimes(mode==="wrong-day"?2:3);
+});
 const digest = parseOwnerDailyDigestArtifact({...ownerDailyDigestV2Fixture,
   generated_at:data.generatedAt,source_as_of:data.generatedAt,expires_at:"2026-12-03T00:00:00Z",
   content_payload:{...ownerDailyDigestV2Fixture.content_payload,business_date:day,

@@ -473,7 +473,7 @@ export async function httpFixture(
                 if (!feeReceipts?.length || payload.p_tour!==feeReceipts[0].tour) throw Error("unexpected expense scope");
               } else if (archivedOwner && method==="get_tour_revenue_buy_close_v1") {
                 if (!feeReceipts?.length || payload.p_tournament_id!==feeReceipts[0].tour) throw Error("unexpected tour scope");
-              } else if (!["assistant_support_version","assistant_sla_queue",...(approvals?["assistant_approval_inbox"]:[]),...(archivedOwner?["assistant_day_base_pay","assistant_bot_fees","assistant_inbox","cashier_club_ids","assistant_owner_period","list_owner_daily_digest_clubs","get_latest_owner_daily_digest_artifact","assistant_owner_digest_v2","assistant_owner_payout_sources","assistant_owner_payroll_sources","assistant_owner_operating_sources","assistant_effort_receipt"]:[])].includes(method)) throw Error("unexpected RPC");
+              } else if (!["assistant_support_version","assistant_sla_queue",...(approvals?["assistant_approval_inbox"]:[]),...(archivedOwner?["assistant_work_report","assistant_day_base_pay","assistant_bot_fees","assistant_inbox","cashier_club_ids","assistant_owner_period","list_owner_daily_digest_clubs","get_latest_owner_daily_digest_artifact","assistant_owner_digest_v2","assistant_owner_payout_sources","assistant_owner_payroll_sources","assistant_owner_operating_sources","assistant_effort_receipt"]:[])].includes(method)) throw Error("unexpected RPC");
               const actor = denied ? "91000000-0000-4000-8000-000000000003" : "91000000-0000-4000-8000-000000000001";
               const result = await fetch("http://127.0.0.1:56484/rpc/"+method,{
                 method:"POST",redirect:"error",body:JSON.stringify(payload),

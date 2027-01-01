@@ -404,6 +404,45 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       console.log("PASS no support read", mode);
       return;
     }
+    if(local?.periodWork){
+      await page.getByText("Tổng hợp CSKH theo kỳ",{exact:true}).click();
+      await page.getByLabel("Từ ngày",{exact:true}).fill(reportDay);
+      await page.getByText("Xem kỳ đã chọn",{exact:true}).click();
+      const region=page.getByRole("region",{name:"Thời gian tiết kiệm theo kỳ"});
+      await region.getByText("Đối chiếu theo ngày có phiếu",{exact:true}).click();
+      const show=region.getByText("Xem phiếu và mẫu",{exact:true});
+      await show.click();
+      const hide=region.getByText("Ẩn phiếu và mẫu",{exact:true});
+      await hide.waitFor();
+      const effort=responses.at(-3).data.effort;
+      const work=responses.at(-1).data;
+      const scope={p_club:club,p_day:reportDay,p_revision:revision};
+      assert.equal(calls.at(-3)[0],"assistant_owner_period");
+      assert.deepEqual(calls.slice(-2),[["assistant_support_version",scope],
+        ["assistant_work_report",{...scope,p_from:effort.from,p_until:effort.until}]]);
+      assert.equal(work.savedSeconds,null);
+      assert.equal(work.cases.length,10);
+      for(const c of work.cases)
+        await region.getByText("Nhân viên · "+c.id+" · "+c.locale,{exact:true}).waitFor();
+      assert.equal(await region.getByText("Chưa có số đo cho phiếu này",{exact:true}).count(),8);
+      assert.equal(await region.getByText("Thiếu mẫu phù hợp",{exact:true}).count(),1);
+      const median=region.locator("summary").filter({hasText:"Trung vị"}).first();
+      await median.click();
+      for(const id of work.cases.find(c=>c.samples?.length).samples)
+        await region.getByText(id,{exact:true}).waitFor();
+      assert.equal(await region.locator("input,button").count(),1);
+      assert.ok(await region.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await median.locator("..").evaluate(n=>n.scrollIntoView({block:"center",behavior:"instant"}));
+      await page.screenshot({path:join(out,"period-cases-"+width+".png")});
+      await hide.click();
+      denied=true;
+      await show.click();
+      await page.getByText("Quyền xem báo cáo đã thay đổi. Vui lòng kiểm tra tài khoản.").waitFor();
+      assert.equal(responses.at(-1).status,403);
+      assert.equal(await region.count(),0);
+      console.log("PASS period work receipts and revocation",width);
+      return;
+    }
     if(local?.periodOrders){
       await page.getByText("Tổng hợp CSKH theo kỳ",{exact:true}).click();
       await page.getByText("Xem kỳ đã chọn",{exact:true}).click();
@@ -2519,6 +2558,10 @@ async function checkRoute(directory, local) {
         await run(browser,width,root,{...local,day:local.supportDay,revision:1,
           destination:path+"?club="+club+"&date="+local.supportDay+"&supportRevision=1&supportGroup=support#support-day"},"owner","support");
       }
+      return;
+    }
+    if(local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="period-work"){
+      for(const width of [390,820,1440]) await run(browser,width,root,{...local,periodWork:true});
       return;
     }
     if (local && process.env.VINPOKER_TEST_SHORTCUTS==="work") {
