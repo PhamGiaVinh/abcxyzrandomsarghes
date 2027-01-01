@@ -16,18 +16,25 @@ const days = JSON.parse(readFileSync(join(process.argv[2],windowPath))).map(({or
   [r.timezone,r.day,r.start,(Date.parse(r.endExclusive)-Date.parse(r.start))/3600000]);
 
 test("Retested cases keep individual receipts separate from shared Owner checks", () => {
-  const files=new Map(Object.keys(pins).filter(p=>/tap03-|qloss-|mealpath-|observe07-|kpi04-|again04read-|retry05-food-flow/.test(p))
+  const files=new Map(Object.keys(pins).filter(p=>/tap03-|qloss-|mealpath-|observe07-|cohort07f-service|kpi04-|again04read-|retry05-food-flow/.test(p))
     .map(p=>[p,readFileSync(join(process.argv[2],p),"utf8")]));
   const refs=traceRetestedCases(files);
   assert.equal(refs.size,116);
   assert.equal(refs.get("T026").direct.length,3);
   assert.equal(refs.get("T019").direct.length,1);
   assert.equal(refs.get("T180").shared.length,14);
+  assert.equal(refs.get("T180").cohort.shared.length,21);
+  assert.equal(refs.get("T026").cohort.direct.length,3);
+  assert.equal(refs.get("T203").cohort,undefined);
   assert.equal(refs.get("T203").revision.slice(0,9),"22995b3bb");
   assert.equal(refs.get("T207").shared.length,14);
   assert.equal(refs.get("T279").shared.length,4);
   assert.equal(refs.has("T210"),false);
   for (const [prefix,before,after] of [
+    ["cohort07f-service","T026 vi feedback","T026 en feedback"],
+    ["cohort07f-service","invitations 390","ratings 390"],
+    ["cohort07f-service","ratings 820","ratings 1440"],
+    ["cohort07f-service","one late star among 13","one late star among 12"],
     ["observe07","T026 vi feedback","T026 en feedback"],
     ["observe07","reopen-7 820","club-open 820"],
     ["again04read-register","no Cashier change","unexpected change"],

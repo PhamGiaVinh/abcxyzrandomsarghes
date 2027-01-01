@@ -5571,3 +5571,9 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Bot tách biên nhận tra cứu trùng tài khoản khỏi phản hồi CSKH có thể chứng minh khách mới. Không cộng tài khoản chưa ghép. Báo cần đối soát nếu số việc còn mở mới vượt tổng tồn AI. Web đối chiếu ID, nguồn, trạng thái và ngày phát sinh giữa yêu cầu mới và tồn AI. Khi dữ liệu mâu thuẫn vẫn đọc được phiếu nhân viên.
 - Windows Deno 2.8.0 ownerRuntime_test.ts 110/110, Vitest 3.2.4 30/30 ca chọn, tsc tsconfig.assistant-owner.json đạt, Vite player 403 tệp nén trực tiếp. Chromium 390/820/1440 kiểm tra dữ liệu khớp và mâu thuẫn. Telegram, Auth và RPC mô phỏng. Không tạo DB hoặc gửi tin thật, chưa UAT hoặc triển khai.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-f2385aa7d.sha256, guest07d-results.zip và guest07d-player.gz. Giữ cổng duyệt Edge và phát hành.
+
+## VP-AI-07 · df77bf09677de5b525f5732233c6d90939ddb52c · 02/01/2027 · Đánh giá muộn từ webhook đến Owner
+
+- --service-http trên hai CLB TEST. Thêm migration 20270129000155 đã có vào kịch bản TEST và một lượt chấm 1 sao trên lời mời cũ. SQL kiểm từng mã của 24 lời mời, 12 xác nhận, 6 phản hồi chưa giải quyết, 6 chưa trả lời và 12 lượt chấm. CSAT theo ngày nhận 13 lượt, 3,31/5. Bản tin giữ riêng 69 yêu cầu mới còn mở và 72 việc tồn gồm 3 việc cũ. Gửi lại không trùng.
+- Windows PG17, PostgREST14 cục bộ, Deno 2.8.0, Telegram và đăng nhập mô phỏng. Tái sử dụng player f2385aa7d sau kiểm SHA. Chromium 390/820/1440, mỗi cỡ mở 6 liên kết từ bản tin gồm khách, tồn, kiểm tra riêng, mở lại 7 ngày, lời mời và CSAT. 18 lượt đọc đúng bản 1, so mã với SQL, báo cáo và biên nhận không đổi.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-df77bf096.sha256, cohort07f-results.zip, vp-owner-route-0xabEN, cohort07f-matrix.csv.gz. Cập nhật 72 mã, kiểm 43/43 và đọc ngược từng dòng, 21 dòng chung không tính thêm ca. PG TEST vp-ai-00-EWqYH0 đã dừng và nén NTFS, SHA-256 khớp 1.564 tệp. Chưa UAT 500 ca. Không đổi DB đích, Edge hoặc cờ thật.

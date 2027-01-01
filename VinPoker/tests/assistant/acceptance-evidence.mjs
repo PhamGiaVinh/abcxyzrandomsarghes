@@ -529,6 +529,11 @@ const result = matrix.data.map((row, i) => {
     "Revision kiểm thử bổ sung":later?.revision??"", "Log kiểm thử bổ sung":later?.path??"",
     "SHA256 kiểm thử bổ sung":pins[later?.path]??"", "Dòng riêng từng mã":later?.direct.join(", ")??"",
     "Dòng dùng chung cả bộ thử":later?.shared.join(", ")??"",
+    "Revision đối chiếu khảo sát":later?.cohort?.revision??"",
+    "Log đối chiếu khảo sát":later?.cohort?.path??"",
+    "SHA256 đối chiếu khảo sát":pins[later?.cohort?.path]??"",
+    "Dòng riêng trong lần đối chiếu khảo sát":later?.cohort?.direct.join(", ")??"",
+    "Dòng chung khảo sát và bản tin":later?.cohort?.shared.join(", ")??"",
     "Bản tin quản lý mô phỏng":claim,"SHA256 bản tin":pins[claim]??"" };
 });
 const csv="\uFEFF" + Papa.unparse(result, {escapeFormulae:true});

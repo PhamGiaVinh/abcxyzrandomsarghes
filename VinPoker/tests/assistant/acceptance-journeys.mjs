@@ -6,7 +6,7 @@ export const managementFile = "continue-1230/management-eafa2e89a.json";
 // Preserve them and add the later run only if every labeled assertion matches.
 export function traceRetestedCases(files) {
   const refs=new Map();
-  function compare(previous,current,revision,checks) {
+  function compare(previous,current,revision,checks,output=refs) {
     const path="continue-1230/"+current;
     const lines=name=>{
       assert(files.has(name),name);
@@ -24,10 +24,10 @@ export function traceRetestedCases(files) {
     for (const [i,line] of latest.entries()) {
       if (!labeled(line)) continue;
       const id=line.split(" ")[1];
-      const ref=refs.get(id)??{path,revision,direct:[],shared};
+      const ref=output.get(id)??{path,revision,direct:[],shared};
       assert.equal(ref.path,path,id);
       ref.direct.push("L"+(i+1));
-      refs.set(id,ref);
+      output.set(id,ref);
     }
   }
   compare("tap03-service-20270102003610.log","observe07-service-20270102030000.log",
@@ -37,6 +37,17 @@ export function traceRetestedCases(files) {
       "unchanged service report and delivery after twelve signed-in PostgREST reads including the 168-hour cohort",
       "Owner V1, 69 known open requests, 16 outstanding tickets, 9 revision links and delivery replay",
     ]);
+  const cohorts=new Map();
+  compare("observe07-service-20270102030000.log","cohort07f-service-20270102043519.log",
+    "df77bf09677de5b525f5732233c6d90939ddb52c",[
+      "24 invitations, 12 confirmed, 6 unresolved, 12 rated, one late star among 13 daily ratings, CSAT 3.31",
+      ...[390,820,1440].flatMap(width=>["guests","club-open","club-review","reopen-7","invitations","ratings"]
+        .map(group=>"morning link after sign-in "+group+" "+width)),
+      "unchanged service report and delivery after eighteen signed-in PostgREST reads including invitation and rating cohorts",
+      "Owner V1, 69 known open requests, 16 outstanding tickets, 10 revision links and delivery replay",
+    ],cohorts);
+  assert.equal(cohorts.size,72);
+  for(const [id,cohort] of cohorts) refs.get(id).cohort=cohort;
   for(const [mode,previous,current] of [
     ["register","kpi04-register-20270102020745.log","again04read-register-20270102031500.log"],
     ["reentry","kpi04-reentry-20270102020901.log","again04read-reentry-20270102031603.log"],
