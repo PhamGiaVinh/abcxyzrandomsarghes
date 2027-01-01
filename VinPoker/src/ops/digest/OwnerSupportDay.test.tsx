@@ -1872,6 +1872,54 @@ it("rejects a request map missing an opened ticket", async () => {
   await screen.findByRole("alert");
 });
 
+it("club cutoff opens review directly with zero known open cases",async()=>{
+  rpc.mockResolvedValueOnce({data:{...data,backlog:0,waiting:0,oldestWaitingSeconds:null,
+    sources:{...data.sources,waiting:[]},aiBacklog:{
+      [crypto.randomUUID()]:{source:"882:99",carried:true,status:"review"},
+    }}});
+  render(panel());
+  load();
+  fireEvent.click(await screen.findByRole("button",{name:"Tồn toàn CLB 0"}));
+  const group=within(document.querySelector<HTMLElement>('details[open][data-morning="club-open"]')!);
+  expect(group.getByRole("button",{name:"Cần kiểm tra riêng · 1",pressed:true})).toBeTruthy();
+  expect(group.getByText(/882:99/)).toBeTruthy();
+  expect(group.getByText("Các yêu cầu này chưa tính vào tổng tồn.")).toBeTruthy();
+});
+
+it("club cutoff traces both queues with bounded pages and independent review",async()=>{
+  const assigned=crypto.randomUUID();
+  const entries=Array.from({length:41},(_,i)=>[crypto.randomUUID(),{
+    source:"882:"+(100+i),carried:i<3,status:i===40?"review":"open",
+  }]);
+  rpc.mockResolvedValueOnce({data:{...data,assigned:1,backlog:2,opened:1,
+    sources:{...data.sources,opened:[assigned],assigned:[assigned]},aiBacklog:Object.fromEntries(entries)}});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup="club-open"/>);
+  await screen.findByText("Tồn toàn CLB lúc 06:00 · 42");
+  await waitFor(()=>expect(document.querySelector('details[open][data-morning="club-open"]')).not.toBeNull());
+  const group=within(document.querySelector<HTMLElement>('details[open][data-morning="club-open"]')!);
+  const click=(name:string)=>fireEvent.click(group.getByRole("button",{name}));
+  expect(group.getAllByRole("listitem")).toHaveLength(20);
+  click("Trang sau");
+  click("Trang sau");
+  expect(group.getAllByRole("listitem")).toHaveLength(2);
+  expect(group.queryByText(/882:140/)).toBeNull();
+  click("Nhân viên · 2");
+  expect(group.getByText(id)).toBeTruthy();
+  expect(group.getByText(assigned)).toBeTruthy();
+  expect(group.getByText("Đang xử lý · Mở trong ngày")).toBeTruthy();
+  click("Từ ngày trước · 4");
+  expect(group.getAllByRole("listitem")).toHaveLength(4);
+  expect(group.queryByText(assigned)).toBeNull();
+  const search=group.getByRole("searchbox");
+  fireEvent.change(search,{target:{value:"882:102"}});
+  expect(group.getAllByRole("listitem")).toHaveLength(1);
+  fireEvent.change(search,{target:{value:"882:140"}});
+  expect(group.getByText("Không tìm thấy mã trong nhóm này.")).toBeTruthy();
+  click("Cần kiểm tra riêng · 1");
+  expect(group.getByText(/882:140/)).toBeTruthy();
+  expect(rpc).toHaveBeenCalledTimes(1);
+});
+
 it("club cutoff includes carried AI, separating uncertain outcomes",async()=>{
   const id=crypto.randomUUID();
   rpc.mockResolvedValueOnce({data:{...data,aiBacklog:{
@@ -2158,10 +2206,11 @@ it.each(["seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","se
   for (const ref of [...paid,unpaid,assignment,receipt]) expect(target.textContent?.includes(ref)).toBe(expected.includes(ref));
 });
 
-it.each(["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review"] as const)("Telegram shortcut opens only the pinned %s list", async sourceGroup=>{
+it.each(["club-open","backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review"] as const)("Telegram shortcut opens only the pinned %s list", async sourceGroup=>{
   const dayReview=crypto.randomUUID();
   rpc.mockClear();
   rpc.mockResolvedValueOnce({data:{...data,
+    aiBacklog:{[dayReview]:{source:"882:9",status:"open",carried:true}},
     activity:{contacts:["882:1"],answers:["882:1","882:2"],offers:["882:3"],decisions:[],clarifications:[],unconfirmed:["882:4"]},
     feedback:{resolved:["882:2"],unresolved:[],ratings:{},csat:null},
     verifiedCases:{[crypto.randomUUID()]:"882:2"},
@@ -2178,7 +2227,7 @@ it.each(["backlog","seat-waiting","case-open","case-verified","case-staff","case
   expect(rpc).toHaveBeenCalledWith("assistant_support_version",{p_club:"a",p_day:day,p_revision:1});
   await waitFor(()=>expect(document.querySelector(`details[open][data-morning="${sourceGroup}"]`)).not.toBeNull());
   if (sourceGroup==="orders") await waitFor(()=>expect(document.querySelector('details[data-morning="orders"] li')?.textContent).toBe(id));
-  for (const key of ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review"]) {
+  for (const key of ["club-open","backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review"]) {
     const group=document.querySelector<HTMLDetailsElement>(`details[data-morning="${key}"]`);
     expect(group?.open).toBe(key===sourceGroup);
     if(group?.open) expect(document.activeElement).toBe(group.querySelector("summary"));

@@ -22,7 +22,7 @@ import IntakeCosts from "./OwnerSupportDayIntakeCosts";
 import Costs, { SnapshotCosts } from "./OwnerSupportDayCosts";
 import AnswerReview from "./OwnerSupportDayReview";
 import Inventory from "./OwnerSupportDayInventory";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SupportGroup } from "@/lib/digestNavigation";
 import { z } from "zod";
 
@@ -851,29 +851,54 @@ function hasTicketCoverage({ sources, backlog, closed }: z.infer<typeof schema>)
 }
 function clubBacklog(report:z.infer<typeof schema>) {
   if (!report.aiBacklog || !hasTicketCoverage(report)) return null;
-  const entries=Object.entries(report.aiBacklog);
-  const open=entries.filter(([,r])=>r.status==="open");
-  return {open,review:entries.filter(([,r])=>r.status==="review"),total:open.length+report.backlog};
+  const opened=new Set(report.sources.opened);
+  const tickets=(ids:string[],label:string)=>ids.map(id=>({id,label,source:"",carried:!opened.has(id)}));
+  const staff=[...tickets(report.sources.waiting,"Chờ nhận"),...tickets(report.sources.assigned,"Đang xử lý")];
+  const ai:typeof staff=[], review:typeof staff=[];
+  for (const [id,item] of Object.entries(report.aiBacklog)) {
+    const open=item.status==="open";
+    (open?ai:review).push({id,source:item.source,carried:item.carried,label:open?"AI còn mở":"Cần kiểm tra"});
+  }
+  const all=[...staff,...ai];
+  return {all,ai,staff,review,carried:all.filter(row=>row.carried)};
 }
 
-function ClubBacklog({report}:{report:z.infer<typeof schema>}) {
-  const work=clubBacklog(report);
-  if (!work) return null;
-  const rows=(items:typeof work.open)=>items.length>0 &&
-    <ul className="max-h-64 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
-      {items.map(([id,item])=><li key={id} className="py-2">
-        {item.carried?"Từ ngày trước":"Mở trong ngày"}
-        <span className="block text-xs text-white/80">{id} · {item.source}</span>
-      </li>)}
-    </ul>;
+type ClubWork=NonNullable<ReturnType<typeof clubBacklog>>;
+function ClubBacklog({work}:{work:ClubWork}) {
+  const [filter,setFilter]=useState<keyof ClubWork>(work.all.length?"all":"review");
+  const [page,setPage]=useState(0);
+  const [query,setQuery]=useState("");
+  const needle=query.trim().toLowerCase();
+  const rows=needle?work[filter].filter(row=>row.id.includes(needle)||row.source.includes(needle)):work[filter];
+  const size=20;
+  const tabs=[["all","Tất cả tồn"],["ai","Phía AI"],["staff","Nhân viên"],
+    ["carried","Từ ngày trước"],["review","Cần kiểm tra riêng"]] as const;
+  const button="min-h-11 rounded-lg border border-white/20 px-3 disabled:opacity-50 aria-pressed:border-emerald-300 aria-pressed:bg-emerald-300/15";
   return <details data-morning="club-open" className="space-y-2 text-sm">
-    <summary className="cursor-pointer py-2 text-xl font-semibold">Tồn toàn CLB lúc 06:00 · {work.total}</summary>
-    <p>AI còn mở · {work.open.length} · Nhân viên · {report.backlog}</p>
-    {report.backlog>0 && <p>Xem từng phiếu nhân viên ở mục kế tiếp.</p>}
-    {rows(work.open)}
-    <p className="text-amber-200">Cần kiểm tra riêng · {work.review.length}</p>
-    {work.review.length>0 && <p>Các yêu cầu này chưa tính vào tổng tồn.</p>}
-    {rows(work.review)}
+    <summary className="cursor-pointer py-2 text-xl font-semibold">Tồn toàn CLB lúc 06:00 · {work.all.length}</summary>
+    <p>AI còn mở · {work.ai.length} · Nhân viên · {work.staff.length}</p>
+    <div role="group" aria-label="Lọc tồn toàn CLB" className="flex flex-wrap gap-2">
+      {tabs.map(([key,label])=><button key={key} type="button" className={button}
+        aria-pressed={key===filter} onClick={()=>{setFilter(key);setPage(0);}}>
+        {label} · {work[key].length}
+      </button>)}
+    </div>
+    {filter==="review" && <p className="text-amber-200">Các yêu cầu này chưa tính vào tổng tồn.</p>}
+    <input type="search" className="min-h-11 w-full rounded-lg border border-white/20 bg-transparent px-3 text-base"
+      aria-label="Tìm mã trong nhóm" placeholder="Mã yêu cầu, phiếu hoặc sự kiện" value={query}
+      onChange={e=>{setQuery(e.target.value);setPage(0);}} />
+    <div aria-live="polite" className="flex flex-wrap items-center justify-between gap-2">
+      {rows.length>size && <button type="button" className={button} disabled={!page} onClick={()=>setPage(page-1)}>Trang trước</button>}
+      {rows.length ? <span>{page*size+1}–{Math.min((page+1)*size,rows.length)} / {rows.length}</span> :
+        <span>{needle?"Không tìm thấy mã trong nhóm này.":"Không có việc trong nhóm này."}</span>}
+      {rows.length>size && <button type="button" className={button} disabled={(page+1)*size>=rows.length} onClick={()=>setPage(page+1)}>Trang sau</button>}
+    </div>
+    <ul key={filter+page+query} className="max-h-64 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
+      {rows.slice(page*size,(page+1)*size).map(row=><li key={row.label+row.id} className="py-2">
+        <p>{row.label} · {row.carried?"Từ ngày trước":"Mở trong ngày"}</p>
+        <span className="block text-xs text-white/80">{row.id}{row.source && " · "+row.source}</span>
+      </li>)}
+    </ul>
   </details>;
 }
 
@@ -943,7 +968,7 @@ function periodWorkSource(data:unknown, club:string, day:string, revision:number
   return { ids:workIds(value), verified:value.verifiedCases };
 }
 
-function Morning({club,report,onDenied,sourceGroup}:{sourceGroup?:SupportGroup;club:string;report:z.infer<typeof schema>;onDenied:()=>void}) {
+function Morning({club,report,onDenied,sourceGroup,work}:{work:ClubWork|null;sourceGroup?:SupportGroup;club:string;report:z.infer<typeof schema>;onDenied:()=>void}) {
   const [effort,setEffort]=useState<ReturnType<typeof verifyWork>|"loading"|"missing"|"failed"|null>(null);
   const ids=workIds(report);
   async function readEffort() {
@@ -987,7 +1012,7 @@ function Morning({club,report,onDenied,sourceGroup}:{sourceGroup?:SupportGroup;c
   function metric(label:string,value:number|null|undefined,key:string,attention=false) {
     const number=value==null?"—":key==="case-verified" ? (cases?.length ? value+"/"+cases.length : "Không có yêu cầu") : value;
     const showAll=key==="case-verified" && value===0 && !!cases?.length;
-    return <button type="button" disabled={!value && !showAll && !(key==="club-open" && clubBacklog(report)?.review.length)} onClick={e=>jump(e.currentTarget,showAll?"cases":key)}
+    return <button type="button" disabled={!value && !showAll && !(key==="club-open" && work?.review.length)} onClick={e=>jump(e.currentTarget,showAll?"cases":key)}
       className="flex min-h-16 flex-col justify-between rounded-lg bg-white/5 px-3 py-2 text-left enabled:hover:bg-white/10">
       <span className="text-sm text-white/85">{label}</span>
       <strong className={"text-xl tabular-nums "+(value && attention?"text-amber-200":"text-emerald-200")}>{number}</strong>
@@ -1000,11 +1025,12 @@ function Morning({club,report,onDenied,sourceGroup}:{sourceGroup?:SupportGroup;c
       {metric("Đơn bot tạo",dailyOrders(report).total,"orders")}
       {metric("AI giải quyết",count("verified"),"case-verified")}
       {metric("Phía AI còn mở",count("open"),"case-open",true)}
-      {report.aiBacklog && metric("Tồn toàn CLB",clubBacklog(report)?.total,"club-open",true)}
+      {report.aiBacklog && metric("Tồn toàn CLB",work?.all.length,"club-open",true)}
       {metric("Phiếu nhân viên còn mở",hasTicketCoverage(report)?report.backlog:null,"backlog",true)}
       {metric("Thu đủ, chờ ghế",waiting,"seat-waiting",true)}
     </div>
     <div className="flex flex-wrap gap-x-4 text-sm">
+      {!!work?.review.length && <span className="py-3 text-amber-200">Ngoài tổng tồn · {work.review.length} yêu cầu cần kiểm tra</span>}
       {!!lookupCount && <button className="min-h-11 underline" type="button" onClick={e=>jump(e.currentTarget,"lookups")}>Tra cứu riêng · {lookupCount} lượt</button>}
       {!!count("staff") && <button className="min-h-11 underline" type="button" onClick={e=>jump(e.currentTarget,"case-staff")}>Chuyển người · {count("staff")}</button>}
       {!!count("unknown") && <button className="min-h-11 text-amber-200 underline" type="button" onClick={e=>jump(e.currentTarget,"case-unknown")}>Chưa phân loại · {count("unknown")}</button>}
@@ -1032,6 +1058,7 @@ function Morning({club,report,onDenied,sourceGroup}:{sourceGroup?:SupportGroup;c
 
 function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: { sourceGroup?: SupportGroup; club: string; day: string; digest?: OwnerDailyDigestReport; onDenied: () => void; sourceRevision?: number }) {
   const [report, setReport] = useState<z.infer<typeof schema>>();
+  const work=useMemo(()=>report?clubBacklog(report):null,[report]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [historical, setHistorical] = useState(false);
@@ -1131,7 +1158,7 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
       {report && (
         <>
           <p className="text-sm">{report.timezone} · Bản {report.revision}{historical && " · Lịch sử"}</p>
-          <Morning sourceGroup={sourceRevision===report.revision ? sourceGroup : undefined} key={"morning:"+report.revision} club={club} report={report} onDenied={onDenied} />
+          <Morning work={work} sourceGroup={sourceRevision===report.revision ? sourceGroup : undefined} key={"morning:"+report.revision} club={club} report={report} onDenied={onDenied} />
           <OwnerDigestSources onDenied={onDenied} club={club} report={report} digest={digest} />
           <DealerBasePay key={["pay",club,day,report.revision].join("/")} club={club} day={day}
             revision={report.revision} zone={report.timezone} endExclusive={report.endExclusive} onDenied={onDenied} />
@@ -1162,7 +1189,7 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
               onClick={() => load(undefined, reason)}>Xác nhận tạo bản {report.revision + 1}</button>
           </details>}
           <div className="rounded-xl bg-emerald-300/10 p-4">
-            <ClubBacklog report={report} />
+            {work && <ClubBacklog key={"club-open:"+report.revision} work={work} />}
             <Backlog key={report.revision} report={report} deadlines={deadlines ?? null} categories={categories ?? null} />
             <StandaloneCases report={report} />
             <SlaAtClose snapshot={deadlines ?? null} />
