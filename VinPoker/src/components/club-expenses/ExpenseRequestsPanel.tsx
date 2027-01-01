@@ -25,11 +25,17 @@ export function ExpenseRequestsPanel(props:Props){
  return <Workspace key={JSON.stringify([user?.id,sessionReadEpoch(session),props.clubId])} {...props}/>;
 }
 function Workspace({clubId,clubName,onOpenLedger}:Props){
- const [selected,setSelected]=useState<string|null>(null),[creating,setCreating]=useState(false),[notice,setNotice]=useState<string|null>(null);
+ const [selected,setSelected]=useState<string|null>(null),[creating,setCreating]=useState(false),[notice,setNotice]=useState<string|{recordId:string}|null>(null);
  const [busy,setBusy]=useState(false),locked=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const api=useExpenseRequests(clubId,selected),page=api.list.data?.pages[0],packet=api.detail.data?.pages[0],row=packet?.request;
  const rows=api.list.data?.pages.flatMap(p=>p.rows)??[],blocked=busy||api.isPending||!!api.pending||api.storageError;
+ const unknownResult='Chưa xác minh được kết quả. Giữ nguyên thao tác và kiểm tra lại trước khi gửi mới.';
+ const message=typeof notice==='string'?notice:!notice?null:
+  !api.pending&&!api.storageError&&!api.detail.isError&&selected===notice.recordId&&
+  row?.id===notice.recordId&&row.club_id===clubId&&row.state==='recorded'&&row.recorded_expense_id
+   ?'Đề nghị này đã có chứng từ. Mở chứng từ trong sổ chi phí để kiểm tra, không chi lại.'
+   :unknownResult;
  const perform=async(command?:ExpenseCommand,recover=false):Promise<boolean>=>{
   if(locked.current)return false;locked.current=true;setBusy(true);setNotice(null);
   try{
@@ -37,7 +43,7 @@ function Workspace({clubId,clubName,onOpenLedger}:Props){
    if(!alive.current)return false;
    if(!receipt){setNotice('Chưa quan sát được kết quả. Giữ nguyên thao tác để kiểm tra hoặc thử lại cùng mã.');return false;}
    setNotice(`Đã xác minh: ${labels[receipt.state]}.`);setSelected(receipt.request_id);setCreating(false);return true;
-  }catch{if(alive.current)setNotice('Chưa xác minh được kết quả. Giữ nguyên thao tác và kiểm tra lại trước khi gửi mới.');return false;}
+  }catch{if(alive.current)setNotice(command?.kind==='record'?{recordId:command.requestId}:unknownResult);return false;}
   finally{locked.current=false;if(alive.current)setBusy(false);}
  };
  return <section aria-label="Đề nghị chi phí" className="min-w-0 space-y-3">
@@ -46,7 +52,7 @@ function Workspace({clubId,clubName,onOpenLedger}:Props){
     <p className="mt-1 text-sm text-muted-foreground">Duyệt đề nghị và xác nhận đã chi là hai bước riêng.</p></div>
    <Button disabled={blocked||!page} onClick={()=>{setCreating(true);setSelected(null);setNotice(null);}}>Tạo đề nghị</Button>
   </Card>
-  {notice&&<p role="status" className="rounded-md border p-3 text-sm">{notice}</p>}
+  {message&&<p role="status" className="rounded-md border p-3 text-sm">{message}</p>}
   {api.storageError&&<Card role="alert" className="p-3 text-sm">Không đọc được thao tác đang chờ. Chưa gửi lần ghi mới; hãy kiểm tra chứng từ trước khi tiếp tục.</Card>}
   {api.pending&&<Card className="space-y-2 border-warning/50 p-4 text-sm">
    <p className="font-medium">Có thao tác đang chờ xác minh</p><p>Kiểm tra kết quả trước khi tạo thao tác khác.</p>

@@ -60,3 +60,25 @@ it('rejects ambiguous amounts and creates a positive integer proposal on the Vie
  fireEvent.change(screen.getByLabelText('Số tiền đề nghị (VND)'),{target:{value:'100000'}});fireEvent.click(screen.getByRole('button',{name:'Gửi đề nghị'}));
  await waitFor(()=>expect(f.execute).toHaveBeenCalledWith({kind:'submit',category:'misc',amountVnd:100000,incurredAt:'2026-12-05T12:00:00+07:00',description:'LOCAL TEST đề nghị'}));
 });
+
+it('shows the saved receipt after a conflicting record only when the refreshed detail confirms it',async()=>{
+ f.execute.mockRejectedValueOnce(new Error('expense_record_stale'));
+ const panel=()=> <ExpenseRequestsPanel clubId={f.row.club_id} clubName="CLB TEST" onOpenLedger={vi.fn()}/>;
+ const view=render(panel());
+ fireEvent.click(screen.getByRole('button',{name:/LOCAL TEST vật tư/}));
+ fireEvent.click(screen.getByLabelText('Tôi xác nhận đã chi thực tế khoản này'));
+ fireEvent.click(screen.getByRole('button',{name:'Xác nhận đã chi'}));
+ const unknown=/Chưa xác minh được kết quả/;
+ await screen.findByText(unknown);
+ Object.assign(f.row,{state:'recorded',revision:3,recorded_expense_id:'a1960000-0000-4000-8000-000000000004'});
+ f.pending={requestId:f.row.id};
+ view.rerender(panel());
+ expect(screen.getByText(unknown)).toBeInTheDocument();
+ f.pending=null;
+ view.rerender(panel());
+ expect(screen.queryByText(unknown)).toBeNull();
+ expect(screen.getByText(/Đề nghị này đã có chứng từ/)).toBeInTheDocument();
+ expect(screen.getByRole('button',{name:'Mở chứng từ trong sổ chi phí'})).toBeEnabled();
+ expect(screen.queryByRole('button',{name:'Xác nhận đã chi'})).toBeNull();
+ expect(f.execute).toHaveBeenCalledTimes(1);
+});
