@@ -1,13 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DealerNotificationBell } from "./DealerNotificationBell";
 import { DealerSchedule, useScheduleDate } from "./DealerSchedule";
 import DealerHome from "@/pages/dealer/DealerHome";
 import WorkMessages from "@/pages/WorkMessages";
 
-const h=vi.hoisted(()=>({rpc:vi.fn(),selected:1,active:true,seen:false,enabled:true,weekFailed:false}));
+const h=vi.hoisted(()=>({today:"2026-12-30",rpc:vi.fn(),selected:1,active:true,seen:false,enabled:true,weekFailed:false}));
 const uid=(n:number)=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const scope=()=>({dealerId:uid(h.selected),clubId:uid(h.selected+10),clubName:"Club "+h.selected,
   userId:uid(90),status:h.active?"active":"inactive"});
@@ -24,7 +24,7 @@ vi.mock("@/lib/dealerApp/dataSource",()=>({dealerDataSource:()=>"live"}));
 vi.mock("./home/QuickActionGrid",()=>({QuickActionGrid:()=>null}));
 vi.mock("./home/UpcomingShiftList",()=>({UpcomingShiftList:()=>null}));
 vi.mock("@/hooks/staff/useStaffLink",()=>({useStaffLink:()=>({staff:null})}));
-vi.mock("@/lib/dealerApp/clock",()=>({localTodayDate:()=>"2026-12-30"}));
+vi.mock("@/lib/dealerApp/clock",()=>({localTodayDate:()=>h.today}));
 vi.mock("@/hooks/dealer/useWeeklySchedule",()=>({useWeeklySchedule:()=>({isSuccess:!h.weekFailed,isError:h.weekFailed,data:[
  shift,{...shift,clubId:uid(99)},{...shift,dealerId:uid(99)},{...shift,status:"draft"},{...shift,workDate:"2026-12-27"},
 ]})}));
@@ -46,7 +46,7 @@ function mount(path="/dealer/messages?view=alerts", realHome=false){
 }
 vi.mock("@/components/groups/WorkChat",()=>({WorkChat:({section,beforeRooms}:{section:string;beforeRooms?:React.ReactNode})=><>{beforeRooms}<div>{section}</div></>}));
 beforeEach(()=>{
- h.selected=1;h.active=true;h.enabled=true;h.seen=false;h.weekFailed=false;
+ h.today="2026-12-30";h.selected=1;h.active=true;h.enabled=true;h.seen=false;h.weekFailed=false;
  h.rpc.mockReset().mockImplementation((name:string)=>{
    if(name==="dealer_dispatch_notices_v1")return {abortSignal:async()=>({data:snapshot()})};
    throw Error("Unexpected write");
@@ -276,4 +276,31 @@ it.each(["match","session","assignment","attendance","dispatched","incoming","em
    expect(screen.queryByText("dispatch.selected")).toBeNull();
  }
  expect(h.rpc.mock.calls.every(([n])=>["dealer_dispatch_notices_v1","dealer_get_table_arrivals_v1"].includes(n))).toBe(true);
+});
+
+it("keeps the active exchange visit and leaves it only when switching sections",()=>{
+ function Current(){const l=useLocation();return <output>{l.search+"|"+(l.state?.workVisit??"")}</output>}
+ const cache=new QueryClient({defaultOptions:{queries:{retry:false}}});
+ render(<QueryClientProvider client={cache}><MemoryRouter initialEntries={[{
+   pathname:"/dealer/messages",search:"?view=exchange",state:{workVisit:"current"},
+ }]}>
+   <WorkMessages portal="dealer"/><Current/>
+ </MemoryRouter></QueryClientProvider>);
+ fireEvent.click(screen.getByText("dispatch.exchange"));
+ expect(screen.getByRole("status")).toHaveTextContent("?view=exchange|current");
+ fireEvent.click(screen.getByText("dispatch.tasks"));
+ expect(screen.getByRole("status")).toHaveTextContent("?view=tasks|");
+ expect(screen.getByRole("status")).not.toHaveTextContent("current");
+ expect(h.rpc).not.toHaveBeenCalled();
+});
+
+it("refreshes the bell and published shifts together on a Monday rollover",async()=>{
+ mount();await screen.findByText("dispatch.shift");
+ const bell=screen.getByRole("link",{name:/dispatch.alerts ·/});
+ expect(bell).toHaveAccessibleName(/dispatch.weekShifts 1/);
+ h.today="2027-01-04";
+ fireEvent(window,new Event("pageshow"));
+ expect(screen.queryByText("dispatch.shift")).toBeNull();
+ expect(bell).toHaveAccessibleName(/dispatch.weekShifts 0/);
+ expect(h.rpc.mock.calls.every(([name])=>name==="dealer_dispatch_notices_v1")).toBe(true);
 });

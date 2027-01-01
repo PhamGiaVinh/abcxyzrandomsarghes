@@ -1,7 +1,7 @@
 import { FEATURES } from "@/lib/featureFlags";
 import { DealerHomePay } from "../salary/DealerSalaryScreen";
 import { publishedShifts } from "@/hooks/dealer/useDispatchNotices";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
 import { CalendarCheck, Clock, Moon, Bell, CalendarX2 } from "lucide-react";
@@ -10,10 +10,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useDealerLink } from "@/hooks/dealer/useDealerLink";
 import { useTodayShift } from "@/hooks/dealer/useTodayShift";
 import { useWeeklySchedule } from "@/hooks/dealer/useWeeklySchedule";
-import { localTodayDate } from "@/lib/dealerApp/clock";
+import { useClubDay } from "@/hooks/dealer/useClubDay";
 import { weekSummary } from "@/lib/dealerApp/selectors";
 import { matchesDealer, matchesWeek } from "@/lib/dealerApp/scheduleScope";
-import { DEALER_GOLD, DEALER_TZ_OFFSET_MINUTES } from "@/lib/dealerApp/constants";
+import { DEALER_GOLD } from "@/lib/dealerApp/constants";
 import { TodayShiftCard } from "./TodayShiftCard";
 import { TableArrivalCard } from "./TableArrivalCard";
 import { QuickActionGrid } from "./QuickActionGrid";
@@ -26,29 +26,6 @@ interface Stat {
   label: string;
   gold?: boolean;
   night?: boolean;
-}
-
-function useClubDay() {
-  const [today, setToday] = useState(localTodayDate);
-  useEffect(() => {
-    let timer: number;
-    const update = () => {
-      window.clearTimeout(timer);
-      const date = localTodayDate();
-      setToday(date);
-      const nextDay = Date.parse(date + "T00:00:00Z") + 86_400_000 - DEALER_TZ_OFFSET_MINUTES * 60_000;
-      timer = window.setTimeout(update, Math.max(1, nextDay - Date.now()));
-    };
-    update();
-    document.addEventListener("visibilitychange", update);
-    window.addEventListener("focus", update);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", update);
-      window.removeEventListener("focus", update);
-    };
-  }, []);
-  return today;
 }
 
 export function DealerHomeScreen({ dispatchKey }: { dispatchKey?: string }) {

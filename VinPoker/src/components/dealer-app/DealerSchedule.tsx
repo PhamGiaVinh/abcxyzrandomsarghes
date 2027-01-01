@@ -1,3 +1,4 @@
+import { useClubDay } from "@/hooks/dealer/useClubDay";
 import { createContext, useContext, useState } from "react";
 import { NavLink, Outlet, useMatch } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -13,7 +14,9 @@ export function useScheduleDate(): DateChoice {
 }
 
 export function DealerSchedule() {
-  const date = useState(localTodayDate);
+  const today = useClubDay();
+  const [chosen, setChosen] = useState<string>();
+  const date: DateChoice = [chosen ?? today, setChosen];
   const match = useMatch("/dealer/:period");
   const { t } = useTranslation();
   const schedule = match?.params.period === "day" || match?.params.period === "week";
