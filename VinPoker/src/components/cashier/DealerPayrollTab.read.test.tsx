@@ -69,12 +69,12 @@ describe('payroll saved-state availability',()=>{
     await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
     fireEvent.change(screen.getByRole('textbox'),{target:{value:'VISIBLE'}});
     const subtotal=screen.getByText((await import('@/i18n')).default.t('payDetail.subtotal',{type:employment_type==='full_time'?'FT':'PT'})).closest('tr')!;
-    expect(within(subtotal).getAllByText('2h')).toHaveLength(2);
-    expect(subtotal).not.toHaveTextContent('10h');
+    expect(within(subtotal).getAllByText('2 giờ')).toHaveLength(2);
+    expect(subtotal).not.toHaveTextContent('10 giờ');
     const cellText=within(subtotal).getAllByRole('cell').map(cell=>cell.textContent);
     expect(cellText).toContain(formatVND(100000));
     expect(cellText).not.toContain(formatVND(500000));
-    expect(screen.getAllByText('10h').length).toBeGreaterThan(0); // whole-period summary remains unfiltered
+    expect(screen.getAllByText('10 giờ').length).toBeGreaterThan(0); // whole-period summary remains unfiltered
     expect(state.save).not.toHaveBeenCalled();
   });
   it.each([false,true])('allows a scoped adjustment after leaving an unresolved old-club dialog (return=%s)',async(returnToOriginal)=>{
@@ -567,4 +567,59 @@ it('does not read a default payroll before explicit selection or after the selec
  expect(state.fetch).not.toHaveBeenCalled();
  await choosePayrollClub('TEST A');
  await waitFor(()=>expect(state.fetch).toHaveBeenCalledWith('club',expect.any(String),expect.any(String)));
+});
+
+it("localizes dealer hours and carries rounded minutes without changing payroll", async () => {
+  const i18n = (await import('@/i18n')).default;
+  editablePayroll();
+  Object.assign(state.rows[0], { total_shifts: 1, total_hours: 7.999, regular_hours: 7.98, ot_hours: 0.019 });
+  const view = render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]} />);
+  try {
+    await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
+    const dealer = screen.getByText('LOCAL TEST dealer').closest('tr')!;
+    for (const [language, total, regular, overtime] of [
+      ['vi','8 giờ','7 giờ 59 phút','1 phút'],
+      ['en','8 h','7 h 59 min','1 min'],
+      ['zh-CN','8小时','7小时59分钟','1分钟'],
+      ['ja','8時間','7時間59分','1分'],
+      ['ko','8시간','7시간 59분','1분'],
+      ['th','8 ชม.','7 ชม. 59 นาที','1 นาที'],
+    ]) {
+      await act(async () => { await i18n.changeLanguage(language); });
+      const subtotal = screen.getByText(i18n.t('payDetail.subtotal',{type:'PT'})).closest('tr')!;
+      for (const row of [dealer,subtotal]) {
+        for (const label of [total,regular,overtime]) expect(within(row).getByText(label)).toBeVisible();
+      }
+      expect(screen.getAllByText(overtime).length).toBeGreaterThan(2);
+      expect(screen.getAllByText(total).length).toBeGreaterThan(2);
+    }
+    expect(state.rows[0]).toMatchObject({ total_hours: 7.999, regular_hours: 7.98, ot_hours: 0.019 });
+    expect(state.save).not.toHaveBeenCalled();
+    expect(state.rpc).not.toHaveBeenCalled();
+  } finally {
+    view.unmount();
+    await i18n.changeLanguage('vi');
+  }
+});
+
+it("separates overtime hours from overtime pay for the whole period while filtering", async () => {
+  editablePayroll();
+  const base = state.rows[0];
+  state.rows = [
+    {...base, full_name:'Dealer A', total_hours:10.25, regular_hours:8, ot_hours:2.25, ot_pay_vnd:135000},
+    {...base, full_name:'Dealer B', dealer_id:'other', total_hours:8.5, regular_hours:8, ot_hours:0.5, ot_pay_vnd:30000},
+  ];
+  render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]} />);
+  await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
+  const summary = screen.getByText('Tổng OT').parentElement!;
+  expect(within(summary).getByText('2 giờ 45 phút')).toBeVisible();
+  const money = screen.getAllByText('Tiền OT').find(el => el.tagName === 'DIV')!.parentElement!;
+  expect(money).toHaveTextContent(formatVND(165000).replace(/\s/g,' '));
+  fireEvent.change(screen.getByRole('textbox'), {target:{value:'Dealer B'}});
+  expect(within(summary).getByText('2 giờ 45 phút')).toBeVisible();
+  const subtotal = screen.getByText((await import('@/i18n')).default.t('payDetail.subtotal',{type:'PT'})).closest('tr')!;
+  expect(within(subtotal).getByText('30 phút')).toBeVisible();
+  expect(subtotal).toHaveTextContent(formatVND(30000).replace(/\s/g,' '));
+  expect(state.save).not.toHaveBeenCalled();
+  expect(state.rpc).not.toHaveBeenCalled();
 });

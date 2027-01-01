@@ -300,14 +300,6 @@ function getExportValue(key: ColumnKey): (r: DealerPayrollRow) => string | numbe
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function formatHours(h: number): string {
-  if (h === 0) return "—";
-  const hours = Math.floor(h);
-  const mins = Math.round((h - hours) * 60);
-  if (mins === 0) return `${hours}h`;
-  return `${hours}h${mins < 10 ? "0" : ""}${mins}ph`;
-}
-
 // ── Audit log diff (money/status fields only — data already returned by RPC) ──
 
 const AUDIT_DIFF_FIELDS = [
@@ -426,6 +418,17 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
   selectedMonth:string; setSelectedMonth:(value:string)=>void;
 }) {
   const { t, i18n } = useTranslation();
+  // Round once for display. Workbook and payroll values keep the server decimals.
+  function formatHours(value: number): string {
+    if (!Number.isFinite(value) || value <= 0) return "—";
+    const totalMinutes = Math.round(value * 60);
+    if (totalMinutes === 0) return t("staffReceipt.hours", { count: value });
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    if (!hours) return t("staffTime.minutes", { minutes });
+    if (!minutes) return t("staffReceipt.hours", { count: hours });
+    return t("staffTime.duration", { hours, minutes });
+  }
   const payLocale = i18n.language === "vi" ? "vi-VN" : i18n.language;
   const { user, isAdmin } = useAuth();
   const { scope: operatorScope } = useOperatorClubs();
@@ -659,7 +662,8 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
     return {
       totalGross: sum("gross_pay_vnd"),
       totalBase: sum("base_salary_vnd"),
-      totalOt: sum("ot_pay_vnd"),
+      totalOtHours: sum("ot_hours"),
+      totalOtPay: sum("ot_pay_vnd"),
       totalNet: sum("net_pay_vnd"),
       totalAdjust: sum("total_adjustments_vnd"),
       totalHours: sum("total_hours"),
@@ -1399,8 +1403,8 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
               />
               <MetricCard label={t("paySummary.dealers")} value={displayRows.length} />
               <MetricCard label={t("paySummary.gross")} value={formatVND(totals.totalGross)} />
-              <MetricCard label={t("paySummary.ot")} value={totals.totalOt === 0 ? "0 h" : formatHours(totals.totalOt)}
-                sub={t("paySummary.longOt", { n: highOtCount })} variant={totals.totalOt > 0 ? "danger" : "default"} />
+              <MetricCard label={t("paySummary.ot")} value={totals.totalOtHours === 0 ? t("staffReceipt.hours", { count: 0 }) : formatHours(totals.totalOtHours)}
+                sub={t("paySummary.longOt", { n: highOtCount })} variant={totals.totalOtHours > 0 ? "danger" : "default"} />
               {finance.adjustmentMismatchVnd !== 0 && (
                 <MetricCard label={t("paySummary.mismatch")} value={formatVND(finance.adjustmentMismatchVnd)}
                   sub={t("paySummary.compare")} variant="danger" />
@@ -1606,7 +1610,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
               </div>
               <div>
                 <div className="text-xs text-muted-foreground">{t("payDetail.ot_pay")}</div>
-                <div className="text-base font-semibold text-foreground">{totals.totalOt > 0 ? formatVND(totals.totalOt) : "—"}</div>
+                <div className="text-base font-semibold text-foreground">{totals.totalOtPay > 0 ? formatVND(totals.totalOtPay) : "—"}</div>
               </div>
               <div>
                 <div className="text-xs text-muted-foreground">{t("payDetail.gross_pay")}</div>
