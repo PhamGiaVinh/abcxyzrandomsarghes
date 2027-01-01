@@ -1,3 +1,4 @@
+import {MemoryRouter} from 'react-router-dom';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {BookingSupport} from './BookingSupport';
@@ -33,7 +34,7 @@ beforeEach(()=>{
 afterEach(cleanup);
 
 async function open(){
-  render(<BookingSupport/>);
+  render(<BookingSupport/>,{wrapper:MemoryRouter});
   fireEvent.click(await screen.findByText('Lotus'));
   fireEvent.click(await screen.findByText('Guest'));
   await screen.findByText('PRIVATE GUEST');
@@ -140,7 +141,7 @@ it.each([false,true])('resumes unsent booking tasks only after a new board read 
 
 it('keeps same-guest tickets distinct through filtering, review and assignment',async()=>{
  duplicate=true;
- render(<BookingSupport/>);
+ render(<BookingSupport/>,{wrapper:MemoryRouter});
  fireEvent.click(await screen.findByText('Lotus'));
  const code=await screen.findByText('#1200000002');
  expect(code).toBeVisible();
