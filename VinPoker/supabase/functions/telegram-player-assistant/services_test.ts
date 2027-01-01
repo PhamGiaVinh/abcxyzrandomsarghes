@@ -24,9 +24,10 @@ for (
     [joined, ["room", "menu", "policy"], false],
     [[menu, policy, room, menu].map(plain).join(connectors[group]), ["menu", "policy", "room"], false],
     [plain(menu) + "，" + room + "\n" + policy, ["menu", "room", "policy"], false],
+    [joined, ["menu", "policy"], true],
   ];
   for (const [n, [text, expected, staff]] of scenarios.entries()) {
-    const ticket = n < 6 ? "T" + String(group * 30 + n + 25).padStart(3, "0") : n < 8 ? "Operator handoff" : "Joined services";
+    const ticket = n < 6 ? "T" + String(group * 30 + n + 25).padStart(3, "0") : n < 8 ? "Operator handoff" : n === 11 ? "Withdrawn room" : "Joined services";
     Deno.test(ticket + " " + locale + " public service " + n, async () => {
       const articles = [["policy", policy, rule], ["policy", action, "WRONG"], ["room", room, price], [
         "menu",
@@ -77,7 +78,7 @@ for (
           // Remove the price between selection and enqueue.
           return Promise.resolve(
             Response.json(
-              n === 5 && reads === 2
+              (n === 5 || n === 11) && reads === 2
                 ? articles.filter((a) => a.id !== "room")
                 : articles,
             ),

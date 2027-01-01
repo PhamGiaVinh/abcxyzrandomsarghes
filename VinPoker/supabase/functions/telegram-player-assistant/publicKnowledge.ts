@@ -148,6 +148,29 @@ function operatorAction(text: string) {
 
 // Server-supplied articles only. A selector may rank approved questions but
 // cannot supply answer text, amounts, dates, executable commands or identifiers.
+// Also used when an independent service disappears during the second read.
+export function renderPublic(locale: Locale, rows: Article[], needsStaff: boolean) {
+  const included = rows.slice();
+  const render = () => [
+    ...included.map(row => row.answer),
+    ...(needsStaff ? [handoff[locale]] : []),
+  ].join("\n\n");
+  while (included.length && render().length > 4096) {
+    included.pop();
+    needsStaff = true;
+  }
+  return {
+    locale, needsStaff, text: render(),
+    sources: included.map(({ id, version, schedule, topic }) => ({
+      id,
+      version,
+      ...(topic === "schedule" && schedule?.calendar
+        ? { dayOffset: schedule.dayOffset }
+        : {}),
+    })),
+  };
+}
+
 export async function answerPublic(input: {
   text: string;
   articles: Article[];
@@ -165,31 +188,12 @@ export async function answerPublic(input: {
     clarification?: Clarification,
     candidates: Article[] = [],
   ) => {
-    const included = rows.slice();
-    const render = () =>
-      [
-        ...included.map((row) => row.answer),
-        ...(needsStaff ? [handoff[locale]] : []),
-      ].join("\n\n");
-    while (included.length && render().length > 4096) {
-      included.pop();
-      needsStaff = true;
-    }
     return {
-      locale,
-      needsStaff,
+      ...renderPublic(locale, rows, needsStaff),
       ...(candidates.length >= 2 && candidates.length <= 20
         ? { options: candidates.map(({ id, version }) => ({ id, version })) }
         : {}),
-      ...(clarification ? { clarification } : {}),
-      text: clarification ? clarificationText(clarification, locale) : render(),
-      sources: included.map(({ id, version, schedule, topic }) => ({
-        id,
-        version,
-        ...(topic === "schedule" && schedule?.calendar
-          ? { dayOffset: schedule.dayOffset }
-          : {}),
-      })),
+      ...(clarification ? { clarification, text: clarificationText(clarification, locale) } : {}),
     };
   };
   const key = normalize(input.text, locale);
@@ -329,6 +333,11 @@ export async function answerPublic(input: {
       else missing = true;
     }
     if (optionCount) return reply([...picked], missing);
+    // Only exact, independent, non-tournament answers may survive a partial recheck.
+    if (!missing && picked.size > 1 && !sameContext && !dated &&
+      questions.every(({ hits }) => hits.length === 1 && hits[0].topic !== "schedule")) {
+      return { ...direct([...picked], false), independent: true as const };
+    }
     if (picked.size || dated || excludedPart || segments.length === 1) return direct([...picked], missing);
   }
   if (joinedAction || !input.select || requiresOperator(input.text)) return reply([], true);

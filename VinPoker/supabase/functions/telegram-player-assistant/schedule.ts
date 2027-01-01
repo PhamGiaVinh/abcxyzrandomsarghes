@@ -1,4 +1,4 @@
-import { answerPublic, type Article, eligiblePublicArticles } from "./publicKnowledge.ts";
+import { answerPublic, type Article, eligiblePublicArticles, renderPublic } from "./publicKnowledge.ts";
 
 export const calendarStatuses = ["scheduled", "upcoming", "registering"] as const;
 
@@ -26,6 +26,14 @@ export async function verifySchedule(
   if (!answer.sources.length) return answer;
   if (!Number.isFinite(input.now)) return fallback();
   const currentArticles = eligiblePublicArticles(input.articles, input.clubId, answer.locale, input.now);
+  if ("independent" in answer && answer.independent) {
+    const remaining = answer.sources.flatMap(source => currentArticles.filter(article =>
+      article.id === source.id && article.version === source.version && article.topic !== "schedule"
+    ));
+    if (remaining.length !== answer.sources.length) {
+      return { ...answer, ...renderPublic(answer.locale, remaining, true) };
+    }
+  }
   for (const source of answer.sources) {
     const article = currentArticles.find((a) => a.id === source.id && a.version === source.version);
     if (!article) return fallback();

@@ -133,15 +133,17 @@ if (Deno.args[0] === "selector") {
       room + "\n" + book, seat + "\n" + policy, room];
     const answers = [[rule], [price, dish], [dish, rule], [price], [rule], []];
     const joined = phase === "joined";
-    if (joined) {
-      inputs[1] = room.replace(/[?？]$/u, "") + ", " + menu.replace(/[?？]$/u, "") + connectors[i] + policy;
-      answers[1] = [price, dish, rule];
+    const partial = phase === "partial";
+    if (joined || partial) {
+      inputs[partial ? 5 : 1] = room.replace(/[?？]$/u, "") + ", " + menu.replace(/[?？]$/u, "") + connectors[i] + policy;
+      if (partial) answers[5] = [dish, rule];
+      else answers[1] = [price, dish, rule];
     }
     const slots = joined ? [26] : phase === "consent" ? [19,20,21,22,23,24] : phase === "public" ? [25,26,27,28,29] : [30];
     for (const n of slots) {
       const number = i * 30 + n, chat = { id: 30000 + number, type: "private" };
       const ticket = "T" + String(number).padStart(3, "0");
-      const base = 30000 + number * 10 + (joined ? 4 : 0);
+      const base = 30000 + number * 10 + (joined || partial ? 4 : 0);
       const { bot, sent } = offline(716, base + 1);
       let reads = 0;
       const handle = createServerWebhook({ bot, clubId: club(1), secret: config.secret }, (path, init) => {
@@ -167,7 +169,7 @@ if (Deno.args[0] === "selector") {
           const response = await handle(new Request("http://127.0.0.1:56485", {
             method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": "offline" }, body: update,
           }));
-          if (n === 30 && status === "accepted" && reads !== 2) throw Error(ticket + " missing recheck");
+          if (n === 30 && !reply && status === "accepted" && reads !== 2) throw Error(ticket + " missing recheck");
           if (!response.ok || await worker.dispatchOne() !== status || sent.length !== (reply ? 2 : 1) ||
             sent.at(-1)?.chat !== chat.id) throw Error(ticket + " delivery " + status + " " + response.status);
         }
@@ -184,8 +186,14 @@ if (Deno.args[0] === "selector") {
         const parts = answer.split("\n\n");
         if (n >= 28 && !parts.pop()?.endsWith(prompts[i])) throw Error(ticket + " handoff");
         if (JSON.stringify(parts) !== JSON.stringify(answers[n-25])) throw Error(ticket + " service answer");
+        if (partial) {
+          if (sent[0].markup) throw Error(ticket + " partial feedback");
+          const accepted = await send(cases[i][1], true);
+          if (accepted !== supportText("waiting", locale as Parameters<typeof supportText>[1]))
+            throw Error(ticket + " partial consent");
+        }
       }
-      console.log("PASS", ticket, locale, joined ? "room, menu and policy with replay" : "webhook and replay");
+      console.log("PASS", ticket, locale, partial ? "withdrawn room, retained menu and policy, consent and replay" : joined ? "room, menu and policy with replay" : "webhook and replay");
     }
   }
 } else if (Deno.args[0] === "calendar") {

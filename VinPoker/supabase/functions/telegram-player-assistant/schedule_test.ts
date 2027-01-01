@@ -56,6 +56,32 @@ Deno.test("a selected FAQ must still be public, approved and current at enqueue"
   if (current.text !== price.answer || current.needsStaff) throw Error("draft hid approved price");
 });
 
+Deno.test("independent FAQ recheck keeps only original, still-approved versions in order", async () => {
+  const rows = ["room", "menu", "policy"].map((topic, i): Article => ({
+    ...article, id: topic, topic: topic as Article["topic"], schedule: undefined,
+    questions: [["Phòng", "Món", "Quy định"][i]], answer: ["900 TEST", "Cơm chay", "Xin phép"][i],
+  }));
+  const selected = await answerPublic({ ...input, articles: rows, text: "Phòng, Món và Quy định" });
+  const [room, menu, policy] = rows;
+  for (const change of [
+    { version: 2, answer: "950 TEST" }, { validUntil: now }, { approvedAt: null },
+    { clubId: "B" }, { locale: "en" }, { visibility: "staff" as const },
+  ]) {
+    const result = await verifySchedule({ ...input, articles: [policy, { ...room, ...change }, menu] }, selected);
+    if (!result.needsStaff || !result.text.startsWith("Cơm chay\n\nXin phép\n\n") ||
+      result.text.includes("TEST") || result.sources.map(s => s.id).join() !== "menu,policy")
+      throw Error("partial answer or attribution");
+  }
+  const ranked = await answerPublic({ ...input, articles: rows, text: "Khác",
+    select: () => Promise.resolve({ indexes: [0, 1], needsStaff: false }) });
+  const mixed = await answerPublic({ ...input, articles: [article, menu], text: "Giờ? Món?" });
+  for (const proposal of [ranked, mixed]) {
+    if (proposal.sources.length !== 2) throw Error("missing selection");
+    const result = await verifySchedule({ ...input, articles: [menu] }, proposal);
+    if (result.sources.length || !result.needsStaff) throw Error("dependent answer split");
+  }
+});
+
 Deno.test("club scoped schedule accepts equivalent timestamps", async () => {
   const reply = await verifySchedule(input, answer, (club, id) => {
     if (club !== "A" || id !== "T") throw Error("scope");
