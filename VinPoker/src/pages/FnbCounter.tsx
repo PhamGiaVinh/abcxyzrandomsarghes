@@ -406,16 +406,18 @@ function deliveryLabel(item: FnbOrder["items"][number]) {
 
 function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
   clubId: string; status: "pending" | "paid" | "shipped"; emptyText: string; canPay?: boolean;
-  children: (o: FnbOrder, refreshing: boolean, verifyPaid: (order: FnbOrder, run: () => void) => void) => React.ReactNode;
+  children: (o: FnbOrder, refreshing: boolean, verifyPaid: (order: FnbOrder, run: () => Promise<void>) => void) => React.ReactNode;
 }) {
   const { data, isLoading, isError, isFetching, isPaused, awaitingPaidRefresh, refetch } = useFnbOrders(clubId, [status]);
   const checking = useRef<FnbOrder | null>(null);
+  const [verifying, setVerifying] = useState(false);
   useLayoutEffect(() => () => { checking.current = null; }, [clubId, status, canPay, isPaused, awaitingPaidRefresh]);
 
   // Realtime can miss an update without reporting a disconnect. Verify the displayed receipt on click.
-  const verifyPaid = async (order: FnbOrder, run: () => void) => {
-    if (!canPay || status !== "paid" || checking.current || isFetching || isPaused || awaitingPaidRefresh) return;
+  const verifyPaid = async (order: FnbOrder, run: () => Promise<void>) => {
+    if (!canPay || status !== "paid" || verifying || checking.current || isFetching || isPaused || awaitingPaidRefresh) return;
     checking.current = order;
+    setVerifying(true);
     try {
       const result = await refetch({ throwOnError: true });
       if (checking.current !== order) return;
@@ -429,11 +431,12 @@ function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
         toast.error("Đơn đã thay đổi. Hãy kiểm tra lại trước khi hủy.");
         return;
       }
-      run();
+      await run();
     } catch {
       if (checking.current === order) toast.error("Chưa xác minh được đơn. Chưa gửi yêu cầu hủy.");
     } finally {
       if (checking.current === order) checking.current = null;
+      setVerifying(false);
     }
   };
   const { data: linkTargets } = useFnbLinkTargets(clubId);
@@ -484,7 +487,7 @@ function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
               </ul>
             ) : o.items.map((it) => `${it.qty}× ${it.name_snapshot}`).join(", ") || "—"}
           </div>
-          <div className="flex flex-wrap gap-2 justify-end pt-1">{children(o, isFetching || isPaused || awaitingPaidRefresh, verifyPaid)}</div>
+          <div className="flex flex-wrap gap-2 justify-end pt-1">{children(o, verifying || isFetching || isPaused || awaitingPaidRefresh, verifyPaid)}</div>
         </Card>
       ))}
     </div>

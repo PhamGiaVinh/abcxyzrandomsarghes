@@ -117,6 +117,10 @@ it.each(["shipped", "line", "amount", "other club", "failed", "unmounted", "unch
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     load.mockResolvedValue(scope(true));
     db.rpc.mockClear().mockResolvedValue({ data: { ok: true, order_id: "paid-order" }, error: null });
+    let reply!: () => void;
+    if (scenario === "unchanged") db.rpc.mockImplementationOnce(() => new Promise(resolve => {
+      reply = () => resolve({ data: { ok: true, order_id: "paid-order" }, error: null });
+    }));
     const paid = { id: "paid-order", club_id: "club", status: "paid", subtotal_vnd: 50000 };
     const line = { id: "tea", order_id: paid.id, qty: 1, line_status: "paid", shipped_at: null };
     const channel = { on: vi.fn().mockReturnThis(), subscribe: vi.fn() };
@@ -148,6 +152,11 @@ it.each(["shipped", "line", "amount", "other club", "failed", "unmounted", "unch
     await act(async () => { finish(); await pending; });
     if (scenario === "unchanged") {
       await waitFor(() => expect(db.rpc).toHaveBeenCalledTimes(1));
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+      expect(orders.limit).toHaveBeenCalledTimes(2);
+      await act(async () => { reply(); });
+      expect(db.rpc).toHaveBeenCalledTimes(1);
       expect(db.rpc).toHaveBeenCalledWith("fnb_cancel_order", { p_order_id: paid.id, p_reason: "Hoàn tại quầy" });
     } else {
       await waitFor(() => expect(client.isFetching()).toBe(0));
