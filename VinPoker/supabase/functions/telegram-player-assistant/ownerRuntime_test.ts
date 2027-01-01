@@ -607,6 +607,29 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
       "Thiếu thời điểm xử lý · " + n + " hành trình toàn CLB chưa phân bổ theo ngày",
     ]) if (compact.split(marker).length !== 2) throw Error("lost or repeated " + marker);
   }
+  // Daily votes and stars may include replies to earlier invitations.
+  for (const [confirmed, rated, vote, stars] of [
+    [1, 2, "1 (25%)", "2 (50%)"], [0, 0, "0 (0%)", "0 (0%)"],
+    [4, 1, "Chưa đủ dữ liệu", "1 (25%)"], [1, 5, "1 (25%)", "Chưa đủ dữ liệu"],
+  ] as const) {
+    const day = fixture("ok", { ...large,
+      invitationCounts: { sent: 4, confirmed, unresolved: 1, unknown: 2, rated },
+    });
+    day.enable();
+    if (await day.runtime.dispatch() !== "accepted" || day.sends.length !== 1) throw Error("survey dispatch");
+    const text = day.sends[0];
+    const rates = "4 lời mời trong ngày · Trước 06:00 · Khách xác nhận đã giải quyết " + vote + " · Chấm sao " + stars;
+    if (text.length > 4096 || text.split(rates).length !== 2 || text.includes("Lời mời phản hồi trong ngày:") ||
+      !text.endsWith("&supportRevision=1#support-day")) throw Error("compact invitation cohort " + rates);
+  }
+  for (const sent of [0, -1, undefined]) {
+    const day = fixture("ok", { ...large,
+      invitationCounts: { sent, confirmed: 0, unresolved: 0, unknown: 2, rated: 0 },
+    });
+    day.enable();
+    if (await day.runtime.dispatch() !== "accepted" || day.sends.length !== 1 ||
+      day.sends[0].includes("lời mời trong ngày · Trước 06:00")) throw Error("missing denominator");
+  }
   const emptyDelivery = { total: 1, queued: 0, pending: 0, unknown: 0, suppressed: 0 };
   for (const field of ["queued", "pending", "unknown"] as const) {
     const replyDelivery = { ...emptyDelivery, [field]: 1 };

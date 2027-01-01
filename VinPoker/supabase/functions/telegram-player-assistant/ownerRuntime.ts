@@ -166,10 +166,11 @@ export function createOwnerRuntime(
         ? intakeLines(job.queue, job.verifiedCases, job.opened, queue.today,
           job.contacts === 0 && job.answers === 0)
         : [];
-      const [verified, ...survey] = resolutionLine(
+      const feedback = resolutionSummary(
         job.verifiedCases, job.resolved, job.invitationCounts,
         { unresolved: job.unresolved, ratingCount: job.ratingCount, csat: job.csat },
-      ).split("\n");
+      );
+      const [verified, ...survey] = feedback.full.split("\n");
       const lookups = job.privateLookups;
       const lookupCount = lookups?.ticket + lookups?.food + lookups?.journey;
       const lookupLines = lookups && [lookups.ticket, lookups.food, lookups.journey, lookupCount, lookups.accounts]
@@ -381,7 +382,7 @@ export function createOwnerRuntime(
         ...complaints, uncertain, ...deliveryAlert, seats.compact || seats.text, flight,
         cancellations, delivery.attention ? foodStatus.alert : foodStatus.text, bookingReview, ...bookingAlerts, bundleWork, reminders,
         ...undatedAlerts, clubBacklog ? staffStatus : "", queue.text, unitCosts?.compact ?? "",
-        reach.split ? "Tài khoản Telegram · " + reach.split : "", delivery.attention ? foodStatus.details : "", registrationDetails.join("\n"),
+        feedback.compact, reach.split ? "Tài khoản Telegram · " + reach.split : "", delivery.attention ? foodStatus.details : "", registrationDetails.join("\n"),
         serviceCounts, ...contactDetails, ...outcomes, seats.subset,
       ];
       const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup), brief, priority, unitCosts);
@@ -1129,7 +1130,11 @@ function validResolutions(verified: number, resolved: number) {
   return Number.isSafeInteger(verified) && verified >= 0 && Number.isSafeInteger(resolved) && verified <= resolved;
 }
 
-export function resolutionLine(
+export function resolutionLine(...args: Parameters<typeof resolutionSummary>) {
+  return resolutionSummary(...args).full;
+}
+
+function resolutionSummary(
   verified: number,
   resolved: number,
   invitations?: Record<string, number>,
@@ -1142,7 +1147,7 @@ export function resolutionLine(
         ? "\nPhản hồi đã giải quyết chưa đủ điều kiện tính cho AI: " + (resolved - verified)
         : "")
       : "Chưa có dữ liệu");
-  const missing = cases + "\nLời mời phản hồi trong ngày · Chưa có dữ liệu";
+  const missing = { full: cases + "\nLời mời phản hồi trong ngày · Chưa có dữ liệu", compact: "" };
   if (!invitations) return missing;
   const { sent, confirmed, unresolved, unknown, rated } = invitations;
   if (![sent, unknown].every(valid)) return missing;
@@ -1160,7 +1165,7 @@ export function resolutionLine(
   const share = (count: number) => sent
     ? count + " (" + percentage(count, sent) + ")"
     : String(count);
-  return cases + "\nLời mời phản hồi trong ngày: " + sent +
+  const full = cases + "\nLời mời phản hồi trong ngày: " + sent +
     (votesMatch ? " · Trả lời trước 06:00: " + share(decisions) +
     " · Đã giải quyết: " + share(confirmed) +
     " · Chưa giải quyết: " + share(unresolved) +
@@ -1169,6 +1174,11 @@ export function resolutionLine(
       (ratedMatch ? share(rated) : "Chưa có dữ liệu") : "") +
     (outside ? "\nĐánh giá ngoài nhóm lời mời trong ngày: " + outside : "") +
     (unknown ? "\nCâu trả lời chưa rõ có gửi lời mời: " + unknown : "");
+  // Keep both rates with the same sent cohort. Daily feedback can include older invitations.
+  const compact = sent ? sent + " lời mời trong ngày · Trước 06:00 · Khách xác nhận đã giải quyết " +
+    (votesMatch ? share(confirmed) : "Chưa đủ dữ liệu") + " · Chấm sao " +
+    (ratedMatch ? share(rated) : "Chưa đủ dữ liệu") : "";
+  return { full, compact };
 }
 
 function complaintLines(queue: Record<string, number | null> | undefined, waiting: number, assigned: number): string[] {
