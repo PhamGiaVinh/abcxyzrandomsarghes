@@ -197,6 +197,15 @@ export async function mealChecks({sql,check,ref,sign}) {
   const revoked=tap(warning,2775);
   if(revoked.text!==hidden || revoked.buttons.length || recoveryEvents()!==accepted || evidence()!==shipped)
     throw Error("stale meal recovery");
+  const ownerSnapshot=read(`WITH snapshot AS (
+    INSERT INTO public.assistant_owner_support_days(club_id,business_day,report)
+    VALUES('${club}',current_date-1,jsonb_build_object('start',now()-interval '1 day','endExclusive',now()))
+    RETURNING report->'privateLookups' AS lookups)
+    SELECT lookups FROM snapshot`);
+  const report=JSON.parse(ownerSnapshot);
+  assert.equal(report.accounts.length,1);
+  for (const row of accepted.split(/\r?\n/)) assert(report.food.includes(row.split("|")[0]));
+  console.log("PASS Owner snapshot includes all three recovery lookups for one original account after unlink");
   console.log("PASS lost confirmation and status on replay, pending, seat change, delivery, unlink and three stable meal lookups");
   pass(292,"unlink hides lookup and confirmation replay");
   console.log("PASS one synthetic food order across customer staff and kitchen");

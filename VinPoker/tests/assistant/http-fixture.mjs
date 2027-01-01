@@ -46,12 +46,12 @@ export async function httpFixture(
 \i supabase/pending-migrations/20270129000039_assistant_journey_reply_binding.sql
 \i supabase/pending-migrations/20270130000034_assistant_reply_recovery.sql`);
   }
-  if(trip===true || trip==="loss" || registration || ticketMode==="scope" || ticketMode==="service"){
+  if(trip===true || trip==="loss" || registration || mealFlow || ticketMode==="scope" || ticketMode==="service"){
     // Load the snapshot table without the unrelated support inbox dependencies.
     const schema=readFileSync(join(root,"supabase/pending-migrations/20270129000013_assistant_owner_support.sql"),"utf8");
     const table=schema.match(/CREATE TABLE public\.assistant_owner_support_days\([\s\S]*?\);/);
     if(!table) throw Error("missing owner snapshot schema");
-    const setup = registration || ticketMode==="scope" || ticketMode==="service" ? String.raw`\i supabase/pending-migrations/20270129000016_assistant_daily_schedule.sql
+    const setup = registration || mealFlow || ticketMode==="scope" || ticketMode==="service" ? String.raw`\i supabase/pending-migrations/20270129000016_assistant_daily_schedule.sql
 \i supabase/pending-migrations/20270129000018_assistant_owner_delivery.sql
 \i supabase/pending-migrations/20270130000015_assistant_lookup_receipts.sql` : String.raw`\i tests/assistant/trip-owner-schema.pg17.sql`;
     sql(table[0]+"\n"+setup);
