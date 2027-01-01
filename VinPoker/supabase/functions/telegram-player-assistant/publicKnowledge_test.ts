@@ -129,6 +129,24 @@ Deno.test("invalid model selection and provider outage escalate without invented
   }
 });
 
+Deno.test("service lists preserve named aliases, amounts, pending choices and missing sources", async () => {
+  const articles: Article[] = ["Phòng", "Xe", "Món", "Phòng, Xe", "12", "500", "Phí 12,500", "Phí 12"]
+    .map((answer, i) => ({
+      ...schedule, id: "item" + i, topic: "policy", schedule: undefined, questions: [answer], answer,
+    }));
+  check((await ask("Phòng, Xe và Món", articles)).text === "Phòng, Xe\n\nMón");
+  check((await ask("Món, Phí 12,500 và Xe", articles)).text === "Món\n\nPhí 12,500\n\nXe");
+  const plain = articles.filter(a => a.id !== "item3");
+  const input = { articles: plain, now, clubId: "alpha", locale: "vi", text: "Phòng, Xe và Món" };
+  const pending = { clubId: "alpha", locale: "vi", options: [{ name: "Xe", id: "old", version: 1 }] };
+  for (const result of [
+    await answerPublic({ ...input, pending }),
+    await ask(input.text, plain.filter(a => a.answer !== "Xe")),
+    await ask("Phòng, 12,500 và Món", plain),
+    await ask("Phòng, Xe và Món và Xe và Phòng và Món", plain),
+  ]) check(result.needsStaff && !result.sources.length);
+});
+
 Deno.test("split exact FAQs in user order, deduplicate and refer only missing parts", async () => {
   const ride: Article = {
     ...schedule,

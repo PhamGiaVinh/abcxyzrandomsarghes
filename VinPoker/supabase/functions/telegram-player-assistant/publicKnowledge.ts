@@ -275,20 +275,23 @@ export async function answerPublic(input: {
     ) return reply([], false, "flight");
   }
   if (matches.length || !rows.length) return reply([], true);
-  const parts = publicParts.map((part) =>
-    normalize(part, locale)
-  ).filter(Boolean);
-  if (parts.length === 1 && !excludedPart && !requiresOperator(input.text)) {
-    // A comma may be part of a price or name. Only split a known pair,
-    // never infer an option, private lookup or action from a fragment.
-    const joined = key.split(conjunction[locale]);
-    const pair = (joined.length > 1 ? joined : key.split(/(?<!\d)[,，]|[,，](?!\d)|、/u))
-      .map(part => part.trim());
-    if (pair.length === 2 && pair.every(part =>
-      part && !choicesFor(part).length && !isTicketQuestion(part) &&
-      !requestsKnowledgeChange(part) && !operatorAction(part) && exact(part).length > 0
-    )) parts.splice(0, 1, ...pair);
-  }
+  const splitLists = !excludedPart && !joinedAction && !requiresOperator(input.text);
+  const parts = publicParts.map(part => normalize(part, locale)).filter(Boolean).flatMap(question => {
+    // Prefer a complete approved alias. Commas in amounts, names and pending
+    // choices are not a reason to infer extra requests.
+    if (!splitLists || exact(question).length || choicesFor(question).length) return [question];
+    const clauses = question.split(conjunction[locale]);
+    if (clauses.length > 5) return [question];
+    const list = clauses.flatMap(clause => {
+      const text = clause.trim();
+      if (clauses.length > 1 && (exact(text).length || choicesFor(text).length)) return [text];
+      return text.split(/(?<!\d)[,，]|[,，](?!\d)|、/u).map(item => item.trim());
+    });
+    return list.length >= 2 && list.length <= 5 && list.every(item =>
+      item && !choicesFor(item).length && !isTicketQuestion(item) &&
+      !requestsKnowledgeChange(item) && !operatorAction(item) && exact(item).length > 0
+    ) ? list : [question];
+  });
   if (parts.length > 1 || excludedPart) {
     const picked = new Set<Article>();
     let missing = excludedPart;

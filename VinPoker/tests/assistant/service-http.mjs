@@ -20,6 +20,7 @@ export function serviceMatrix(sql,run) {
       ARRAY[x->>${1+i*2}],x->>${2+i*2},now()+interval '1 day');`).join("\n"));
   run("consent");
   run("public");
+  run("joined");
   const snapshot=()=>JSON.parse(sql(`SELECT coalesce(jsonb_agg(item),'[]') FROM jsonb_array_elements(public.assistant_read_faq('${club}')) item
     WHERE item->>'id'='svc-room'`));
   const before=snapshot();
@@ -33,7 +34,7 @@ export function serviceMatrix(sql,run) {
     FROM public.assistant_replies WHERE event_key LIKE '716:%'`));
   const opened=JSON.parse(sql(`SELECT jsonb_object_agg(decision_key,jsonb_build_object('club',club_id,'chat',chat_id,
     'offer',offer_key,'state',state)) FROM public.assistant_support_cases WHERE bot_id=716`));
-  assert.equal(Object.keys(rows).length,108);
+  assert.equal(Object.keys(rows).length,114);
   assert.equal(Object.keys(opened).length,12);
   for(const [i,[locale]] of scripts.entries()) for(let n=19;n<=30;n++) {
     assert.equal(cases[i][0],locale);
@@ -43,6 +44,8 @@ export function serviceMatrix(sql,run) {
     const sources=refs.map(topic=>({id:"svc-"+topic,version:1}));
     const first={chat,club,locale,sources,message:base+1,state:"accepted",staff:n<=24||n>=28,outcome:null,offer:null};
     assert.deepEqual(rows[key],first,key);
+    if(n===26) assert.deepEqual(rows["716:"+(base+4)],{...first,message:base+5,
+      sources:["room","menu","policy"].map(topic=>({id:"svc-"+topic,version:1}))},key);
     if(n<=24){
       const outcome=n>=23?null:n%2?"waiting":"declined";
       assert.deepEqual(rows[decision],{...first,message:base+3,staff:n>=23,outcome,offer:outcome?key:null},decision);
@@ -50,5 +53,5 @@ export function serviceMatrix(sql,run) {
       else assert.equal(opened[decision],undefined);
     }
   }
-  console.log("PASS 72 service outcomes, 108 receipts, 12 waiting cases, 6 locales");
+  console.log("PASS 72 service outcomes, 6 joined follow-on checks, 114 receipts, 12 waiting cases, 6 locales");
 }

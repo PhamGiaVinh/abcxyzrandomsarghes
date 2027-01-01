@@ -2,6 +2,7 @@ import { Bot } from "grammy";
 import { createServerWebhook } from "./serverWebhook.ts";
 
 // Public lookups and mixed requests must never issue booking writes.
+import { connectors } from "./conversationExamples.ts";
 import { scripts } from "./serviceExamples.ts";
 
 for (
@@ -9,6 +10,8 @@ for (
     of scripts.entries()
 ) {
   const action = ["Hoàn tiền cho tôi", "Refund my ticket", "给我退款", "환불해 주세요", "返金してください", "ขอคืนเงิน"][group];
+  const plain = (s: string) => s.replace(/[?？]$/u, "");
+  const joined = plain(room) + ", " + plain(menu) + connectors[group] + policy;
   const scenarios: [string, string[], boolean][] = [
     [policy, ["policy"], false],
     [room + "\n" + menu, ["room", "menu"], false],
@@ -18,9 +21,12 @@ for (
     [room, [], true],
     [action, [], true],
     [action + "\n" + policy, ["policy"], true],
+    [joined, ["room", "menu", "policy"], false],
+    [[menu, policy, room, menu].map(plain).join(connectors[group]), ["menu", "policy", "room"], false],
+    [plain(menu) + "，" + room + "\n" + policy, ["menu", "room", "policy"], false],
   ];
   for (const [n, [text, expected, staff]] of scenarios.entries()) {
-    const ticket = n < 6 ? "T" + String(group * 30 + n + 25).padStart(3, "0") : "Operator handoff";
+    const ticket = n < 6 ? "T" + String(group * 30 + n + 25).padStart(3, "0") : n < 8 ? "Operator handoff" : "Joined services";
     Deno.test(ticket + " " + locale + " public service " + n, async () => {
       const articles = [["policy", policy, rule], ["policy", action, "WRONG"], ["room", room, price], [
         "menu",

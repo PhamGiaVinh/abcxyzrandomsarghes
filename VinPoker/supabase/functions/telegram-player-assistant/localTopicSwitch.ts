@@ -119,6 +119,7 @@ if (Deno.args[0] === "selector") {
     }
   }
 } else if (Deno.args[0] === "service") {
+  const { connectors } = await import("./conversationExamples.ts");
   const { cases, scripts } = await import("./serviceExamples.ts");
   const { createClubTransport } = await import("./clubTransport.ts");
   const { createServerWebhook } = await import("./serverWebhook.ts");
@@ -131,11 +132,16 @@ if (Deno.args[0] === "selector") {
     const inputs = [policy, room + "\n" + menu, menu + "\n" + policy + "\n" + menu,
       room + "\n" + book, seat + "\n" + policy, room];
     const answers = [[rule], [price, dish], [dish, rule], [price], [rule], []];
-    const slots = phase === "consent" ? [19,20,21,22,23,24] : phase === "public" ? [25,26,27,28,29] : [30];
+    const joined = phase === "joined";
+    if (joined) {
+      inputs[1] = room.replace(/[?？]$/u, "") + ", " + menu.replace(/[?？]$/u, "") + connectors[i] + policy;
+      answers[1] = [price, dish, rule];
+    }
+    const slots = joined ? [26] : phase === "consent" ? [19,20,21,22,23,24] : phase === "public" ? [25,26,27,28,29] : [30];
     for (const n of slots) {
       const number = i * 30 + n, chat = { id: 30000 + number, type: "private" };
       const ticket = "T" + String(number).padStart(3, "0");
-      const base = 30000 + number * 10;
+      const base = 30000 + number * 10 + (joined ? 4 : 0);
       const { bot, sent } = offline(716, base + 1);
       let reads = 0;
       const handle = createServerWebhook({ bot, clubId: club(1), secret: config.secret }, (path, init) => {
@@ -179,7 +185,7 @@ if (Deno.args[0] === "selector") {
         if (n >= 28 && !parts.pop()?.endsWith(prompts[i])) throw Error(ticket + " handoff");
         if (JSON.stringify(parts) !== JSON.stringify(answers[n-25])) throw Error(ticket + " service answer");
       }
-      console.log("PASS", ticket, locale, "webhook and replay");
+      console.log("PASS", ticket, locale, joined ? "room, menu and policy with replay" : "webhook and replay");
     }
   }
 } else if (Deno.args[0] === "calendar") {
