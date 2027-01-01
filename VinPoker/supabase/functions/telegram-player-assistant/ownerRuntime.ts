@@ -311,11 +311,12 @@ export function createOwnerRuntime(
       ];
       // Each entry is self-contained so compact messages never separate
       // response rates from the population they describe.
+      const unitCosts = intake.length && (job.queue.intakeUsage || job.queue.intakeTotal === 0)
+        ? intakeCostLine(job.queue.intakeTotal, job.queue.intakeVerified, job.queue.intakeUsage,
+          job.queue.directTurns, job.queue.conversations)
+        : undefined;
       const details = [
         telegramReachLines(job.telegramReach).join("\n"),
-        ...(intake.length && (job.queue.intakeUsage || job.queue.intakeTotal === 0)
-          ? [intakeCostLine(job.queue.intakeTotal, job.queue.intakeVerified, job.queue.intakeUsage, job.queue.directTurns, job.queue.conversations)]
-          : []),
         usageLine(job.serviceUsage),
         replyDeliveryLine(job.replyDelivery),
         "Phản hồi nhận trong ngày · Đã giải quyết: " + count(job.resolved) +
@@ -337,10 +338,10 @@ export function createOwnerRuntime(
       const brief = [...heading, ...core, sla, foodRevenueLine(job.foodRevenue, job.foodMargins, true)];
       const priority = [
         requests.join("\n"), ...complaints, uncertain, seating.join("\n"), flight,
-        ...serviceWork, bundleWork, reminders, backlog, registrationDetails.join("\n"),
+        ...serviceWork, bundleWork, reminders, backlog, unitCosts?.compact ?? "", registrationDetails.join("\n"),
         serviceCounts, ...contactDetails, ...outcomes,
       ];
-      const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup), brief, priority);
+      const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup), brief, priority, unitCosts);
       const actions = [];
       if (queue.count > 0) actions.push({ text: "Phiếu còn mở · " + queue.count,
         url: link.replace("#support-day","&supportGroup=backlog#support-day") });
@@ -594,8 +595,8 @@ function intakeCostLine(total: number, verified: number, usage?: {
   turns: number; threads: number; pending: number; micros: string | null;
   usage?: { without: number; unknown: number; verifiedPending: number; verifiedMicros: string | null };
 }, conversations?: { count: number; turns: number }) {
-  if (!total) return "Chi phí câu hỏi mở đầu · Không áp dụng";
-  const missing = "Chi phí câu hỏi mở đầu · Chưa đủ dữ liệu";
+  if (!total) return { full: "Chi phí câu hỏi mở đầu · Không áp dụng", compact: "" };
+  const missing = { full: "Chi phí câu hỏi mở đầu · Chưa đủ dữ liệu", compact: "" };
   if (!usage || usage.cases !== total || usage.verified !== verified) return missing;
   const { without, pending, verifiedPending, micros, verifiedMicros } = usage;
   const amount = (value: string | null, available: boolean) => available
@@ -610,15 +611,19 @@ function intakeCostLine(total: number, verified: number, usage?: {
     (micros !== null && verifiedMicros !== null && BigInt(verifiedMicros) > BigInt(micros)) ||
     (verified === total && micros !== verifiedMicros)
   ) return missing;
-  const mean = (value: string | null, count: number) => {
+  const mean = (value: string | null, count: number, unit = " USD") => {
     if (!count) return "Không áp dụng";
     if (value === null) return "Chờ đối soát";
     const n = BigInt(count);
     const digits = ((BigInt(value) + n / 2n) / n).toString().padStart(7, "0");
-    return digits.slice(0, -6) + "," + digits.slice(-6) + " USD";
+    return digits.slice(0, -6) + "," + digits.slice(-6) + unit;
   };
   const extra: string[] = [];
   let chatCost = linked === undefined ? micros : undefined;
+  // Opening-only receipts cannot establish rates including follow-ups.
+  let verifiedCost = linked === undefined ? verifiedMicros : undefined;
+  let noModel = linked === undefined ? (pending ? "Chờ đối soát" : percentage(without, total)) : undefined;
+  let compact = "";
   if (linked && [linked.turns, linked.threads, linked.pending].every(n => Number.isSafeInteger(n) && n >= 0) &&
     linked.threads > 0 && linked.threads <= Math.min(total, linked.turns) && linked.pending <= linked.turns &&
     amount(linked.micros, linked.pending === 0)) {
@@ -638,6 +643,8 @@ function intakeCostLine(total: number, verified: number, usage?: {
           BigInt(all.verifiedMicros) >= BigInt(verifiedMicros) &&
           (linked.micros === null || BigInt(all.verifiedMicros) <= BigInt(verifiedMicros) + BigInt(linked.micros)))) &&
         (verified !== total || all.verifiedMicros === combined)) {
+      verifiedCost = all.verifiedMicros;
+      noModel = all.unknown ? "Chờ đối soát" : percentage(all.without, total);
       const avg = mean(all.verifiedMicros, verified);
       const share = all.unknown ? "Chờ đối soát" : all.without + "/" + total + " (" + percentage(all.without, total) + ")";
       extra.push("Gồm hỏi tiếp · AI giải quyết có xác nhận (" + verified + "): " +
@@ -649,14 +656,21 @@ function intakeCostLine(total: number, verified: number, usage?: {
       conversations.turns === (linked?.turns ?? 0) && chatCost !== undefined) {
     extra.push("Bình quân trên " + conversations.count + " hội thoại Telegram có yêu cầu trong ngày: " +
       mean(chatCost, conversations.count));
+    if (verifiedCost !== undefined && noModel !== undefined) {
+      const rate = (cost: string | null, count: number) => mean(cost, count, "");
+      compact = "Model Telegram" + (linked ? " gồm hỏi tiếp" : "") + " · USD bình quân · Hội thoại " +
+        rate(chatCost, conversations.count) + " · Yêu cầu " + rate(chatCost, total) +
+        " · AI giải quyết có xác nhận " + rate(verifiedCost, verified) + " · Không gọi model " + noModel;
+    }
   }
-  return [
+  const full = [
     "Câu hỏi mở đầu · Không ghi nhận gọi model: " + without + "/" + total +
       " (" + percentage(without, total) + ")" + (pending ? " · Chưa rõ: " + pending + "/" + total : ""),
     "Mỗi yêu cầu: " + mean(micros, total) +
       " · Mỗi yêu cầu AI đã xác nhận: " + mean(verifiedMicros, verified),
     ...extra,
   ].join("\n");
+  return { full, compact };
 }
 
 export function costLine(
@@ -1117,18 +1131,23 @@ function followupLines(day: string, cohorts: unknown): string[] {
   return lines;
 }
 
-export function ownerMessage(summary: string[], details: string[], link: string, followup: string[] = [], brief = summary.slice(0, 2), priority: string[] = []) {
+export function ownerMessage(summary: string[], details: string[], link: string, followup: string[] = [], brief = summary.slice(0, 2), priority: string[] = [],
+  unitCosts?: { full: string; compact: string }) {
+  const allDetails = unitCosts ? [unitCosts.full, ...details] : details;
   // Omit the whole optional history before sacrificing today's metrics.
   if (followup.length) {
-    const extended = [...summary, ...details, ...followup, link].join("\n");
+    const extended = [...summary, ...allDetails, ...followup, link].join("\n");
     if (extended.length <= 4096) return extended;
   }
-  const full = [...summary, ...details, link].join("\n");
+  const full = [...summary, ...allDetails, link].join("\n");
   if (full.length <= 4096) return full;
   const footer = ["Xem báo cáo đầy đủ trên web.", link];
   let kept = [...summary];
-  let groups = details;
+  let groups = allDetails;
   let remaining = 4096 - [...kept, ...footer].join("\n").length;
+  if (unitCosts?.compact && remaining < unitCosts.full.length + 1) {
+    groups = [unitCosts.compact, ...details];
+  }
   if (remaining < 0) {
     kept = [...brief];
     groups = priority;

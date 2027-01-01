@@ -438,6 +438,11 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
       telegramServed: { supportOnly: 0, both: n, lookupOnly: n },
       reminderDelivery: { accepted: n, suppressed: n, unknown: n, pending: n },
       queue: { ...large.queue, intakeStaffOpen: n, intakeStaffClosed: 0,
+        conversations: { count: 2*n, turns: n },
+        intakeUsage: { cases: 4*n, verified: n, without: 2*n, pending: 0,
+          verifiedPending: 0, micros: String(4*n), verifiedMicros: String(n) },
+        directTurns: { turns: n, threads: n, pending: 0, micros: String(4*n),
+          usage: { without: 2*n, unknown: 0, verifiedPending: 0, verifiedMicros: String(n) } },
         complaints: n, waitingComplaints: n, unclassified: n, reopenEligible: n, reopened: n, reopenExcluded: n },
       botSeats: { seated: 0, waiting: n, review: 0, closed: 0, refunded: 0 },
       flightReview: { pending: n, bot: n },
@@ -451,6 +456,7 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     if (compact.length > 4096 || !compact.endsWith("&supportRevision=1#support-day") ||
       !compact.includes("Xem báo cáo đầy đủ trên web.")) throw Error("compact link");
     for (const marker of [
+      ...(!extra ? ["Model Telegram gồm hỏi tiếp · USD bình quân · Hội thoại 0,000004 · Yêu cầu 0,000002 · AI giải quyết có xác nhận 0,000001 · Không gọi model 50%"] : []),
       costLine(large.modelCosts),
       "Bot tạo trong ngày (kể cả hủy) · " + (6 * n) + " đơn · Trong đó F&B " + (3 * n),
       ...(extra ? [
@@ -471,6 +477,21 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
       "Còn chờ " + n,
       "Một phần " + n + " · Cần kiểm tra " + n,
     ]) if (compact.split(marker).length !== 2) throw Error("lost or repeated " + marker);
+  }
+  // A pending opening cannot turn into a verified no-model percentage.
+  for (const [turns, expected] of [[0, "Chờ đối soát"], [1, null]] as const) {
+    const daily = fixture("ok", {
+      ...large, queue: { ...large.queue,
+        intakeUsage: { cases: 4*n, verified: n, without: n, pending: n, verifiedPending: 0,
+          micros: null, verifiedMicros: String(n) },
+        conversations: { count: 2*n, turns },
+      },
+    });
+    daily.enable();
+    await daily.runtime.dispatch();
+    const line = daily.sends[0].split("\n").find(s => s.startsWith("Model Telegram"));
+    if (expected ? line !== "Model Telegram · USD bình quân · Hội thoại Chờ đối soát · Yêu cầu Chờ đối soát · AI giải quyết có xác nhận 0,000001 · Không gọi model " + expected : !!line)
+      throw Error("missing or inconsistent conversation cohort");
   }
   const { runtime, sends, enable } = fixture("ok", large);
   enable();
@@ -655,6 +676,17 @@ Deno.test("owner text preserves the complete link and summary at the Telegram li
     short !== [...summary, "Xem báo cáo đầy đủ trên web.", link].join("\n")) {
     throw Error("digest split or truncated");
   }
+});
+
+Deno.test("a full summary keeps exactly one complete cost cohort when only compact averages fit", () => {
+  const link = "https://example.test/report";
+  const costs = { full: "detailed ".repeat(100), compact: "three rates with their cohort" };
+  const summary = ["Owner", "day", "x".repeat(3900)];
+  const text = ownerMessage(summary, ["y".repeat(200)], link, [], [], [], costs);
+  if (text.length > 4096 || text.split(costs.compact).length !== 2 ||
+      text.includes("detailed") || !text.endsWith(link)) throw Error("wrong compact rates");
+  const full = ownerMessage(["Owner", "day"], ["detail"], link, [], [], [], costs);
+  if (full.split(costs.full).length !== 2 || full.includes(costs.compact)) throw Error("repeated rates");
 });
 
 Deno.test("owner retains complete metric groups that fit when other groups overflow", () => {
