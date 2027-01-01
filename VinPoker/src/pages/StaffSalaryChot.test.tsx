@@ -1,17 +1,17 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const f=vi.hoisted(()=>({role:'owner',monthRead:vi.fn(),markPaid:vi.fn(),month:{data:undefined as any,isError:true,isLoading:false,isFetching:false,isPaused:false,refetch:vi.fn()},clubsError:false,clubsPaused:false}));
+const f=vi.hoisted(()=>({delegated:false,role:'owner',monthRead:vi.fn(),markPaid:vi.fn(),month:{data:undefined as any,isError:true,isLoading:false,isFetching:false,isPaused:false,refetch:vi.fn()},clubsError:false,clubsPaused:false}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:'owner'},loading:false,isClubOwner:true})}));
 vi.mock('@/lib/staffSalary/dataSource',()=>({staffSalarySource:()=> 'live'}));
-vi.mock('@/lib/featureFlags',()=>({FEATURES:{staffSalaryChot:true}}));
+vi.mock('@/lib/featureFlags',()=>({FEATURES:{staffSalaryChot:true,get staffMonthDelegation(){return f.delegated;}}}));
 vi.mock('@/hooks/staffSalary/useStaffSalary',()=>({
  useSalaryClubs:()=>({data:[{id:'club',name:'LOCAL TEST',role:f.role}],isLoading:false,isPaused:f.clubsPaused,isError:f.clubsError,refetch:vi.fn()}),
  useStaffSalaryMonth:(...args:unknown[])=>{f.monthRead(...args);return f.month;},
  useSalaryActions:()=>Object.fromEntries(['chot','submit','approve','reject','markPaid'].map(k=>[k,{isPending:false,mutate:k==='markPaid'?f.markPaid:vi.fn()}])),
 }));
 import StaffSalaryChot from './StaffSalaryChot';
-beforeEach(()=>{f.role='owner';f.monthRead.mockReset();f.markPaid.mockReset();f.clubsError=false;f.clubsPaused=false;f.month={data:undefined,isError:true,isLoading:false,isFetching:false,isPaused:false,refetch:vi.fn()};});
+beforeEach(()=>{f.delegated=false;f.role='owner';f.monthRead.mockReset();f.markPaid.mockReset();f.clubsError=false;f.clubsPaused=false;f.month={data:undefined,isError:true,isLoading:false,isFetching:false,isPaused:false,refetch:vi.fn()};});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 const mount=()=>render(<MemoryRouter><StaffSalaryChot/></MemoryRouter>);
 it('opens the staff month in Vietnam across the UTC year boundary',()=>{
@@ -77,4 +77,19 @@ it.each(['accountant', 'admin'])('does not let %s review a submitted month by ro
   mount();
   expect(screen.queryByRole('button', {name:'Duyệt bảng lương'})).toBeNull();
   expect(screen.queryByRole('button', {name:'Từ chối'})).toBeNull();
+});
+
+it.each([
+  ['owner',false,false], ['accountant',true,false], ['accountant',false,true],
+] as const)('uses independent monthly grants for %s, approve %s pay %s', (role,approve,pay) => {
+  f.role=role;
+  f.delegated=true;
+  const ft={...pt,employmentType:'full_time'};
+  f.month={...f.month,isError:false,data:{status:'submitted',hasRuns:true,lockedRows:[ft],
+    totalGrossVnd:15792,totalNetVnd:15792,actions:{approve,pay}}};
+  const {rerender}=mount();
+  expect(!!screen.queryByRole('button',{name:'Duyệt bảng lương'})).toBe(approve);
+  f.month.data.status='approved';
+  rerender(<MemoryRouter><StaffSalaryChot/></MemoryRouter>);
+  expect(!!screen.queryByRole('button',{name:'Đánh dấu trả'})).toBe(pay);
 });
