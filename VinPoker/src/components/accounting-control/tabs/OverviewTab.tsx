@@ -73,7 +73,7 @@ export function OverviewTab({
         {isLive ? showLiveNumbers ? liveData!.periodLabel : t("accountingControl.periodMissing") : data.periodLabel}
       </p>
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 [overflow-wrap:anywhere] md:grid-cols-2">
         <div className="space-y-2">
           <h3 className="text-[12px] font-semibold uppercase tracking-wider text-foreground/80">
             {t("accountingControl.funds")}
