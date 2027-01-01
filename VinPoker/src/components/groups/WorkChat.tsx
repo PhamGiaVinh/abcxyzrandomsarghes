@@ -207,7 +207,9 @@ function Workspace({club,clubName,actor,section,beforeRooms,recipients}:Props){
       document.removeEventListener('visibilitychange',trigger);window.removeEventListener('online',trigger);window.removeEventListener('offline',trigger)};
   },[club,actor,retry]);
   if(section==="hidden")return null;
-  if(error)return <>{beforeRooms}<Button variant="outline" onClick={()=>reload(n=>n+1)}>{t('clubTasks.retry')}</Button></>;
+  if(error)return <>{beforeRooms}<Button className="h-auto min-h-11 max-w-full whitespace-normal" variant="outline" onClick={()=>reload(n=>n+1)}>
+    <span className="min-w-0 [overflow-wrap:anywhere]">{t('workChat.title')} · <span>{t('clubTasks.retry')}</span></span>
+  </Button></>;
   if(current)return <Thread taskDraft={taskDraft.current} key={selected+":"+current.writable} club={club} channel={current} title={label(current)} tick={tick}
     clubName={clubName} settled={()=>{
       if(slot)slot.events.dispatchEvent(new Event('settled'));

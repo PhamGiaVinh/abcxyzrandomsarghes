@@ -1,3 +1,4 @@
+import {TaskWorkspace} from './ClubTasks';
 import {WorkDraftScope,useWorkDraftScope} from './WorkDraftScope';
 import {FEATURES} from '@/lib/featureFlags';
 import {act,render as mount,screen,fireEvent,waitFor} from '@testing-library/react';
@@ -915,4 +916,19 @@ it.each([true,false])('revalidates the other room after a previous portal send i
     expect(screen.queryByText('Other')).toBeNull();
   }
   expect(h.rpc.mock.calls.filter(([n])=>n==='work_send_v1')).toHaveLength(1);
+});
+
+it('distinguishes retries for simultaneous chat and board failures',async()=>{
+ h.rpc.mockResolvedValue({error:{code:'42501'},status:403});
+ render(<TaskWorkspace club="A" renderChat={()=> <WorkChat club="A" actor="one"/>}/>);
+ const chat=await screen.findByRole('button',{name:'workChat.title · clubTasks.retry'});
+ const board=screen.getByRole('button',{name:'clubTasks.title · clubTasks.retry'});
+ h.rpc.mockClear();
+ fireEvent.click(chat);
+ await waitFor(()=>expect(h.rpc).toHaveBeenCalledWith('work_inbox_v1',{p_club:'A'}));
+ expect(h.rpc.mock.calls.some(([name])=>name==='club_task_board_v1')).toBe(false);
+ h.rpc.mockClear();
+ fireEvent.click(board);
+ await waitFor(()=>expect(h.rpc).toHaveBeenCalledWith('club_task_board_v1',{p_club:'A'}));
+ expect(h.rpc.mock.calls.some(([name])=>name==='work_inbox_v1')).toBe(false);
 });
