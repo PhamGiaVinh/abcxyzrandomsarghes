@@ -180,7 +180,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const group = ["guests","club-open","club-review","backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","model-costs","lookups","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries","ratings","campaign"].includes(scenario) ? scenario : null;
+  const group = ["reopen-7","guests","club-open","club-review","backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","model-costs","lookups","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries","ratings","campaign"].includes(scenario) ? scenario : null;
   const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
     : scoped) + (group ? "&supportGroup="+group : "");
@@ -640,7 +640,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       console.log("PASS prior period food receipts",width);
       return;
     }
-    if (group==="guests" || group==="club-open" || group==="club-review") {
+    if (group==="reopen-7" || group==="guests" || group==="club-open" || group==="club-review") {
       const section=group==="club-review"?"club-open":group;
       const panel=page.locator('details[open][data-morning="'+section+'"]');
       const summary=panel.locator(":scope > summary");
@@ -655,6 +655,13 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         assert.deepEqual(responses,[{status:200,data:local.snapshot}]);
         await checkServiceMorning(panel,group,local.snapshot);
         assert.equal(calls.length,1);
+      } else if (group==="reopen-7") {
+        assert.match(await summary.innerText(),/1\/2 yêu cầu do nhân viên xử lý · 50%/);
+        assert.deepEqual(await panel.locator("li").allTextContents(),[
+          "Phiếu gốc "+opening+" · Tiếp nối "+charge(1),
+          "Phiếu gốc "+other+" · Không ghi nhận mở lại",
+          "Thiếu bằng chứng theo dõi · "+charge(2),
+        ]);
       } else if (group==="guests") {
         await panel.getByText("Tài khoản VinPoker đã phục vụ · 1").waitFor();
         await panel.getByText("882:1 · 882:3 · 882:4",{exact:true}).waitFor();
@@ -2685,6 +2692,17 @@ async function checkRoute(directory, local) {
       for(const width of [390,820,1440]) for(const group of ["guests","club-open","club-review"]) {
         await run(browser,width,root,{...local,destination:local.morningPaths[group]},"owner",group);
       }
+      return;
+    }
+    if (!local && process.env.VINPOKER_TEST_SHORTCUTS==="reopen-7") {
+      const report={...snap,staffReopen7:{eligible:[opening,other],reopened:{[opening]:charge(1)},unobserved:[charge(2)]}};
+      for(const width of [390,820,1440]) await run(browser,width,root,{
+        destination:target+"&supportGroup=reopen-7#support-day",
+        read:async method=>{
+          assert.equal(method,"assistant_support_version");
+          return {status:200,data:report};
+        },
+      },"owner","reopen-7");
       return;
     }
     if (!local && process.env.VINPOKER_TEST_SHORTCUTS==="morning") {

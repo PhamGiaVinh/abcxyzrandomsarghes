@@ -2064,6 +2064,17 @@ it.each(["open","verified"])("rejects duplicated or unverifiable standalone outc
   await screen.findByRole("alert");
 });
 
+it("pins the reopen cohort to the original revision after sign-in", async () => {
+  const next=crypto.randomUUID(), lost=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,staffReopen7:{eligible:[id],reopened:{[id]:next},unobserved:[lost]}}});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup="reopen-7"/>);
+  await screen.findByText("Phiếu gốc "+id+" · Tiếp nối "+next);
+  const section=document.querySelector('details[open][data-morning="reopen-7"]');
+  expect(section?.querySelector("summary")).toBe(document.activeElement);
+  expect(section?.textContent).toContain("Thiếu bằng chứng theo dõi · "+lost);
+  expect(rpc.mock.calls).toEqual([["assistant_support_version",{p_club:"a",p_day:day,p_revision:1}]]);
+});
+
 it("separates confirmed reopenings from interruptions and live staff backlog", async () => {
   const other=crypto.randomUUID(), next=crypto.randomUUID(), lost=crypto.randomUUID();
   rpc.mockResolvedValueOnce({data:{...data,staffReopen7:{

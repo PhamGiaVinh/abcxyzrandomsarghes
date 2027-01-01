@@ -316,6 +316,7 @@ export function createOwnerRuntime(
       const undatedAlerts = hasBundles && bundles.undated > 0
         ? ["Thiếu thời điểm xử lý · " + count(bundles.undated) +
           " hành trình toàn CLB chưa phân bổ theo ngày"] : [];
+      const reopen = reopenSummary(job.queue);
       const summary = [
         ...heading, ...contactDetails, ...core, ...registrationDetails, contribution.text, serviceCounts,
         "",
@@ -327,7 +328,7 @@ export function createOwnerRuntime(
         " · Đã đóng: " + count(job.closed),
         backlog,
         ...complaints,
-        ...reopenLines(job.queue),
+        ...(reopen ? [reopen.text] : []),
         ...(Number.isSafeInteger(job.waiting) && job.waiting > 0 ||
             Number.isSafeInteger(job.assigned) && job.assigned > 0
           ? ["Trong báo cáo, chọn Chăm sóc khách hàng → Xem hạn phản hồi hiện tại."]
@@ -451,7 +452,9 @@ export function createOwnerRuntime(
                   ...(clubTotal != null && aiReview ? [[{text:"Cần kiểm tra riêng · " + aiReview,
                     url:link.replace("#support-day","&supportGroup=club-review#support-day")}]] : []),
                   ...(receipts.length ? [receipts] : []), ...caseRows, ...(guests ? [[{text:guests.button,
-                    url:link.replace("#support-day","&supportGroup=guests#support-day")}]] : []), ...reachRow, ...lookupRow, ...effortRow, ...costRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratingRow, ...campaignRow],
+                    url:link.replace("#support-day","&supportGroup=guests#support-day")}]] : []), ...reachRow, ...lookupRow, ...effortRow, ...costRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratingRow, ...campaignRow,
+                  ...(reopen?.button ? [[{ text: reopen.button,
+                    url: link.replace("#support-day","&supportGroup=reopen-7#support-day") }]] : [])],
               },
             },
           );
@@ -1181,14 +1184,17 @@ function complaintLines(queue: Record<string, number | null> | undefined, waitin
   return ["Khiếu nại còn mở lúc 06:00 · " + complaints + " · Chờ nhận " + waitingComplaints + " · Chưa phân loại " + unclassified];
 }
 
-function reopenLines(queue: Record<string, number | null> | undefined): string[] {
-  if (!queue) return [];
+function reopenSummary(queue: Record<string, number | null> | undefined) {
+  if (!queue) return;
   const { reopenEligible: total, reopened, reopenExcluded: excluded } = queue;
   const valid = (n: number | null): n is number =>
     typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
-  if (!valid(total) || !valid(reopened) || !valid(excluded) || reopened > total) return [];
+  if (!valid(total) || !valid(reopened) || !valid(excluded) || reopened > total) return;
   const rate = total ? reopened + "/" + total + " (" + percentage(reopened, total) + ")" : "Chưa đủ mẫu";
-  return ["Mở lại trong 7 ngày sau khi nhân viên đóng: " + rate + " · Thiếu bằng chứng: " + excluded];
+  return {
+    text: "Mở lại trong 7 ngày sau khi nhân viên đóng: " + rate + " · Thiếu bằng chứng: " + excluded,
+    button: total ? "Mở lại 7 ngày · " + reopened + "/" + total : excluded ? "Mở lại 7 ngày · Thiếu theo dõi " + excluded : null,
+  };
 }
 
 function intakeLines(

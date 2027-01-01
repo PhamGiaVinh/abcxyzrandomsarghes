@@ -1272,13 +1272,20 @@ Deno.test("seven day staff reopenings use only fully observed roots", async () =
     [2, 1, 3, "1/2 (50%) · Thiếu bằng chứng: 3"],
     [3, 0, 0, "0/3 (0%) · Thiếu bằng chứng: 0"],
     [0, 0, 2, "Chưa đủ mẫu · Thiếu bằng chứng: 2"],
+    [0, 0, 0, "Chưa đủ mẫu · Thiếu bằng chứng: 0"],
     [1, 2, 0, null], [1, 1, -1, null], [null, 0, 0, null],
   ] as const) {
-    const {runtime, sends, enable} = fixture("ok", {
+    const {runtime, sends, buttons, enable} = fixture("ok", {
       queue: { reopenEligible: eligible, reopened, reopenExcluded: excluded },
     });
     enable();
     if (await runtime.dispatch() !== "accepted") throw Error("dispatch");
+    const keys = JSON.stringify(buttons);
+    const hasSources = !!expected && !!(eligible || excluded);
+    if (keys.includes("&supportRevision=1&supportGroup=reopen-7#support-day") !== hasSources ||
+      (hasSources && !keys.includes(eligible ? "Mở lại 7 ngày · "+reopened+"/"+eligible : "Mở lại 7 ngày · Thiếu theo dõi "+excluded))) {
+      throw Error("reopen evidence link");
+    }
     const line = sends[0].split("\n").find(s => s.startsWith("Mở lại trong 7 ngày"));
     if (expected ? line !== "Mở lại trong 7 ngày sau khi nhân viên đóng: " + expected : line) {
       throw Error("seven day observation mismatch");

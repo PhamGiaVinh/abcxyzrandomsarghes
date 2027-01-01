@@ -56,7 +56,7 @@ function StaffReopenWindow({value}:{value:unknown}) {
     ? n + "/" + total + " yêu cầu do nhân viên xử lý · " +
       percentage(n, total)
     : "Chưa có yêu cầu do nhân viên xử lý đủ thời gian theo dõi";
-  return <details>
+  return <details data-morning="reopen-7">
     <summary className="cursor-pointer py-2">Mở lại trong 7 ngày · {summary}</summary>
     <p className="text-sm">Chỉ tính yêu cầu đủ 168 giờ trong ngày báo cáo kể từ lần đóng đầu tiên. Khách phải xác nhận tiếp nối trước khi hết hạn. Không tính phiếu đóng do đổi liên kết.</p>
     <p className="my-1 text-sm">Loại khỏi mẫu vì thiếu bằng chứng theo dõi liên tục · {unobserved.length}</p>
