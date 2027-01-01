@@ -224,6 +224,15 @@ const GroupChatScope = () => {
     return el.scrollHeight - el.scrollTop - el.clientHeight < 8;
   };
 
+  const preserveReadingOnInsert = (message: Msg) => {
+    const area = scrollRef.current;
+    const last = committed.current.at(-1);
+    if (!area || !last || (!last._optimistic && messageOrder(message, last) >= 0)) return false;
+    savePosition(area);
+    const firstVisible = committed.current.find(row => row.id === reading.current?.id);
+    return !!firstVisible && messageOrder(message, firstVisible) < 0;
+  };
+
   const loadProfiles = async (ids: string[], accepts = () => current.current) => {
     const missing = ids.filter((id) => !profiles[id]);
     if (missing.length === 0) return;
@@ -548,6 +557,7 @@ const GroupChatScope = () => {
         if (committed.current.some(row => row.id === m.id && !row._optimistic)) return;
         const follow = isNearBottom() && !olderFlight.current;
         const previousTop = scrollRef.current?.scrollTop;
+        const above = !follow && preserveReadingOnInsert(m);
         setMsgs(prev => placeConfirmed(prev, m));
         if (follow) {
           requestAnimationFrame(() => {
@@ -556,7 +566,7 @@ const GroupChatScope = () => {
             if (area.scrollTop === previousTop) area.scrollTop = area.scrollHeight;
             else if (!isNearBottom() && m.sender_id !== user.id) setNewBelow(true);
           });
-        } else if (m.sender_id !== user.id) setNewBelow(true);
+        } else if (!above && m.sender_id !== user.id) setNewBelow(true);
         await loadProfiles([m.sender_id], () => active);
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_group_messages", filter: `group_id=eq.${groupId}` }, (payload) => {
@@ -699,6 +709,7 @@ const GroupChatScope = () => {
     if (!current.current) return;
     forgetGroup(intent);
     reply.clear();
+    if (!isNearBottom()) preserveReadingOnInsert(result);
     setMsgs(previous => placeConfirmed(previous, result));
     setPending(null);
     setMissing(false);

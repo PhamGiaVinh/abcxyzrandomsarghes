@@ -435,6 +435,26 @@ describe('GroupChat scoped reads',()=>{
   await act(async()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve())));
   expect(row.getBoundingClientRect().top).toBe(5);
  });
+ it('anchors a reader above the fold when a late insert lands before their position',async()=>{
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,f)=>table==='chat_group_messages'?{data:page().reverse(),error:null}:normal(table,f));
+  render(view());
+  const anchor=(await screen.findByText('CURRENT PAGE 12')).closest<HTMLElement>('[data-find-id]')!;
+  const area=anchor.closest<HTMLElement>('[data-thread-history]')!;
+  Object.defineProperties(area,{clientHeight:{value:400},scrollHeight:{value:2600}});
+  area.scrollTop=605;
+  area.querySelectorAll<HTMLElement>('[data-find-id]').forEach((node,index)=>{
+   node.getBoundingClientRect=()=>{
+    const top=index*50-area.scrollTop+(index>5&&screen.queryByText('LATE INSERT')?62:0);
+    return {top,bottom:top+50} as DOMRect;
+   };
+  });
+  const top=anchor.getBoundingClientRect().top;
+  await act(async()=>h.insert({new:{...page()[5],id:'insert',created_at:'2026-10-18T00:00:05.000001Z',content:'LATE INSERT'}}));
+  expect(screen.getByText('LATE INSERT')).toBeInTheDocument();
+  expect(anchor.getBoundingClientRect().top).toBe(top);
+  expect(screen.queryByText('directChat.newMessages')).toBeNull();
+ });
  it('orders delayed live inserts by server microseconds and id, even during pagination',async()=>{
   const normal=h.read.getMockImplementation()!,older=deferred();
   h.read.mockImplementation((table,f)=>table!=='chat_group_messages'?normal(table,f):
