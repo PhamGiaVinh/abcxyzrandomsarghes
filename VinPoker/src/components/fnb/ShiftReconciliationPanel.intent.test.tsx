@@ -27,7 +27,8 @@ describe('F&B shift mutation recovery, not transport-success',()=>{
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Chốt ca'}));});
   expect(h.report.refetch).toHaveBeenCalledTimes(1);
   expect(h.rpc).not.toHaveBeenCalled();
-  expect(h.error).toHaveBeenCalled();
+  if(kind==='sale'||kind==='refund')expect(screen.getByRole('alert')).toHaveTextContent('Số liệu ca vừa thay đổi');
+  else expect(h.error).toHaveBeenCalled();
   expect(screen.getByLabelText('Tiền mặt đã đếm')).toHaveValue('6000');
  });
  it('waits for the fresh report, ignores double click and does not close after leaving',async()=>{

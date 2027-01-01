@@ -49,7 +49,9 @@ function ScopedShiftPanel({clubId,canClose,actorId}:{clubId:string;canClose:bool
   const [floatInput, setFloatInput] = useState("");
   const [countedInput, setCountedInput] = useState("");
 
+  const [changedShift, setChangedShift] = useState<string | null>(null);
   const invalidate = async () => {
+    setChangedShift(null);
     await qc.invalidateQueries({ queryKey: ["fnb", "shifts", clubId] });
     if (openShift?.id) await qc.invalidateQueries({ queryKey: ["fnb", "shiftReport", openShift.id] });
     setFloatInput("");setCountedInput("");
@@ -84,7 +86,7 @@ function ScopedShiftPanel({clubId,canClose,actorId}:{clubId:string;canClose:bool
       if (fresh.sales_vnd !== report.sales_vnd || fresh.refunds_vnd !== report.refunds_vnd ||
           fresh.expected_drawer_vnd !== report.expected_drawer_vnd || fresh.comp_count !== report.comp_count ||
           fresh.orders.length !== report.orders.length) {
-        toast.error("Số liệu ca vừa thay đổi. Hãy đối chiếu lại tiền đã đếm trước khi chốt.");
+        setChangedShift(openShift.id);
         return;
       }
       await intent.submit('close',openShift.id,amount);
@@ -175,6 +177,11 @@ function ScopedShiftPanel({clubId,canClose,actorId}:{clubId:string;canClose:bool
               <Input aria-label="Tiền mặt đã đếm" disabled={closing} value={countedInput} onChange={(e) => setCountedInput(e.target.value)} inputMode="numeric"
                 placeholder="Đếm trong két" className="bg-card border-border text-foreground h-9 w-[180px] font-mono" />
             </div>
+            {changedShift === openShift.id && (
+              <p role="alert" className="w-full text-sm font-medium text-destructive">
+                Số liệu ca vừa thay đổi. Hãy đối chiếu lại tiền đã đếm trước khi chốt.
+              </p>
+            )}
             <Button variant="destructive" className="h-9" disabled={!canClose || closing} onClick={closeShiftFn}>
               {closing ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <DoorClosed className="w-4 h-4 mr-1" />} Chốt ca
             </Button>
