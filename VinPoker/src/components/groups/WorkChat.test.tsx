@@ -228,7 +228,7 @@ it('bridges a burst larger than two pages while reading earlier messages',async(
 it('ignores a previously queued visibility observation after a club change',async()=>{
   let fire!:()=>void;
   vi.stubGlobal('IntersectionObserver',class {
-    constructor(callback:(entries:unknown[])=>void){fire=()=>callback([{isIntersecting:true}])}
+    constructor(callback:(entries:unknown[])=>void){fire=()=>callback([{isIntersecting:true,intersectionRatio:1}])}
     observe(){} disconnect(){}
   });
   try{
@@ -276,7 +276,7 @@ it.each(['page','send'])('discards the room draft and requires a fresh inbox aft
 it('drops the draft when the server rejects a read receipt',async()=>{
   let fire!:()=>void;
   vi.stubGlobal('IntersectionObserver',class {
-    constructor(cb:(v:{isIntersecting:boolean}[])=>void){fire=()=>cb([{isIntersecting:true}])}
+    constructor(cb:(v:{isIntersecting:boolean;intersectionRatio:number}[])=>void){fire=()=>cb([{isIntersecting:true,intersectionRatio:1}])}
     observe(){} disconnect(){}
   });
   try{
@@ -415,7 +415,7 @@ it('invalidates a busy inbox on network loss and revalidates on reconnect withou
 it('honors a pending read denial even after a same-thread observer refresh',async()=>{
  let fire!:()=>void;
  vi.stubGlobal('IntersectionObserver',class {
-   constructor(cb:(v:{isIntersecting:boolean}[])=>void){fire=()=>cb([{isIntersecting:true}])}
+   constructor(cb:(v:{isIntersecting:boolean;intersectionRatio:number}[])=>void){fire=()=>cb([{isIntersecting:true,intersectionRatio:1}])}
    observe(){} disconnect(){}
  });
  try{
@@ -435,10 +435,10 @@ it('acknowledges the visible coworker message only, never a later own reply', as
  h.rpc.mockImplementation(async(n,args)=>n==='work_page_v1'
   ? {data:[...page,{...page[0],mine:true,seq:2,body:'Other device'}]}
   : n==='work_seen_v1'?{data:1}:normal(n,args));
- let notify!:(events:{isIntersecting:boolean}[])=>void;
+ let notify!:(events:{isIntersecting:boolean;intersectionRatio:number}[])=>void;
  let target:Element|undefined;
  vi.stubGlobal('IntersectionObserver',class {
-  constructor(cb:typeof notify){notify=cb}
+  constructor(cb:typeof notify,options:IntersectionObserverInit){expect(options.threshold).toBe(0.5);notify=cb}
   observe(node:Element){target=node}
   disconnect(){}
  });
@@ -447,10 +447,12 @@ it('acknowledges the visible coworker message only, never a later own reply', as
   fireEvent.click(await screen.findByText('An A'));
   await screen.findByText('Other device');
   expect(target?.closest('[data-find-id]')).toHaveAttribute('data-find-id','1');
-  await act(async()=>notify([{isIntersecting:true},{isIntersecting:false}]));
+  await act(async()=>notify([{isIntersecting:true,intersectionRatio:1},{isIntersecting:false,intersectionRatio:0}]));
+  await act(async()=>notify([{isIntersecting:true,intersectionRatio:0}]));
+  await act(async()=>notify([{isIntersecting:true,intersectionRatio:0.49}]));
   expect(h.rpc.mock.calls.filter(([n])=>n==='work_seen_v1')).toHaveLength(0);
-  await act(async()=>notify([{isIntersecting:true}]));
-  await act(async()=>notify([{isIntersecting:true}]));
+  await act(async()=>notify([{isIntersecting:true,intersectionRatio:1}]));
+  await act(async()=>notify([{isIntersecting:true,intersectionRatio:1}]));
   expect(h.rpc.mock.calls.filter(([n])=>n==='work_seen_v1')).toEqual([
    ['work_seen_v1',{p_club:'A',p_key:key,p_seq:1}]
   ]);
@@ -798,15 +800,16 @@ describe('server unread boundary',()=>{
   let fire!:(events:Partial<IntersectionObserverEntry>[])=>void;
   const targets:Element[]=[];
   vi.stubGlobal('IntersectionObserver',class {
-   constructor(cb:typeof fire){fire=cb}
+   constructor(cb:typeof fire,options:IntersectionObserverInit){expect(options.threshold).toBe(0.5);fire=cb}
    observe(el:Element){targets.push(el)}
    disconnect(){}
   });
   try{
    await open();await screen.findByText('workChat.unreadStart');
    expect(targets.map(el=>el.closest('[data-find-id]')?.getAttribute('data-find-id'))).toEqual(['11','14','20','23','26','29','32']);
-   act(()=>fire([{target:targets[0],isIntersecting:true},{target:targets[1],isIntersecting:true},
-    {target:targets[2],isIntersecting:true},{target:targets[2],isIntersecting:false}]));
+   act(()=>fire([{target:targets[0],isIntersecting:true,intersectionRatio:1},{target:targets[1],isIntersecting:true,intersectionRatio:0.5},
+    {target:targets[2],isIntersecting:true,intersectionRatio:1},{target:targets[2],isIntersecting:false,intersectionRatio:0},
+    {target:targets[3],isIntersecting:true,intersectionRatio:0.49},{target:targets[4],isIntersecting:true,intersectionRatio:0}]));
    await waitFor(()=>expect(h.rpc.mock.calls.filter(([n])=>n==='work_seen_v1')).toEqual([
     ['work_seen_v1',{p_club:'A',p_key:key,p_seq:14}]
    ]));
@@ -831,7 +834,7 @@ describe('work read acknowledgements',()=>{
  async function visibleThread(){
   let fire!:()=>void;
   vi.stubGlobal('IntersectionObserver',class {
-   constructor(cb:(entries:{isIntersecting:boolean}[])=>void){fire=()=>cb([{isIntersecting:true}]);}
+   constructor(cb:(entries:{isIntersecting:boolean;intersectionRatio:number}[])=>void){fire=()=>cb([{isIntersecting:true,intersectionRatio:1}]);}
    observe(){}
    disconnect(){}
   });
