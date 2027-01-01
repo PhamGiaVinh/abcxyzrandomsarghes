@@ -4688,3 +4688,11 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Đối chiếu đúng phiên tại bàn 7 ghế 4. Chuyển ghế khi thiếu bằng chứng chỉ báo cần kiểm tra. Sau khi có bằng chứng, Floor từ chối vé cũ và bot trả ghế 6. Đóng phiên thì ẩn tọa độ.
 - Đối chiếu snapshot Owner với sáu mã sự kiện và mã tin trả lời riêng, một tài khoản, không tăng khi gửi lặp. Không đổi dữ liệu đăng ký hay biến động Cashier. Chưa UAT hoặc thử kênh thật.
 - D:/wt/vp-ai-deno-cache/continue-1230/tscope-matrix-20270101122755.csv gồm 500 mã, 265 dòng webhook và ba dòng API vé riêng. Log 20270101122715 kiểm thêm mã tin từng lần trả lời. D:/wt/vp-ai-deno-cache/continue-1230/evidence-8420a41e3.sha256 gồm năm tệp, SHA-256 BF2CEE861B9B8026AF3B066F4F7B9523C8F64230FBB5A5E9AF3BF12F5CDC4A96.
+
+## VP-AI-04 · 9deb74462 · 01/01/2027 · Khôi phục biên nhận khi mất phản hồi Cashier
+
+- Nếu RPC xác nhận mất phản hồi và tra vé đang bật, bot đọc lại đúng báo giá qua assistant_quote_ticket. Chỉ trả trạng thái và mã khi loại đăng ký, liên kết và biên nhận khớp. Không xác nhận thêm để khôi phục. Chưa có biên nhận hoặc tra vé tắt thì vẫn giữ cơ chế trả lỗi cho Telegram thử lại. Không thay migration hay cờ.
+- Deno registration_test.ts đạt 3/3 sau khi hai ca mất phản hồi tái hiện lỗi. Đã kiểm loại không khớp, chưa có biên nhận và tắt trong lúc đọc. Deno check localRegistration.ts đạt.
+- --register-http và --reentry-http với PostgreSQL 17, PostgREST và Telegram mô phỏng. Mỗi luồng bấm hai lần đồng thời và bỏ hai phản hồi thành công sau khi đã ghi. Đếm hai lần đọc lại, không phát sinh lệnh xác nhận thứ ba. Đối chiếu cùng mã chờ thanh toán, đúng giá, không tăng lượt miễn rake, không tính khôi phục là lượt tra của khách. Đã kiểm gỡ RPC đọc trong fixture.
+- T196 kiểm trực tiếp quyền EXECUTE của hai RPC xác nhận trong PostgreSQL. T207 dùng báo giá re-entry qua webhook và kiểm từ chối đăng ký sai loại ở SQL, không tiêu thụ báo giá. Không tính hai ca này là kiểm thử trình duyệt hay webhook độc lập.
+- D:/wt/vp-ai-deno-cache/continue-1230/qloss-matrix-20270101123216.csv có 500 mã chưa UAT. T181–T230 có 45 dòng webhook, ba dòng API và hai dòng SQL riêng. D:/wt/vp-ai-deno-cache/continue-1230/evidence-9deb74462.sha256 gồm bảy tệp, SHA-256 5DE285ED0C4FCB4F97C36333FFE976473653DB4A212094291B4D7A3338729C0E. Chưa thử kênh thật hoặc production.
