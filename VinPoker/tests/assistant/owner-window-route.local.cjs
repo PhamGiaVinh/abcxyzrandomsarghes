@@ -39,8 +39,8 @@ module.exports=async function checkWindows(root,visit,out,shortcut="ratings"){
           const panel=scope.getByRole("region",{name:"Phản hồi theo lời mời đánh giá"});
           await page.waitForFunction(()=>{
             const el=document.querySelector('[data-morning="invitations"]');
-            const top=el?.getBoundingClientRect().top;
-            return el===document.activeElement && top>=0 && top<innerHeight/2;
+            const heading=el?.querySelector("h3")?.getBoundingClientRect();
+            return el===document.activeElement && heading && heading.top>=0 && heading.bottom<innerHeight/2;
           },undefined,{timeout:5000});
           assert.deepEqual(await panel.locator("details[open] li").allInnerTexts(),next?
             ["991:4 · Chưa trả lời"]:
