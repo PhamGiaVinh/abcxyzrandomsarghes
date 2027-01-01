@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { ScheduleArrival } from "@/components/dealer-app/day/ScheduleArrival";
 import { usePublishedDealerSchedule } from "@/hooks/usePublishedDealerSchedule";
 import { localTodayDate } from "@/lib/dealerApp/clock";
-import { formatArrivalTime } from "@/lib/dealerApp/selectors";
+import { formatArrivalTime, formatShiftTimestamp } from "@/lib/dealerApp/selectors";
 
 export function DealerArrivalReview({ clubId }: { clubId: string }) {
   const [open, setOpen] = useState(false);
@@ -43,7 +43,7 @@ function ArrivalRows({ clubId, date }: { clubId: string; date: string }) {
           <div key={row.id} className="grid gap-2 border-t pt-3 tabular-nums sm:grid-cols-3">
             <div className="break-words"><strong>{row.dealerName}</strong> · Ca {formatArrivalTime(row.scheduledStartAt)}</div>
             <ScheduleArrival scheduledStartAt={row.scheduledStartAt} checkedInAt={row.arrivalAt} />
-            <span>Bắt đầu công <b>{row.payrollStartAt ? formatArrivalTime(row.payrollStartAt) : "—"}</b></span>
+            <span>Bắt đầu công <b>{row.payrollStartAt ? formatShiftTimestamp(row.payrollStartAt, row.scheduledStartAt) : "—"}</b></span>
           </div>
         ))}
     </>
