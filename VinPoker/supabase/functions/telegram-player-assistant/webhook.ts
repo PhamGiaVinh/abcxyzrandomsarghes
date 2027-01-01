@@ -94,8 +94,9 @@ export function createCustomerWebhook(config: Config) {
     let answer: string, found = false;
     if (kind === "ticket" && config.ticket) {
       // The ticket RPC checks the original Telegram timestamp. Never refresh it on a tap.
-      if (tap && Math.floor(now() / 1000) - sent >= 120) {
-        await ctx.reply(expiredTicketButton(locale), { protect_content: true, disable_notification: true });
+      if (ctx.callbackQuery && Math.floor(now() / 1000) - sent >= 120) {
+        const hint = expiredTicketButton(locale, "label" in choice ? choice.label : undefined);
+        await ctx.reply(hint, { protect_content: true, disable_notification: true });
         return true;
       }
       try {

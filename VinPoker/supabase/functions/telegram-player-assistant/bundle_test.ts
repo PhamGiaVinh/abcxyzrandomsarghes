@@ -531,6 +531,24 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
       if (i === 0 ? !text.includes("Không cần thanh toán thêm") : !text.includes(food.order)) throw Error("payment choice " + locale);
       const answer = await ask(b.text, prompt);
       if (i === 0 ? !answer.includes("Không cần thanh toán thêm") : !answer.includes(food.order)) throw Error("typed choice " + locale);
+      if (i === 0) {
+        const old = { ...prompt, date: date - 120 };
+        const count = privateReads, recorded = metrics.length;
+        text = "";
+        await send({ callback_query: { ...callback, message: old, from: { ...from, language_code: locale } } });
+        if (privateReads !== count || !text.includes(entry) || !text.includes("/ticket") ||
+          text.includes("REENTRY-") || text.includes(food.order)) throw Error("expired bill guidance " + locale);
+        if (locale === "ja") {
+          text = "";
+          await send({ callback_query: { ...callback, message: old, from: { ...from, language_code: "vi" } } });
+          if (!text.includes("Nút đã hết hạn") || !text.includes(entry)) throw Error("changed locale lost original label");
+        }
+        if (metrics.length !== recorded) throw Error("expired button counted as a lookup");
+        if (!(await ask(entry, old)).includes("Không cần thanh toán thêm") || privateReads !== count + 1 ||
+          metrics.length !== recorded + 1 || metrics.at(-1) !== "ticket/" + update + "/37") {
+          throw Error("fresh payment reply " + locale);
+        }
+      }
       const reads = privateReads;
       for (const patch of [{ from: { ...from, id: 82 } }, { data: b.callback_data + "X" },
         { message: { ...prompt, has_protected_content: false } }, { message: { ...prompt, reply_markup: undefined } },
@@ -540,7 +558,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
       if (privateReads !== reads) throw Error("untrusted payment choice");
     }
   }
-  if (privateReads !== startReads + 24 || Number(writes) !== 1) throw Error("payment read count");
+  if (privateReads !== startReads + 30 || Number(writes) !== 1) throw Error("payment read count");
   for (const patch of [{ order: crypto.randomUUID() }, { total: 50000 }, { status: "quoted" }]) {
     liveFood = { status: "paid", order: food.order, total: food.total, ...patch };
     await send({ message: { ...message, text: "/bundle " + id } });

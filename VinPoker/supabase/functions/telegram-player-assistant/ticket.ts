@@ -178,8 +178,17 @@ export function ticketRefresh(ctx: Context) {
   return { id, chat: m.chat.id, sent: m.date, payment: q?.data === payment.callback_data };
 }
 
-export function expiredTicketButton(locale: Locale) {
-  return refreshLabels[locale][2];
+export function expiredTicketButton(locale: Locale, entryLabel?: string) {
+  if (!entryLabel) return refreshLabels[locale][2];
+  // Match the original button even when the customer has switched languages.
+  return {
+    vi: `Nút đã hết hạn. Hãy trả lời tin có nút bằng “${entryLabel}” hoặc gửi /ticket kèm mã vé.`,
+    en: `Button expired. Reply to the message with the buttons using “${entryLabel}” or send /ticket with your ticket code.`,
+    "zh-CN": `按钮已过期。请用“${entryLabel}”回复带按钮的消息，或发送 /ticket 加票号。`,
+    ja: `ボタンの期限が切れました。ボタン付きのメッセージに「${entryLabel}」と返信するか、/ticket とチケット番号を送信してください。`,
+    ko: `버튼이 만료되었습니다. 버튼이 있는 메시지에 “${entryLabel}”로 답장하거나 /ticket 과 티켓 번호를 보내세요.`,
+    th: `ปุ่มหมดอายุแล้ว กรุณาตอบกลับข้อความที่มีปุ่มด้วยคำว่า “${entryLabel}” หรือส่ง /ticket พร้อมรหัสบัตร`,
+  }[locale];
 }
 
 export function paymentButtons(source: string, locale: Locale, tickets: boolean, meals: boolean) {
@@ -212,7 +221,7 @@ export function paymentChoice(ctx: Context) {
   const expected = paymentButtons("/" + kind + " " + id, locale, true, true)?.inline_keyboard[0][0];
   if (!expected || expected.text !== button.text || expected.callback_data !== button.callback_data ||
     rows.filter(b => "callback_data" in b && b.callback_data.startsWith("vp_bill:" + kind + ":")).length !== 1) return;
-  return { kind, id, sent: q ? m.date : ctx.message?.date, chat: m.chat.id };
+  return { kind, id, label: button.text, sent: q ? m.date : ctx.message?.date, chat: m.chat.id };
 }
 
 // A receipt can repeat the same reference in its heading and command.
