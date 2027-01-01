@@ -5181,3 +5181,10 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Mở Tổng hợp CSKH theo kỳ → Đối chiếu theo ngày có phiếu → Xem phiếu và mẫu. Chỉ đọc đúng phiên bản ngày và 30 ngày mẫu trước kỳ. Ẩn báo cáo khi mất quyền. Thiếu số đo hoặc mẫu thì không ước tính tổng.
 - Vitest 6 ca mới và 111 ca hồi quy đạt, TypeScript assistant-owner đạt. Vite TEST 1798810784114, 1.021 tệp có SHA-256. PostgreSQL 17, PostgREST 14, schema lưu 44958496021, run-local.mjs --archived-owner-http với VINPOKER_PG_DIGEST_V2=1 và VINPOKER_TEST_SHORTCUTS=period-work. Auth và Telegram mô phỏng. Chromium 390/820/1440 kiểm 10 mã, 8 thiếu thời gian, 1 thiếu mẫu, 1 đủ số đo (300 − 60 − 10 = 230 giây), thu hồi quyền và rollback 012 đạt.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-5eb5c963e.sha256 gồm 14 mục với ảnh vp-owner-route-VwKIpE. Nén tại chỗ 1.149 tệp TEST từ vp-ai-00-ekZoTr và 3.173 tệp từ vp-ai-00-afNVMA sau khi dừng, SHA-256 khớp. Chỉ mục bổ sung storage-5eb5c963e.sha256. Chưa UAT 500 mã, chưa phát hành. Giữ cổng CRITICAL.
+
+## VP-AI-07 · 983e086fb · 01/01/2027 · Đối chiếu số đơn trong bản tin sáng
+
+- Tổng đơn bot tạo kể cả hủy luôn kèm bốn nhóm F&B, đăng ký, phòng và xe khi đủ dữ liệu. Không cộng đêm phòng, hành trình hoặc các mốc xử lý sau tạo đơn. Giữ phản hồi thiếu dữ liệu và cần đối soát.
+- Deno frozen cached ownerRuntime_test.ts với --allow-env cho grammY. Hai ca mới cập nhật thất bại trước sửa, đạt sau sửa. Toàn bộ 97 ca đạt, gồm bản tin 4.096 ký tự và cảnh báo. Lần đầu thiếu quyền env chưa chạy ca nào.
+- node tests/assistant/run-local.mjs --booking-owner-http trên PostgreSQL 17 và PostgREST 14 cục bộ, Telegram mô phỏng. PostgREST thử lại khởi động một lần trước khi kiểm. localOwnerHttp.ts kiểm bản 4 có 8 đơn gồm 3 F&B, 3 đăng ký, 1 phòng và 1 xe. Gửi chồng lịch và khởi động lại giữ một biên nhận. Không phát hành, chưa UAT 500 ca.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-983e086fb.sha256 gồm 7 mục. Nén tại chỗ 1.293 tệp pgdata TEST vp-ai-00-SHf7C4 sau khi dừng, SHA-256 khớp. Giữ cổng CRITICAL.
