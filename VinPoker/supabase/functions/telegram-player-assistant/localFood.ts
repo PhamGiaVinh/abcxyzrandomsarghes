@@ -54,7 +54,7 @@ bot.api.config.use((_prev, method, payload) => {
     result: method === "sendMessage" ? { message_id: replyId, chat: { id: p.chat_id, type: "private" } } : true,
   }) as never;
 });
-const tripMode = ["--recent-loss", "--recent-trip", "--trip", "--recover-trip", "--confirm-trip", "--replace-ride", "--recover-ride"].includes(Deno.args[0]);
+const tripMode = ["--read-bundle","--recent-loss", "--recent-trip", "--trip", "--recover-trip", "--confirm-trip", "--replace-ride", "--recover-ride"].includes(Deno.args[0]);
 let registrationEnabled = tripMode || (Deno.args[0] === "--ticket" && !!Deno.args[4]) || Deno.args[0] === "--kept";
 const clubId = "92000000-0000-4000-8000-000000000001";
 const queues = Deno.args[0] === "--ticket" ? Deno.args[5] : undefined;
@@ -215,7 +215,7 @@ if (tripMode) {
       callback_query: {
         from, id: String(seq), data,
         message: {
-          ...message, text, message_id: seq, from: { id: 111, is_bot: true },
+          ...message, text, message_id: seq, from: { id: 111, is_bot: true }, has_protected_content:true,
           reply_markup: { inline_keyboard: rows },
         },
       },
@@ -269,7 +269,26 @@ if (tripMode) {
     }
     Deno.exit(0);
   }
+  if (Deno.args[0] === "--read-bundle") {
+    const tap=JSON.parse(Deno.args[2]);
+    tap.callback_query.message.date=date-3600;
+    replyId=Deno.args[3]==="retry"?755:754;
+    const originalFetch=globalThis.fetch;
+    const operations:string[]=[];
+    globalThis.fetch=async(input,init)=>{
+      const path=new URL(input instanceof Request?input.url:String(input)).pathname;
+      if (path.startsWith("/rpc/assistant_bundle_")) operations.push(path.slice("/rpc/assistant_bundle_".length));
+      return originalFetch(input,init);
+    };
+    try { await send(854,tap); } finally { globalThis.fetch=originalFetch; }
+    if (operations.join()!=="status" || !text.endsWith("\n/bundle "+Deno.args[1]) ||
+      Deno.args.slice(4).some(ref=>!text.includes(ref)) || !/Twin.* · Đã đặt/.test(text) ||
+      !/Airport TEST.* · Hết chỗ.*\/book/.test(text) || text.includes("/arrival ") || rows.length)
+      throw Error("partial bundle read after restart");
+    Deno.exit(0);
+  }
   if (Deno.args[0] === "--confirm-trip") {
+    const doubleLoss=Deno.args[2]==="double";
     seq = 850;
     await say("/bundle " + Deno.args[1]);
     const confirm = button("bundle:" + Deno.args[1]);
@@ -278,7 +297,14 @@ if (tripMode) {
     let writes = 0, dropped = false, reads = 0;
     globalThis.fetch = async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
-      if (new URL(url).pathname === "/rpc/assistant_bundle_status") reads++;
+      if (new URL(url).pathname === "/rpc/assistant_bundle_status") {
+        reads++;
+        if (doubleLoss && dropped) {
+          const response=await originalFetch(input,init);
+          if (!response.ok || (await response.json())?.result?.status!=="PARTIALLY_CONFIRMED") reads=-1;
+          throw new TypeError("simulated lost status");
+        }
+      }
       if (new URL(url).pathname !== "/rpc/assistant_bundle_confirm") {
         return originalFetch(input, init);
       }
@@ -291,6 +317,13 @@ if (tripMode) {
     };
     try {
       await send(++seq, confirm);
+      if (doubleLoss) {
+        if (!dropped || writes!==1 || reads!==2 || rows.flat().length!==1 ||
+          !text.endsWith("/bundle "+Deno.args[1]) || /VINREG|VND|Twin|Airport/.test(text)) throw Error("unsafe bundle retry");
+        const tap=button("bun_rd:"+Deno.args[1]);
+        console.log(JSON.stringify(tap));
+        Deno.exit(0);
+      }
       if (!dropped || writes !== 1 || reads !== 2 || !text.endsWith("\n/bundle " + Deno.args[1]) ||
         !text.includes("VINREG") || !/Twin.* · Đã đặt/.test(text) ||
         !/Airport TEST.* · Hết chỗ.*\/book/.test(text) || text.includes("/arrival ")) {

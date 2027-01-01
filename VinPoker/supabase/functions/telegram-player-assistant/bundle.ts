@@ -9,6 +9,10 @@ import { copy, preview } from "./booking.ts";
 import { editBookingReceipt } from "./receiptEdit.ts";
 import { type QuotedOrder, receipt, verifyOrderTerms } from "./journey.ts";
 
+const checkBundle = {
+  vi: "Kiểm tra hành trình", en: "Check booking status", ja: "予約状況を確認",
+  ko: "예약 상태 확인", th: "ตรวจสอบสถานะการจอง", "zh-CN": "查看预订状态",
+};
 const words = {
   vi: [
     "Tạo một báo giá /book và một báo giá cho mỗi dịch vụ muốn ghép. Chưa xác nhận riêng. Nếu có nhiều báo giá, chờ báo giá cũ hết hạn.",
@@ -343,6 +347,7 @@ export function bindBundle(
     if (!available(flags)) throw Error("disabled");
     const path = op === "fnb_status" || op === "quote_ticket" ? op : "bundle_" + op;
     const r = await request("/rest/v1/rpc/assistant_" + path, {
+      ...(["status","quote_ticket","fnb_status"].includes(op) ? { signal: AbortSignal.timeout(5000) } : {}),
       method: "POST",
       cache: "no-store",
       headers: { "Content-Type": "application/json" },
@@ -501,7 +506,8 @@ export function bindBundle(
     const q = ctx.callbackQuery, m = q.message;
     const cancel = q.data.startsWith("bun_no:");
     const pick = q.data.startsWith("bun_pick:");
-    if (!pick && !cancel && !q.data.startsWith("bundle:")) return next();
+    const checking = q.data.startsWith("bun_rd:");
+    if (!checking && !pick && !cancel && !q.data.startsWith("bundle:")) return next();
     const id = q.data.slice(7);
     if (
       !available(flags) || (!pick && !uuid.test(id)) || !m ||
@@ -544,20 +550,33 @@ export function bindBundle(
       }
       return;
     }
-    let text;
+    const locale = language(code);
+    const warning = words[locale][2] + "\n/bundle " + id;
+    if (checking && (!m.has_protected_content || !m.from.is_bot ||
+      m.reply_markup.inline_keyboard.flat().length !== 1 ||
+      !Object.values(words).some(w => m.text === w[2] + "\n/bundle " + id))) return;
+    const startedAt = Math.floor(Date.now() / 1000);
+    let text, attempted = false, countLookup = false, unavailable = false;
     let offer: Offer | undefined;
     try {
       const zone = await serviceZone?.(m.chat.id);
       const state = await rpc("status", m.chat.id, args);
-      if (state?.preview?.id !== id) throw Error();
+      if (state?.preview?.id !== id) {
+        unavailable = checking;
+        throw Error();
+      }
       offer = state.preview;
       if (!offer || !allowed(offer, flags)) return;
+      // A recovery button can only read the stored outcome. A pending
+      // quote must never fall through to confirmation or cancellation.
+      if (checking && !state.result) throw Error("no stored outcome");
       if (!state.result && summary(state.preview, code, zone) !== m.text) {
         throw Error();
       }
       let outcome = state.result;
       if (outcome == null) {
         try {
+          attempted = true;
           outcome = await rpc(cancel ? "cancel" : "confirm", m.chat.id, args);
         } catch (error) {
           // The write may have committed. Read the same linked bundle once, never resubmit.
@@ -570,17 +589,27 @@ export function bindBundle(
         }
       }
       if (!allowed(offer, flags)) return;
+      countLookup = outcome.status === "CONFIRMED" || outcome.status === "PARTIALLY_CONFIRMED";
       text = await resultText(offer, outcome, code, flags,
         (op, args) => rpc(op, m.chat.id, args), zone);
       if (!allowed(offer, flags)) return;
     } catch {
       if (!available(flags) || (offer && !allowed(offer, flags))) return;
-      await ctx.reply(words[language(code)][2] + "\n/bundle " + id, {
-        protect_content: true,
+      const retry = attempted || (checking && !unavailable);
+      await ctx.reply(unavailable ? words[locale][2] : warning, {
+        protect_content: true, disable_notification: true,
+        reply_markup: retry ? { inline_keyboard: [[{
+          text: checkBundle[locale], callback_data: "bun_rd:" + id,
+        }]] } : undefined,
       });
       return;
     }
     const lookup = "/bundle " + id;
+    if (checking) {
+      const response = await ctx.reply(text + "\n" + lookup, { protect_content: true, disable_notification: true });
+      if (countLookup && allowed(offer, flags)) await recordLookup?.(ctx, "journey", response, startedAt);
+      return;
+    }
     await editBookingReceipt(ctx, text + "\n" + lookup, lookup, () => !!offer && allowed(offer, flags));
   });
 }

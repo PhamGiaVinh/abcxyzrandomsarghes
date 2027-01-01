@@ -879,14 +879,28 @@ export async function httpFixture(
         if(trip==="loss"){
           if(sql("SELECT sum(reserved) FROM public.assistant_inventory").trim()!=="0") throw Error("preview reserved");
           sql("UPDATE public.assistant_inventory SET capacity=0 WHERE kind='ride'");
-          check("--confirm-trip",id);
+          const doubleLoss=process.env.VINPOKER_TEST_SHORTCUTS==="bundle-read";
+          const tap=check("--confirm-trip",id,doubleLoss?"double":"single");
           if(sql("SELECT count(*) FROM public.assistant_lookup_receipts WHERE bot=111 AND update_id BETWEEN 851 AND 853").trim()!=="0")
             throw Error("automatic bundle recovery counted as customer lookup");
-          console.log("PASS automatic partial receipt after response loss, one write, no extra lookup KPI");
+          if(!doubleLoss) console.log("PASS automatic partial receipt after response loss, one write, no extra lookup KPI");
           const original=receipt(), partial=JSON.parse(original);
           if(partial.status!=="PARTIALLY_CONFIRMED" || partial.registration.status!=="pending" ||
              partial.services.confirmed_total!==1000 || partial.services.orders.length!==2 ||
              !partial.services.orders.some(o=>o.kind==="ride" && o.status==="NEEDS_REVIEW" && o.reason==="SOLD_OUT")) throw Error("ride loss");
+          if(doubleLoss){
+            const read=phase=>check("--read-bundle",id,tap,phase,partial.registration.reference,...partial.services.orders.map(o=>o.id));
+            const events=()=>sql(`SELECT r.id,r.message_id FROM public.assistant_lookup_receipts r
+              JOIN public.assistant_journeys j ON j.binding=r.binding AND j.id='${id}'
+              WHERE r.bot=111 AND r.kind='journey' AND r.update_id=854`).trim();
+            if(events()) throw Error("unexpected prior receipt");
+            read("first");
+            const recorded=events();
+            if(!/^[a-f0-9-]{36}\|754$/.test(recorded)) throw Error("missing customer lookup");
+            read("retry");
+            if(events()!==recorded || receipt()!==original) throw Error("replay changed partial receipt");
+            console.log("PASS partial bundle double loss, exact order IDs after restart, one read-only lookup receipt");
+          }
           sql(`INSERT INTO public.assistant_inventory(club_id,resource,kind,label,starts_at,capacity,price)
             SELECT club_id,gen_random_uuid(),'ride','Later TEST',now()+interval '25 hours',1,95
             FROM public.assistant_inventory WHERE kind='ride'`);

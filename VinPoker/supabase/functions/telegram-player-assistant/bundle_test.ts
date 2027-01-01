@@ -68,7 +68,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
   let result: unknown = null, enabled = true, text = "", writes = 0;
   const metrics: string[] = [];
   let recipient = 81, tracking = true;
-  let markup = { inline_keyboard: [] as { callback_data: string }[][] };
+  let markup = { inline_keyboard: [] as { callback_data: string; text?: string }[][] };
   let editFailure = "", stopDuringEdit = false;
   const recovery: string[] = [];
   bot.api.config.use((_prev, method, payload) => {
@@ -81,6 +81,9 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
       if (!p.protect_content || !p.disable_notification || p.reply_markup) throw Error("unsafe recovery");
       recovery.push(p.text);
     }
+    if (p.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data?.startsWith("bun_rd:") &&
+        (method!=="sendMessage" || !p.protect_content || !p.disable_notification || p.reply_markup.inline_keyboard.flat().length!==1))
+      throw Error("unsafe read-only action");
     if (p.text) text = p.text;
     if (p.reply_markup) markup = p.reply_markup;
     return Promise.resolve({ ok: true, result: p.text ? { message_id: 37, chat: { type: "private", id: recipient } } : true }) as never;
@@ -633,6 +636,46 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     if ((await send({ callback_query: cb })).status !== 204 || writes !== start.writes + 1 ||
       statusReads !== start.statusReads + 2 || metrics.length !== start.metrics) {
       throw Error("expected one confirmation and one recovery read " + fault);
+    }
+    if (fault==="offline") {
+      const read=markup.inline_keyboard[0]?.[0]?.callback_data;
+      if (read!=="bun_rd:"+id || text.includes(room.id) || text.includes("REENTRY-")) throw Error("missing bundle read");
+      const warning={...cb.message,text,reply_markup:markup,has_protected_content:true};
+      const tap=(language_code:string,patch:object={})=>send({callback_query:{
+        ...cb,from:{...from,language_code},data:read,message:{...warning,...patch},
+      }});
+      const reads=statusReads;
+      await tap("vi",{has_protected_content:false});
+      await tap("vi",{text:"changed"});
+      if (statusReads!==reads) throw Error("unverified prompt");
+      fault="";
+      recovered={};
+      markup={inline_keyboard:[]};
+      await tap("vi");
+      if (text.includes(id) || markup.inline_keyboard.length || metrics.length!==start.metrics) throw Error("unlinked bundle retry");
+      recovered=undefined;
+      fault="offline";
+      const labels=new Set<string>();
+      for (const language of ["vi","en","zh-CN","ko","ja","th"]) {
+        markup={inline_keyboard:[]};
+        await tap(language);
+        const button=markup.inline_keyboard[0]?.[0];
+        if (button?.callback_data!==read || text.includes("VND") || text.includes(room.id) ||
+          !text.endsWith("/bundle "+id)) throw Error("lost bundle retry");
+        if (!button.text) throw Error("missing retry label");
+        labels.add(button.text);
+      }
+      if (labels.size!==6) throw Error("missing localized labels");
+      fault="pending";
+      await tap("vi");
+      if (text.includes("VND") || markup.inline_keyboard.flat().some(b=>b.callback_data!==read) ||
+        metrics.length!==start.metrics) throw Error("pending restored a write or counted a lookup");
+      fault="";
+      await tap("vi");
+      if (writes!==start.writes+1 || statusReads!==reads+9 || metrics.length!==start.metrics+1 ||
+        metrics.at(-1)!=="journey/"+update+"/37" || !text.includes(room.id) || !text.includes("/ticket REENTRY-12345678") ||
+        !text.includes("F&B · Cần nhân viên") || !text.endsWith("/bundle "+id)) throw Error("partial read-only result");
+      continue;
     }
     if (!fault) {
       if (!text.includes(room.id) || !text.includes("/ticket REENTRY-12345678") ||
