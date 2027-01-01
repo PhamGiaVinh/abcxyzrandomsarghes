@@ -55,12 +55,31 @@ async function sendTelegramDM(botToken: string, chatId: number, text: string): P
   }
 }
 
+// Lock-screen copy is fixed. Shift labels are free text and belong only in the private DM.
+const pushCopy = {
+  pre_shift: {
+    en: "Your shift starts soon. Open the app to check your schedule.",
+    vi: "Ca của bạn sắp bắt đầu. Mở ứng dụng để xem lịch.",
+    "zh-Hans": "您的班次即将开始。请打开应用查看排班。",
+    ko: "곧 근무가 시작됩니다. 앱에서 일정을 확인하세요.",
+    ja: "まもなく勤務開始です。アプリでシフトをご確認ください。",
+    th: "กะของคุณกำลังจะเริ่ม เปิดแอปเพื่อดูตารางงาน",
+  },
+  confirm_nudge: {
+    en: "A shift needs confirmation. Open the app to review it.",
+    vi: "Bạn có ca cần xác nhận. Mở ứng dụng để xem lịch.",
+    "zh-Hans": "您有待确认的班次。请打开应用查看排班。",
+    ko: "확인이 필요한 근무가 있습니다. 앱에서 일정을 확인하세요.",
+    ja: "未確認のシフトがあります。アプリでご確認ください。",
+    th: "คุณมีกะที่ต้องยืนยัน เปิดแอปเพื่อดูตารางงาน",
+  },
+};
+
 async function sendOneSignalPush(
   appId: string,
   restApiKey: string,
   externalUserId: string,
-  heading: string,
-  message: string
+  kind: keyof typeof pushCopy
 ): Promise<boolean> {
   try {
     const res = await fetch("https://onesignal.com/api/v1/notifications", {
@@ -70,8 +89,8 @@ async function sendOneSignalPush(
         app_id: appId,
         include_external_user_ids: [externalUserId],
         channel_for_external_user_ids: "push",
-        headings: { en: heading, vi: heading },
-        contents: { en: message, vi: message },
+        headings: { en: "VBacker" },
+        contents: pushCopy[kind],
         url: "/dealer",
       }),
     });
@@ -176,8 +195,7 @@ Deno.serve(async (req: Request) => {
             oneSignalAppId,
             oneSignalKey,
             dealer.user_id,
-            kind === "pre_shift" ? "Ca sắp bắt đầu" : "Chưa xác nhận ca",
-            text
+            kind
           );
           if (ok) {
             await admin
