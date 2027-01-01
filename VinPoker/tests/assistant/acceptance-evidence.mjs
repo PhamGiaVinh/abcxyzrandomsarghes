@@ -330,6 +330,29 @@ function linkedChecks(run,name) {
   assert.equal(matches.length,1,run);
   return matches[0];
 }
+const historyLog=log("older05-history-",[
+  "PASS eight protected history pages across restarts, five unique journeys per page",
+  "PASS equal expiry, newer row, stale time, peer, club, stop and new link",
+  "PASS 40 protected lookups and 80 terminal callbacks after restart, journeys and inventory unchanged",
+]);
+const historyFile=linkedChecks(historyLog,"recovery");
+const historyChecks=JSON.parse(files.get(historyFile));
+checkRecovery(historyChecks);
+const historyLines=files.get(historyLog).split(/\r?\n/);
+const pages=new Map();
+for(const [i,line] of historyLines.entries()){
+  const hit=/^PASS (T\d{3}) history page ([1-8]) restored (CONFIRMED|CANCELLED) stock unchanged$/.exec(line);
+  if(!hit)continue;
+  const [,id,page,status]=hit;
+  const sample=historyChecks[id];
+  assert(!pages.has(id) && sample && sample.status===status,id);
+  const marker=["PASS",id,"recovery webhook",sample.op,sample.mode,sample.nights,sample.rides,status,sample.confirmedTotal??"none"].join(" ");
+  assert.equal(historyLines[i+1],marker,id);
+  pages.set(id,{page,line:"L"+(i+1)+"–L"+(i+2)});
+}
+assert.equal(pages.size,40);
+for(let n=1;n<=8;n++)assert.equal([...pages.values()].filter(p=>Number(p.page)===n).length,5);
+
 const recoveryFile=linkedChecks(recoveryHttp,"recovery");
 const httpCases=JSON.parse(files.get(recoveryFile));
 checkRecovery(httpCases);
@@ -399,7 +422,7 @@ function checkWindow({ n, original: r, reread, following: next }, i, path) {
 }
 
 for (const [path, text] of files) {
-  if (!path.endsWith(".json") || path===managementFile || path===recoveryFile || path===raceFile) continue;
+  if (!path.endsWith(".json") || path===managementFile || path===historyFile || path===recoveryFile || path===raceFile) continue;
   const rows = JSON.parse(text);
   if (path.endsWith("/owner-windows.json")) {
     assert.equal(rows.length, days.length);
@@ -439,6 +462,11 @@ const result = matrix.data.map((row, i) => {
     "Ảnh của nhóm kiểm thử":detail?.photo??"", "SHA256 ảnh nhóm":pins[detail?.photo]??"",
     "Webhook hội thoại":turns.get(id)?.path??"", "Dòng webhook":turns.get(id)?.line??"",
     "SHA256 webhook":turns.has(id)?pins[turns.get(id).path]:"",
+    "Trang lịch sử TEST":pages.get(id)?.page??"",
+    "Revision lịch sử":pages.has(id)?"1931a234bdafa8520afbd3d2fa6c89bae1aed2be":"",
+    "Webhook lịch sử mô phỏng":pages.has(id)?historyLog:"","Dòng lịch sử":pages.get(id)?.line??"",
+    "SHA256 lịch sử":pages.has(id)?pins[historyLog]:"",
+    "Kết quả PG17 lịch sử":pages.has(id)?historyFile:"","SHA256 PG17 lịch sử":pages.has(id)?pins[historyFile]:"",
     "Đối chiếu đơn sau khởi động lại":turns.get(id)?.path===recoveryHttp?recoveryFile:"",
     "SHA256 đơn sau khởi động lại":turns.get(id)?.path===recoveryHttp?pins[recoveryFile]:"",
     "Đối chiếu đồng thời":(turns.get(id)??dispatchApi.get(id))?.path===raceHttp?raceFile:"",
