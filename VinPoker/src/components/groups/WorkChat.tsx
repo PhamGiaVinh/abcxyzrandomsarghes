@@ -84,12 +84,24 @@ function Workspace({club,clubName,actor,section,beforeRooms,recipients}:Props){
   },[selected]);
   const scope=useContext(WorkDraftScope);
   const slot=scope?.actor===actor && scope.club===club ? scope : null;
+  const activeRoom=useRef<string>();
   const drafts=useRef(slot?.drafts??new Map<string,Draft>());
   // A send started before a route switch may settle after the next mount.
   useLayoutEffect(()=>{
     if(!slot)return;
     const sync=()=>update(n=>n+1);
-    const revoke=()=>{inboxVersion.current++;setRooms([]);setVisit(undefined);setError(true);resetFilters()};
+    const revoke=(event:Event)=>{
+      inboxVersion.current++;
+      setRooms([]);
+      // A send from an earlier mount can fail after a different room opens.
+      // Hide it until a fresh inbox confirms access, keeping its visit and draft.
+      if(event instanceof CustomEvent && activeRoom.current && activeRoom.current!==event.detail){
+        positions.current.delete(event.detail);
+        reload(n=>n+1);
+        return;
+      }
+      setVisit(undefined);setError(true);resetFilters();
+    };
     slot.events.addEventListener('settled',sync);
     slot.events.addEventListener('denied',revoke);
     return ()=>{
@@ -137,7 +149,6 @@ function Workspace({club,clubName,actor,section,beforeRooms,recipients}:Props){
     return ()=>cancelAnimationFrame(frame);
   },[returning,visit,rowIndex]);
   const current=visible.find(r=>r.key===selected);
-  const activeRoom=useRef<string>();
   useLayoutEffect(()=>{
     activeRoom.current=current?.key;
     return ()=>{activeRoom.current=undefined};
@@ -205,7 +216,7 @@ function Workspace({club,clubName,actor,section,beforeRooms,recipients}:Props){
       inboxVersion.current++;
       if(taskDraft.current.draft?.origin?.room===current.key)delete taskDraft.current.draft;
       drafts.current.delete(current.key);positions.current.delete(current.key);
-      if(slot && !activeRoom.current)slot.events.dispatchEvent(new Event('denied'));
+      if(slot && !activeRoom.current)slot.events.dispatchEvent(new CustomEvent('denied',{detail:current.key}));
       if(activeRoom.current!==current.key){
         setRooms(list=>list.filter(room=>room.key!==current.key));
         setVisit(v=>v?.key===current.key?undefined:v);

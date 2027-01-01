@@ -885,3 +885,31 @@ describe('work read acknowledgements',()=>{
   }finally{vi.unstubAllGlobals()}
  });
 });
+it.each([true,false])('revalidates the other room after a previous portal send is denied (retained %s)',async retained=>{
+  const view=await portalDraft();
+  let finish!:(value:unknown)=>void;
+  h.rpc.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));
+  fireEvent.click(screen.getByLabelText('workChat.send'));
+  view.rerender(<Portal away/>);
+  const other={...inboxA.data[0],key:'dm:other',label:'Other'};
+  h.rpc.mockResolvedValueOnce({data:[...inboxA.data,other]});
+  view.rerender(<Portal/>);
+  fireEvent.click(await screen.findByText('Other'));
+  await screen.findByText('Only A');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'other draft'}});
+  let verify!:(value:unknown)=>void;
+  h.rpc.mockImplementationOnce(()=>new Promise(resolve=>{verify=resolve}));
+  await act(async()=>finish({error:{code:'42501'}}));
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByText('Only A')).toBeNull();
+  expect(h.rpc.mock.calls.filter(([n])=>n==='work_inbox_v1')).toHaveLength(3);
+  await act(async()=>verify({data:retained?[other]:[]}));
+  if(retained){
+    expect(await screen.findByRole('textbox')).toHaveValue('other draft');
+    expect(screen.getByText('Other')).toBeVisible();
+  }else{
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByText('Other')).toBeNull();
+  }
+  expect(h.rpc.mock.calls.filter(([n])=>n==='work_send_v1')).toHaveLength(1);
+});
