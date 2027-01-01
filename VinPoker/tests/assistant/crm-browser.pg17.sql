@@ -11,6 +11,21 @@ END $$;
 \i supabase/pending-migrations/20270129000084_assistant_marketing_choices.sql
 \i supabase/pending-migrations/20270129000090_assistant_case_followups.sql
 \i supabase/pending-migrations/20270129000092_assistant_transcript_erasure.sql
+-- This CRM scenario needs independent owners, unlike the shared FAQ setup.
+INSERT INTO auth.users(id) VALUES ('91000000-0000-4000-8000-000000000004');
+UPDATE public.clubs SET owner_id='91000000-0000-4000-8000-000000000004'
+ WHERE id='92000000-0000-4000-8000-000000000002';
+ALTER TABLE public.club_settings ADD COLUMN timezone text;
+INSERT INTO public.club_settings(club_id,timezone) VALUES ('92000000-0000-4000-8000-000000000001','Asia/Ho_Chi_Minh'),
+ ('92000000-0000-4000-8000-000000000002','Asia/Ho_Chi_Minh')
+ ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;
+\i supabase/pending-migrations/20270129000013_assistant_owner_support.sql
+\i supabase/pending-migrations/20270129000014_assistant_activity.sql
+\i supabase/pending-migrations/20270129000091_assistant_followup_digest.sql
+\i supabase/pending-migrations/20270129000078_assistant_sla.sql
+\i supabase/pending-migrations/20270129000079_assistant_sla_destinations.sql
+\i supabase/pending-migrations/20270130000022_assistant_open_departments.sql
+\i supabase/pending-migrations/20270130000023_assistant_unknown_staff.sql
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
  SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
    nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
@@ -39,5 +54,4 @@ BEGIN
  INSERT INTO public.assistant_case_content VALUES('422:901','old'),('422:902','keep');
  INSERT INTO public.assistant_staff_outbox(request_id,case_id,actor) VALUES(rid,old_id,agent);
  INSERT INTO public.assistant_staff_content VALUES(rid,'reply');
- UPDATE public.assistant_staff_outbox SET state='accepted',message_id=777,finished_at=now() WHERE request_id=rid;
 END $$;

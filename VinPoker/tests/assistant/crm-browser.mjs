@@ -9,7 +9,8 @@ const {build}=require("esbuild");
 export async function crmTest({root,sql,dir,asUser}){
   const club="92000000-0000-4000-8000-000000000001";
   const actor="91000000-0000-4000-8000-000000000003";
-  const methods=["my_link","my_sharing","marketing_choice","case_followup","closed_transcripts","erase_transcript","unlink"]
+  const methods=["my_link","my_sharing","marketing_choice","case_followup","closed_transcripts","erase_transcript","unlink",
+    "owner_support","sla_rule","sla_queue","sla_route","case_action"]
     .map(x=>"assistant_"+x);
   const value=q=>sql("SELECT "+q).trim();
   const binding=value("id FROM public.assistant_links WHERE chat=82");
@@ -28,7 +29,7 @@ export async function crmTest({root,sql,dir,asUser}){
       headers:{"Content-Type":"application/json",Authorization:"Bearer "+asUser(viewer)},
       body:JSON.stringify(args),
     });
-    const data=await response.json();
+    const data=response.status===204?null:await response.json();
     if(!response.ok)console.log("CRM response",method,response.status,data?.code);
     history.push({method,args,status:response.status,code:data?.code});
     return response.ok?{data}:{error:{code:data.code}};
@@ -137,6 +138,16 @@ export async function crmTest({root,sql,dir,asUser}){
     assert.deepEqual([allowed(1),allowed(3)],["f","t"]);
     console.log("PASS simultaneous opt-in from two tabs stored once");
     console.log("PASS T435 only new revision eligible");
+    const agent="91000000-0000-4000-8000-000000000002";
+    const other="92000000-0000-4000-8000-000000000002";
+    const link={p_club:club,p_binding:binding};
+    const follow={...link,p_ticket:ticket,p_previous:previous};
+    for(const [viewer,args] of [[agent,follow],[actor,{...follow,p_club:other}],[actor,{...follow,p_previous:ticket}]]){
+      assert.deepEqual(await request("assistant_case_followup",args,viewer),{data:null});
+      assert.equal(count("case_followups"),0);
+    }
+    assert.equal(closure(),stamp);
+    console.log("PASS T437-T439 wrong customer, club and predecessor never linked");
     const wide=await open(1440);
     for(const tab of [main,wide]){
       await tab.click("Kiểm tra phiếu hỗ trợ");
@@ -156,6 +167,29 @@ export async function crmTest({root,sql,dir,asUser}){
     await wide.capture("linked");
     console.log("PASS T441-T443 same confirmation in two tabs, no profile sharing, closure retained");
     const list="Quản lý nội dung phiếu đã đóng",remove="Xóa nội dung #"+previous.slice(0,8);
+    const erase={...link,p_ticket:previous};
+    const intact=()=>{
+      assert.equal(count("transcript_erased"),0);
+      assert.equal(value("count(*) FROM public.assistant_case_content WHERE (event_key,body) IN (('422:901','old'),('422:902','keep'))"),"2");
+      assert.equal(value("count(*) FROM public.assistant_staff_content JOIN public.assistant_staff_outbox USING(request_id) WHERE case_id='"+previous+"' AND body='reply'"),"1");
+    };
+    assert.deepEqual(await rpc("assistant_erase_transcript",{...link,p_ticket:ticket}),{data:false});
+    intact();
+    for(const state of ["queued","sending"]){
+      if(state==="sending")sql("UPDATE public.assistant_staff_outbox SET state='sending' WHERE case_id='"+previous+"' AND state='queued'");
+      assert.equal(value("state FROM public.assistant_staff_outbox WHERE case_id='"+previous+"'"),state);
+      await main.click(list);await main.see("Chưa có phiếu đủ điều kiện xóa.");
+      assert.deepEqual(await rpc("assistant_erase_transcript",erase),{data:false});
+      intact();
+    }
+    console.log("PASS T451-T453 active, queued and sending blocked without erasure");
+    sql("UPDATE public.assistant_staff_outbox SET state='accepted',message_id=777,finished_at=now() WHERE case_id='"+previous+"' AND state='sending'");
+    for(const [viewer,scope] of [[agent,link],[actor,{...link,p_club:other}],[actor,{...link,p_binding:ticket}]]){
+      assert.deepEqual(await request("assistant_closed_transcripts",scope,viewer),{data:[]});
+      assert.deepEqual(await request("assistant_erase_transcript",{...scope,p_ticket:previous},viewer),{data:false});
+      intact();
+    }
+    console.log("PASS T454-T456 wrong customer, club and link keep both transcripts");
     for(const tab of [main,wide]){
       await tab.click(list);await tab.click(remove);
     }
@@ -181,5 +215,84 @@ export async function crmTest({root,sql,dir,asUser}){
     assert.deepEqual(lookup,{data:null});
     assert.deepEqual(errors,[]);
     console.log("PASS T436 T444 unlink stopped eligibility and followup lookup");
+    const owner="91000000-0000-4000-8000-000000000001";
+    const read=async(method,args={})=>{
+      const result=await request("assistant_"+method,{p_club:club,...args},owner);
+      assert.ok(!result.error,method+" "+result.error?.code);
+      return result.data;
+    };
+    // Synthetic test clock only. The owner snapshots use the real 06:00 cutoff.
+    sql("UPDATE public.assistant_case_followups SET recorded_at='2026-12-04 06:00+07' WHERE ticket='"+ticket+"'");
+    const prior=await read("owner_support",{p_day:"2026-12-03"});
+    const current=await read("owner_support",{p_day:"2026-12-04"});
+    assert.deepEqual(prior.followups,{});
+    assert.deepEqual(current.followups,{[ticket]:previous});
+    assert.equal(Date.parse(prior.endExclusive),Date.parse("2026-12-03T23:00Z"));
+    assert.equal(Date.parse(current.start),Date.parse(prior.endExclusive));
+    console.log("PASS T445 exact 06:00 followup attributed once to new owner day");
+    const support={p_dept:"support",p_expected:0,p_days:[1,2,3,4,5],p_open:"22:00",p_close:"02:00",p_minutes:90,p_enabled:true};
+    const pending=async()=>{
+      const queue=await read("sla_queue");
+      assert.equal(queue.club,club);
+      const row=queue.pending.find(x=>x.id===ticket);
+      assert.ok(row);
+      return row;
+    };
+    const secondOwner="91000000-0000-4000-8000-000000000004";
+    const otherQueue=await request("assistant_sla_queue",{p_club:other},secondOwner);
+    assert.equal(otherQueue.data.club,other);
+    assert.deepEqual(otherQueue.data.pending,[]);
+    for(const [who,where] of [[agent,club],[owner,other],[secondOwner,club]]){
+      const denied=await request("assistant_sla_rule",{...support,p_club:where},who);
+      assert.equal(denied.error.code,"42501");
+      assert.equal(history.at(-1).status,403);
+    }
+    assert.equal(count("sla_rules"),0);
+    console.log("PASS cashier and different club excluded from SLA changes");
+    assert.equal((await read("sla_rule",support)).revision,1);
+    await read("sla_rule",{...support,p_dept:"cashier",p_days:[1,2,3,4,5,6,7],p_open:"00:00",p_close:"00:00",p_minutes:5});
+    sql("UPDATE public.assistant_sla_rules SET effective_at='2026-12-01 00:00+07'");
+    for(const [start,deadline] of [["04 22:00","04 23:30"],["05 02:00","07 23:30"],["05 01:59:59","07 23:29:59"]]){
+      sql("UPDATE public.assistant_support_cases SET opened_at='2026-12-"+start+"+07' WHERE id='"+ticket+"'");
+      const row=await pending();
+      assert.equal(row.zone,"Asia/Ho_Chi_Minh");
+      assert.equal(row.revision,1);
+      assert.equal(Date.parse(row.due),Date.parse("2026-12-"+deadline+"+07:00"));
+    }
+    console.log("PASS T446-T448 support deadlines across weekend at opening, closing and final second");
+    const startIndex=history.length;
+    const changes=await Promise.all([45,60].map(p_minutes=>request("assistant_sla_rule",
+      {...support,p_expected:1,p_enabled:false,p_minutes,p_club:club},owner)));
+    assert.deepEqual(history.slice(startIndex).map(x=>x.status).sort(),[200,409]);
+    const winner=changes.findIndex(x=>x.data?.revision===2);
+    assert.ok(winner>=0);
+    assert.equal(changes[1-winner].error.code,"PT409");
+    const stored=()=>value("minutes FROM public.assistant_sla_rules WHERE dept='support' AND revision=2 AND enabled=false");
+    assert.equal(stored(),String([45,60][winner]));
+    console.log("PASS simultaneous SLA decisions store one matching revision");
+    assert.equal((await pending()).revision,1);
+    sql("UPDATE public.assistant_sla_rules SET effective_at='2026-12-02 00:00+07' WHERE dept='support' AND revision=2");
+    const disabled=await pending();
+    assert.deepEqual([disabled.revision,disabled.due,disabled.overdue],[2,null,null]);
+    console.log("PASS T449 disabled rule leaves no deadline and does not change prior assignments");
+    const assigned=()=>value("assigned_to FROM public.assistant_support_cases WHERE id='"+ticket+"' AND state='assigned'");
+    assert.equal((await request("assistant_case_action",{p_club:club,p_case:ticket,p_action:"take"},agent)).error,undefined);
+    assert.equal(assigned(),agent);
+    const route={p_case:ticket,p_dept:"cashier"};
+    assert.equal(await read("sla_route",route),true);
+    assert.equal(await read("sla_route",route),true);
+    const routed=await pending();
+    assert.equal(routed.dept,"cashier");
+    assert.equal(Date.parse(routed.due)-Date.parse(routed.opened_at),300000);
+    assert.equal(assigned(),agent);
+    assert.equal(count("sla_routes"),1);
+    console.log("PASS T450 routing and replay retain responder, one route, five-minute cashier SLA");
+    const conflict=await request("assistant_sla_rule",{...support,p_club:club,p_expected:1},owner);
+    assert.equal(conflict.error.code,"PT409");
+    assert.equal(history.at(-1).status,409);
+    assert.equal(count("sla_rules"),3);
+    assert.equal(stored(),String([45,60][winner]));
+    assert.equal(assigned(),agent);
+    console.log("PASS stale SLA decision rejected, winning revision and responder preserved");
   }finally{await browser.close();}
 }
