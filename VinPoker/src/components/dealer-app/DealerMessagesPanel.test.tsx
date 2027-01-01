@@ -4,6 +4,7 @@ import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DealerNotificationBell } from "./DealerNotificationBell";
 import { DealerSchedule, useScheduleDate } from "./DealerSchedule";
+import DealerHome from "@/pages/dealer/DealerHome";
 import WorkMessages from "@/pages/WorkMessages";
 
 const h=vi.hoisted(()=>({rpc:vi.fn(),selected:1,active:true,seen:false,enabled:true,weekFailed:false}));
@@ -17,7 +18,11 @@ const dispatch=()=>({assignment:uid(21),session:uid(22),attendance:uid(23),dispa
 const snapshot=()=>({actor:uid(90),club:scope().clubId,dealer:scope().dealerId,rows:[dispatch()]});
 vi.mock("@/lib/featureFlags",()=>({FEATURES:{get dealerDispatchNotices(){return h.enabled},workChat:true,clubTasks:true}}));
 vi.mock("@/hooks/useAuth",()=>({useAuth:()=>({user:{id:uid(90)},loading:false,session:null})}));
-vi.mock("@/hooks/dealer/useDealerLink",()=>({useDealerLink:()=>({dealer:scope(),source:"live",loading:false})}));
+vi.mock("@/hooks/dealer/useDealerLink",()=>({useDealerLink:()=>({dealer:scope(),isDealer:true,source:"live",loading:false})}));
+vi.mock("@/hooks/dealer/useTodayShift",()=>({useTodayShift:()=>({data:null})}));
+vi.mock("@/lib/dealerApp/dataSource",()=>({dealerDataSource:()=>"live"}));
+vi.mock("./home/QuickActionGrid",()=>({QuickActionGrid:()=>null}));
+vi.mock("./home/UpcomingShiftList",()=>({UpcomingShiftList:()=>null}));
 vi.mock("@/hooks/staff/useStaffLink",()=>({useStaffLink:()=>({staff:null})}));
 vi.mock("@/lib/dealerApp/clock",()=>({localTodayDate:()=>"2026-12-30"}));
 vi.mock("@/hooks/dealer/useWeeklySchedule",()=>({useWeeklySchedule:()=>({isSuccess:!h.weekFailed,isError:h.weekFailed,data:[
@@ -27,14 +32,14 @@ vi.mock("@/integrations/supabase/client",()=>({supabase:{rpc:h.rpc}}));
 vi.mock("@/components/groups/ClubTasks",()=>({TaskWorkspace:({club}:{club:string})=><div>{club}</div>}));
 vi.mock("react-i18next",()=>({useTranslation:()=>({t:(key:string)=>key})}));
 function ChosenDay(){const [date]=useScheduleDate();return <div>Selected {date}</div>}
-function mount(path="/dealer/messages?view=alerts"){
+function mount(path="/dealer/messages?view=alerts", realHome=false){
  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
  const tree=()=> <QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}>
    <DealerNotificationBell/>
    <Routes><Route element={<DealerSchedule/>}>
      <Route path="/dealer/messages" element={<WorkMessages portal="dealer"/>}/>
      <Route path="/dealer/day" element={<ChosenDay/>}/>
-     <Route path="/dealer" element={<div>Home</div>}/>
+     <Route path="/dealer" element={realHome?<DealerHome/>:<div>Home</div>}/>
    </Route></Routes>
  </MemoryRouter></QueryClientProvider>;
  const view=render(tree());return ()=>view.rerender(tree());
@@ -241,4 +246,34 @@ it("shares a fresh dispatch read between the bell and inbox after a frozen page 
  expect(screen.queryByText("dispatch.mark")).toBeNull();
  expect(h.rpc).toHaveBeenCalledTimes(initial+1);
  expect(h.rpc.mock.calls.every(([name])=>name==="dealer_dispatch_notices_v1")).toBe(true);
+});
+
+it.each(["match","session","assignment","attendance","dispatched","incoming","empty","club"])(
+ "opens only the exact server dispatch, with no automatic acknowledgement (%s)",async change=>{
+ const notice=dispatch();
+ const arrival={assignment_id:notice.assignment,table_session_id:notice.session,attendance_id:notice.attendance,
+  dispatch_at:notice.dispatched,incoming:true,table_name:"Live table",acknowledged_at:null};
+ const other={...arrival,assignment_id:uid(42),incoming:false,table_name:"Other table"};
+ const changed={...arrival,...({
+   session:{table_session_id:uid(61)},assignment:{assignment_id:uid(62)},attendance:{attendance_id:uid(63)},
+   dispatched:{dispatch_at:"2026-12-30T12:00:01Z"},incoming:{incoming:false},
+ } as Record<string,Partial<typeof arrival>>)[change]};
+ h.rpc.mockImplementation((name:string)=>{
+   if(name==="dealer_dispatch_notices_v1")return {abortSignal:async()=>({data:snapshot()})};
+   if(name==="dealer_get_table_arrivals_v1")return Promise.resolve({data:change==="empty"?[]:[other,changed]});
+   throw Error("Unexpected write");
+ });
+ const refresh=mount(undefined,true);
+ const open=await screen.findByRole("link",{name:"dispatch.open"});
+ fireEvent.click(open);
+ if(change==="club"){h.selected=2;refresh()}
+ if(change==="match"){
+   expect(await screen.findByText("dispatch.selected")).toBeVisible();
+   expect(document.activeElement).toHaveTextContent("Live table");
+   expect(document.activeElement).not.toHaveTextContent("Other table");
+ }else{
+   expect(await screen.findByText("dispatch.changed")).toBeVisible();
+   expect(screen.queryByText("dispatch.selected")).toBeNull();
+ }
+ expect(h.rpc.mock.calls.every(([n])=>["dealer_dispatch_notices_v1","dealer_get_table_arrivals_v1"].includes(n))).toBe(true);
 });

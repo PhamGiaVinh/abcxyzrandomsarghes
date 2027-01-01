@@ -2661,6 +2661,8 @@
     "unnamed": "CLB chưa có tên"
   },
   "dispatch": {
+    "selected": "Phân công từ thông báo",
+    "changed": "Phân công trong thông báo đã thay đổi hoặc không còn ở CLB đang chọn. Kiểm tra lại với Dealer Control.",
     "linkFailed": "Chưa xác minh được CLB của bạn. Kiểm tra kết nối rồi tải lại.",
     "retryLink": "Tải lại danh sách CLB",
     "unreadTables": "Phân công bàn chưa đọc",

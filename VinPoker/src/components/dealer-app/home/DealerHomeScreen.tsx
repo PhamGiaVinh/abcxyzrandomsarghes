@@ -51,7 +51,7 @@ function useClubDay() {
   return today;
 }
 
-export function DealerHomeScreen() {
+export function DealerHomeScreen({ dispatchKey }: { dispatchKey?: string }) {
   const { t } = useTranslation();
   const link = useDealerLink();
   const { dealer, isDealer, loading: linkLoading } = link;
@@ -61,11 +61,11 @@ export function DealerHomeScreen() {
 
   const arrival = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!linkLoading && window.location.hash === "#table-arrivals") {
+    if (!dispatchKey && !linkLoading && window.location.hash === "#table-arrivals") {
       arrival.current?.scrollIntoView({block:"center"});
       arrival.current?.focus({preventScroll:true});
     }
-  }, [linkLoading]);
+  }, [linkLoading, dispatchKey]);
   if (linkLoading) return <HomeSkeleton />;
   if (!isDealer) return <DealerNotLinkedScreen />;
 
@@ -130,7 +130,7 @@ export function DealerHomeScreen() {
       </div>
 
       <div ref={arrival} id="table-arrivals" tabIndex={-1} className="scroll-mt-20">
-        <TableArrivalCard clubId={dealer?.clubId} key={dealer?.dealerId} dealerId={dealer?.dealerId} />
+        <TableArrivalCard dispatchKey={dispatchKey} actor={dealer?.userId} clubId={dealer?.clubId} key={dealer?.dealerId} dealerId={dealer?.dealerId} />
       </div>
       {FEATURES.dealerSelfSalary && link.source === "live" && dealer?.status === "active" && <DealerHomePay link={link} />}
       <QuickActionGrid />

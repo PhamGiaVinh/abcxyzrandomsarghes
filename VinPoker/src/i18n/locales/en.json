@@ -2665,6 +2665,8 @@
     "unnamed": "Unnamed club"
   },
   "dispatch": {
+    "selected": "Assignment from your notification",
+    "changed": "This assignment has changed or is no longer available at the selected club. Check with Dealer Control.",
     "linkFailed": "We couldn’t verify your clubs. Check your connection and try again.",
     "retryLink": "Reload clubs",
     "unreadTables": "Unread table assignments",
