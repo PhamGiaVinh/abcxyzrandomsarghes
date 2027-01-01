@@ -48,7 +48,7 @@ export function traceRetestedCases(files) {
     ],cohorts);
   assert.equal(cohorts.size,72);
   for(const [id,cohort] of cohorts) refs.get(id).cohort=cohort;
-  const refresh=new Map();
+  const refresh=new Map(), confirmations=new Map();
   for(const [mode,previous,current] of [
     ["register","kpi04-register-20270102020745.log","again04read-register-20270102031500.log"],
     ["reentry","kpi04-reentry-20270102020901.log","again04read-reentry-20270102031603.log"],
@@ -63,13 +63,23 @@ export function traceRetestedCases(files) {
       mode+" recovery replay kept first message and lookup receipt",
       mode+" Owner snapshot, 3 accepted button lookups from quote plus 3 from recovery, 1 original account after replay and relink",
     ]);
-    compare(current,mode==="register"?"qseat04g-register-20270102045150.log":"qseat04g-reentry-20270102045236.log",
+    const restored=mode==="register"?"qseat04g-register-20270102045150.log":"qseat04g-reentry-20270102045236.log";
+    compare(current,restored,
       "0e6b61d1c3f6600a7244edbea32d57721ee05310",[
         ...["paid","cancelled","revoked","relinked"].map(stage=>
           mode+" original pending receipt, "+stage+" status tap, unchanged Cashier and rake"),
         mode+" Owner snapshot, 3 accepted button lookups from quote plus 3 from recovery and 2 from refreshed status, 1 original account after replay and relink",
       ],refresh);
+    compare(restored,mode==="register"?"edt04h-register-20270102045717.log":"edt04h-reentry-20270102045800.log",
+      "5caeccbb90bded976acf062ea71e61228424e257",[
+        ...["original","edited","replacement"].flatMap(source=>
+          ["paid","cancelled","revoked","relinked"].map(stage=>
+            mode+" "+source+" pending receipt, "+stage+" status tap, unchanged Cashier and rake")),
+        mode+" Owner snapshot, 3 accepted button lookups from quote plus 3 from recovery and 2 each from refreshed, edited and replacement receipts, 1 original account after replay and relink",
+      ],confirmations);
   }
+  assert.equal(confirmations.size,14);
+  for(const [id,item] of confirmations) refs.get(id).confirmation=item;
   assert.equal(refresh.size,14);
   for(const [id,receipt] of refresh) refs.get(id).refresh=receipt;
   compare("mealpath-http-20270101125122.log","retry05-food-flow-20270102031058.log",
