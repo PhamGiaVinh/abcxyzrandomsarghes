@@ -1,0 +1,8 @@
+-- REMOTE HISTORY RECEIPT (source-only catalog reconciliation).
+-- Remote ledger version: 20261122122716
+-- Remote ledger name: club_member_portraits_v1
+-- Read-only ledger 2026-12-22, CRLF normalized to LF. Protected apply https://github.com/PhamGiaVinh/abcxyzrandomsarghes/actions/runs/45062279676/job/137330784761
+-- Normalized live SQL SHA256: 4bf394e95d2723b2f4a1e764922ae7c0f197b2cb0cb2be3ab6257ba0c3b220ff
+-- Already applied remotely. Never replay this receipt on a fresh database.
+-- Not executable source or proof of current database object parity.
+-- Preserved non-active source: supabase/pending-migrations/20261122122716_club_member_portraits_v1.sql
