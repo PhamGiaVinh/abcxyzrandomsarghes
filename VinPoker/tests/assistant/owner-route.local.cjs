@@ -130,7 +130,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries"].includes(scenario) ? scenario : null;
+  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries","ratings"].includes(scenario) ? scenario : null;
   const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
     : scoped) + (group ? "&supportGroup="+group : "");
@@ -529,6 +529,12 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       console.log("PASS pinned peer sources after login",group,width);
       return;
     }
+    if(local?.windowCheck){
+      await local.windowCheck(page);
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
+      return;
+    }
     if(group) {
       const list=page.locator('details[open][data-morning="'+group+'"]');
       await list.locator("summary").waitFor();
@@ -842,12 +848,6 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.deepEqual(errors,[]);
       await page.screenshot({path:join(out,"correction-"+width+".png")});
       console.log("PASS correction",width,width===390?"lost response, historical lookup, foreign denial and duplicate replay":width===820?"stale owner conflict":"new revision and original intact");
-      return;
-    }
-    if(local?.windowCheck){
-      await local.windowCheck(page);
-      assert.deepEqual(errors,[]);
-      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
       return;
     }
     if(local?.ptOverlap) {
@@ -2070,9 +2070,9 @@ async function checkRoute(directory, local) {
       await require("./owner-window-route.local.cjs")(process.env.VINPOKER_OWNER_WINDOWS,
         (width,report,windowCheck)=>run(browser,width,root,{
           day:report.day,revision:report.revision,windowCheck,
-          destination:path+"?club="+club+"&date="+report.day+"&supportRevision="+report.revision+"#support-day",
+          destination:path+"?club="+club+"&date="+report.day+"&supportRevision="+report.revision+"&supportGroup=ratings#support-day",
           read:async method=>method==="assistant_support_version"?{status:200,data:report}:{status:400,data:null},
-        }),out);
+        },"owner","ratings"),out);
       return;
     }
     if (local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="entries") {

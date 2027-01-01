@@ -42,6 +42,14 @@ module.exports=async function checkWindows(root,visit,out){
           assert.equal(await detail.getAttribute("open"),"");
           return detail;
         };
+        const ratings=scope.getByRole("region",{name:"Điểm hài lòng của khách"});
+        await page.waitForFunction(()=>{
+          const top=document.querySelector('[data-morning="ratings"]')?.getBoundingClientRect().top;
+          return top>=0 && top<innerHeight/2;
+        });
+        assert(await ratings.evaluate(el=>document.activeElement===el));
+        assert.equal(await ratings.locator("details[open]").count(),next?1:2);
+        assert.equal(await ratings.locator("..").locator("summary").filter({hasText:"Đã giải quyết"}).locator("..").getAttribute("open"),null);
         const activity=async (label,ids)=>{
           const detail=await expand(label);
           assert.equal(await detail.locator("summary strong").innerText(),String(ids.length));
@@ -64,7 +72,7 @@ module.exports=async function checkWindows(root,visit,out){
         await text(feedback,next?"CSAT 1/5 · 1 lượt chấm":"CSAT 3,5/5 · 2 lượt chấm");
         await scope.getByText(report.day+" · 06:00 đến 06:00 hôm sau",{exact:false}).waitFor();
         for(const [stars,source] of next?[[1,"991:2 · Chưa giải quyết"]]:[[2,"991:5 · Chưa xác nhận"],[5,"991:1 · Đã giải quyết"]]){
-          const group=await expand(stars+" sao · 1 lượt");
+          const group=ratings.locator("details[open]").filter({hasText:stars+" sao · 1 lượt"});
           assert.deepEqual(await group.locator("li").allInnerTexts(),[source]);
         }
         const summary=feedback.locator("summary").filter({hasText:"Đã giải quyết"});

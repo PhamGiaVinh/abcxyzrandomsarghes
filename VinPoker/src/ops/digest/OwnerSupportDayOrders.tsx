@@ -25,7 +25,7 @@ export function CustomerRatings({ feedback }: { feedback?: z.infer<typeof feedba
   const ratings = Object.entries(feedback.ratings);
   const resolved = new Set(feedback.resolved);
   const unresolved = new Set(feedback.unresolved);
-  return <section aria-label="Điểm hài lòng của khách" className="space-y-1">
+  return <section data-morning="ratings" tabIndex={-1} aria-label="Điểm hài lòng của khách" className="scroll-mt-24 space-y-1">
     <p>CSAT {feedback.csat.toLocaleString("vi-VN")}/5 · {ratings.length} lượt chấm</p>
     <p className="text-sm">Theo ngày khách chấm sao. Trạng thái giải quyết lấy từ phản hồi riêng trong ngày.</p>
     {[1, 2, 3, 4, 5].map(stars => {

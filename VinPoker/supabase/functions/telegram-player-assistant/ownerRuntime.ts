@@ -277,8 +277,9 @@ export function createOwnerRuntime(
       ];
       const queue = queueSummary(job.queue, job.opened, job.closed, job.waiting, job.assigned);
       const backlog = queue.text;
+      const rating = ratingSummary(job.csat, job.ratingCount);
       const outcomes = [
-        ratingLine(job.csat, job.ratingCount),
+        rating.text,
         campaignLines(job.privateCampaigns, job.campaignRegistrations, job.orders, job.reentries).join("\n"),
       ];
       const summary = [
@@ -390,6 +391,8 @@ export function createOwnerRuntime(
       }));
       const effortRow = typeof effort === "string" ? [] : [[{ text: effort.button,
         url: link.replace("#support-day","&supportGroup=work#support-day") }]];
+      const ratingRow = rating.button ? [[{ text: rating.button,
+        url: link.replace("#support-day","&supportGroup=ratings#support-day") }]] : [];
       const reachRow = "button" in reach && reach.button ? [[{ text: reach.button.text,
         url: link.replace("#support-day","&supportGroup=" + reach.button.group + "#support-day") }]] : [];
       let message = null;
@@ -408,7 +411,7 @@ export function createOwnerRuntime(
               link_preview_options: { is_disabled: true },
               reply_markup: {
                 inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []),
-                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...effortRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow],
+                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...effortRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratingRow],
               },
             },
           );
@@ -619,22 +622,27 @@ export function replyDeliveryLine(
 }
 
 export function ratingLine(score: unknown, samples: unknown) {
-  if (samples === 0 && score === null) return "CSAT · Chưa có đánh giá";
+  return ratingSummary(score, samples).text;
+}
+
+function ratingSummary(score: unknown, samples: unknown): { text: string; button?: string } {
+  if (samples === 0 && score === null) return { text: "CSAT · Chưa có đánh giá" };
+  const missing = { text: "CSAT · Chưa đủ dữ liệu" };
   if (
     typeof samples !== "number" || !Number.isSafeInteger(samples) ||
     samples < 1 ||
     typeof score !== "number" || !Number.isFinite(score) || score < 1 ||
     score > 5
-  ) return "CSAT · Chưa đủ dữ liệu";
+  ) return missing;
   // The server rounds the mean of whole-star ratings to two decimals.
   // Below 100 ratings at most one integer total can produce the reported mean.
   const cents = Math.round(score * 100);
   if (cents / 100 !== score || (samples < 100 &&
     Math.round(100 * Math.round(cents * samples / 100) / samples) !== cents)) {
-    return "CSAT · Chưa đủ dữ liệu";
+    return missing;
   }
-  return "CSAT · " + score.toLocaleString("vi-VN") + "/5 · " + samples +
-    " lượt đánh giá theo ngày chấm";
+  const button = "CSAT · " + score.toLocaleString("vi-VN") + "/5 · " + samples + " lượt";
+  return { button, text: button + " đánh giá theo ngày chấm" };
 }
 
 function intakeCostLine(total: number, verified: number, usage?: {

@@ -1822,6 +1822,17 @@ it.each(["served","support"] as const)("Telegram shortcut distinguishes %s recei
     .toEqual(sourceGroup==="served"?["882:1",lookup,"882:2 · "+shared]:["882:1","882:2"]);
 });
 
+it("Telegram ratings shortcut opens only the rating-day sources",async()=>{
+  rpc.mockResolvedValueOnce({data:{...data,feedback:{resolved:["882:1"],unresolved:["882:2"],
+    ratings:{"882:1":5,"882:3":2},csat:3.5}}});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup="ratings"/>);
+  const panel=await screen.findByRole("region",{name:"Điểm hài lòng của khách"});
+  await waitFor(()=>expect(document.activeElement).toBe(panel));
+  expect(panel.querySelectorAll("details[open]")).toHaveLength(2);
+  expect(Array.from(panel.querySelectorAll("li"),el=>el.textContent)).toEqual([
+    "882:3 · Chưa xác nhận","882:1 · Đã giải quyết"]);
+});
+
 it("Telegram shortcut splits paid and unpaid initial and repeat bot entries from manual entries",async()=>{
   const [first,again,other,manual]=Array.from({length:4},()=>crypto.randomUUID());
   rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,

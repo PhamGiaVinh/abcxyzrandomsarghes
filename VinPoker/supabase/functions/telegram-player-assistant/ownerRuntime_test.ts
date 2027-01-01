@@ -325,6 +325,17 @@ Deno.test("Owner separates the day of a late rating from today's invitation coho
     !f.sends[0].includes("Chấm sao theo lời mời trước 06:00 · 0 (0%)")) throw Error("late rating");
 });
 
+Deno.test("Owner ratings shortcut pins valid rating-day evidence only",async()=>{
+  for(const [csat,ratingCount,link] of [[3.5,2,true],[null,0,false],[1.01,1,false],[5,null,false]] as const){
+    const f=fixture("ok",{csat,ratingCount,revision:4});
+    f.enable();
+    if(await f.runtime.dispatch()!=="accepted") throw Error("dispatch");
+    const markup=JSON.stringify(f.buttons[0]);
+    if(markup.includes("&supportRevision=4&supportGroup=ratings#support-day")!==link ||
+      markup.includes("CSAT · 3,5/5 · 2 lượt")!==link) throw Error("rating source");
+  }
+});
+
 Deno.test("Owner CSAT requires the matching sample size", () => {
   if (
     ratingLine(3.5, 2) !== "CSAT · 3,5/5 · 2 lượt đánh giá theo ngày chấm" ||

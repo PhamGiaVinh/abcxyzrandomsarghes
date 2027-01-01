@@ -93,13 +93,15 @@ bot.api.config.use((_prev, method, payload) => {
       [...seat("seated","Có ghế",paid[2]), ...seat("history","Từng xếp ghế",historical?.[1])],
       [...seat("refunded","Đã hoàn",paid[3]), ...seat("closed","Đã đóng/hủy",paid[4])],
     ].filter(row=>row.length) : [];
+    const rating = text.match(/^(CSAT · [1-5](?:,\d{1,2})?\/5 · [1-9]\d* lượt) đánh giá theo ngày chấm$/m);
+    const ratings = rating ? [[{text:rating[1],url:url.replace("#","&supportGroup=ratings#")}]] : [];
     const split = text.match(/Qua bot · Lần đầu (\d+) \(thu đủ \d+\) · Re-entry (\d+) \(thu đủ \d+\)/);
     const entryRow = split ? [[{text:"Đăng ký qua bot · "+(Number(split[1])+Number(split[2])),
       url:url.replace("#","&supportGroup=bot-entries#")}]] : [];
     if (!text.endsWith(url) || !("reply_markup" in payload) ||
         JSON.stringify(payload.reply_markup) !== JSON.stringify({
           inline_keyboard: [[{ text: "Mở báo cáo CLB", url }], ...(actions.length ? [actions] : []),
-            ...(receipts.length ? [receipts] : []), ...aiRows, ...reachRow, ...workRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow],
+            ...(receipts.length ? [receipts] : []), ...aiRows, ...reachRow, ...workRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratings],
         })) throw Error("unmatched digest revision");
     const markup = payload.reply_markup as {inline_keyboard:{url:string}[][]};
     for (const button of markup.inline_keyboard.flat()) {
