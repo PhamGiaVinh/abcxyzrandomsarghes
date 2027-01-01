@@ -2618,7 +2618,7 @@ it.each(["ok","mixed","amount","duration","wrongDay","wrongClub","wrongVersion",
     else await screen.findByText("Chưa xác minh được phân bổ lương.");
     if(!["ok","mixed"].includes(mode))expect(screen.queryByText(/^Tổng lương cơ bản trong ngày/)).toBeNull();
   });
-it.each(["match","pending","foreign","denied","empty","split","refresh"])("tour base review · %s",async mode=>{
+it.each(["match","pending","foreign","denied","empty","split","refresh","unpaid","orphan","net","changed","delta"])("tour base review · %s",async mode=>{
   render(panel());
   const tour=crypto.randomUUID();
   rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
@@ -2630,9 +2630,20 @@ it.each(["match","pending","foreign","denied","empty","split","refresh"])("tour 
     base:180001,periodUs:10800000000,dayUs:7200000000,dayAmount:120001,unassignedUs:3600000000,
     unassigned:60001,items:[item,other]};
   const row={id:crypto.randomUUID(),category:"salary_topup",amount:mode==="split"?20000:30000,paid:true,at:data.start};
-  const rows=mode==="split"?[row,{...row,id:crypto.randomUUID(),amount:10000}]:[row];
+  const rows:(typeof row & {adjusts?:string})[]=mode==="split"?[row,{...row,id:crypto.randomUUID(),amount:10000}]:[row];
+  if(mode==="unpaid")row.paid=false;
+  if(mode==="orphan")rows[0].adjusts=crypto.randomUUID();
+  if(mode==="changed" || mode==="delta")rows.push({...row,id:crypto.randomUUID(),amount:mode==="delta"?30000:-10000,adjusts:row.id});
+  if(mode==="net"){
+    row.category="supplies";
+    row.amount=37000;
+    const correction={...row,id:crypto.randomUUID(),amount:-9000,adjusts:row.id};
+    rows.unshift({...row,id:crypto.randomUUID(),amount:2000,adjusts:correction.id},correction);
+    rows.push({...row,id:crypto.randomUUID(),paid:false,amount:5000,adjusts:row.id});
+  }
   const pt={id:crypto.randomUUID(),sessions:[item.session],amount:40000,at:data.start};
-  const report={club:"a",day,revision:1,tour,asOf:data.generatedAt,paid:30000,unpaid:0,ptPaid:40000,ptReceipts:[pt],rows};
+  const sum=(paid:boolean)=>rows.filter(x=>x.paid===paid).reduce((n,x)=>n+x.amount,0);
+  const report={club:"a",day,revision:1,tour,asOf:data.generatedAt,paid:sum(true),unpaid:sum(false),ptPaid:40000,ptReceipts:[pt],rows};
   rpc.mockResolvedValueOnce({data:report});
   const read=screen.getByText("Xem sổ chi theo giải trong ngày");
   fireEvent.click(read);
@@ -2649,7 +2660,12 @@ it.each(["match","pending","foreign","denied","empty","split","refresh"])("tour 
   if(mode==="pending")expect(review.textContent).not.toContain("Tổng phân bổ");
   else within(review).getByText("Tổng phân bổ · 30.000 ₫");
   if(mode==="split")within(review).getByText(/Tổng chi bổ sung đã trả bằng tổng phân bổ/);
-  if(mode==="match")within(review).getByText(/Cùng số tiền với một dòng lương/);
+  if(mode==="match" || mode==="net")within(review).getByText(/Cùng số tiền với một dòng lương/);
+  if(mode==="net")within(review).getByText("Sau điều chỉnh đã trả trong ngày · 30.000 ₫");
+  if(["unpaid","orphan","changed","delta"].includes(mode)){
+    expect(review.textContent).not.toContain("Cùng số tiền với");
+    expect(review.textContent).not.toContain("Tổng chi bổ sung đã trả bằng tổng phân bổ");
+  }
   if(mode==="refresh"){
     rpc.mockResolvedValueOnce({data:report});
     fireEvent.click(read);

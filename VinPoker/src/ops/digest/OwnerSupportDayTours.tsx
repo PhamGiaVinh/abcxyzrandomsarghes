@@ -263,22 +263,9 @@ function PriorExpense({journal,row,start,zone,onDenied}:ExpenseReviewProps & {ro
   </>;
 }
 
-type ExpenseReviewProps={journal:z.infer<typeof expenses>;zone:string;start:string;onDenied:()=>void};
-function ExpenseReview(props:ExpenseReviewProps) {
-  const {journal,zone}=props;
-  const byReceipt=new Map(journal.ptReceipts.map(w=>[w.id,w]));
-  const inDay=new Set(journal.rows.map(x=>x.id));
-  const issues=correctionIssues(journal.rows);
-  const pending=journal.rows.filter(x=>issues.get(x.id));
-  // Amounts are search keys only. Neither source carries a shared payment ID.
-  const groups=new Map<number,{wages:typeof journal.ptReceipts;items:typeof journal.rows}>();
-  const adjustments=new Map<string,typeof journal.rows>();
-  for (const wage of journal.ptReceipts) {
-    const group=groups.get(wage.amount);
-    if (group) group.wages.push(wage);
-    else groups.set(wage.amount,{wages:[wage],items:[]});
-  }
-  for (const row of journal.rows) {
+function paidExpenseChains(rows:ExpenseRows,issues:Map<string,string>) {
+  const adjustments=new Map<string,ExpenseRows>();
+  for (const row of rows) {
     if (row.adjusts) {
       const list=adjustments.get(row.adjusts);
       if (list) list.push(row);
@@ -286,11 +273,9 @@ function ExpenseReview(props:ExpenseReviewProps) {
     }
   }
   const adjusted=new Map<string,bigint>();
-  const supplements=journal.rows.filter(row=>row.paid && row.category==="salary_topup");
   const linked=new Set<string>();
-  for (const row of journal.rows) {
+  for (const row of rows) {
     if (!row.paid || row.adjusts) continue;
-    groups.get(row.amount)?.items.push(row);
     if (row.category==="salary_topup") linked.add(row.id);
     // Unique IDs and one parent per correction make rooted chains disjoint.
     // Ignore corrections whose original is outside the reporting day.
@@ -308,7 +293,31 @@ function ExpenseReview(props:ExpenseReviewProps) {
     }
     if (!complete) continue;
     adjusted.set(row.id,net);
-    if (net!==BigInt(row.amount) && net>0 && net<=BigInt(Number.MAX_SAFE_INTEGER))
+  }
+  return {adjustments,adjusted,linked};
+}
+
+type ExpenseReviewProps={journal:z.infer<typeof expenses>;zone:string;start:string;onDenied:()=>void};
+function ExpenseReview(props:ExpenseReviewProps) {
+  const {journal,zone}=props;
+  const byReceipt=new Map(journal.ptReceipts.map(w=>[w.id,w]));
+  const inDay=new Set(journal.rows.map(x=>x.id));
+  const issues=correctionIssues(journal.rows);
+  const pending=journal.rows.filter(x=>issues.get(x.id));
+  // Amounts are search keys only. Neither source carries a shared payment ID.
+  const groups=new Map<number,{wages:typeof journal.ptReceipts;items:typeof journal.rows}>();
+  for (const wage of journal.ptReceipts) {
+    const group=groups.get(wage.amount);
+    if (group) group.wages.push(wage);
+    else groups.set(wage.amount,{wages:[wage],items:[]});
+  }
+  const {adjustments,adjusted,linked}=paidExpenseChains(journal.rows,issues);
+  const supplements=journal.rows.filter(row=>row.paid && row.category==="salary_topup");
+  for (const row of journal.rows) {
+    if (!row.paid || row.adjusts) continue;
+    groups.get(row.amount)?.items.push(row);
+    const net=adjusted.get(row.id);
+    if (net!==undefined && net!==BigInt(row.amount) && net>0 && net<=BigInt(Number.MAX_SAFE_INTEGER))
       groups.get(Number(net))?.items.push(row);
   }
   const matches=[...groups].filter(([,g])=>g.items.length);
@@ -664,8 +673,19 @@ function TourBaseReview({journal,pay,zone}:WageReview){
   const paid=journal.rows.filter(x=>x.paid&&x.category==="salary_topup");
   const batch=!pay.pending && total>0n && paid.length>0 && ![...issues.values()].some(Boolean) &&
     paid.reduce((n,x)=>n+BigInt(x.amount),0n)===total;
-  const candidates=journal.rows.filter(x=>x.category==="salary_topup" ||
-    (x.amount>0 && (amounts.has(BigInt(x.amount)) || (!pay.pending && BigInt(x.amount)===total))));
+  const {adjustments,adjusted}=paidExpenseChains(journal.rows,issues);
+  // A correction is not a payment. Compare the complete paid chain only.
+  const matches=new Map<string,string>();
+  const related=new Set<string>();
+  for(const x of journal.rows){
+    if(!x.paid || x.adjusts)continue;
+    const net=adjustments.has(x.id)?adjusted.get(x.id):BigInt(x.amount);
+    if(net===undefined || net<=0n)continue;
+    if(amounts.has(net))matches.set(x.id,"Cùng số tiền với một dòng lương phân bổ.");
+    else if(!pay.pending && net===total)matches.set(x.id,"Cùng số tiền với tổng phân bổ.");
+    if(matches.has(x.id))for(const change of adjustments.get(x.id)??[])related.add(change.id);
+  }
+  const candidates=journal.rows.filter(x=>x.category==="salary_topup" || matches.has(x.id) || related.has(x.id));
   return <section aria-label="Lương cơ bản theo giải" className="space-y-2 break-words [overflow-wrap:anywhere]">
     <p>Lương tra lúc <ClubTime at={pay.asOf} zone={zone}/> · Sổ chi tra lúc <ClubTime at={journal.asOf} zone={zone}/> ({zone})</p>
     <p>Chỉ tính thời gian đứng bàn của giải trong ngày. Giờ chờ giữ ở cấp ngày. Cùng số tiền hoặc phiên bàn chưa chứng minh trùng khoản chi. Không tự cộng hoặc khấu trừ giữa các nguồn.</p>
@@ -680,8 +700,8 @@ function TourBaseReview({journal,pay,zone}:WageReview){
       {candidates.map(x=><div key={x.id} className="py-1">
         <p>{EXPENSE_CATEGORY_LABELS[x.category]} · {x.paid?"Đã trả":"Chưa trả"} · {x.amount.toLocaleString("vi-VN")} ₫ · {x.id}</p>
         {x.adjusts&&<p>Điều chỉnh cho {x.adjusts}</p>}
-        {x.amount>0&&amounts.has(BigInt(x.amount))?<p>Cùng số tiền với một dòng lương phân bổ.</p>:
-          !pay.pending&&total===BigInt(x.amount)&&<p>Cùng số tiền với tổng phân bổ.</p>}
+        {adjusted.has(x.id)&&<p>Sau điều chỉnh đã trả trong ngày · {adjusted.get(x.id)?.toLocaleString("vi-VN")} ₫</p>}
+        {matches.has(x.id)&&<p>{matches.get(x.id)}</p>}
       </div>)}
       {receipts.map(x=><p key={x.id}>Phiếu bán thời gian cùng phiên · {x.id} · {x.amount.toLocaleString("vi-VN")} ₫</p>)}
     </>}

@@ -557,6 +557,32 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       console.log("PASS frozen effort receipt",local.archivedOwner?"partial 1/10":"negative with two samples",width);
       return;
     }
+    if (local?.netPayTest) {
+      const {tour,rows}=local.netPayTest;
+      await page.getByText("Xem báo cáo CSKH · Bản "+revision,{exact:true}).click();
+      const summary=page.getByText("Giải "+tour+" · 1 lượt qua bot",{exact:true});
+      await summary.click();
+      const section=summary.locator("..");
+      await section.getByText("Xem sổ chi theo giải trong ngày",{exact:true}).click();
+      await section.getByText("Đối chiếu lương cơ bản của giải",{exact:true}).click();
+      const panel=section.getByRole("region",{name:"Lương cơ bản theo giải"});
+      await panel.getByText("Sau điều chỉnh đã trả trong ngày · 30.000 ₫",{exact:true}).waitFor();
+      const scope={p_club:club,p_day:day,p_revision:revision};
+      assert.deepEqual(calls,[["assistant_support_version",scope],["assistant_tour_expense_groups",{...scope,p_tour:tour}],["assistant_day_base_pay",scope]]);
+      assert.equal(await panel.getByText(/Cùng số tiền với/).count(),1);
+      const text=await panel.innerText();
+      for (const row of rows) assert.ok(text.includes(row.id));
+      assert.ok(text.includes("Chưa trả · 5.000 ₫") && text.includes("Tổng phân bổ · 30.000 ₫"));
+      assert.ok(!text.includes("90.001 ₫") && !text.includes("Tổng chi bổ sung đã trả bằng"));
+      assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth));
+      assert.deepEqual(errors,[]);
+      await panel.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+      const bounds=await panel.boundingBox();
+      assert.ok(bounds && bounds.y>=65 && bounds.y+bounds.height<=825,JSON.stringify(bounds));
+      await panel.screenshot({path:join(out,"net-pay-"+width+".png")});
+      console.log("PASS paid journal chain 37000 - 9000 + 2000, unpaid 5000 excluded, single allocation hint",width);
+      return;
+    }
     if(group==="lookups") {
       const panel=page.locator('[data-morning="lookups"]');
       await panel.waitFor();
@@ -2279,6 +2305,27 @@ async function checkRoute(directory, local) {
   );
   const browser = await chromium.launch({ headless: true });
   try {
+    if (!local && process.env.VINPOKER_TEST_SHORTCUTS==="net-pay") {
+      const tour=charge(8);
+      const scope={club,day,revision:snap.revision,asOf:snap.generatedAt};
+      const original={id:charge(1),category:"supplies",amount:37000,paid:true,at:snap.start};
+      const rows=[{...original,id:charge(3),amount:2000,adjusts:charge(2)},
+        {...original,id:charge(2),amount:-9000,adjusts:original.id},original,
+        {...original,id:charge(4),amount:5000,paid:false,adjusts:original.id}];
+      const item={assignment:charge(5),session:charge(6),tour,us:1800000000,amount:30000};
+      const reports={
+        assistant_support_version:{...snap,registrations:{created:[ticket],bot:[ticket],players:[ticket],paid:[],reentries:[],movements:[],botTours:{[ticket]:tour}}},
+        assistant_tour_expense_groups:{...scope,tour,paid:30000,unpaid:5000,ptPaid:null,ptReceipts:[],rows},
+        assistant_day_base_pay:{...scope,pending:0,rows:[{payroll:charge(7),period:charge(9),from:day,to:"2026-12-31",
+          base:180001,periodUs:10800000000,dayUs:7200000000,dayAmount:120001,unassignedUs:5400000000,
+          unassigned:90001,items:[item]}]},
+      };
+      for(const width of [390,820,1440]) await run(browser,width,root,{
+        day,revision:snap.revision,destination:target+"#support-day",netPayTest:{tour,rows},
+        read:async method=>Object.hasOwn(reports,method)?{status:200,data:reports[method]}:{status:400,data:null},
+      });
+      return;
+    }
     if (!local && process.env.VINPOKER_TEST_SHORTCUTS==="late-lookups") {
       const v1={
         artifact_id:charge(9),club_id:club,artifact_type:"OWNER_DAILY_DIGEST",schema_version:1,generated_at:snap.generatedAt,
