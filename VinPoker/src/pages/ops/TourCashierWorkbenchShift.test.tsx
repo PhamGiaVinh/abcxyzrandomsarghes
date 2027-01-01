@@ -191,6 +191,46 @@ describe("closed Cashier shift correction", () => {
     expect(mock.rpc).not.toHaveBeenCalled();
   });
 
+  it('keeps both re-entry references and their seats when switching language', async () => {
+    const previous = i18n.language;
+    try {
+      prepareCash(async () => { throw new Error('Unexpected payment'); });
+      const fallback = mock.rpc.getMockImplementation()!;
+      mock.rpc.mockImplementation((name: string, args: unknown) => name === 'cashier_tour_worklist_v1'
+        ? Promise.resolve({ error: null, data: {
+          ok: true, enabled: true, updated_at: '2026-10-20T00:00:00Z',
+          counts: { counter: 0, completed: 2, waiting_seat: 0, needs_review: 0, total: 2 },
+          rows: ['TEST-ENTRY-A', 'TEST-REENTRY-B'].map((reference_code, index) => ({
+            id: 'registration-' + index, tournament_id: cashTour, status: 'confirmed', player_name: 'Same TEST player',
+            reference_code, total_pay: 100000, received: 100000, bucket: 'completed', legacy_detail_missing: false,
+            receipt_code: 'TEST-receipt-' + index, table_number: 30, seat_number: index + 1, receipt_is_historical: index === 0,
+          })),
+        } }) : fallback(name, args));
+      render(<TourCashierWorkbench />);
+      await screen.findByRole('button', { name: /TEST-ENTRY-A/ });
+      const reads = () => mock.rpc.mock.calls.filter(([name]) => name === 'cashier_tour_worklist_v1').length;
+      const initialReads = reads();
+      for (const [language, all, past, current] of [
+        ['vi', 'Tất cả', 'Phiếu lịch sử: bàn 30, ghế 1', 'Phiếu đã cấp: bàn 30, ghế 2'],
+        ['en', 'All', 'Past ticket: table 30, seat 1', 'Issued ticket: table 30, seat 2'],
+        ['zh-CN', '全部', '历史票据：30 桌 1 座', '已出票：30 桌 2 座'],
+        ['ko', '전체', '이전 티켓: 30번 테이블 1번 좌석', '발급된 티켓: 30번 테이블 2번 좌석'],
+        ['ja', 'すべて', '過去の券：テーブル30、席1', '発券済み：テーブル30、席2'],
+        ['th', 'ทั้งหมด', 'บัตรเดิม: โต๊ะ 30 ที่นั่ง 1', 'ออกบัตรแล้ว: โต๊ะ 30 ที่นั่ง 2'],
+      ]) {
+        await act(async () => { await i18n.changeLanguage(language); });
+        expect(screen.getByRole('button', { name: all + ' · 2' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: /TEST-ENTRY-A/ })).toHaveTextContent(past);
+        expect(screen.getByRole('button', { name: /TEST-REENTRY-B/ })).toHaveTextContent(current);
+      }
+      expect(reads()).toBe(initialReads);
+      expect(mock.rpc.mock.calls.some(([name]) => name === 'resolve_cashier_cash_buyin_intent_v1')).toBe(false);
+    } finally {
+      cleanup();
+      await i18n.changeLanguage(previous);
+    }
+  });
+
   it('shows distinct registration references for re-entry even when contact/card matches, and labels issued receipt seats',async()=>{
     prepareCash(()=>Promise.reject(new Error('display must not collect')));
     const fallback=mock.rpc.getMockImplementation()!;
@@ -306,6 +346,7 @@ describe("closed Cashier shift correction", () => {
       ?Promise.resolve({data:{...summary(args.p_shift_id),totals:{...summary(args.p_shift_id).totals,cash_adjustments:null}},error:null})
       :normal(name,args));
     render(<TourCashierWorkbench/>);
+    fireEvent.click(await screen.findByText('Điều chỉnh ca đã chốt'));
     await screen.findByText(/Không đọc được ca vừa chốt/);
     expect(screen.getByRole('button',{name:'Ghi điều chỉnh'})).toBeDisabled();
     expect(screen.queryByText(/Điều chỉnh ghi bổ sung: 0/)).not.toBeInTheDocument();
@@ -320,6 +361,7 @@ describe("closed Cashier shift correction", () => {
     render(<TourCashierWorkbench/>);
     const current=await screen.findByRole('region',{name:'Báo cáo ca hiện tại'});
     expect(within(current).getAllByText('0 VND')).toHaveLength(4);
+    fireEvent.click(await screen.findByText('Điều chỉnh ca đã chốt'));
     expect(await screen.findByText(/Điều chỉnh ghi bổ sung: -25.000 VND/)).toBeInTheDocument();
     expect(screen.getByRole('button',{name:'Ghi điều chỉnh'})).toBeEnabled();
   });
@@ -335,6 +377,7 @@ describe("closed Cashier shift correction", () => {
       });
     });
     render(<TourCashierWorkbench />);
+    fireEvent.click(await screen.findByText('Điều chỉnh ca đã chốt'));
     if (kind === 'wrong-shift') {
       await screen.findByText(/Không đọc được ca vừa chốt/);
     } else {
@@ -351,6 +394,7 @@ describe("closed Cashier shift correction", () => {
   it('does not replace absent closed-shift counted cash or variance with zero',async()=>{
     mock.closedMoney={counted_cash:null,variance_cash:null};
     render(<TourCashierWorkbench/>);
+    fireEvent.click(await screen.findByText('Điều chỉnh ca đã chốt'));
     await screen.findByText(/Thực đếm chưa xác minh · Chênh lệch chưa xác minh/);
     expect(screen.queryByText(/Thực đếm 0 VND · Chênh lệch 0 VND/)).not.toBeInTheDocument();
   });
@@ -638,9 +682,41 @@ describe("closed Cashier shift correction", () => {
     expect(mock.rpc.mock.calls.some(([name]) => /record|open|adjust|complete/.test(name))).toBe(false);
   });
 
+  it('distinguishes increases and decreases in closed-shift confirmations without posting on cancel', async () => {
+    const previous = i18n.language;
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      await i18n.changeLanguage('en');
+      render(<TourCashierWorkbench />);
+      const panel = within(await screen.findByRole('region', { name: 'Adjust a closed shift' }));
+      const toggle = panel.getByText('Adjust a closed shift');
+      expect(toggle.closest('details')).not.toHaveAttribute('open');
+      fireEvent.click(toggle);
+      const save = panel.getByRole('button', { name: 'Record adjustment' });
+      await waitFor(() => expect(save).toBeEnabled());
+      fireEvent.change(panel.getByLabelText('Amount (VND)'), { target: { value: '125000' } });
+      fireEvent.change(panel.getByLabelText('Reason'), { target: { value: 'TEST shift reason' } });
+      fireEvent.click(toggle);
+      expect(save).not.toBeVisible();
+      fireEvent.click(toggle);
+      expect(panel.getByLabelText('Amount (VND)')).toHaveValue('125000');
+      for (const [direction, word] of [['in', 'increase'], ['out', 'decrease']]) {
+        fireEvent.change(panel.getByRole('combobox', { name: 'Adjustment type' }), { target: { value: direction } });
+        fireEvent.click(save);
+        expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining(word + ' of 125.000 VND'));
+      }
+      expect(mock.rpc.mock.calls.some(([name]) => name === 'cashier_adjust_shift_v1')).toBe(false);
+    } finally {
+      confirm.mockRestore();
+      cleanup();
+      await i18n.changeLanguage(previous);
+    }
+  });
+
   it("targets the selected historical shift, not only the latest closed shift", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<TourCashierWorkbench />);
+    fireEvent.click(await screen.findByText('Điều chỉnh ca đã chốt'));
     const selector = await screen.findByRole("combobox", { name: "Chọn ca đã chốt" });
     fireEvent.change(selector, { target: { value: "shift-b" } });
     await waitFor(() => expect(mock.rpc).toHaveBeenCalledWith("cashier_shift_summary_v1", { p_shift_id: "shift-b" }));

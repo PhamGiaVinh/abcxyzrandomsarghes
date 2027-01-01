@@ -62,7 +62,6 @@ const dateTime = (iso: string | null) => iso ? new Intl.DateTimeFormat("vi-VN", 
   day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
 }).format(new Date(iso)) : "Chưa có";
 const isKnownMoney = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
-const formatReportedMoney = (value: unknown) => isKnownMoney(value) ? formatMoney(value) : "chưa xác minh";
 function isShiftSummary(value: unknown, shiftId: string, clubId: string): value is ShiftSummary {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const result = value as Partial<ShiftSummary>;
@@ -108,7 +107,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
   const [page, setPage] = useState(0);
   const [worklist, setWorklist] = useState<Worklist | null>(null);
   const [lookup, setLookup] = useState<Lookup[]>([]);
-  const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookupError, setLookupError] = useState<"buyInList.otherError" | "buyInList.matchError" | null>(null);
   const [selected, setSelected] = useState<Row | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<SeatReceiptData | null>(null);
   const [cashAmount, setCashAmount] = useState("");
@@ -182,6 +181,8 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
   const selectedId = selected?.id ?? null;
   const currentRefundRead = refundRead?.registrationId === selectedId ? refundRead : null;
   const refund = currentRefundRead?.value ?? null;
+  const formatReportedMoney = (value: unknown) => isKnownMoney(value) ? formatMoney(value) : t("cashDeskShift.unknown");
+  const tourStatus = (status: string) => t(`tournamentLive.statusLabels.${status}`, { defaultValue: status });
   const issueCountLabel = !issues ? "—" : issues.shown >= 100 ? "≥100" : String(issues.shown);
 
   useEffect(() => {
@@ -432,7 +433,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
       } catch {
         if (!active) return;
         setLookup([]);
-        setLookupError("Không đọc được đăng ký ở tour khác. Bấm Làm mới để thử lại.");
+        setLookupError("buyInList.otherError");
       } finally {
         controller.abort();
       }
@@ -537,7 +538,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
       selectRow({ ...row, tournament_name: match.tournament_name });
     } catch {
       if (version === lookupSelectionVersion.current) {
-        setLookupError("Không đọc được đăng ký thuộc tour này. Bấm Xem đăng ký tour này để thử lại.");
+        setLookupError("buyInList.matchError");
       }
     } finally {
       controller.abort();
@@ -644,16 +645,16 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
     <header className="rounded-2xl border border-[var(--ops-line-strong,#805638)] bg-[var(--ops-surface,#50070d)] p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs uppercase tracking-[0.18em] text-[var(--ops-neon,#f5c570)]">Quầy Buy-in · {clubName}</p>
-          <h1 className="mt-1 text-2xl font-bold sm:text-3xl">{activeTour?.name ?? "Chọn tour đang phục vụ"}</h1>
-          <p className="mt-1 text-sm text-[var(--ops-muted,#d8bfb0)]">{activeTour ? `${dateTime(activeTour.start_time)} · ${activeTour.registration_closed_at ? "Đã đóng đăng ký" : activeTour.status}` : "Màn Tất cả chỉ theo dõi; chọn một tour trước khi thu tiền."}</p>
+          <p className="text-xs uppercase tracking-[0.18em] text-[var(--ops-neon,#f5c570)]">{t("buyInList.desk")} · {clubName}</p>
+          <h1 className="mt-1 text-2xl font-bold sm:text-3xl">{activeTour?.name ?? t("buyInList.choose")}</h1>
+          <p className="mt-1 text-sm text-[var(--ops-muted,#d8bfb0)]">{activeTour ? `${dateTime(activeTour.start_time)} · ${activeTour.registration_closed_at ? t("buyInList.closed") : tourStatus(activeTour.status)}` : t("buyInList.observe")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={refresh} className="min-h-11 rounded-xl border border-white/15 px-3" aria-label="Làm mới"><RefreshCw className="h-4 w-4" /></button>
-          <button type="button" disabled={!!bookingFocus} onClick={() => changeTour(null)} className="min-h-11 rounded-xl border border-white/15 px-4 text-sm">Tất cả tour</button>
+          <button type="button" onClick={refresh} className="min-h-11 rounded-xl border border-white/15 px-3" aria-label={t("buyInList.refresh")}><RefreshCw className="h-4 w-4" /></button>
+          <button type="button" disabled={!!bookingFocus} onClick={() => changeTour(null)} className="min-h-11 rounded-xl border border-white/15 px-4 text-sm">{t("buyInList.allTours")}</button>
         </div>
       </div>
-      <div className="mt-4 flex gap-2 overflow-x-auto pb-1" aria-label="Chọn tour phục vụ">
+      <div className="mt-4 flex gap-2 overflow-x-auto pb-1" aria-label={t("buyInList.picker")}>
         {tours.map((tour) => <button key={tour.id} type="button" disabled={busy||!!bookingFocus} onClick={() => changeTour(tour.id)}
           className={`min-h-11 shrink-0 rounded-xl px-4 text-left text-sm ${tourId === tour.id ? "bg-[var(--ops-neon,#f5c570)] font-bold text-[var(--ops-neon-ink,#291206)]" : "border border-white/15 bg-white/5"}`}>
           {tour.name} · {dateTime(tour.start_time)}
@@ -672,83 +673,87 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
 
     <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-[var(--ops-surface,#50070d)] p-3 text-sm">
       <Wallet className="h-5 w-5 text-[var(--ops-neon,#f5c570)]" />
-      {shift ? <><span>Ca chung mở lúc {dateTime(shift.opened_at)}</span>
-        <label className="ml-auto flex items-center gap-2">Thực đếm khi chốt
+      {shift ? <><span>{t("cashDeskShift.opened", { time: dateTime(shift.opened_at) })}</span>
+        <label className="ml-auto flex items-center gap-2">{t("cashDeskShift.count")}
           <input inputMode="numeric" value={countedCash} onChange={(event) => setCountedCash(event.target.value)} placeholder="VND"
             className="w-28 rounded-lg border border-white/15 bg-[var(--ops-bg-soft,#41070c)] p-2 text-white" /></label>
         <button type="button" disabled={busy} onClick={() => {
           const amount = Number(countedCash);
-          if (!Number.isSafeInteger(amount) || amount < 0) { setError("Nhập số tiền thực đếm hợp lệ."); return; }
-          if (!window.confirm(`Chốt ca chung với tiền mặt thực đếm ${formatMoney(amount)}?`)) return;
+          if (!Number.isSafeInteger(amount) || amount < 0) { setError(t("cashDeskShift.invalid")); return; }
+          if (!window.confirm(t("cashDeskShift.confirm", { amount: formatMoney(amount) }))) return;
           void mutate("cashier_close_shift_v1", { p_shift_id: shift.id, p_counted_cash: amount }, (result) => {
-            setNotice(`Đã chốt ca. Chênh lệch: ${formatReportedMoney(result.variance_cash)}.`);
+            setNotice(t("cashDeskShift.closed", { amount: formatReportedMoney(result.variance_cash) }));
             setShift(null); setCountedCash("");
           });
-        }} className="min-h-11 rounded-xl border border-amber-300/30 px-4 text-amber-200 disabled:opacity-50">Chốt ca</button></>
-        : <><span>Chưa mở ca · không thể nhận tiền mặt</span>
-          <input inputMode="numeric" value={openingCash} onChange={(event) => setOpeningCash(event.target.value)} placeholder="Tiền đầu ca (VND)"
+        }} className="min-h-11 rounded-xl border border-amber-300/30 px-4 text-amber-200 disabled:opacity-50">{t("cashDeskShift.end")}</button></>
+        : <><span>{t("cashDeskShift.none")}</span>
+          <input inputMode="numeric" value={openingCash} onChange={(event) => setOpeningCash(event.target.value)} aria-label={t("cashDeskShift.opening")} placeholder={t("cashDeskShift.opening")}
             className="ml-auto w-40 rounded-lg border border-white/15 bg-[var(--ops-bg-soft,#41070c)] p-2 text-white" />
           <button type="button" disabled={busy || !worklist?.enabled} onClick={() => {
             const amount = Number(openingCash);
-            if (!Number.isSafeInteger(amount) || amount < 0) { setError("Nhập tiền đầu ca hợp lệ."); return; }
+            if (!Number.isSafeInteger(amount) || amount < 0) { setError(t("cashDeskShift.invalidOpening")); return; }
             void mutate("cashier_open_shift_v1", { p_club_id: clubId, p_opening_cash: amount }, () => {
-              setNotice("Đã mở ca chung."); setOpeningCash("");
+              setNotice(t("cashDeskShift.started")); setOpeningCash("");
             });
-          }} className="min-h-11 rounded-xl bg-[var(--ops-neon,#f5c570)] px-4 font-bold text-[var(--ops-neon-ink,#291206)] disabled:opacity-50">Mở ca</button></>}
+          }} className="min-h-11 rounded-xl bg-[var(--ops-neon,#f5c570)] px-4 font-bold text-[var(--ops-neon-ink,#291206)] disabled:opacity-50">{t("cashDeskShift.start")}</button></>}
     </section>
-    {shiftSummary?.ok && <section className="grid grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-[var(--ops-surface,#50070d)] p-3 text-xs sm:grid-cols-4" aria-label="Báo cáo ca hiện tại">
-      <span>Tiền mặt nhận<strong className="block text-sm text-white">{formatMoney(shiftSummary.totals.cash_in)}</strong></span>
-      <span>Tiền mặt hoàn<strong className="block text-sm text-white">{formatMoney(shiftSummary.totals.cash_out)}</strong></span>
+    {shiftSummary?.ok && <section className="grid grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-[var(--ops-surface,#50070d)] p-3 text-xs sm:grid-cols-4" aria-label={t("cashDeskShift.report")}>
+      <span>{t("cashflowReport.cashIn")}<strong className="block text-sm text-white">{formatMoney(shiftSummary.totals.cash_in)}</strong></span>
+      <span>{t("cashflowReport.cashOut")}<strong className="block text-sm text-white">{formatMoney(shiftSummary.totals.cash_out)}</strong></span>
       {shiftSummary.totals.prize_cash_out !== undefined && (
-        <span>Thưởng đã chi từ két<strong className="block text-sm text-white">{formatMoney(shiftSummary.totals.prize_cash_out)}</strong></span>
+        <span>{t("cashflowReport.prizes")}<strong className="block text-sm text-white">{formatMoney(shiftSummary.totals.prize_cash_out)}</strong></span>
       )}
-      <span>Ngân hàng nhận<strong className="block text-sm text-white">{formatMoney(shiftSummary.totals.bank_in)}</strong></span>
-      <span>Khoản thừa chưa phân bổ<strong className="block text-sm text-amber-200">{formatMoney(shiftSummary.totals.unallocated_bank)}</strong></span>
-      <p className="col-span-full text-[var(--ops-muted,#d8bfb0)]">Tiền ngân hàng không cộng vào tiền mặt phải kiểm đếm. Số này chỉ là các khoản trên sổ giao dịch mới của ca.</p>
+      <span>{t("cashflowReport.bankIn")}<strong className="block text-sm text-white">{formatMoney(shiftSummary.totals.bank_in)}</strong></span>
+      <span>{t("cashDeskShift.unallocated")}<strong className="block text-sm text-amber-200">{formatMoney(shiftSummary.totals.unallocated_bank)}</strong></span>
+      <p className="col-span-full text-[var(--ops-muted,#d8bfb0)]">{t("cashDeskShift.note")}</p>
     </section>}
-    {closedShift && <section className="rounded-2xl border border-white/10 bg-[var(--ops-surface,#50070d)] p-3 text-sm" aria-label="Điều chỉnh ca đã chốt">
-      <h2 className="font-semibold">Điều chỉnh ca đã chốt</h2>
-      <label className="mt-2 block text-xs">Chọn ca đã chốt
-        <select value={closedShift.id} onChange={(event) => {
-          setClosedShiftId(event.target.value); setAdjustAmount(""); setAdjustReason(""); adjustAttempt.current = null;
-        }} className="mt-1 block min-h-11 max-w-full rounded-lg border border-white/15 bg-[var(--ops-bg-soft,#41070c)] px-2 text-white">
-          {closedShifts.map((item) => <option key={item.id} value={item.id}>Mở {dateTime(item.opened_at)} · chốt {dateTime(item.closed_at ?? null)}</option>)}
-        </select>
-      </label>
-      <p className="mt-1 break-all text-xs text-[var(--ops-muted,#d8bfb0)]">Mã ca: <code>{closedShift.id}</code></p>
-      <p className="mt-1 text-[var(--ops-muted,#d8bfb0)]">Thực đếm {formatReportedMoney(closedShift.counted_cash)} · Chênh lệch {formatReportedMoney(closedShift.variance_cash)}. Các số đã chốt không thay đổi.</p>
-      {closedShiftSummary?.ok && closedShiftSummary.shift_id === closedShift.id && closedShiftSummary.totals.prize_cash_out !== undefined && (
-        <p className="mt-1 text-[var(--ops-muted,#d8bfb0)]">Thưởng đã chi từ két: {formatMoney(closedShiftSummary.totals.prize_cash_out)}</p>
-      )}
-      {closedShiftSummary?.ok && closedShiftSummary.shift_id === closedShift.id && <p className="mt-1 text-[var(--ops-muted,#d8bfb0)]">Điều chỉnh ghi bổ sung: {formatMoney(closedShiftSummary.totals.cash_adjustments)}. Không cộng vào doanh thu buy-in.</p>}
-      <div className="mt-3 flex flex-wrap items-end gap-2">
-        <label className="text-xs">Chiều điều chỉnh<select value={adjustDirection} onChange={(event) => { setAdjustDirection(event.target.value as "in" | "out"); adjustAttempt.current = null; }} className="mt-1 block min-h-11 rounded-lg border border-white/15 bg-[var(--ops-bg-soft,#41070c)] px-2 text-white"><option value="in">Ghi tăng</option><option value="out">Ghi giảm</option></select></label>
-        <label className="text-xs">Số tiền (VND)<input inputMode="numeric" value={adjustAmount} onChange={(event) => { setAdjustAmount(event.target.value); adjustAttempt.current = null; }} className="mt-1 block min-h-11 w-36 rounded-lg border border-white/15 bg-[var(--ops-bg-soft,#41070c)] px-2 text-white" /></label>
-        <label className="min-w-48 flex-1 text-xs">Lý do<input value={adjustReason} onChange={(event) => { setAdjustReason(event.target.value); adjustAttempt.current = null; }} className="mt-1 block min-h-11 w-full rounded-lg border border-white/15 bg-[var(--ops-bg-soft,#41070c)] px-2 text-white" /></label>
-        <button type="button" disabled={busy || !closedShiftSummary?.ok || closedShiftSummary.shift_id !== closedShift.id} onClick={() => {
-          const amount = Number(adjustAmount);
-          if (!Number.isSafeInteger(amount) || amount < 1 || adjustReason.trim().length < 8) {
-            setError("Nhập số tiền dương và lý do ít nhất 8 ký tự."); return;
-          }
-          if (!window.confirm(`Ghi ${adjustDirection === "in" ? "tăng" : "giảm"} ${formatMoney(amount)} cho ca đã chốt? Đây là bản ghi mới, không sửa số đã chốt.`)) return;
-          adjustAttempt.current ??= crypto.randomUUID();
-          void mutate("cashier_adjust_shift_v1", {
-            p_shift_id: closedShift.id, p_direction: adjustDirection, p_amount: amount,
-            p_reason: adjustReason.trim(), p_request_id: adjustAttempt.current,
-          }, () => {
-            setNotice("Đã ghi điều chỉnh ca bằng giao dịch mới.");
-            setAdjustAmount(""); setAdjustReason(""); adjustAttempt.current = null;
-          });
-        }} className="min-h-11 rounded-xl border border-amber-300/30 px-4 text-amber-200 disabled:opacity-50">Ghi điều chỉnh</button>
-      </div>
+    {closedShift && <section className="rounded-2xl border border-white/10 bg-[var(--ops-surface,#50070d)] text-sm" aria-label={t("cashDeskShift.adjust")}>
+      <details>
+        <summary className="min-h-11 cursor-pointer rounded-2xl p-3 font-semibold focus-visible:ring-2 focus-visible:ring-[var(--ops-neon,#f5c570)]">{t("cashDeskShift.adjust")}</summary>
+        <div className="px-3 pb-3">
+          <label className="mt-2 block text-xs">{t("cashDeskShift.choose")}
+            <select value={closedShift.id} onChange={(event) => {
+              setClosedShiftId(event.target.value); setAdjustAmount(""); setAdjustReason(""); adjustAttempt.current = null;
+            }} className="mt-1 block min-h-11 max-w-full rounded-lg border border-white/15 bg-[var(--ops-bg-soft,#41070c)] px-2 text-white">
+              {closedShifts.map((item) => <option key={item.id} value={item.id}>{t("cashDeskShift.period", { from: dateTime(item.opened_at), to: dateTime(item.closed_at ?? null) })}</option>)}
+            </select>
+          </label>
+          <p className="mt-1 break-all text-xs text-[var(--ops-muted,#d8bfb0)]">{t("cashDeskShift.id")}: <code>{closedShift.id}</code></p>
+          <p className="mt-1 text-[var(--ops-muted,#d8bfb0)]">{t("cashDeskShift.summary", { counted: formatReportedMoney(closedShift.counted_cash), variance: formatReportedMoney(closedShift.variance_cash) })}</p>
+          {closedShiftSummary?.ok && closedShiftSummary.shift_id === closedShift.id && closedShiftSummary.totals.prize_cash_out !== undefined && (
+            <p className="mt-1 text-[var(--ops-muted,#d8bfb0)]">{t("cashflowReport.prizes")}: {formatMoney(closedShiftSummary.totals.prize_cash_out)}</p>
+          )}
+          {closedShiftSummary?.ok && closedShiftSummary.shift_id === closedShift.id && <p className="mt-1 text-[var(--ops-muted,#d8bfb0)]">{t("cashDeskShift.adjustments", { amount: formatMoney(closedShiftSummary.totals.cash_adjustments) })}</p>}
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            <label className="text-xs">{t("cashDeskShift.direction")}<select value={adjustDirection} onChange={(event) => { setAdjustDirection(event.target.value as "in" | "out"); adjustAttempt.current = null; }} className="mt-1 block min-h-11 rounded-lg border border-white/15 bg-[var(--ops-bg-soft,#41070c)] px-2 text-white"><option value="in">{t("cashDeskShift.in")}</option><option value="out">{t("cashDeskShift.out")}</option></select></label>
+            <label className="text-xs">{t("cashDeskShift.amount")}<input inputMode="numeric" value={adjustAmount} onChange={(event) => { setAdjustAmount(event.target.value); adjustAttempt.current = null; }} className="mt-1 block min-h-11 w-36 rounded-lg border border-white/15 bg-[var(--ops-bg-soft,#41070c)] px-2 text-white" /></label>
+            <label className="min-w-48 flex-1 text-xs">{t("buyInDetail.reason")}<input value={adjustReason} onChange={(event) => { setAdjustReason(event.target.value); adjustAttempt.current = null; }} className="mt-1 block min-h-11 w-full rounded-lg border border-white/15 bg-[var(--ops-bg-soft,#41070c)] px-2 text-white" /></label>
+            <button type="button" disabled={busy || !closedShiftSummary?.ok || closedShiftSummary.shift_id !== closedShift.id} onClick={() => {
+              const amount = Number(adjustAmount);
+              if (!Number.isSafeInteger(amount) || amount < 1 || adjustReason.trim().length < 8) {
+                setError(t("cashDeskShift.invalidAdjustment")); return;
+              }
+              if (!window.confirm(t(adjustDirection === "in" ? "cashDeskShift.confirmIn" : "cashDeskShift.confirmOut", { amount: formatMoney(amount) }))) return;
+              adjustAttempt.current ??= crypto.randomUUID();
+              void mutate("cashier_adjust_shift_v1", {
+                p_shift_id: closedShift.id, p_direction: adjustDirection, p_amount: amount,
+                p_reason: adjustReason.trim(), p_request_id: adjustAttempt.current,
+              }, () => {
+                setNotice(t("cashDeskShift.saved"));
+                setAdjustAmount(""); setAdjustReason(""); adjustAttempt.current = null;
+              });
+            }} className="min-h-11 rounded-xl border border-amber-300/30 px-4 text-amber-200 disabled:opacity-50">{t("cashDeskShift.save")}</button>
+          </div>
+        </div>
+      </details>
     </section>}
 
     {!tourId ? <section className="rounded-2xl border border-white/10 bg-[var(--ops-surface,#50070d)] p-5">
-      <h2 className="text-lg font-semibold">Các tour tại {clubName}</h2>
-      <p className="mt-1 text-sm text-[var(--ops-muted,#d8bfb0)]">Chọn tour một lần, quét liên tục. Hệ thống không tự đổi tour theo đồng hồ.</p>
+      <h2 className="text-lg font-semibold">{t("buyInList.tours", { club: clubName })}</h2>
+      <p className="mt-1 text-sm text-[var(--ops-muted,#d8bfb0)]">{t("buyInList.guide")}</p>
       <div className="mt-4 grid gap-2 sm:grid-cols-2">{tours.map((tour) => <button key={tour.id} type="button" disabled={busy} onClick={() => changeTour(tour.id)}
-        className="min-h-16 rounded-xl border border-white/10 p-3 text-left hover:border-[var(--ops-neon,#f5c570)]">{tour.name}<span className="block text-xs text-[var(--ops-muted,#d8bfb0)]">{dateTime(tour.start_time)} · {tour.status}</span></button>)}</div>
-      <p className="mt-4 text-sm text-amber-200">Chưa phân bổ / khoản thừa toàn CLB: {issueCountLabel}. <a href="/cashier?tab=sepay_settlement" className="underline underline-offset-2">Mở đối soát SePay</a></p>
+        className="min-h-16 rounded-xl border border-white/10 p-3 text-left hover:border-[var(--ops-neon,#f5c570)]">{tour.name}<span className="block text-xs text-[var(--ops-muted,#d8bfb0)]">{dateTime(tour.start_time)} · {tourStatus(tour.status)}</span></button>)}</div>
+      <p className="mt-4 text-sm text-amber-200">{t("buyInList.unassigned", { total: issueCountLabel })} <a href="/cashier?tab=sepay_settlement" className="underline underline-offset-2">{t("buyInList.reconcile")}</a></p>
     </section> : <>
       <label className="relative block"><Search className="absolute left-4 top-3.5 h-5 w-5 text-[var(--ops-muted,#d8bfb0)]" />
         <input ref={scanner} autoFocus disabled={busy||!!bookingFocus} value={query} onChange={(event) => {
@@ -761,49 +766,56 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
             event.preventDefault(); scanPending.current = true; setBucket("all"); setPage(0); setWorklist(null); setSelected(null);
             setQuery(normalizeCashierScan(query)); refresh();
           } }}
-          placeholder="Quét QR, thẻ hội viên, mã CK; hoặc tìm tên, số điện thoại"
+          aria-label={t("buyInList.search")} placeholder={t("buyInList.search")}
           className="min-h-12 w-full rounded-xl border border-[var(--ops-line-strong,#805638)] bg-[var(--ops-bg,#300408)] py-3 pl-12 pr-4 text-white outline-none focus:ring-2 focus:ring-[var(--ops-neon,#f5c570)]" />
       </label>
       {lookup.length > 0 && <div role="status" className="rounded-xl border border-amber-300/30 bg-amber-950/20 p-3 text-sm text-amber-100">
         {lookup.map((match) => <div key={match.registration_id} className="flex flex-wrap items-center justify-between gap-2 py-1">
           <span>{match.player_name} · {match.tournament_name}</span>
-          <button type="button" disabled={busy} onClick={() => void selectOtherTourRegistration(match)} className="min-h-11 rounded-lg border border-amber-300/50 px-3">Xem đăng ký tour này</button>
+          <button type="button" disabled={busy} onClick={() => void selectOtherTourRegistration(match)} className="min-h-11 rounded-lg border border-amber-300/50 px-3">{t("buyInList.openMatch")}</button>
         </div>)}
       </div>}
-      {lookupError && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{lookupError} Chưa thể thu tiền cho đăng ký này.</p>}
-      <nav className="flex gap-2 overflow-x-auto pb-1" aria-label="Nhóm khách">
-        {([ ["counter","Chờ tại quầy"], ["completed","Đã tự hoàn tất"], ["waiting_seat","Chờ ghế"], ["needs_review","Cần xử lý"], ["all","Tất cả"] ] as const)
+      {lookupError && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{t(lookupError)} {t("buyInList.noCollect")}</p>}
+      <nav className="flex gap-2 overflow-x-auto pb-1" aria-label={t("buyInList.groups")}>
+        {([ ["counter", t("buyInList.counter")], ["completed", t("buyInList.completed")], ["waiting_seat", t("buyInList.waiting")], ["needs_review", t("buyInList.review")], ["all", t("buyInList.all")] ] as const)
           .map(([key,label]) => <button type="button" key={key} disabled={busy||!!bookingFocus} onClick={() => { requestVersion.current++; setBucket(key); setIssuesView(false); setPage(0); setSelected(null); setWorklist(null); }}
             className={`min-h-11 shrink-0 rounded-xl px-4 text-sm ${bucket===key && !issuesView ? "bg-[var(--ops-neon,#f5c570)] font-bold text-[var(--ops-neon-ink,#291206)]" : "border border-white/15"}`}>
             {label} · {worklist ? key === "all" ? worklist.counts.total : worklist.counts[key] : "—"}</button>)}
-        <button type="button" disabled={busy} onClick={() => { setIssuesView(true); setSelected(null); }} className={`min-h-11 shrink-0 rounded-xl px-4 text-sm ${issuesView ? "bg-amber-300 font-bold text-[#241807]" : "border border-amber-300/30 text-amber-200"}`}>Chuyển khoản cần xử lý · {issueCountLabel}</button>
+        <button type="button" disabled={busy} onClick={() => { setIssuesView(true); setSelected(null); }} className={`min-h-11 shrink-0 rounded-xl px-4 text-sm ${issuesView ? "bg-amber-300 font-bold text-[#241807]" : "border border-amber-300/30 text-amber-200"}`}>{t("buyInList.transfers")} · {issueCountLabel}</button>
       </nav>
-      <p className="flex items-center gap-2 text-xs text-[var(--ops-muted,#d8bfb0)]"><Clock3 className="h-3.5 w-3.5" /> Cập nhật {dateTime(worklist?.updated_at ?? null)} · tự làm mới mỗi 10 giây {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}</p>
+      <p className="flex items-center gap-2 text-xs text-[var(--ops-muted,#d8bfb0)]"><Clock3 className="h-3.5 w-3.5" /> {t("buyInList.updated", { time: worklist?.updated_at ? dateTime(worklist.updated_at) : t("buyInList.noTime") })} {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}</p>
       {issuesView ? <section className="rounded-2xl border border-amber-300/20 bg-[var(--ops-surface,#50070d)] p-4">
-        <h2 className="font-semibold">Cần xử lý tại {clubName}</h2>
-        <p className="mt-1 text-xs text-[var(--ops-muted,#d8bfb0)]">Khoản thừa của tour đang chọn và chuyển khoản chưa ghép mã của toàn CLB. Không thu hoặc hoàn tiền dựa trên ảnh; xử lý bằng đối soát có quyền.</p>
-        {issuesError ? <p role="alert" className="mt-4 text-sm text-rose-200">Chưa tải được danh sách, không thể kết luận là không có khoản cần xử lý.</p>
-          : !issues ? <p role="status" className="mt-4 text-sm text-[var(--ops-muted,#d8bfb0)]">Đang tải khoản cần xử lý…</p>
-          : !issues.rows.length ? <p className="mt-4 text-sm text-[var(--ops-muted,#d8bfb0)]">Chưa có khoản nào trong nhóm này.</p>
+        <h2 className="font-semibold">{t("buyInList.issues", { club: clubName })}</h2>
+        <p className="mt-1 text-xs text-[var(--ops-muted,#d8bfb0)]">{t("buyInList.scope")}</p>
+        {issuesError ? <p role="alert" className="mt-4 text-sm text-rose-200">{t("buyInList.issuesFailed")}</p>
+          : !issues ? <p role="status" className="mt-4 text-sm text-[var(--ops-muted,#d8bfb0)]">{t("buyInList.issuesLoading")}</p>
+          : !issues.rows.length ? <p className="mt-4 text-sm text-[var(--ops-muted,#d8bfb0)]">{t("buyInList.noIssues")}</p>
           : issues.rows.map((issue) => <div key={`${issue.kind}:${issue.bank_transaction_id}`} className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-sm">
-            <span>{issue.kind === "surplus" ? "Khoản thừa" : "Chưa phân bổ"} · {issue.reference_code ?? "không có mã khớp"}<span className="block text-xs text-[var(--ops-muted,#d8bfb0)]">{dateTime(issue.occurred_at)}</span></span>
+            <span>{issue.kind === "surplus" ? t("buyInList.surplus") : t("buyInList.unmatched")} · {issue.reference_code ?? t("buyInList.noCode")}<span className="block text-xs text-[var(--ops-muted,#d8bfb0)]">{dateTime(issue.occurred_at)}</span></span>
             <strong className="text-amber-200">{formatMoney(issue.amount)}</strong>
           </div>)}
-        <a href="/cashier?tab=sepay_settlement" className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-amber-300/40 px-4 text-sm text-amber-100">Mở đối soát SePay</a>
+        <a href="/cashier?tab=sepay_settlement" className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-amber-300/40 px-4 text-sm text-amber-100">{t("buyInList.reconcile")}</a>
       </section> : <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
         <section className="min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[var(--ops-surface,#50070d)]">
-          {!worklist ? <p role="status" className="p-5 text-sm text-[var(--ops-muted,#d8bfb0)]">{loading ? "Đang tải danh sách tour…" : "Chưa đọc được danh sách; bấm Làm mới để thử lại."}</p>
-            : !worklist.rows.length ? <p className="p-5 text-sm text-[var(--ops-muted,#d8bfb0)]">Không có khách trong nhóm này.</p> : worklist.rows.map((row) => {
+          {!worklist ? <p role="status" className="p-5 text-sm text-[var(--ops-muted,#d8bfb0)]">{loading ? t("buyInList.loading") : t("buyInList.failed")}</p>
+            : !worklist.rows.length ? <p className="p-5 text-sm text-[var(--ops-muted,#d8bfb0)]">{t("buyInList.empty")}</p> : worklist.rows.map((row) => {
             const remaining = row.status === "confirmed" ? 0 : Math.max(0,row.total_pay-row.received);
             return <button type="button" key={row.id} disabled={busy} onClick={() => selectRow(row)}
               className={`flex min-h-20 w-full flex-col gap-1 border-b border-white/10 p-4 text-left last:border-0 hover:bg-white/5 ${selected?.id === row.id ? "bg-[var(--ops-surface-hi,#750b12)]" : ""}`}>
-              <span className="flex w-full flex-wrap items-center justify-between gap-2"><strong className="min-w-0 truncate">{row.player_name}</strong><span className="font-mono text-sm">Còn {formatMoney(remaining)}</span></span>
+              <span className="flex w-full flex-wrap items-center justify-between gap-2"><strong className="min-w-0 truncate">{row.player_name}</strong><span className="font-mono text-sm">{t("buyInList.due", { amount: formatMoney(remaining) })}</span></span>
               <span className="flex w-full flex-wrap justify-between gap-2 text-xs text-[var(--ops-muted,#d8bfb0)]"><span className="min-w-0 break-all">{row.reference_code}{(row.phone ?? row.member_card_id) && <span> · {row.phone ?? row.member_card_id}</span>}</span>
-                <span>{row.legacy_detail_missing ? "Lịch sử: thiếu chi tiết khoản thu" : `Đã xác minh ${formatMoney(row.received)}`} · {row.receipt_code ? `${row.receipt_is_historical ? 'Phiếu lịch sử' : 'Phiếu đã cấp'}: bàn ${row.table_number}, ghế ${row.seat_number}` : row.status === "confirmed" ? "Đã xác nhận · thiếu phiếu" : row.bucket === "needs_review" ? `Ghế lỗi: ${row.cashier_seating_error ?? "cần kiểm tra"}` : row.bucket === "waiting_seat" ? "Chờ ghế" : "Chờ thanh toán"}</span></span>
+                <span>
+                  {row.legacy_detail_missing ? t("buyInList.legacy") : t("buyInList.verified", { amount: formatMoney(row.received) })} · {row.receipt_code
+                    ? t(row.receipt_is_historical ? "buyInList.past" : "buyInList.issued", { table: row.table_number ?? "—", seat: row.seat_number ?? "—" })
+                    : row.status === "confirmed" ? t("buyInList.missing")
+                    : row.bucket === "needs_review" ? t("buyInList.seatError", { reason: row.cashier_seating_error ?? t("buyInDetail.check") })
+                    : row.bucket === "waiting_seat" ? t("buyInList.waiting") : t("buyInList.pending")}
+                </span>
+              </span>
             </button>;
           })}
-          <div className="flex justify-between p-3 text-sm"><button type="button" disabled={busy || page===0 || !worklist} onClick={() => { requestVersion.current++; setPage((value) => value-1); setSelected(null); setWorklist(null); }} className="min-h-11 rounded-lg border border-white/15 px-3 disabled:opacity-40">Trước</button>
-            <span className="self-center">Trang {page+1}</span><button type="button" disabled={busy || !worklist || worklist.rows.length<50} onClick={() => { requestVersion.current++; setPage((value) => value+1); setSelected(null); setWorklist(null); }} className="min-h-11 rounded-lg border border-white/15 px-3 disabled:opacity-40">Tiếp</button></div>
+          <div className="flex justify-between p-3 text-sm"><button type="button" disabled={busy || page===0 || !worklist} onClick={() => { requestVersion.current++; setPage((value) => value-1); setSelected(null); setWorklist(null); }} className="min-h-11 rounded-lg border border-white/15 px-3 disabled:opacity-40">{t("buyInList.prev")}</button>
+            <span className="self-center">{t("buyInList.page", { number: page + 1 })}</span><button type="button" disabled={busy || !worklist || worklist.rows.length<50} onClick={() => { requestVersion.current++; setPage((value) => value+1); setSelected(null); setWorklist(null); }} className="min-h-11 rounded-lg border border-white/15 px-3 disabled:opacity-40">{t("buyInList.next")}</button></div>
         </section>
         {selected && <aside role="dialog" aria-label={t("buyInDetail.dialog", { player: selected.player_name })} className="fixed inset-0 z-50 min-w-0 overflow-y-auto bg-[var(--ops-bg,#300408)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] lg:static lg:z-auto lg:rounded-2xl lg:border lg:border-white/10 lg:bg-[var(--ops-surface,#50070d)] lg:p-5">
           <button ref={closeDetail} type="button" disabled={busy} onClick={() => { setSelected(null); scanner.current?.focus(); }} className="mb-4 flex min-h-11 items-center gap-2 text-sm text-[var(--ops-muted,#d8bfb0)]"><ArrowLeft className="h-4 w-4" /> {t("buyInDetail.close")}</button>
