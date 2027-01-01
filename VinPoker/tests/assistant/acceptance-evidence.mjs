@@ -253,6 +253,53 @@ arrivalLabels.forEach((label,i)=>{
 assert.equal(turns.size,294);
 assert.equal(dispatchApi.size,5);
 
+const mealPath=log("mealpath-http-20270101125122",["PASS one synthetic food order across customer staff and kitchen"]);
+const mealLines=files.get(mealPath).split(/\r?\n/);
+const mealApi=new Map();
+const mealMarkers=[
+  "PASS T271 meal webhook no menu without Floor proof",
+  "PASS T272 meal webhook empty menu and scoped recipe availability",
+  "PASS T273 meal webhook another chat withheld quote and order",
+  "PASS T274 meal webhook price change and shared ingredient shortage refused",
+  "PASS T275 meal webhook expired quote offers fresh menu",
+  "PASS T276 meal webhook cash receipt matches order and total",
+  "PASS T277 meal webhook two lost responses and replay retain one pending order",
+  "PASS T278 meal webhook private pending receipt at current seat",
+  "PASS T279 meal rpc staff sees location without total",
+  "PASS T280 meal rpc other club cannot read destination",
+  "PASS T281 meal rpc pending order absent from kitchen",
+  "PASS T282 meal rpc paid order ready for kitchen at verified seat",
+  "PASS T283 meal rpc other club cannot read kitchen",
+  "PASS T284 meal webhook ordering off hides menu",
+  "PASS T285 meal webhook old quote refused after move",
+  "PASS T286 meal webhook old ticket menu withheld",
+  "PASS T287 meal rpc staff must verify new destination",
+  "PASS T288 meal webhook customer sees paid status without stale coordinates",
+  "PASS T289 meal rpc kitchen must verify destination",
+  "PASS T290 meal rpc shipped order removed from kitchen",
+  "PASS T291 meal webhook delivered receipt without destination",
+  "PASS T292 meal webhook unlink hides lookup and confirmation replay",
+  "PASS T293 meal webhook changed seat hides both destinations",
+  "PASS T294 meal webhook changed table hides both destinations",
+  "PASS T295 meal webhook changed QR hides both destinations",
+  "PASS T296 meal webhook revoked QR hides both destinations",
+  "PASS T297 meal webhook inactive QR hides both destinations",
+  "PASS T298 meal webhook missing seat hides both destinations",
+  "PASS T299 meal webhook missing table hides both destinations",
+  "PASS T300 meal webhook missing QR hides both destinations"
+];
+assert.equal(mealLines.filter(l=>/^PASS T\d{3} meal /.test(l)).length,30);
+mealMarkers.forEach((marker,i)=>{
+  const n=271+i,id="T"+n,apiOnly=[279,280,281,282,283,287,289,290].includes(n);
+  const line=mealLines.indexOf(marker);
+  assert(marker.startsWith("PASS "+id+" meal "+(apiOnly?"rpc ":"webhook ")) &&
+    line>=0 && line===mealLines.lastIndexOf(marker) && !turns.has(id),id);
+  assert.equal(matrix.data[n-1]["Bộ chạy"],"--reentry + --food-flow-http");
+  (apiOnly?mealApi:turns).set(id,{path:mealPath,line:"L"+(line+1)});
+});
+assert.equal(turns.size,316);
+assert.equal(mealApi.size,8);
+
 // Eight distinct assertions per frozen Owner day. Check actual outputs independently of SQL.
 const days = [
   ["Asia/Ho_Chi_Minh", "2024-01-02", "2024-01-01T23:00Z", 24],
@@ -321,6 +368,8 @@ const result = matrix.data.map((row, i) => {
     "SHA256 API vé":ticketApi.has(id)?pins[scopePath]:"",
     "API điều phối":dispatchApi.get(id)?.path??"", "Dòng API điều phối":dispatchApi.get(id)?.line??"",
     "SHA256 API điều phối":dispatchApi.has(id)?pins[journeyPath]:"",
+    "API F&B":mealApi.get(id)?.path??"", "Dòng API F&B":mealApi.get(id)?.line??"",
+    "SHA256 API F&B":mealApi.has(id)?pins[mealPath]:"",
     "SQL đăng ký":registrationSql.get(id)?.path??"", "Dòng SQL đăng ký":registrationSql.get(id)?.line??"",
     "SHA256 SQL đăng ký":registrationSql.has(id)?pins[registrationSql.get(id).path]:"" };
 });

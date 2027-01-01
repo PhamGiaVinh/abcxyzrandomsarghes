@@ -4,6 +4,22 @@ import { editBookingReceipt } from "./receiptEdit.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
 
+const noItems = {
+  vi: "Hiện chưa có món nào để đặt. Bạn có thể xem lại thực đơn sau.",
+  en: "No items are available to order right now. Please check the menu again later.",
+  ja: "現在注文できる商品はありません。後ほどメニューをご確認ください。",
+  ko: "지금 주문할 수 있는 메뉴가 없습니다. 잠시 후 다시 확인해 주세요.",
+  th: "ขณะนี้ยังไม่มีรายการที่สั่งได้ โปรดตรวจสอบเมนูอีกครั้งภายหลัง",
+  "zh-CN": "目前没有可点的餐品，请稍后再查看菜单。",
+};
+const checkMenu = {
+  vi: "Dùng /menu kèm mã đăng ký để xem giá mới. Kiểm tra ghế và hỏi nhân viên trước khi đặt lại.",
+  en: "Use /menu with your registration code for current prices. Check your seat and ask staff before reordering.",
+  ja: "/menu に登録番号を添えて最新の料金をご確認ください。再注文前に座席を確認し、スタッフにご相談ください。",
+  ko: "/menu 뒤에 등록 번호를 입력해 최신 가격을 확인하세요. 재주문 전 좌석을 확인하고 직원에게 문의하세요.",
+  th: "ใช้ /menu ตามด้วยรหัสลงทะเบียนเพื่อดูราคาล่าสุด ตรวจสอบที่นั่งและสอบถามพนักงานก่อนสั่งซ้ำ",
+  "zh-CN": "用 /menu 加报名编号查看最新价格。再次下单前请核对座位并咨询工作人员。",
+};
 const labels = {
   vi: [
     "Bàn",
@@ -88,7 +104,7 @@ export function bindMenu(
       m.from.is_bot !== false || m.forward_origin ||
       !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0
     ) return;
-    const c = labels[language(m.from.language_code || "vi")];
+    const locale = language(m.from.language_code || "vi"), c = labels[locale];
     const reply = (text: string) =>
       ctx.reply(text, {
         protect_content: true,
@@ -118,7 +134,7 @@ export function bindMenu(
       if (
         !v || ![v.tableNumber, v.seatNumber].every((n) =>
           Number.isSafeInteger(n) && n > 0
-        ) || !Array.isArray(v.items) || !v.items.length
+        ) || !Array.isArray(v.items)
       ) {
         throw Error();
       }
@@ -141,6 +157,10 @@ export function bindMenu(
       return;
     }
     if (!enabled()) return;
+    if (!ids.length) {
+      await reply(noItems[locale]);
+      return;
+    }
     if (!orders()) {
       while (lines.length && enabled()) {
         await reply(lines.splice(0, 15).join("\n"));
@@ -152,7 +172,7 @@ export function bindMenu(
       return;
     }
     const header = lines.shift()!;
-    const words = food[language(m.from.language_code || "vi")];
+    const words = food[locale];
     while (ids.length && enabled() && orders()) {
       const page = ids.splice(0, 12);
       const rows = page.map((id, i) => buttons(id, 0, i + 1));
@@ -299,7 +319,7 @@ export function bindMenu(
         q.data === await foodButton(id, m.message_id, m.text);
       if (!enabled() || !orders()) return;
       if (!matches) {
-        await ctx.reply(w[2] + "\n/food " + id, { protect_content: true });
+        await ctx.reply(w[2], { protect_content: true });
         return;
       }
       const v = await rpc("confirm", { p_quote: id }).catch(() => null);
@@ -315,13 +335,18 @@ export function bindMenu(
       // receipt even if the write response was lost. Never retry the write.
       const current = await rpc("status", { p_quote: id }).catch(() => null);
       if (!enabled() || !orders()) return;
+      if (v === null && current && Object.keys(current).length === 1 &&
+        (current.status === "quoted" || current.status === "quote_expired" || current.status === "quote_cancelled")) {
+        await ctx.reply(foodStatus(current, locale), { protect_content: true, disable_notification: true });
+        return;
+      }
       if (
         !isFoodReceipt(current) ||
         !m.text?.includes("\nΣ " + current.total.toLocaleString("en-US") + " VND\n") ||
         (v !== null && (v.quote !== id || v.order !== current.order ||
           v.method !== "cash" || v.total !== current.total))
       ) {
-        await ctx.reply(w[2] + "\n/food " + id, { protect_content: true });
+        await ctx.reply(current ? w[2] + "\n/food " + id : w[2], { protect_content: true });
         return;
       }
       const lookup = "/food " + id;
@@ -466,7 +491,7 @@ export function foodStatus(
   ].indexOf(String(v?.status));
   if (!v || i < 0 || typeof v.status !== "string") return food[code][2];
   const s = states[code];
-  if (i >= 5) return s[i];
+  if (i >= 5) return Object.keys(v).length === 1 ? s[i] + "\n" + checkMenu[code] : food[code][2];
   if (!isFoodReceipt(v)) return food[code][2];
   const lines = [s[i], v.order, v.total.toLocaleString("en-US") + " VND"];
   const c = labels[code];

@@ -648,6 +648,44 @@ if (Deno.args[0] === "--closed-bundle") {
   await selectPayment(914, "food", expected);
   Deno.exit(0);
 }
+if (Deno.args[0] === "--meal-flow") {
+  const [,phase,input,seq,extra] = Deno.args;
+  const n = Number(seq);
+  if (phase==="tap" || phase==="peer") {
+    const callback = JSON.parse(input);
+    if (phase==="peer") {
+      callback.callback_query.message.chat.id=82;
+      callback.callback_query.from.id=82;
+    }
+    await send(n,callback);
+  } else {
+    const command = (phase==="status"?"/food ":"/menu ")+input;
+    await send(n,{message:{...message,message_id:n,text:command}});
+    if (phase==="quote" || phase==="mixed") {
+      const tap = async (i:number,j:number,k:number) => await send(n+k,{
+        callback_query:{id:String(n+k),from,data:rows[i][j].callback_data,
+          message:{...message,from:bot.botInfo,message_id:n+1,text,reply_markup:{inline_keyboard:rows}}},
+      });
+      if (!text.includes("Tea · 20,000 VND") || rows.length!==(phase==="mixed"?3:2)) throw Error("meal menu");
+      const index = rows.findIndex(row=>row[0].callback_data==="food_minus:"+extra+":0");
+      if (index<0) throw Error("missing tea");
+      await tap(index,1,1);
+      await tap(index,1,2);
+      if (phase==="mixed") await tap(1-index,1,3);
+      await tap(rows.length-1,0,4);
+      if (phase==="quote") {
+        const data = rows[0]?.[0]?.callback_data;
+        if (!data?.startsWith("food_ok:") || !text.includes("Σ 40,000 VND") || !text.includes("Bàn 7 · Ghế 4"))
+          throw Error("wrong cart");
+        console.log(JSON.stringify({callback_query:{id:String(n+5),from,data,
+          message:{...message,from:bot.botInfo,message_id:n+1,text,reply_markup:{inline_keyboard:rows}}}}));
+        Deno.exit(0);
+      }
+    }
+  }
+  console.log(JSON.stringify({text,buttons:rows.flat().map(b=>b.callback_data)}));
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--replay-food") {
   const callback = JSON.parse(Deno.args[1]);
   const id = callback.callback_query.data.split(":")[1];
@@ -661,9 +699,8 @@ if (Deno.args[0] === "--replay-food") {
 }
 if (Deno.args[0] === "--stale-confirm") {
   const callback = JSON.parse(Deno.args[1]);
-  const id = callback.callback_query.data.split(":")[1];
   await send(906, callback);
-  if (text !== "Chưa xác minh được. Hỏi nhân viên trước khi đặt lại.\n/food " + id) {
+  if (text !== "Chưa xác minh được. Hỏi nhân viên trước khi đặt lại.") {
     throw Error("stale confirmation disclosed order");
   }
   Deno.exit(0);

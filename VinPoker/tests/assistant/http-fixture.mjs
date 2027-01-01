@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, reentryBundle = false, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, foodLedger=false, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, agendaBrowser, topicSwitch=false },
+  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, reentryBundle = false, journey = false, bookingReport = false, food, mealFlow=false, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, foodLedger=false, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, agendaBrowser, topicSwitch=false },
 ) {
   const realCron = ownerMode && (Boolean(cronDay) || (bookingReport && process.env.VP_TEST_OWNER_CRON === "1"));
   const secret = randomBytes(32).toString("hex");
@@ -488,6 +488,11 @@ export async function httpFixture(
         if (args[0] === "--ticket" && args[4]) console.log("PASS bundle matches ticket", args[2]);
         return result.stdout.trim();
       };
+      if (mealFlow) {
+        const { mealChecks } = await import("./meal-checks.mjs");
+        await mealChecks({sql,check,ref:food,sign});
+        return;
+      }
       if (ticketMode === "scope") {
         const { ticketScope } = await import("./ticket-scope.mjs");
         await ticketScope(sql,check,food,sign);

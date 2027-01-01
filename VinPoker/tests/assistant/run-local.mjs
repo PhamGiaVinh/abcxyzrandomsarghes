@@ -1467,7 +1467,7 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
     recordTransactions(sql([
       "CREATE SCHEMA floor_private;",
       operators[0],
-      ...(["--food-http","--keep-bundle-http","--ticket-http","--ticket-scope-http","--service-http","--trip-http","--trip-loss-http","--trip-switch-http","--registration-link-race","--food-stock"].includes(process.argv[2]) ? ["\\set food_http 1", "SET fixture.food_http='on';"] : []),
+      ...(["--food-http","--food-flow-http","--keep-bundle-http","--ticket-http","--ticket-scope-http","--ticket-service-http","--trip-http","--trip-loss-http","--trip-switch-http","--registration-link-race","--food-stock"].includes(process.argv[2]) ? ["\\set food_http 1", "SET fixture.food_http='on';"] : []),
       String.raw`\i tests/assistant/current-seat.pg17.sql`,
     ].join("\n")));
     if (process.argv[2] === "--food-stock") {
@@ -1477,7 +1477,7 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
       sql(String.raw`\i tests/assistant/trip-http.pg17.sql`);
       const {registrationLinkRace}=await import("./registration-link-race.mjs");
       await registrationLinkRace({sql,root,env,password,port});
-    } else if(["--food-http","--keep-bundle-http","--ticket-http","--ticket-scope-http","--service-http","--trip-http","--trip-loss-http","--trip-switch-http"].includes(process.argv[2])){
+    } else if(["--food-http","--food-flow-http","--keep-bundle-http","--ticket-http","--ticket-scope-http","--ticket-service-http","--trip-http","--trip-loss-http","--trip-switch-http"].includes(process.argv[2])){
       if (process.argv[2] === "--trip-loss-http") sql(String.raw`\i supabase/pending-migrations/20270129000081_assistant_split_room_guard.sql
 \i supabase/pending-migrations/20270130000077_assistant_sold_out.sql`);
       const food=sql("SELECT upper(reference_code) FROM public.tournament_registrations WHERE status='confirmed' AND club_id='92000000-0000-4000-8000-000000000001';").trim();
@@ -1488,7 +1488,7 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
       const trip = process.argv[2] === "--trip-switch-http" ? "switch" : process.argv[2] === "--trip-loss-http" ? "loss" : process.argv[2] === "--trip-http";
       if (trip) sql(String.raw`\i tests/assistant/trip-http.pg17.sql`);
       if (trip || keepBundle) sql(String.raw`\i supabase/pending-migrations/20270130000014_assistant_quote_ticket.sql`);
-      await httpFixture({root,password,port,sql,food,keepBundle,trip,ticketMode: process.argv[2] === "--ticket-scope-http" ? "scope" : process.argv[2] === "--service-http" ? "service" : process.argv[2] === "--ticket-http"});
+      await httpFixture({root,password,port,sql,food,keepBundle,trip,mealFlow:process.argv[2]==="--food-flow-http",ticketMode: process.argv[2] === "--ticket-scope-http" ? "scope" : process.argv[2] === "--ticket-service-http" ? "service" : process.argv[2] === "--ticket-http"});
     } else {
     if(process.argv[2]==="--reentry" || process.argv[2]==="--reentry-http" || process.argv[2]==="--reentry-bundle-http"){
       // Function-only fixture. Production migration guards are not run or changed.

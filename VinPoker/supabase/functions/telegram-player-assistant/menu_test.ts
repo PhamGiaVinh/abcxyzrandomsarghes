@@ -50,7 +50,7 @@ Deno.test("menu requires private player, enabled channel and verified seat", asy
             items: [{ name: "Tea", price: 20000 }],
             internal: "fixture",
           }
-          : null,
+          : calls===3 ? {tableNumber:7,seatNumber:4,items:[]} : null,
       ),
     );
   });
@@ -82,6 +82,8 @@ Deno.test("menu requires private player, enabled channel and verified seat", asy
     replies[0] !== "Bàn 7 · Ghế 4\nTea · 20,000 VND" ||
     replies[1].includes("Tea")
   ) throw Error("menu");
+  await send(5);
+  if (!replies[2].includes("chưa có món") || replies[2].includes("Ghế")) throw Error("empty menu");
 });
 Deno.test("food cart validates quote and private confirmation, retry after lost response", async () => {
   const bot = new Bot("fixture", {
@@ -216,7 +218,21 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
   if (text.includes(order) || !text.includes("Hỏi nhân viên")) {
     throw Error("lost");
   }
+  if (text.includes(id)) throw Error("unverified food identifier");
   const keyboard = rows;
+  const expired = new Set<string>(), unplaced = new Set<string>();
+  for (const language_code of ["vi","en","zh-CN","ja","ko","th"]) {
+    for (const status of ["quote_expired","quoted"]) {
+      receipt = {status};
+      rows = keyboard;
+      await click(0,0,{...from,language_code});
+      if (text.includes("40,000") || text.includes(id) || !text.includes("/menu") ||
+        calls.slice(-2).join()!=="confirm,status") throw Error("quote guidance");
+      (status==="quoted"?unplaced:expired).add(text);
+    }
+  }
+  if (new Set([...expired,...unplaced]).size!==12) throw Error("quote translations");
+  rows = keyboard;
   receipt = { status: "pending", order, total: 40000, destination: "current", tableNumber: 7, seatNumber: 4 };
   await click(0, 0);
   if (!text.includes(order) || !text.includes("Đang chờ thanh toán") || !text.includes("Ghế 4") ||
@@ -249,7 +265,7 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
     !text.includes(order) ||
     !text.includes("Đã thanh toán") || /Ghế|Bàn/.test(text) ||
     !text.includes("Liên hệ nhân viên") || !text.endsWith("/food " + id) ||
-    calls.join() !== "menu,quote,quote,confirm,status,confirm,status,confirm" + ",confirm,status".repeat(5)
+    calls.join() !== "menu,quote,quote" + ",confirm,status".repeat(14) + ",confirm" + ",confirm,status".repeat(5)
   ) throw Error("confirm");
   rows = keyboard;
   deleted = true;
