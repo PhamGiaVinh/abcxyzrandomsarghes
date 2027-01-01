@@ -82,6 +82,32 @@ async function checkQuote(keyboard: Keyboard, text: string) {
   if (edited || !lookup) throw Error("expected private result without editing quote");
   return lookup;
 }
+if (Deno.args[0] === "--preview") {
+  const seq = Number(Deno.args[2]);
+  await send(seq, {message:{chat,from,date:Math.floor(Date.now()/1000),message_id:seq,
+    text:(reentry ? "/reentry " : "/register ") + Deno.args[1]}});
+  if (Deno.args[3] === "deny") {
+    if (!lookup.includes("Không thể xác nhận") || lookup.includes("VND") || markup.inline_keyboard.length)
+      throw Error("unexpected offer");
+  } else {
+    const data = markup.inline_keyboard[0]?.[0]?.callback_data;
+    if (!data?.startsWith(reentry ? "vp_reconfirm:" : "vp_confirm:") ||
+      !shown.includes("Tổng · "+Deno.args[3]+" VND") || !shown.includes("Chưa giữ ghế. Chưa thu tiền."))
+      throw Error("missing preview");
+    console.log(JSON.stringify({data,shown,markup}));
+  }
+  Deno.exit(0);
+}
+if (Deno.args[0] === "--declined") {
+  const {data, shown, markup} = JSON.parse(Deno.args[1]);
+  const seq = Number(Deno.args[2]), peer = seq === 199 ? 82 : 81;
+  await send(seq, {callback_query:{id:String(seq),from:{...from,id:peer},data,
+    message:{chat:{...chat,id:peer},message_id:seq,text:shown,date:Math.floor(Date.now()/1000),
+      from:bot.botInfo,reply_markup:markup}}});
+  if (refs.length!==1 || refs[0] || !edited.includes("Không thể xác nhận") ||
+    !edited.includes("báo giá mới") || edited.includes("/ticket") || lookup) throw Error("unexpected confirmation");
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--check") {
   const {shown, markup, ref} = JSON.parse(Deno.args[1]);
   const status = await checkQuote(markup, shown);

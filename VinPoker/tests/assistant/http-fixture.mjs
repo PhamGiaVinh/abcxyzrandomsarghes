@@ -888,6 +888,8 @@ export async function httpFixture(
         WHERE t.id='${registration}' AND e.player_id='91000000-0000-4000-8000-000000000001'
           AND e.entry_no=1 AND e.status='busted' AND t.free_rake_slots>t.free_rake_used;`).trim();
       const before = reentryHttp && original();
+      const { registrationChecks } = await import("./registration-checks.mjs");
+      registrationChecks(sql, runWebhook, registration, mode);
       const result = runWebhook(registration,mode);
       if (result.status !== 0) {
         throw Error(
@@ -907,6 +909,14 @@ export async function httpFixture(
       console.log(
         "PASS concurrent private Telegram confirmation and Cashier receipt",
       );
+      if (!reentryHttp) {
+        const totals = sql(`SELECT r.total_pay,t.free_rake_used,r.used_free_rake
+          FROM public.tournament_registrations r JOIN public.tournaments t ON t.id=r.tournament_id
+          WHERE r.tournament_id='${registration}' AND r.reference_code='${ref}' AND r.status='pending'`).trim();
+        if (totals !== "1150000|1|f") throw Error("wrong fee or additional waiver");
+        console.log("PASS T203 registration webhook concurrent confirmations share one updated receipt");
+        console.log("PASS T204 registration webhook one pending registration and unchanged waiver count");
+      }
       if (reentryHttp && (!before || original() !== before || sql(`
         SELECT count(*) FROM public.tournament_registrations r
         JOIN public.tournament_entries e ON e.id=r.source_entry_id
@@ -969,6 +979,7 @@ export async function httpFixture(
         if (frozen !== snapshot()) throw Error("registration replay changed evidence");
       }
       sql("INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES('92000000-0000-4000-8000-000000000002','91000000-0000-4000-8000-000000000002',12,81,now())");
+      if (!reentryHttp) console.log("PASS T205 registration webhook revoked retry withheld prior receipt");
       lookup("relinked");
       sql(`DO $$
         DECLARE c uuid:='92000000-0000-4000-8000-000000000002'; ids jsonb; snap jsonb;

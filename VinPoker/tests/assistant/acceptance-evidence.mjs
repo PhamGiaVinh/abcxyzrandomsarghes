@@ -142,6 +142,31 @@ for (const [offset,state] of outcomes.entries()) {
 }
 assert.equal(ticketLines.filter(line=>/^PASS T\d{3} /.test(line)).length,15);
 assert.equal(turns.size,235);
+function registrationTrace(prefix, mode, cases) {
+  const path = log(prefix, ["PASS concurrent private Telegram confirmation and Cashier receipt",
+    "PASS "+mode+" Owner snapshot, 3 accepted button lookups", "PASS removed read-only quote lookup"]);
+  const lines = files.get(path).split(/\r?\n/);
+  assert.equal(lines.filter(l => /^PASS T\d{3} registration webhook /.test(l)).length,cases.length);
+  for (const [n,label] of cases) {
+    const id = "T"+n, expected = "PASS "+id+" registration webhook "+label;
+    const line = lines.indexOf(expected);
+    assert(line>=0 && line===lines.lastIndexOf(expected) && !turns.has(id),id);
+    assert.equal(matrix.data[n-1]["Bộ chạy"],"--reentry + --"+mode+"-http");
+    turns.set(id,{path,line:"L"+(line+1)});
+  }
+}
+registrationTrace("regflow-first-","register",[
+  [197,"foreign tournament withheld"],[198,"same quote and price after replay"],
+  [199,"different chat denied"],[200,"preview leaves Cashier unchanged"],
+  [201,"changed fee rejected"],[202,"expired quote rejected"],
+  [203,"concurrent confirmations share one updated receipt"],
+  [204,"one pending registration and unchanged waiver count"],
+  [205,"revoked retry withheld prior receipt"],
+]);
+registrationTrace("regflow-again-","reentry",[
+  [206,"active entry denied"],[208,"late registration closed"],[209,"changed source entry rejected"],
+]);
+assert.equal(turns.size,247);
 
 // Eight distinct assertions per frozen Owner day. Check actual outputs independently of SQL.
 const days = [
