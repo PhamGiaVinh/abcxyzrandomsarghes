@@ -47,6 +47,10 @@ export function traceJourneys(files, matrix, days) {
   trip(["T237","T238","T240"],
     "recent partial bundle and standalone replacement after restart, three stable lookup receipts",
     "webhook partial trip, ride-only replacement, both receipts recovered after restart");
+  const compact=suite("compact05-pg-20270101202942.log","e1b5c8a63",
+    "Biên nhận dài · chỉ xe, không có phòng"+transport);
+  compact(["T237","T238"],
+    "compact Telegram receipt 16 rides, 15 confirmed, 1 sold out, 1200000 VND, both retries after restart unchanged");
   const meal=suite("service04-pg-20270101171034.log","77c7e4fa8","Hành trình 2"+transport);
   meal(["T182"],"receipt partial vi en zh-CN ja ko th");
   meal(["T184"],"receipt waiting vi en zh-CN ja ko th");
