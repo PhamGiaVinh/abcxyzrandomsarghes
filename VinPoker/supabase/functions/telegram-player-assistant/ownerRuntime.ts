@@ -333,6 +333,7 @@ export function createOwnerRuntime(
           job.queue.directTurns, job.queue.conversations)
         : undefined;
       const details = [
+        ...contribution.paymentDetails,
         telegramReachLines(job.telegramReach).join("\n"),
         usageLine(job.serviceUsage),
         replyDeliveryLine(job.replyDelivery),
@@ -769,7 +770,7 @@ type FoodMargin = { cost: number; difference: number };
 function foodRevenueLine(revenue?: {
   bot: number; assisted: number; breakdown?: { bot: FoodAmounts; assisted: FoodAmounts };
 }, margins?: { bot: FoodMargin; assisted: FoodMargin }) {
-  const plain = (text: string) => ({ text, compact: text, groups: [] as { text: string; group: string }[] });
+  const plain = (text: string) => ({ text, compact: text, paymentDetails: [] as string[], groups: [] as { text: string; group: string }[] });
   const missing = plain("Đóng góp tài chính · Chưa có số đối soát trong bản tin");
   if (!revenue || !Number.isSafeInteger(revenue.bot) || !Number.isSafeInteger(revenue.assisted)) return missing;
   const money = (v: number) => (v < 0 ? "−" : "") + Math.abs(v).toLocaleString("vi-VN") + " ₫";
@@ -809,18 +810,40 @@ function foodRevenueLine(revenue?: {
     return " · Thu " + amount(row.sales, row.orders?.paid) + " · Hủy " + amount(row.reversals, row.orders?.cancelled) +
     " · Trong đó thu kỳ trước " + amount(row.priorPeriodReversals, row.orders?.prior) + " · Còn " + money(net);
   };
-  const verified = (row: FoodMargin, net: number) => row && Number.isSafeInteger(row.cost) &&
-    Number.isSafeInteger(row.difference) && BigInt(net) - BigInt(row.cost) === BigInt(row.difference);
+  // Paid and cancelled refer to the ledger window, independent of when an order was created.
+  const paymentDetails: string[] = [];
+  for (const [label, row] of [["Bot tạo", breakdown.bot], ["Nhân viên tạo có AI hỗ trợ", breakdown.assisted]] as const) {
+    if (!row.orders?.cancelled) continue;
+    if (!row.orders.paid) {
+      paymentDetails.push(label + " · Chỉ hủy đơn thu kỳ trước");
+      continue;
+    }
+    const sameDay = row.orders.cancelled - row.orders.prior;
+    const reversed = row.reversals - row.priorPeriodReversals;
+    paymentDetails.push(label + " · Thu trong ngày chưa hủy " + (row.orders.paid - sameDay) +
+      " đơn " + money(row.sales - reversed) + " · Hủy cùng ngày " + sameDay + " đơn " + money(reversed));
+  }
+  const verified = (row: FoodMargin, net: number, orders: FoodAmounts["orders"]) => {
+    if (!row || !Number.isSafeInteger(row.cost) || !Number.isSafeInteger(row.difference)) return false;
+    // Returned inventory cannot exceed its cost. Only an earlier payment can
+    // reverse more cost than today's sales incurred, even on a zero-price order.
+    if (orders && ((!orders.prior && row.cost < 0) || (!orders.paid && row.cost > 0))) return false;
+    return BigInt(net) - BigInt(row.cost) === BigInt(row.difference);
+  };
   const marginLine = (row: FoodMargin) =>
     " · Giá vốn sau hoàn " + money(row.cost) + " · Chênh lệch " + money(row.difference);
-  const costs = margins && verified(margins.bot, bot) && verified(margins.assisted, assisted)
+  const costs = margins && verified(margins.bot, bot, breakdown.bot.orders) &&
+    verified(margins.assisted, assisted, breakdown.assisted.orders)
     ? "\nBot tạo" + marginLine(margins.bot) + "\nNhân viên tạo có AI hỗ trợ" + marginLine(margins.assisted) +
       "\nChưa trừ chi phí AI và vận hành"
     : "\nChưa đối chiếu được giá vốn F&B";
   const render = (compact: boolean) => "Doanh thu F&B theo nguồn tạo đơn\nBot tạo" + line(breakdown.bot, bot, compact) +
     "\nNhân viên tạo có AI hỗ trợ" + line(breakdown.assisted, assisted, compact) +
     (breakdown.bot.reversals || breakdown.assisted.reversals ? "\nHủy đơn chưa xác nhận đã hoàn tiền" : "") + costs;
-  return { text: render(false), compact: render(true), groups };
+  // Keep source labels and cutoff together if Telegram requires a shorter digest.
+  return { text: render(false), compact: render(true), groups,
+    paymentDetails: paymentDetails.length
+      ? [["F&B · Đối chiếu đơn thu trong ngày lúc 06:00", ...paymentDetails].join("\n")] : [] };
 }
 
 function effortDuration(total: number) {

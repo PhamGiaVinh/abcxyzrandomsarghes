@@ -612,6 +612,103 @@ Deno.test("F&B order counts separate prior cancellations, same-day reversals and
   }
 });
 
+Deno.test("Owner separates retained payments from earlier F&B reversals by source", async () => {
+  const bot = { sales: 80000, reversals: 120000, priorPeriodReversals: 90000,
+    orders: { paid: 3, cancelled: 3, prior: 2 } };
+  const assisted = { sales: 40000, reversals: 25000, priorPeriodReversals: 25000,
+    orders: { paid: 1, cancelled: 1, prior: 1 } };
+  const f = fixture("ok", { revision: 5, foodCreated: 1, foodPaid: 0,
+    foodRevenue: { bot: -40000, assisted: 15000, breakdown: { bot, assisted } } });
+  f.enable();
+  if (await f.runtime.dispatch() !== "accepted") throw Error("delivery");
+  const text = f.sends[0], buttons = JSON.stringify(f.buttons);
+  for (const line of [
+    "Bot tạo · Thu trong ngày chưa hủy 2 đơn 50.000 ₫ · Hủy cùng ngày 1 đơn 30.000 ₫",
+    "Nhân viên tạo có AI hỗ trợ · Thu trong ngày chưa hủy 1 đơn 40.000 ₫ · Hủy cùng ngày 0 đơn 0 ₫",
+    "Còn −40.000 ₫", "Còn 15.000 ₫", "Hủy đơn chưa xác nhận đã hoàn tiền",
+  ]) if (!text.includes(line)) throw Error("missing " + line);
+  if (!buttons.includes("F&B bot · 5 đơn") || !buttons.includes("F&B hỗ trợ · 2 đơn") ||
+    !buttons.includes("&supportRevision=5&supportGroup=food-bot#support-day")) throw Error("source count");
+});
+
+Deno.test("Owner keeps the payment split with its F&B cutoff and avoids implying a second sale", async () => {
+  const empty = { sales: 0, reversals: 0, priorPeriodReversals: 0, orders: {paid:0,cancelled:0,prior:0} };
+  const max = Number.MAX_SAFE_INTEGER;
+  for (const [paid, cancelled, earlier, sales, reversals, prior, expected] of [
+    [1,1,0,40000,40000,0,"0 đơn 0 ₫ · Hủy cùng ngày 1 đơn 40.000 ₫"],
+    [0,1,1,0,70000,70000,"Chỉ hủy đơn thu kỳ trước"],
+    [2,2,1,max,max,1,"1 đơn 1 ₫ · Hủy cùng ngày 1 đơn 9.007.199.254.740.990 ₫"],
+    [1,0,0,20000,0,0,null], [0,0,0,0,0,0,null],
+  ] as const) {
+    const bot = {sales,reversals,priorPeriodReversals:prior,orders:{paid,cancelled,prior:earlier}};
+    const f = fixture("ok", { foodRevenue:{bot:sales-reversals,assisted:0,breakdown:{bot,assisted:empty}} });
+    f.enable();
+    await f.runtime.dispatch();
+    const text = f.sends[0];
+    const head = "F&B · Đối chiếu đơn thu trong ngày lúc 06:00";
+    const prefix = paid ? "Thu trong ngày chưa hủy " : "";
+    if (expected ? !text.includes(head + "\nBot tạo · " + prefix + expected) :
+      text.includes(head)) throw Error("wrong F&B cohort " + expected);
+  }
+});
+
+Deno.test("Owner F&B split follows source receipts across mixed payment windows", async () => {
+  // Each order is retained, paid and cancelled today, or paid previously and cancelled today.
+  const amounts = [0, 13000, 37000];
+  for (let combination = 0; combination < 27; combination++) {
+    const orders = amounts.map((amount, i) => ({ amount, state: Math.floor(combination / 3 ** i) % 3 }));
+    const sum = (group: typeof orders) => group.reduce((total, item) => total + item.amount, 0);
+    const kept = orders.filter(o => o.state === 0), voided = orders.filter(o => o.state === 1);
+    const earlier = orders.filter(o => o.state === 2), paid = orders.filter(o => o.state !== 2);
+    const cancelled = orders.filter(o => o.state !== 0);
+    const row = { sales:sum(paid), reversals:sum(cancelled), priorPeriodReversals:sum(earlier),
+      orders:{ paid:paid.length, cancelled:cancelled.length, prior:earlier.length } };
+    const net = sum(kept) - sum(earlier);
+    const f = fixture("ok", {revision:9,
+      foodRevenue:{ bot:net, assisted:net, breakdown:{bot:row,assisted:row} } });
+    f.enable();
+    await f.runtime.dispatch();
+    const text = f.sends[0], links = JSON.stringify(f.buttons);
+    if (text.length > 4096 || !["bot","staff"].every(key =>
+      links.includes("&supportRevision=9&supportGroup=food-" + key + "#support-day"))) throw Error("source links");
+    const line = !paid.length ? "Chỉ hủy đơn thu kỳ trước" :
+      "Thu trong ngày chưa hủy " + kept.length + " đơn " + sum(kept).toLocaleString("vi-VN") +
+      " ₫ · Hủy cùng ngày " + voided.length + " đơn " + sum(voided).toLocaleString("vi-VN") + " ₫";
+    for (const source of ["Bot tạo","Nhân viên tạo có AI hỗ trợ"]) {
+      if (text.includes(source + " · " + line) !== !!cancelled.length) throw Error("window " + combination);
+    }
+  }
+});
+
+Deno.test("Owner requires matching F&B cost direction even when the difference adds up", async () => {
+  const empty = { sales: 0, reversals: 0, priorPeriodReversals: 0 };
+  const none = { paid: 0, cancelled: 0, prior: 0 };
+  for (const [orders, cost, valid] of [
+    [none, 1, false], [none, -1, false], [none, 0, true],
+    [{paid:1,cancelled:1,prior:0}, -1, false],
+    [{paid:1,cancelled:1,prior:0}, 15000, true],
+    [{paid:0,cancelled:1,prior:1}, 1, false],
+    [{paid:0,cancelled:1,prior:1}, -9000, true],
+    [{paid:1,cancelled:1,prior:1}, -9000, true],
+    [{paid:1,cancelled:1,prior:1}, 9000, true],
+  ] as const) {
+    for (const source of ["bot","assisted"]) {
+      const idle = { ...empty, orders: none }, zero = { cost: 0, difference: 0 };
+      const f = fixture("ok", {
+        foodRevenue: { bot: 0, assisted: 0, breakdown: { bot: idle, assisted: idle, [source]: { ...empty, orders } } },
+        foodMargins: { bot: zero, assisted: zero, [source]: { cost, difference: -cost } },
+      });
+      f.enable();
+      if (await f.runtime.dispatch() !== "accepted") throw Error("delivery");
+      const text = f.sends[0];
+      if (text.includes("Giá vốn sau hoàn") !== valid || text.includes("Chênh lệch") !== valid ||
+        !text.includes("Còn 0 ₫") || text.includes("Chưa đối chiếu được giá vốn F&B") === valid) {
+        throw Error("incorrect cost for " + source + " " + JSON.stringify({ orders, cost }));
+      }
+    }
+  }
+});
+
 Deno.test("Owner shows signed costs and differences only with both reconciled sources", async () => {
   const breakdown = {
     bot: { sales: 0, reversals: 70000, priorPeriodReversals: 70000 },
