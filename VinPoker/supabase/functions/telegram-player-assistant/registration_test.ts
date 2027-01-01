@@ -121,6 +121,10 @@ for (const modeName of ["register", "reentry"] as const) {
         if (path.endsWith("/assistant_quote_ticket")) {
           if (b.p_quote !== id || b.p_reentry !== (modeName === "reentry")) throw Error("wrong recovery");
           if (mode === "read-stop" || mode === "read-lost-stop") enabled = false;
+          if (mode === "read-lost-network" || mode === "read-lost-network-stop") {
+            if (mode === "read-lost-network-stop") enabled=false;
+            throw Error("receipt offline");
+          }
           if (mode === "read-lost-empty") return Promise.resolve(Response.json({state:"unrecorded"}));
           if (mode === "read-lost-wrong") return Promise.resolve(Response.json({
             reference:modeName === "register" ? "REENTRY-12345678" : "VINREG12345678",
@@ -265,6 +269,34 @@ for (const modeName of ["register", "reentry"] as const) {
         }
       }
       enabled = true;
+      const warnings = new Set<string>();
+      for (const language_code of ["vi","en","ja","ko","zh-CN","th"]) {
+        mode="read-lost-network";
+        const count=edits.length,start=calls.length,replies=seen.length;
+        const response=await send({callback_query:{...cb,from:{...from,language_code}}});
+        if (!response.ok || edits.length!==count || seen.length!==replies+1 ||
+            calls.slice(start).map(p=>p.split("assistant_")[1]).join()!==modeName+"_confirm,quote_ticket") {
+          throw Error("no read-only fallback after loss of both responses");
+        }
+        const hint=JSON.parse(seen.at(-1)!);
+        const buttons=hint.reply_markup.inline_keyboard.flat();
+        if (!hint.protect_content || !hint.disable_notification || buttons.length!==1 ||
+            !buttons[0].callback_data.startsWith((modeName==="register"?"vp_check:":"vp_recheck:")+id+":") ||
+            buttons[0].callback_data.length>64 || /12345678|\/ticket|VND|Main/.test(hint.text) ||
+            (language_code==="vi" && !hint.text.includes("Không đăng ký hoặc thanh toán lại"))) throw Error("unsafe recovery hint");
+        warnings.add(hint.text);
+        mode="read-ok";
+        await send({callback_query:{...cb,data:buttons[0].callback_data,from:{...from,language_code},
+          message:{...message,text:hint.text,reply_markup:hint.reply_markup}}});
+        if(calls.length!==start+3 || !calls.at(-1)?.endsWith("_quote_ticket") ||
+            !seen.at(-1)?.includes("/ticket ") || edits.length!==count || receipts.length) throw Error("recovery wrote again");
+      }
+      if(warnings.size!==6)throw Error("untranslated fallback");
+      mode="read-lost-network-stop";
+      const prior=seen.length;
+      await send({callback_query:cb});
+      if(enabled || seen.length!==prior) throw Error("fallback after stop");
+      enabled=true;
       mode = "waiver";
       await send({ message: msg });
       const waived = seen.at(-1);

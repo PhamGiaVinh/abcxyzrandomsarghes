@@ -1308,7 +1308,14 @@ export async function httpFixture(
       const events = () => sql(`SELECT e.id,e.update_id,e.message_id FROM public.assistant_lookup_receipts e
         ORDER BY e.update_id`).trim();
       if (events()) throw Error("counted a quote before confirmation");
+      const committed=snapshot();
+      const lost=runWebhook("--double-loss",result.stdout.trim(),"pending",mode);
+      if(lost.status!==0 || committed!==snapshot() || events()) throw Error("double loss changed registration or metrics");
       const lookup = stage => {
+        const prior=snapshot(),metrics=events();
+        const recovery=runWebhook("--recover-loss",lost.stdout.trim(),stage,mode);
+        if(recovery.status!==0 || prior!==snapshot() || metrics!==events()) throw Error("double loss recovery "+stage);
+        console.log("PASS "+mode+" read-only recovery after both replies lost, "+stage+" after restart, unchanged Cashier and rake");
         const saved = snapshot();
         const read = runWebhook("--check",result.stdout.trim(),stage,mode);
         if (read.status !== 0) throw Error((read.stderr || "lookup failed").replaceAll(token,"[hidden]").slice(-900));

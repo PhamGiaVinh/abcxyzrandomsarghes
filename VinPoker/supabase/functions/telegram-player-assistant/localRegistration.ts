@@ -77,7 +77,7 @@ async function send(update_id: number, data: object) {
   if (!res.ok) throw Error("update failed " + update_id);
 }
 async function checkQuote(keyboard: Keyboard, text: string) {
-  const data = keyboard.inline_keyboard[1]?.[0]?.callback_data;
+  const data = keyboard.inline_keyboard[Deno.args[0]==="--recover-loss"?0:1]?.[0]?.callback_data;
   if (!data?.startsWith(reentry ? "vp_recheck:" : "vp_check:")) throw Error("missing lookup");
   lookup = "";
   await send(buttonUpdate, { callback_query: {
@@ -134,7 +134,31 @@ if (Deno.args[0] === "--declined") {
     !edited.includes("báo giá mới") || edited.includes("/ticket") || lookup) throw Error("unexpected confirmation");
   Deno.exit(0);
 }
-if (Deno.args[0] === "--check") {
+if (Deno.args[0] === "--double-loss") {
+  const original=JSON.parse(Deno.args[1]);
+  const localFetch=globalThis.fetch;
+  const operations:string[]=[];
+  globalThis.fetch=async(input,init)=>{
+    const url=new URL(input instanceof Request?input.url:input);
+    if (url.origin!=="http://127.0.0.1:56484") throw Error("isolated only");
+    const response=await localFetch(input,init);
+    if(!response.ok || (await response.json())?.reference!==original.ref) throw Error("missing server receipt");
+    operations.push(url.pathname);
+    throw new TypeError("simulated loss after server success");
+  };
+  await send(41,{callback_query:{id:"double-loss",from,data:original.data,
+    message:{chat,message_id:3,text:original.shown,date:123,from:bot.botInfo,reply_markup:original.markup}}});
+  globalThis.fetch=localFetch;
+  const buttons=markup.inline_keyboard.flat();
+  if(operations.join()!=="/rpc/assistant_"+(reentry?"reentry":"register")+"_confirm,/rpc/assistant_quote_ticket" ||
+    edits.length || buttons.length!==1 || !buttons[0].callback_data.startsWith(reentry?"vp_recheck:":"vp_check:") ||
+    !lookup.includes("Không đăng ký hoặc thanh toán lại") || lookup.includes(original.ref) || shown!==lookup) {
+    throw Error("missing read-only recovery after two lost responses");
+  }
+  console.log(JSON.stringify({shown,markup,ref:original.ref}));
+  Deno.exit(0);
+}
+if (Deno.args[0] === "--check" || Deno.args[0] === "--recover-loss") {
   const {shown, markup, ref} = JSON.parse(Deno.args[1]);
   const status = await checkQuote(markup, shown);
   const expected: Record<string, string> = {

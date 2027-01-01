@@ -10,6 +10,14 @@ const checkLabel = {
   vi: "Kiểm tra đăng ký", en: "Check registration", ja: "登録状況を確認",
   ko: "등록 상태 확인", th: "ตรวจสอบการลงทะเบียน", "zh-CN": "查询报名状态",
 };
+const uncertainRegistration = {
+  vi: "Chưa xác minh được kết quả đăng ký. Không đăng ký hoặc thanh toán lại. Bấm nút bên dưới để kiểm tra hoặc hỏi thu ngân.",
+  en: "We couldn't verify the registration result. Don't register or pay again. Check with the button below or ask the cashier.",
+  ja: "登録結果を確認できません。再登録や再支払いはせず、下のボタンで確認するか、会計担当者にお問い合わせください。",
+  ko: "등록 결과를 확인할 수 없습니다. 다시 등록하거나 결제하지 마세요. 아래 버튼으로 확인하거나 카운터에 문의하세요.",
+  th: "ยังตรวจสอบผลการลงทะเบียนไม่ได้ อย่าลงทะเบียนหรือชำระเงินซ้ำ โปรดกดปุ่มด้านล่างเพื่อตรวจสอบหรือสอบถามแคชเชียร์",
+  "zh-CN": "暂时无法核实报名结果。请勿重复报名或付款。请点击下方按钮查询，或向收银员核实。",
+};
 const noReceipt = {
   vi: "Chưa thấy đăng ký từ báo giá này. Nếu đã xác nhận, hãy hỏi thu ngân trước khi đăng ký hoặc thanh toán lại.",
   en: "No registration found for this quote yet. If you confirmed, check with the cashier before registering or paying again.",
@@ -337,7 +345,24 @@ export function bindRegistration(
       // Cashier may have committed before the response was lost. Only read the same quote.
       if (!enabled()) return;
       if (!ticketEnabled?.()) throw error;
-      recovered = await readReceipt(m.chat.id, id);
+      try {
+        recovered = await readReceipt(m.chat.id, id);
+      } catch {
+        // Another tap may already have updated the original message. Keep it intact.
+        // A separate status button can only read this quote under the current binding.
+        if (!enabled() || !ticketEnabled()) return;
+        const lang = language(q.from.language_code || "vi");
+        const text = uncertainRegistration[lang];
+        const data = await confirmationData(id, text);
+        if (!enabled() || !ticketEnabled()) return;
+        await ctx.reply(text, {
+          protect_content: true, disable_notification: true,
+          reply_markup: { inline_keyboard: [[{
+            text: checkLabel[lang], callback_data: check + data.slice(confirm.length),
+          }]] },
+        });
+        return;
+      }
       if (!enabled() || !ticketEnabled()) return;
       if (!recovered) throw error;
       r = { reference: recovered.reference, status: recovered.ticket.registration };
