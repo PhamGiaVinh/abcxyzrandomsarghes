@@ -1,5 +1,5 @@
 import { Bot } from "grammy";
-import { customerService } from "./customerMain.ts";
+import { customerService, serveCustomerWebhook } from "./customerMain.ts";
 import { createCustomerRuntime } from "./customerRuntime.ts";
 import { ownerService } from "./ownerService.ts";
 import { readBotStops } from "./toolRegistry.ts";
@@ -479,8 +479,10 @@ for (const mode of ["off", "denied", "allowed"]) {
   });
 }
 
-for (const scenario of ["accepted", "service stop", "metrics off", "receipt paused", "missing message", "receipt unavailable"]) {
-  Deno.test("shutdown during private lookup delivery · " + scenario, async () => {
+for (const scenario of ["accepted", "service stop", "HTTP stop", "metrics off", "receipt paused", "missing message", "receipt unavailable"]) {
+  const http = scenario === "HTTP stop", shutdown = http || scenario === "service stop";
+  Deno.test("shutdown during private lookup delivery · " + scenario,
+    { ignore: http && net.state !== "granted" }, async () => {
     const env: Record<string, string> = { ...settings, VP_CUSTOMER_TICKET_ENABLED: "true",
       VP_CUSTOMER_AUTO_REPLIES_ENABLED: "false", VP_CUSTOMER_STAFF_REPLIES_ENABLED: "false",
       VP_CUSTOMER_LOOKUP_METRICS_ENABLED: scenario === "metrics off" ? "false" : "true",
@@ -495,15 +497,16 @@ for (const scenario of ["accepted", "service stop", "metrics off", "receipt paus
     bot.api.config.use((_prev, method) => {
       if (method !== "sendMessage") throw Error("unexpected send");
       sends++;
-      if (scenario === "service stop") stop.abort();
+      if (shutdown) stop.abort();
       else env.VP_CUSTOMER_ENABLED = "false";
       return Promise.resolve({ ok: true, result: scenario === "missing message" ? true : { chat, message_id: 812 } }) as never;
     });
-    const send = (update_id: number) => app.handle(new Request("https://fixture.invalid/telegram/customer", {
+    const server = http ? serveCustomerWebhook(app.handle, stop.signal, 0) : undefined;
+    const request = (update_id: number, origin = "https://fixture.invalid") => new Request(origin + "/telegram/customer", {
       method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": "fixture" },
       body: JSON.stringify({ update_id, message: { text: "/ticket VINREG12345678", date,
         message_id: update_id, chat, from: { id: chat.id, is_bot: false, language_code: "vi" } } }),
-    }));
+    });
     try {
       globalThis.fetch = (url, init) => {
         const op = String(url).split("assistant_").pop()!;
@@ -518,27 +521,93 @@ for (const scenario of ["accepted", "service stop", "metrics off", "receipt paus
             row.p_update === 21 && row.p_sent === date && row.p_message === 812 && row.p_kind === "ticket";
           if (scenario === "receipt unavailable") throw Error("offline");
           // Let the one-second worker poll finish before the receipt comes back.
-          if (scenario === "service stop") {
+          if (shutdown) {
             return new Promise(resolve => setTimeout(() => resolve(Response.json(true)), 1200));
           }
         }
         return Promise.resolve(Response.json(true));
       };
-      const done = scenario === "service stop" ? app.run(stop.signal).then(() => {
+      const done = shutdown ? app.run(stop.signal).then(() => {
         stoppedBeforeRelease = calls.at(-1) !== "direct_end";
       }) : undefined;
-      const first = await send(21), next = await send(22);
+      const first = server
+        ? await original(request(21, "http://127.0.0.1:" + server.addr.port))
+        : await app.handle(request(21));
+      await first.text();
+      const next = await app.handle(request(22));
       stop.abort();
       await done;
       if (stoppedBeforeRelease) throw Error("service exited before receipt and release");
-      const record = scenario === "accepted" || scenario === "service stop" || scenario === "receipt unavailable";
+      const record = scenario === "accepted" || shutdown || scenario === "receipt unavailable";
       const expected = record ? "direct_begin,ticket,lookup_accepted,direct_end" : "direct_begin,ticket,direct_end";
-      if (!first.ok || next.status !== 503 || sends !== 1 || matched !== record || calls.join() !== expected) {
+      if (first.status !== 204 || next.status !== 503 || sends !== 1 || matched !== record || calls.join() !== expected) {
         throw Error("shutdown receipt " + calls.join());
       }
-    } finally { stop.abort(); globalThis.fetch = original; }
+    } finally { stop.abort(); globalThis.fetch = original; await server?.finished; }
   });
 }
+
+Deno.test("HTTP shutdown drains two private tickets with separate receipts",
+  { ignore: net.state !== "granted" }, async () => {
+    const env: Record<string, string> = { ...settings, VP_CUSTOMER_TICKET_ENABLED: "true",
+      VP_CUSTOMER_LOOKUP_METRICS_ENABLED: "true", VP_CUSTOMER_AUTO_REPLIES_ENABLED: "false",
+      VP_CUSTOMER_STAFF_REPLIES_ENABLED: "false" };
+    const bot = fixture(), original = globalThis.fetch;
+    const app = await customerService(k => env[k], () => bot);
+    if (!app) throw Error("missing service");
+    const stop = new AbortController(), both = Promise.withResolvers<void>();
+    const server = serveCustomerWebhook(app.handle, stop.signal, 0);
+    const sent: string[] = [], receipts: string[] = [], released: number[] = [];
+    const timer = setTimeout(() => both.reject(Error("missing parallel delivery")), 5000);
+    bot.api.config.use(async (_prev, method, payload) => {
+      if (method !== "sendMessage" || !("chat_id" in payload) || !("text" in payload)) throw Error("send");
+      const id = Number(payload.chat_id);
+      sent.push(id + ":" + String(payload.text).includes("Ghế " + (id - 80)));
+      if (sent.length === 2) {
+        stop.abort();
+        both.resolve();
+      }
+      await both.promise;
+      return { ok: true, result: { chat: { id, type: "private" }, message_id: id + 100 } } as never;
+    });
+    const done = app.run(stop.signal);
+    try {
+      globalThis.fetch = async (url, init) => {
+        const op = String(url).split("assistant_").pop();
+        const row = JSON.parse(String(init && "body" in init ? init.body : ""));
+        if (op === "direct_begin") return Response.json(crypto.randomUUID());
+        if (op === "ticket") return Response.json({ registration: "confirmed", payment: "confirmed",
+          seat: "current", tableNumber: 9, seatNumber: row.p_chat - 80 });
+        if (op === "lookup_accepted") {
+          receipts.push([row.p_chat, row.p_update, row.p_message, row.p_kind].join("/"));
+          if (row.p_chat === 81) throw Error("receipt unavailable");
+          await new Promise(resolve => setTimeout(resolve, 50));
+          return Response.json(true);
+        }
+        if (op === "direct_end") released.push(row.p_chat);
+        return Response.json(true);
+      };
+      const statuses = await Promise.all([81, 82].map(async id => {
+        const r = await original("http://127.0.0.1:" + server.addr.port + "/telegram/customer", {
+          method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": "fixture" },
+          body: JSON.stringify({ update_id: id + 10, message: { text: "/ticket VINREG123456" + id,
+            date: Math.floor(Date.now()/1000), message_id: id, chat: { id, type: "private" },
+            from: { id, is_bot: false, language_code: "vi" } } }),
+        });
+        await r.text();
+        return r.status;
+      }));
+      if (statuses.join() !== "204,204" || sent.sort().join() !== "81:true,82:true" ||
+        receipts.sort().join() !== "81/91/181/ticket,82/92/182/ticket" || released.sort().join() !== "81,82") {
+        throw Error("parallel shutdown lost a response or mixed receipts");
+      }
+    } finally {
+      clearTimeout(timer);
+      stop.abort();
+      try { await Promise.all([done, server.finished]); }
+      finally { globalThis.fetch = original; }
+    }
+  });
 
 Deno.test("private ticket and pairing controls cover admission and late delivery independently", async () => {
   const env = { ...settings };

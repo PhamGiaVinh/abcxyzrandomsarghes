@@ -183,16 +183,26 @@ export async function customerService(
   };
 }
 
+export function serveCustomerWebhook(
+  handle: (req: Request) => Response | Promise<Response>,
+  signal: AbortSignal,
+  port = 8090,
+) {
+  // An abrupt listener abort can drop the HTTP acknowledgement after a private
+  // message was sent. Stop accepting connections and flush active responses.
+  const server = Deno.serve({ hostname: "127.0.0.1", port }, handle);
+  const close = () => { void server.shutdown().catch(() => { /* observed via server.finished */ }); };
+  if (signal.aborted) close();
+  else signal.addEventListener("abort", close, { once: true });
+  return server;
+}
+
 if (import.meta.main) {
   try {
     const service = await customerService((key) => Deno.env.get(key));
     if (service) {
       const stop = new AbortController();
-      const server = Deno.serve({
-        hostname: "127.0.0.1",
-        port: 8090,
-        signal: stop.signal,
-      }, service.handle);
+      const server = serveCustomerWebhook(service.handle, stop.signal);
       const shutdown = () => stop.abort();
       const signals: Deno.Signal[] = Deno.build.os === "windows"
         ? ["SIGINT", "SIGBREAK"]
