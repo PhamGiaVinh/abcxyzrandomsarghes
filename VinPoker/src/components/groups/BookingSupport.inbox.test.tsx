@@ -77,3 +77,26 @@ it('clears search on lost authorization and never substitutes zero for missing r
   fireEvent.click(screen.getByText('chatInbox.retry'));
   expect(await screen.findByRole('searchbox')).toHaveValue('');
 });
+
+it('suspends embedded queue polling after refusal until access is checked again',async()=>{
+  const onAccess=vi.fn();
+  vi.useFakeTimers();
+  const view=render(<BookingSupport actor={id(90)} onAccess={onAccess}/>,{wrapper:MemoryRouter});
+  try{
+    await act(async()=>{});
+    await act(async()=>{fireEvent.click(screen.getByText('Lotus'))});
+    expect(screen.getByText('Lan')).toBeVisible();
+    rpc.mockClear();
+    rpc.mockResolvedValueOnce({status:403,error:{code:'42501'}});
+    await act(()=>vi.advanceTimersByTimeAsync(15000));
+    expect(screen.getByRole('alert')).toHaveTextContent('bookingSupport.accessError');
+    expect(screen.queryByText('Lan')).toBeNull();
+    expect(screen.queryByText('Lotus')).toBeNull();
+    await act(()=>vi.advanceTimersByTimeAsync(45000));
+    expect(rpc).toHaveBeenCalledTimes(1);
+    rpc.mockResolvedValueOnce({data:[]});
+    await act(async()=>{fireEvent.click(screen.getByText('chatInbox.retry'))});
+    expect(onAccess).toHaveBeenLastCalledWith(false);
+    expect(rpc.mock.calls.map(([name])=>name)).toEqual(['booking_support_queue_v2','booking_support_clubs_v1']);
+  }finally{view.unmount();vi.useRealTimers()}
+});

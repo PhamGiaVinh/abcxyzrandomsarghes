@@ -147,6 +147,29 @@ it('drops write controls on reassignment without waiting for message history',as
   await act(async()=>{fireEvent(window,new Event('online'))});
   expect(screen.queryByRole('textbox')).toBeNull();
 });
+it.each(['different','none'] as const)('rediscovers support clubs after a denied queue read (%s)',async mode=>{
+  await prepareReply();
+  rpc.mockClear();
+  rpc.mockResolvedValueOnce({status:403,error:{code:'42501'}});
+  await pollQueue();
+  expect(screen.queryByText('Test guest')).toBeNull();
+  expect(screen.queryByDisplayValue('Draft A')).toBeNull();
+  const remaining=mode==='different'?[{id:other,name:'River',owner:false}]:[];
+  rpc.mockResolvedValueOnce({data:remaining});
+  await act(async()=>{fireEvent.click(screen.getByText('chatInbox.retry'))});
+  expect(rpc.mock.calls.map(([name])=>name)).toEqual(['booking_support_queue_v1','booking_support_clubs_v1']);
+  expect(screen.queryByText('Lotus')).toBeNull();
+  if(mode==='different'){
+    expect(screen.getByText('bookingSupport.chooseClub')).toBeVisible();
+    expect(screen.getByRole('button',{name:'River'})).toHaveAttribute('aria-pressed','false');
+    rpc.mockResolvedValueOnce({data:{club:other,owner:false,agents:[],items:[]}});
+    fireEvent.click(screen.getByText('River'));
+    await screen.findByText('bookingSupport.empty');
+    expect(rpc).toHaveBeenLastCalledWith('booking_support_queue_v1',{p_club:other});
+  }else expect(screen.queryByText('River')).toBeNull();
+  expect(rpc.mock.calls.some(([name])=>name==='booking_support_act_v1')).toBe(false);
+});
+
 it('clears drafts if access is denied between two successful reads',async()=>{
   await prepareReply();
   rpc.mockResolvedValueOnce({status:403,error:{code:'42501'}});
