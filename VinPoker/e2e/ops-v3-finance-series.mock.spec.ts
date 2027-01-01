@@ -110,6 +110,7 @@ async function expectResponsive(page: Page) {
 }
 
 test("Finance renders only the server summary and stays responsive", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vinpoker.lang", "vi"));
   const requests: string[] = [];
   await installMockOpsSession(page, requests);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -117,7 +118,7 @@ test("Finance renders only the server summary and stays responsive", async ({ pa
 
   await expect(page.getByRole("heading", { name: "Tài chính & Đối soát" })).toBeVisible();
   await expect(page.getByText("1.000.000 ₫")).toBeVisible();
-  await expect(page.getByText(/không hiển thị số 0 giả/u)).toBeVisible();
+  await expect(page.getByText("Tiền giữ hộ và tiền thưởng phải trả là các khoản nợ. Báo cáo chưa có số liệu cho hai khoản này.")).toBeVisible();
   await expect(page.locator('[data-ops-action="finance.refresh"]')).toBeVisible();
   await expectResponsive(page);
   expect([...new Set(requests.filter((request) => /^POST /u.test(request)))].sort()).toEqual([
@@ -128,7 +129,11 @@ test("Finance renders only the server summary and stays responsive", async ({ pa
   ].sort());
 });
 
-test("Finance refreshes the displayed tour revenue when Chromium comes back online", async ({ page, context }) => {
+for (const [language, initial, updated, offline] of [
+  ["vi", "90.000 đ", "120.000 đ", "Mất kết nối"],
+  ["en", "90,000 VND", "120,000 VND", "Offline"],
+] as const) test("Finance refreshes the displayed tour revenue when Chromium comes back online · " + language, async ({ page, context }) => {
+  await page.addInitScript(lang => localStorage.setItem("vinpoker.lang", lang), language);
   const requests: string[] = [];
   await installMockOpsSession(page, requests);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -147,19 +152,25 @@ test("Finance refreshes the displayed tour revenue when Chromium comes back onli
     }] } });
   });
   await page.goto(`/ops/finance?club=${clubId}`);
-  await expect(page.getByText("90.000 đ", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: language === "vi" ? "Tài chính & Đối soát" : "Finance & Reconciliation" })).toBeVisible();
+  await expect(page.getByText(initial, { exact: true })).toBeVisible();
   const readsBeforeReconnect = tourReads;
 
   await context.setOffline(true);
   await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+  const indicator = page.getByRole("region", { name: language === "vi" ? "Rake theo giải" : "Tournament rake" })
+    .getByText(offline, { exact: true });
+  await expect(indicator).toBeVisible();
   rake = 120_000;
   await context.setOffline(false);
-  await expect(page.getByText("120.000 đ", { exact: true })).toBeVisible();
-  await expect(page.getByText("90.000 đ", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(updated, { exact: true })).toBeVisible();
+  await expect(page.getByText(initial, { exact: true })).toHaveCount(0);
+  await expect(indicator).toHaveCount(0);
   expect(tourReads).toBe(readsBeforeReconnect + 1);
 });
 
 test("malformed Finance response blocks without client table fallback", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vinpoker.lang", "vi"));
   const requests: string[] = [];
   await installMockOpsSession(page, requests, true);
   await page.goto(`/ops/finance?club=${clubId}`);

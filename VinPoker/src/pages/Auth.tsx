@@ -1,5 +1,7 @@
 import { useState, type Dispatch, type HTMLInputTypeAttribute, type SetStateAction } from "react";
-import { useNavigate, Navigate, Link, useSearchParams } from "react-router-dom";
+import { FEATURES } from "@/lib/featureFlags";
+import { pushJobFromHash } from "@/lib/notificationFeed";
+import { useLocation, useNavigate, Navigate, Link, useSearchParams } from "react-router-dom";
 import { useTranslation, Trans } from "react-i18next";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
@@ -22,6 +24,7 @@ import { safeOpsDocumentTarget } from "@/ops/auth/opsSharedSessionNavigation";
 const Auth = () => {
   const { t } = useTranslation();
   const nav = useNavigate();
+  const {state} = useLocation();
   const [searchParams] = useSearchParams();
   const { user, loading } = useAuth();
   const [submitting, setSubmitting] = useState(false);
@@ -37,9 +40,15 @@ const Auth = () => {
 
   const opsReturnTarget = safeOpsDocumentTarget(searchParams.get("next"));
 
+  // Only restore a portal. The destination rechecks membership in the new session.
+  const chatTarget = state?.chatPortal === "player" ? "/inbox"
+    : state?.chatPortal === "staff" && FEATURES.staffApp && FEATURES.workChat ? "/staff/messages" : null;
+  const pushJob = FEATURES.pushNoticeResume && !opsReturnTarget ? pushJobFromHash(state?.pushHash) : undefined;
+
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
   if (user) {
-    return opsReturnTarget ? <DocumentRedirect to={opsReturnTarget} preserveCurrentLocation={false} /> : <Navigate to="/account" replace />;
+    if (pushJob) return <Navigate to={`/notifications#push=${pushJob}`} replace />;
+    return opsReturnTarget ? <DocumentRedirect to={opsReturnTarget} preserveCurrentLocation={false} /> : <Navigate to={chatTarget ?? "/account"} replace />;
   }
 
   const signIn = async () => {
@@ -59,7 +68,8 @@ const Auth = () => {
       window.location.assign(opsReturnTarget);
       return;
     }
-    nav("/");
+    // Wait for the session provider before restoring a private destination.
+    if (!pushJob && !chatTarget) nav("/");
   };
 
   const signUp = async () => {

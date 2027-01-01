@@ -4,7 +4,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { startLiveReportRefresh } from '@/lib/liveReportRefresh';
 import { observeTrackerContextRead } from '@/lib/tournament/observeTrackerContextRead';
 import { type PayrollStatusKey, type AgingBucketKey, PAYROLL_STATUS_META } from '@/lib/clubFinance';
-import { parseFinanceCore, financeRecord, financeNumber, financeRows, financeText, financeSessionReadEpoch, assertFinanceCalendarRange, assertFinanceCalendarScope } from '@/lib/financeSummaryRead';
+import { financeReadErrorKey, parseFinanceCore, financeRecord, financeNumber, financeRows, financeText, financeSessionReadEpoch, assertFinanceCalendarRange, assertFinanceCalendarScope } from '@/lib/financeSummaryRead';
 import {parseFinanceStaffLive,parseFinanceDealerLive,parseFinanceDealerFtLive,type FinanceDealerFtLive,type FinanceDealerLive,type FinanceStaffLive} from '@/lib/financeSummaryRead';
 
 export interface ClubFinanceSummary {
@@ -13,7 +13,7 @@ export interface ClubFinanceSummary {
     rake:number; rakeActual:number; rakeExpected:number; rakeVariance:number;
     rakeOnline:number; rakeOffline:number; rakeReentry:number; serviceFee:number; total:number; fnb:number;
   };
-  cost: {payrollNet:number; payrollGross:number; adjustments:number; fnbCogs:number; compCogs:number};
+  cost: {payrollNet:number; payrollGross:number; adjustments:number; fnbCogs:number; compCogs:number; clubExpenses?:number};
   net:number; statusTotals:Record<PayrollStatusKey,number>; unpaidTotal:number; reconciledTotal:number;
   staffLive?:FinanceStaffLive;
   dealerLive?:FinanceDealerLive;
@@ -43,7 +43,7 @@ function parseSummary(value:unknown,query:FinanceQuery) {
       stakingArchive:r.stakingArchive??0,payoutFees:r.payoutFees,rake:r.rake,rakeActual:r.rakeActual??r.rake,
       rakeExpected:r.rakeExpected??r.rake,rakeVariance:r.rakeVariance??0,rakeOnline:r.rakeOnline??0,
       rakeOffline:r.rakeOffline??0,rakeReentry:r.rakeReentry??0,serviceFee:r.serviceFee??0,total:r.total,fnb:r.fnb??0},
-    cost:{payrollNet:c.payrollNet,payrollGross:c.payrollGross,adjustments:c.adjustments,fnbCogs:c.fnbCogs??0,compCogs:c.compCogs??0},
+    cost:{payrollNet:c.payrollNet,payrollGross:c.payrollGross,adjustments:c.adjustments,fnbCogs:c.fnbCogs??0,compCogs:c.compCogs??0,clubExpenses:c.clubExpenses},
     net,statusTotals,aging,unpaidTotal:financeNumber(data.unpaidTotal,'unpaidTotal'),reconciledTotal:financeNumber(data.reconciledTotal,'reconciledTotal'),
     fnbAvailable:Object.prototype.hasOwnProperty.call(r,'fnb')&&Object.prototype.hasOwnProperty.call(c,'fnbCogs')&&Object.prototype.hasOwnProperty.call(c,'compCogs'),
     ...(Object.prototype.hasOwnProperty.call(data,'staffLive')?{staffLive:parseFinanceStaffLive(data.staffLive)}:{}),
@@ -59,13 +59,26 @@ function parseSummary(value:unknown,query:FinanceQuery) {
     perClub:financeRows(data.perClub,'perClub').map(row=>({clubId:financeText(row.clubId,'perClub.clubId'),name:financeText(row.name,'perClub.name'),
       revenue:financeNumber(row.revenue,'perClub.revenue'),cost:financeNumber(row.cost,'perClub.cost'),net:financeNumber(row.net,'perClub.net')})),
   };
+  // The roster includes authorized clubs with zero activity. A period need
+  // not have a perClub row, but it must belong to this exact selection.
+  const allowed = new Set(clubs.map(c => c.id));
+  const outside = (row: {clubId:string}) => !allowed.has(row.clubId) ||
+    (query.clubFilter !== 'all' && row.clubId !== query.clubFilter);
+  if (allowed.size !== clubs.length ||
+      summary.perClub.some(outside) || summary.perPeriod.some(outside) ||
+      new Set(summary.perClub.map(row => row.clubId)).size !== summary.perClub.length ||
+      new Set(summary.perPeriod.map(row => row.id)).size !== summary.perPeriod.length) {
+    throw new Error('FINANCE_SUMMARY_INVALID: report rows');
+  }
   return {clubs,summary};
 }
 
 /** RPC-only, read-only. A failed canonical read is not a client-calculated balance. */
 export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
+  updatedAt?: number;
   loading: boolean;
   error: string | null;
+  errorKey?: string;
   clubs: {id: string; name: string}[];
   summary: ClubFinanceSummary | null;
   reload: () => Promise<void>;
@@ -75,37 +88,50 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
   const scope=JSON.stringify([from,to,clubFilter,user?.id,isAdmin,financeSessionReadEpoch(session),authLoading]);
   const context=useMemo(()=>({scope}),[scope]);
   const active=useRef<typeof context|null>(null); const generation=useRef(0);
-  const [state,setState]=useState<{context:typeof context|null; loading:boolean; error:string|null; clubs:{id:string;name:string}[]; summary:ClubFinanceSummary|null}>
+  const [state,setState]=useState<{updatedAt?:number;context:typeof context|null; loading:boolean; error:string|null; errorKey?:string; clubs:{id:string;name:string}[]; summary:ClubFinanceSummary|null}>
     ({context:null,loading:true,error:null,clubs:[],summary:null});
   const load=useCallback(async()=>{
-    if(active.current!==context) return;
+    if(active.current!==context || !navigator.onLine || document.hidden) return;
     const request=++generation.current;
     const current=()=>active.current===context&&generation.current===request;
     setState(previous=>previous.context===context&&!previous.error
       ? {...previous,loading:true,error:null}
       : {context,loading:true,error:null,clubs:[],summary:null});
     if(authLoading) return;
-    if(!user?.id || !session?.access_token) {setState({context,loading:false,error:'AUTH_REQUIRED',clubs:[],summary:null});return;}
+    if(!user?.id || !session?.access_token) {setState({context,loading:false,error:'AUTH_REQUIRED',errorKey:'financeRead.authRequired',clubs:[],summary:null});return;}
     try {
       assertFinanceCalendarRange(from,to);
       const {data,error}=await observeTrackerContextRead(supabase.rpc('get_club_finance_summary_v2' as never,{
         p_from_date:from,p_to_date:to,p_club_id:clubFilter==='all'?null:clubFilter,
       } as never));
-      if(error && ['PGRST202','42883'].includes(error.code)) throw new Error('Chưa có contract báo cáo UTC+7. Cần cập nhật backend trước khi tải báo cáo.');
+      if(error && ['PGRST202','42883'].includes(error.code)) throw Object.assign(new Error('Chưa có contract báo cáo UTC+7. Cần cập nhật backend trước khi tải báo cáo.'),{code:error.code});
       if(error) throw error;
       const parsed=parseSummary(data,{from,to,clubFilter});
-      if(current()) setState({context,loading:false,error:null,...parsed});
+      if(current()) setState({context,loading:false,error:null,updatedAt:Date.now(),...parsed});
     } catch(error) {
       const message=error instanceof Error?error.message:
         error&&typeof error==='object'&&'message' in error&&typeof error.message==='string'?error.message:'Lỗi tải dữ liệu tài chính';
-      if(current()) setState({context,loading:false,error:message,clubs:[],summary:null});
+      if(current()) setState({context,loading:false,error:message,errorKey:financeReadErrorKey(error),clubs:[],summary:null});
     }
   },[context,authLoading,user?.id,session?.access_token,from,to,clubFilter]);
   useEffect(()=>{
     active.current=context;
+    const pause=()=>{
+      generation.current++;
+      setState(previous=>previous.context===context && previous.summary
+        ? {...previous,loading:true} : previous);
+    };
+    const visibility=()=>{if(document.hidden)pause()};
+    window.addEventListener('offline',pause);
+    document.addEventListener('visibilitychange',visibility);
     const stop=startLiveReportRefresh(load);
-    return()=>{stop();if(active.current===context) active.current=null;};
+    return()=>{
+      stop();
+      window.removeEventListener('offline',pause);
+      document.removeEventListener('visibilitychange',visibility);
+      if(active.current===context) active.current=null;
+    };
   },[context,load]);
-  const visible=state.context===context?state:{loading:true,error:null,clubs:[],summary:null};
-  return {loading:visible.loading,error:visible.error,clubs:visible.clubs,summary:visible.summary,reload:load};
+  const visible=state.context===context?state:{updatedAt:undefined,errorKey:undefined,loading:true,error:null,clubs:[],summary:null};
+  return {updatedAt:visible.updatedAt,loading:visible.loading,error:visible.error,errorKey:visible.errorKey,clubs:visible.clubs,summary:visible.summary,reload:load};
 }

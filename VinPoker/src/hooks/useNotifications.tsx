@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef, useId } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { playSuccessSound, playErrorSound, playWarningSound, playInfoSound, playAlertSound } from "@/lib/notifySound";
+import { bulletinTypes, type NotificationFeed } from "@/lib/notificationFeed";
 import i18n from "@/i18n";
 import { waitForManualPlayerResponse } from "@/lib/floorManualPlayerIntent";
 
@@ -130,7 +131,7 @@ export function routeForNotification(n: Pick<NotificationRow, "type" | "data">) 
   return ROUTE_FOR[n.type]?.(n.data) ?? "/";
 }
 
-export function useNotifications(limit = 20, onNewNotification?: (notification: NotificationRow) => void) {
+export function useNotifications(limit = 20, onNewNotification?: (notification: NotificationRow) => void, feed: NotificationFeed = "all", pushJob?: string) {
   const instanceId = useId();
   const subscriptionGeneration = useRef(0);
   const { user } = useAuth();
@@ -138,6 +139,9 @@ export function useNotifications(limit = 20, onNewNotification?: (notification: 
   const scopeRef = useRef({ userId });
   if (scopeRef.current.userId !== userId) scopeRef.current = { userId };
   const actorScope = scopeRef.current;
+  const viewRef = useRef({ actorScope, feed, pushJob });
+  if (viewRef.current.actorScope !== actorScope || viewRef.current.feed !== feed || viewRef.current.pushJob !== pushJob) viewRef.current = { actorScope, feed, pushJob };
+  const view = viewRef.current;
   const announced = useRef({ scope: actorScope, ids: new Set<string>() });
   if (announced.current.scope !== actorScope) announced.current = { scope: actorScope, ids: new Set<string>() };
   const lifetime = useRef({ mounted: false, generation: 0 });
@@ -146,8 +150,8 @@ export function useNotifications(limit = 20, onNewNotification?: (notification: 
   [actorScope]);
   const readGeneration = useRef(0);
   const activeRead = useRef<AbortController | null>(null);
-  const [snapshotScope, setSnapshotScope] = useState<typeof actorScope | null>(null);
-  const [failure, setFailure] = useState<{ scope: typeof actorScope; message: string } | null>(null);
+  const [snapshotScope, setSnapshotScope] = useState<typeof view | null>(null);
+  const [failure, setFailure] = useState<{ scope: typeof view; message: string } | null>(null);
   const [items, setItems] = useState<NotificationRow[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -163,8 +167,8 @@ export function useNotifications(limit = 20, onNewNotification?: (notification: 
   }, []);
 
   const fetchAll = useCallback(async () => {
-    // A response belongs to both its actor and its request generation.
-    if (!isCurrentScope()) return;
+    // Older reads and pending clicks must not replace another account or tab.
+    if (!isCurrentScope() || viewRef.current !== view) return;
     const capturedLifetime = lifetime.current.generation;
     const generation = ++readGeneration.current;
     activeRead.current?.abort();
@@ -182,12 +186,43 @@ export function useNotifications(limit = 20, onNewNotification?: (notification: 
     const controller = new AbortController();
     activeRead.current = controller;
     try {
+    // A push is a single receipt, not a filter on the latest 100 notifications.
+    if (view.pushJob) {
+      setSnapshotScope(null);
+      const client = supabase as unknown as {
+        rpc(name: "push_notice_id_v1", args: {p_job: string}): {
+          abortSignal(signal: AbortSignal): PromiseLike<{data: unknown; error: unknown}>;
+        };
+      };
+      const resolved = await waitForManualPlayerResponse(Promise.resolve(
+        client.rpc("push_notice_id_v1", {p_job:view.pushJob}).abortSignal(controller.signal)
+      ), 10000);
+      if (!isCurrentScope(capturedLifetime) || viewRef.current !== view || generation !== readGeneration.current) return;
+      if (resolved.error) throw resolved.error;
+      const id = resolved.data;
+      let item: NotificationRow | undefined;
+      if (id !== null) {
+        if (typeof id !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) throw new Error("INVALID_NOTICE_ID");
+        const result = await waitForManualPlayerResponse(Promise.resolve(
+          supabase.from("notifications").select("*").eq("user_id", userId).eq("id",id).limit(1).abortSignal(controller.signal)
+        ),10000);
+        if (!isCurrentScope(capturedLifetime) || viewRef.current !== view || generation !== readGeneration.current) return;
+        if (result.error) throw result.error;
+        item = result.data?.[0] as NotificationRow | undefined;
+        if (item && (item.id !== id || item.user_id !== userId)) throw new Error("NOTICE_SCOPE_CHANGED");
+      }
+      setItems(item ? [item] : []);
+      setUnreadCount(item && !item.is_read ? 1 : 0);
+      setSnapshotScope(view);
+      return;
+    }
+    const rows = supabase.from("notifications").select("*").eq("user_id", userId);
+    if (feed === "bulletins") rows.in("type", bulletinTypes);
+    if (feed === "chat") rows.eq("type", "chat_message");
+    if (feed === "unread") rows.eq("is_read", false);
     const [list, count] = await waitForManualPlayerResponse(Promise.all([
-      supabase
-        .from("notifications")
-        .select("*")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false })
+      rows.order("created_at", { ascending: false })
+        .order("id", { ascending: false })
         .limit(limit)
         .abortSignal(controller.signal),
       supabase
@@ -205,10 +240,10 @@ export function useNotifications(limit = 20, onNewNotification?: (notification: 
     }
     setItems(list.data as NotificationRow[]);
     setUnreadCount(count.count);
-    setSnapshotScope(actorScope);
+    setSnapshotScope(view);
     } catch (reason) {
       if (isCurrentScope(capturedLifetime) && generation === readGeneration.current) {
-        setFailure({ scope: actorScope, message: reason instanceof Error && reason.message === "MANUAL_PLAYER_OUTCOME_UNKNOWN"
+        setFailure({ scope: view, message: reason instanceof Error && reason.message === "MANUAL_PLAYER_OUTCOME_UNKNOWN"
           ? "Không tải được thông báo trong 10 giây. Hãy thử lại."
           : reason instanceof Error ? reason.message : String((reason as { message?: string })?.message ?? "Không tải được thông báo") });
       }
@@ -217,9 +252,12 @@ export function useNotifications(limit = 20, onNewNotification?: (notification: 
       if (activeRead.current === controller) activeRead.current = null;
       if (isCurrentScope(capturedLifetime) && generation === readGeneration.current) setLoading(false);
     }
-  }, [userId, limit, actorScope, isCurrentScope]);
+  }, [userId, limit, view, feed, isCurrentScope]);
 
+  // Keep one subscription per account when switching views.
+  const refreshCurrent = useRef(fetchAll);
   useEffect(() => {
+    refreshCurrent.current = fetchAll;
     fetchAll();
     return () => { activeRead.current?.abort(); };
   }, [fetchAll]);
@@ -236,7 +274,7 @@ export function useNotifications(limit = 20, onNewNotification?: (notification: 
           if (!active || !isCurrentScope() || payload.new?.user_id !== userId) return;
           const notificationId = payload.new?.id;
           if (typeof notificationId !== "string") return;
-          if (announced.current.ids.has(notificationId)) { void fetchAll(); return; }
+          if (announced.current.ids.has(notificationId)) { void refreshCurrent.current(); return; }
           announced.current.ids.add(notificationId);
           if (announced.current.ids.size > 512) {
             const oldest = announced.current.ids.values().next().value;
@@ -245,28 +283,28 @@ export function useNotifications(limit = 20, onNewNotification?: (notification: 
           onNewNotification?.(payload.new as NotificationRow);
           const newType = payload.new?.type as string;
           (SOUND_FOR[newType] ?? playAlertSound)();
-          fetchAll();
+          refreshCurrent.current();
         },
       )
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
-        () => { if (active) void fetchAll(); },
+        () => { if (active) void refreshCurrent.current(); },
       )
       .on(
         "postgres_changes",
         { event: "DELETE", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
-        () => { if (active) void fetchAll(); },
+        () => { if (active) void refreshCurrent.current(); },
       )
       .subscribe();
     return () => {
       active = false;
       supabase.removeChannel(ch);
     };
-  }, [userId, fetchAll, onNewNotification, isCurrentScope, instanceId]);
+  }, [userId, onNewNotification, isCurrentScope, instanceId]);
 
   const markRead = useCallback(async (id: string) => {
-    if (!userId || !isCurrentScope()) return false;
+    if (!userId || !isCurrentScope() || viewRef.current !== view) return false;
     const capturedLifetime = lifetime.current.generation;
     try {
       const result = await waitForManualPlayerResponse(Promise.resolve(
@@ -274,18 +312,18 @@ export function useNotifications(limit = 20, onNewNotification?: (notification: 
       ), 10000);
       if (!isCurrentScope(capturedLifetime)) return false;
       if (result.error) throw result.error;
-      await fetchAll();
-      return isCurrentScope(capturedLifetime);
+      await refreshCurrent.current();
+      return isCurrentScope(capturedLifetime) && viewRef.current === view;
     } catch (reason) {
-      if (isCurrentScope(capturedLifetime)) setFailure({ scope: actorScope, message: reason instanceof Error && reason.message === "MANUAL_PLAYER_OUTCOME_UNKNOWN"
+      if (isCurrentScope(capturedLifetime)) setFailure({ scope: view, message: reason instanceof Error && reason.message === "MANUAL_PLAYER_OUTCOME_UNKNOWN"
         ? "Chưa xác minh được thao tác đã đọc trong 10 giây. Hãy tải lại danh sách để đối chiếu."
         : reason instanceof Error ? reason.message : String((reason as { message?: string })?.message ?? "Không đánh dấu được thông báo") });
       return false;
     }
-  }, [userId, fetchAll, isCurrentScope, actorScope]);
+  }, [userId, view, isCurrentScope]);
 
   const markAllRead = useCallback(async () => {
-    if (!userId || !isCurrentScope()) return false;
+    if (!userId || !isCurrentScope() || viewRef.current !== view) return false;
     const capturedLifetime = lifetime.current.generation;
     try {
     const result = await waitForManualPlayerResponse(Promise.resolve(supabase
@@ -295,19 +333,19 @@ export function useNotifications(limit = 20, onNewNotification?: (notification: 
       .eq("is_read", false)), 10000);
     if (!isCurrentScope(capturedLifetime)) return false;
     if (result.error) throw result.error;
-    await fetchAll();
-    return isCurrentScope(capturedLifetime);
+    await refreshCurrent.current();
+    return isCurrentScope(capturedLifetime) && viewRef.current === view;
     } catch (reason) {
-      if (isCurrentScope(capturedLifetime)) setFailure({ scope: actorScope, message: reason instanceof Error && reason.message === "MANUAL_PLAYER_OUTCOME_UNKNOWN"
+      if (isCurrentScope(capturedLifetime)) setFailure({ scope: view, message: reason instanceof Error && reason.message === "MANUAL_PLAYER_OUTCOME_UNKNOWN"
         ? "Chưa xác minh được thao tác đã đọc trong 10 giây. Hãy tải lại danh sách để đối chiếu."
         : reason instanceof Error ? reason.message : String((reason as { message?: string })?.message ?? "Không đánh dấu được thông báo") });
       return false;
     }
-  }, [userId, fetchAll, isCurrentScope, actorScope]);
+  }, [userId, view, isCurrentScope]);
 
-  const sameScope = snapshotScope === actorScope;
-  const error = failure?.scope === actorScope ? failure.message : null;
-  return { items: sameScope ? items : [], unreadCount: sameScope ? unreadCount : 0, loading: loading || (Boolean(userId) && !sameScope && !error), error, markRead, markAllRead, refresh: fetchAll };
+  const sameScope = snapshotScope === view;
+  const error = failure?.scope === view ? failure.message : null;
+  return { items: sameScope ? items : [], unreadCount: snapshotScope?.actorScope === actorScope ? unreadCount : 0, loading: loading || (Boolean(userId) && !sameScope && !error), error, markRead, markAllRead, refresh: fetchAll };
 }
 
 export function timeAgo(iso: string) {

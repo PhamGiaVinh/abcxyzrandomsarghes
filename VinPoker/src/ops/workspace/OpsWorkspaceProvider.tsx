@@ -10,7 +10,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import type { OpsSuperAdminClub } from "@/ops/auth/opsCapabilityContract";
-import type { OpsModuleDefinition } from "@/ops/registry/opsModuleRegistry";
+import { OPS_FNB_DESTINATIONS, type OpsModuleDefinition } from "@/ops/registry/opsModuleRegistry";
 
 type OpsWorkspaceContextValue = {
   selectedClubId: string | null;
@@ -54,7 +54,8 @@ export function OpsWorkspaceProvider({ children }: { children: ReactNode }) {
       await queryClient.cancelQueries({ queryKey: ["ops", previousClubId] });
       queryClient.removeQueries({ queryKey: ["ops", previousClubId] });
     }
-    const route = module.id === "fnb" && location.pathname === "/ops/fnb/kitchen" ? location.pathname : module.route;
+    const route = module.id === "fnb" && OPS_FNB_DESTINATIONS[location.pathname]
+      ? location.pathname : module.route;
     navigate(`${route}?club=${encodeURIComponent(clubId)}`);
   }, [location.pathname, location.search, navigate, queryClient]);
 

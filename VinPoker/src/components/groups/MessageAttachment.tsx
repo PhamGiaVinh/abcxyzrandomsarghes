@@ -1,10 +1,15 @@
-import { useState } from "react";
+import { useState, type RefCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Download, FileText, FileImage, FileArchive, File as FileIcon } from "lucide-react";
 
-interface Props {
+export type ImageReadTarget = {
+  imageRef?: RefCallback<HTMLImageElement>;
+  bookingIncoming?: string;
+};
+
+interface Props extends ImageReadTarget {
   url: string;
   type: string | null;
   name?: string | null;
@@ -27,7 +32,15 @@ const iconFor = (name?: string | null) => {
   return FileIcon;
 };
 
-export const MessageAttachment = ({ url, type, name, size, onLoadError }: Props) => {
+// A signed URL may renew while the dialog stays open. Reset only the thumbnail.
+function Thumbnail({url, name, imageRef, bookingIncoming, onLoadError}: Props) {
+  const [ready,setReady]=useState(false);
+  return <img data-chat-loaded={ready?true:undefined} ref={ready ? imageRef : undefined} data-booking-incoming={ready ? bookingIncoming : undefined}
+    src={url} alt={name ?? ""} onLoad={()=>setReady(true)}
+    onError={()=>{setReady(false);onLoadError?.()}} loading="lazy" className="block size-full object-contain"/>;
+}
+
+export const MessageAttachment = ({ url, type, name, size, onLoadError, imageRef, bookingIncoming }: Props) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
 
@@ -37,13 +50,15 @@ export const MessageAttachment = ({ url, type, name, size, onLoadError }: Props)
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="block max-w-[260px] rounded-lg overflow-hidden border border-border/40 bg-muted/40"
+          className="block size-full rounded-lg overflow-hidden border border-border/40 bg-muted/40"
         >
-          <img src={url} alt={name ?? "image"} onError={onLoadError} className="block w-full max-h-[280px] object-cover" loading="lazy" />
+          <Thumbnail key={url} url={url} type={type} name={name || t("directChat.noMsgImg")}
+            imageRef={imageRef} bookingIncoming={bookingIncoming} onLoadError={onLoadError}/>
         </button>
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent className="max-w-3xl p-2">
-            <img src={url} alt={name ?? "image"} onError={onLoadError} className="w-full max-h-[80vh] object-contain rounded" />
+          <DialogContent className="max-w-3xl p-2" aria-describedby={undefined}>
+            <DialogTitle className="sr-only">{name || t("directChat.noMsgImg")}</DialogTitle>
+            <img src={url} alt={name || t("directChat.noMsgImg")} onError={onLoadError} className="w-full max-h-[80vh] object-contain rounded" />
             <div className="flex justify-end pt-2">
               <Button asChild size="sm" variant="secondary">
                 <a href={url} download={name ?? undefined} target="_blank" rel="noreferrer">

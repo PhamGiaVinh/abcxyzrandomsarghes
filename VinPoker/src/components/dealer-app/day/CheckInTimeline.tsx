@@ -1,3 +1,4 @@
+import { AttendanceTimes } from "../AttendanceTimes";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { computeCheckInState } from "@/lib/dealerApp/checkInWindow";
@@ -32,20 +33,21 @@ export function CheckInTimeline({ shift }: { shift: DealerShiftView }) {
         {steps.map((label, i) => (
           <div
             key={i}
-            className={cn("text-[9px] text-center leading-tight", i === activeIndex ? "text-primary font-bold" : "text-muted-foreground")}
+            className={cn("break-words text-[11px] text-center leading-tight", i === activeIndex ? "text-primary font-bold" : "text-muted-foreground")}
           >
             {label}
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className={cn("grid gap-2", shift.tableName ? "grid-cols-3" : "grid-cols-2")}>
         <Info label={t("dealer.checkin.earliest", "Check-in mở")} value={formatHm(s.windowOpensAt)} accent="primary" />
         <Info label={t("dealer.checkin.shiftStart", "Bắt đầu ca")} value={formatHm(shift.scheduledStartAt)} accent="warning" />
-        <Info label={t("dealer.checkin.table", "Bàn")} value={shift.tableName ?? "—"} accent="gold" />
+        {shift.tableName && <Info label={t("dealer.checkin.table", "Bàn")} value={shift.tableName} accent="gold" />}
       </div>
       <div className="mt-3 text-sm tabular-nums">
         <ScheduleArrival scheduledStartAt={shift.scheduledStartAt} checkedInAt={shift.checkedInAt} />
       </div>
+      <AttendanceTimes shift={shift} showCheckIn={false} />
       <ShiftActionButton shift={shift} className="mt-3" />
     </div>
   );
@@ -53,7 +55,7 @@ export function CheckInTimeline({ shift }: { shift: DealerShiftView }) {
 
 function Info({ label, value, accent }: { label: string; value: string; accent: Accent }) {
   return (
-    <div className="bg-background/40 border-t border-border rounded-lg p-2">
+    <div className="break-words bg-background/40 border-t border-border rounded-lg p-2">
       <div className="text-[10px] text-muted-foreground">{label}</div>
       <div
         className={cn("text-sm font-bold", accent === "warning" ? "text-warning" : accent === "primary" ? "text-primary" : "")}

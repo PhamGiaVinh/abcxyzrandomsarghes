@@ -138,7 +138,7 @@ function buildActionPlan(risks: RiskFlag[], scenario: ScenarioOutlookResult): Ac
     phase3.push({
       text: "Rà soát cấu trúc re-entry / late reg",
       label: "Observed Pattern",
-      detail: "Chuỗi đang phụ thuộc nhiều vào re-entry.",
+      detail: "Tỷ lệ mua lại cao trong nhóm có đủ dữ liệu. Kiểm tra phạm vi trước khi điều chỉnh.",
     });
   }
 

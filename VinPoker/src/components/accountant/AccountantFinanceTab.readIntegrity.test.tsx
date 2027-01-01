@@ -1,6 +1,8 @@
 import { cleanup,fireEvent,render,screen } from '@testing-library/react';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
-const fixture = vi.hoisted(() => ({ error: {} as unknown, read:vi.fn() }));
+const fixture = vi.hoisted(() => ({ error: {} as unknown, read:vi.fn(), cashRpc: vi.fn() }));
+// Keep the real cash panel imported, without constructing a network client for this suite.
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: fixture.cashRpc } }));
 vi.mock('@/hooks/accountant/useFinanceSummaryRpcOnly', () => ({
   useFinanceSummaryRpcOnly: (...args:unknown[]) => {fixture.read(...args);return { isLoading: false, isError: true, error: fixture.error, data: undefined };},
 }));
@@ -9,6 +11,10 @@ afterEach(()=>{cleanup();vi.useRealTimers();vi.clearAllMocks();});
 
 describe('accountant financial error presentation', () => {
   beforeEach(() => { fixture.error = {}; });
+  it('does not request PT receipts without a cash actor', () => {
+    render(<AccountantFinanceTab clubId="club-test" />);
+    expect(fixture.cashRpc).not.toHaveBeenCalled();
+  });
   it('does not claim a network failure proves missing club permission', () => {
     fixture.error = new TypeError('Failed to fetch');
     render(<AccountantFinanceTab clubId="club-test" />);

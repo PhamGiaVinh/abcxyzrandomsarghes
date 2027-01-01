@@ -1,92 +1,101 @@
+import { useForegroundAccess } from "@/hooks/useForegroundAccess";
+import { useTranslation } from "react-i18next";
+import { Duration, useAttendanceOnline } from "../attendance/AttendanceDetails";
 import { Banknote, Info, Landmark, Wallet } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useTranslation } from "react-i18next";
 import { useStaffLink } from "@/hooks/staff/useStaffLink";
 import { useStaffSalary } from "@/hooks/staff/useStaffSalary";
 import { StaffNotLinkedScreen } from "../StaffNotLinkedScreen";
 import type { StaffSalaryPaymentView } from "@/types/staffApp";
 
-function fmtVnd(n?: number | null): string {
-  return `${new Intl.NumberFormat("vi-VN").format(Math.round(n ?? 0))}đ`;
-}
-
-function hoursLabel(minutes?: number | null): string {
-  if (!minutes) return "0h";
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return m ? `${h}h ${m}p` : `${h}h`;
+function fmtVnd(n: number) {
+  return new Intl.NumberFormat("vi-VN").format(n) + "đ";
 }
 
 export function StaffSalaryScreen() {
-  const { staff, isStaff, loading } = useStaffLink();
-  const { salary, isLoading, isError, scopeError, refetch, isFetching } = useStaffSalary(staff);
+  const { t } = useTranslation();
+  const online = useAttendanceOnline();
+  const link = useStaffLink();
+  const live = link.source === "live";
+  const access = useForegroundAccess(live);
+  if (live && !access.visible) return null;
+  if (!online || (live && !access.online)) return (
+    <Card role="alert" className="p-4 space-y-2">
+      <h1 className="font-bold">{t("staffPay.title")}</h1>
+      <p className="text-sm text-muted-foreground">{t("dealer.salary.offline")}</p>
+    </Card>
+  );
+  return <StaffPayDetails key={access.epoch} link={link}/>;
+}
+
+function StaffPayDetails({link}: {link: ReturnType<typeof useStaffLink>}) {
+  const { t } = useTranslation();
+  const { staff, isStaff, loading } = link;
+  const { salary, isLoading, isError, isPaused, scopeError, refetch, isFetching } = useStaffSalary(staff);
 
   if (loading) return <SalarySkeleton />;
   if (!isStaff || !staff) return <StaffNotLinkedScreen />;
-  if (isError || scopeError) return <Card role="alert" className="p-4 space-y-2">
-    <h1 className="font-bold">Không xác minh được dữ liệu lương.</h1>
-    <p className="text-sm text-muted-foreground">{scopeError ?? 'Không thể kết luận số dư hoặc lịch sử chi trả. Vui lòng tải lại.'}</p>
-    {!scopeError && <button type="button" className="underline" disabled={isFetching} onClick={()=>{void refetch();}}>Thử lại</button>}
+  if (isError || scopeError || isPaused || (!isLoading && !salary)) return <Card role="alert" className="p-4 space-y-2">
+    <h1 className="font-bold">{t("staffPay.error")}</h1>
+    <p className="text-sm text-muted-foreground">{t(scopeError ? "staffPay.scope" : "staffPay.retry")}</p>
+    {!scopeError && <button type="button" className="min-h-11 underline" disabled={isFetching} onClick={()=>{void refetch();}}>{t("common.retry")}</button>}
   </Card>;
 
   const isPartTime = (salary?.employmentType ?? staff.employmentType) === "part_time";
   const payments = salary?.recentPayments ?? [];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 [overflow-wrap:anywhere]">
       <div>
-        <h1 className="text-xl font-display font-bold text-foreground">Lương của tôi</h1>
-        <p className="text-[13px] text-muted-foreground">Câu lạc bộ chi trả — bạn chỉ theo dõi.</p>
+        <h1 className="text-xl font-display font-bold text-foreground">{t("staffPay.title")}</h1>
+        <p className="text-sm text-muted-foreground">{staff.clubName}</p>
       </div>
 
       {isLoading || !salary ? (
         <Skeleton className="h-44 w-full rounded-2xl" />
       ) : isPartTime ? (
         <Card className="p-4 border-border bg-card space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[12px] text-muted-foreground">Số dư chờ nhận</span>
-            <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-400">
-              Tạm tính
+          <div className="flex flex-wrap gap-2 items-center justify-between">
+            <span className="text-[12px] text-muted-foreground">{t("staffPay.balance")}</span>
+            <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[11px] font-bold text-primary">
+              {t("staffPay.estimate")}
             </span>
           </div>
-          <div className="text-3xl font-display font-black text-primary">{fmtVnd(salary.balanceVnd)}</div>
+          <div className="text-[clamp(1.25rem,6.5vw,1.875rem)] font-display font-black tabular-nums text-primary">{fmtVnd(salary.balanceVnd)}</div>
           <div className="text-[12px] text-muted-foreground">
-            {hoursLabel(salary.accruedMinutes)} làm × {fmtVnd(salary.hourlyRateVnd)}/h
+            <Duration minutes={salary.accruedMinutes} /> · {t("staffPay.rate", { amount: fmtVnd(salary.hourlyRateVnd) })}
           </div>
           {salary.currentShiftOpen && (
             <div className="flex items-center gap-2 text-[12px] text-primary">
-              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-              Đang trong ca — số dư đang tăng
+              <span className="w-1.5 h-1.5 rounded-full bg-primary motion-safe:animate-pulse" />
+              {t("staffPay.open")}
             </div>
           )}
           <div className="flex items-start gap-2 border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-            Con số còn thay đổi cho tới khi câu lạc bộ chốt và chi trả.
+            {t("staffPay.disclaimer")}
           </div>
         </Card>
       ) : (
         <Card className="p-4 border-border bg-card space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[12px] text-muted-foreground">Lương tháng này</span>
-            <span className="text-[11px] text-muted-foreground">Trả theo tháng</span>
+          <div className="flex flex-wrap gap-2 items-center justify-between">
+            <span className="text-[12px] text-muted-foreground">{t("staffPay.monthly")}</span>
+            <span className="text-[11px] text-muted-foreground">{t("staffPay.cycle")}</span>
           </div>
-          <div className="text-3xl font-display font-black text-primary">{salary.monthlySalaryVnd == null
-            ? <span className="text-sm text-muted-foreground">Chưa cấu hình mức lương tháng.</span>
+          <div className="text-[clamp(1.25rem,6.5vw,1.875rem)] font-display font-black tabular-nums text-primary">{salary.monthlySalaryVnd == null
+            ? <span className="text-sm text-muted-foreground">{t("staffPay.unknown")}</span>
             : fmtVnd(salary.monthlySalaryVnd)}</div>
           <div className="flex items-start gap-2 border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-            Lương cố định theo tháng. Câu lạc bộ chốt và chi trả cuối kỳ.
+            {t("staffPay.monthlyHint")}
           </div>
         </Card>
       )}
 
       <div>
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-foreground">Đã nhận</h2>
-          <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/15 px-2.5 py-0.5 text-[11px] font-bold text-primary">
-            Đã chốt · không đổi
-          </span>
+        <div className="mb-2 flex flex-wrap gap-2 items-center justify-between">
+          <h2 className="text-sm font-bold text-foreground">{t("staffPay.received")}</h2>
         </div>
 
         {isLoading ? (
@@ -97,7 +106,7 @@ export function StaffSalaryScreen() {
           </div>
         ) : payments.length === 0 ? (
           <Card className="p-5 border-border text-center text-[13px] text-muted-foreground">
-            Chưa có lần chi trả nào.
+            {t("staffPay.empty")}
           </Card>
         ) : (
           <div className="space-y-2">
@@ -113,7 +122,7 @@ export function StaffSalaryScreen() {
 
 function PaymentRow({ payment }: { payment: StaffSalaryPaymentView }) {
   const { t, i18n } = useTranslation();
-  const method = payment.paymentMethod;
+  const method = payment.paymentMethod === "bank_transfer" ? "bank" : payment.paymentMethod;
   const Icon = method === "cash" ? Banknote : method === "bank" ? Landmark : Wallet;
   const label = t(method === "cash" ? "staffReceipt.cash" : method === "bank" ? "staffReceipt.bank" : "staffReceipt.other");
   const hours = Math.floor(payment.minutesPaid / 60);

@@ -51,3 +51,45 @@ describe('F&B queues never treat a failed read as a confirmed empty queue',()=>{
   });
  }
 });
+
+describe('Kitchen display languages', () => {
+  it.each([
+    ['vi', 'Bếp · Đơn đã thu', 'Thử tải lại đơn', 'Chưa có đơn nào', 'Ghế 3', 'Xong', 'Tất cả xong'],
+    ['en', 'Kitchen · Paid orders', 'Retry orders', 'No orders yet', 'Seat 3', 'Done', 'All done'],
+    ['zh-CN', '厨房 · 已付款订单', '重新加载订单', '暂无订单', '3 号座', '完成', '全部完成'],
+    ['ja', '厨房 · 支払済み', '注文を再読み込み', '注文はまだありません', '3番席', '完了', 'すべて完了'],
+    ['ko', '주방 · 결제 완료', '주문 다시 불러오기', '아직 주문이 없습니다', '3번 좌석', '완료', '모두 완료'],
+    ['th', 'ครัว · ชำระแล้ว', 'โหลดรายการอีกครั้ง', 'ยังไม่มีรายการ', 'ที่นั่ง 3', 'เสร็จ', 'เสร็จทั้งหมด'],
+  ])('%s keeps failed, empty and actionable orders distinct', async (lang, title, retry, empty, seat, done, all) => {
+    const {default: i18n} = await import('@/i18n');
+    const previous = i18n.language;
+    const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+    const view = () => <MemoryRouter><QueryClientProvider client={client}><FnbKitchenDisplay/></QueryClientProvider></MemoryRouter>;
+    h.rpc.mockClear();
+    h.error = true;
+    h.loading = false;
+    h.data = [{...staleOrder, guest_seat: 3}];
+    await i18n.changeLanguage(lang);
+    const page = render(view());
+    try {
+      expect(screen.getByRole('heading', {name: title})).toBeVisible();
+      expect(screen.getByRole('button', {name: retry})).toBeVisible();
+      expect(screen.queryByText(empty)).toBeNull();
+      expect(screen.queryByText('TEST item')).toBeNull();
+      h.error = false;
+      const orders = h.data;
+      h.data = [];
+      page.rerender(view());
+      expect(screen.getByText(empty)).toBeVisible();
+      h.data = orders;
+      page.rerender(view());
+      expect(screen.getByText('TEST TABLE · ' + seat)).toBeVisible();
+      expect(screen.getByRole('button', {name: done})).toBeVisible();
+      expect(screen.getByRole('button', {name: all})).toBeVisible();
+      expect(h.rpc).not.toHaveBeenCalled();
+    } finally {
+      page.unmount();
+      await i18n.changeLanguage(previous);
+    }
+  });
+});

@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   user: { id: "user-a" } as { id: string } | null,
   read: vi.fn(),
+  resolve: vi.fn(),
+  filters: vi.fn(),
   write: vi.fn(),
   signals: [] as AbortSignal[],
   subscriptions: new Map<string, boolean>(),
@@ -16,6 +18,7 @@ vi.mock("@/lib/notifySound", () => ({
   playInfoSound: vi.fn(), playAlertSound: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {
+  rpc: (name:string,args:unknown) => ({abortSignal: () => state.resolve(name,args)}),
   from: () => {
     let count = false;
     let mutation = false;
@@ -23,7 +26,8 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
     const query = {
       select: (_columns: string, options?: { head?: boolean }) => { count = Boolean(options?.head); return query; },
       update: () => { mutation = true; return query; },
-      eq: (column: string, value: string | boolean) => { if (column === "user_id") userId = String(value); return query; },
+      in: (column: string, values: string[]) => { state.filters(column, values, count); return query; },
+      eq: (column: string, value: string | boolean) => { if (column === "user_id") userId = String(value); else state.filters(column, value, count); return query; },
       order: () => query,
       limit: () => query,
       abortSignal: (signal: AbortSignal) => {state.signals.push(signal);return query;},
@@ -74,6 +78,8 @@ describe("notification read scope", () => {
   beforeEach(() => {
     state.user = { id: "user-a" };
     state.read.mockReset();
+    state.resolve.mockReset();
+    state.filters.mockReset();
     state.write.mockReset();
     state.write.mockResolvedValue({ error: null });
     state.listeners = [];
@@ -82,6 +88,76 @@ describe("notification read scope", () => {
     state.read.mockImplementation((userId: string, count: boolean) => count
       ? { count: 1, error: null }
       : { data: [{ id: `notification-${userId}`, user_id: userId, title: userId, is_read: false }], error: null });
+  });
+
+  it("resolves only the recipient's selected push without marking it read or fetching recent history", async () => {
+    const job = "10000000-0000-4000-8000-000000000001";
+    const id = "20000000-0000-4000-8000-000000000002";
+    state.resolve.mockResolvedValue({data:id,error:null});
+    state.read.mockImplementation((actor: string, count: boolean) => count
+      ? {count:101,error:null} : {data:[{id,user_id:actor,is_read:false}],error:null});
+    const hook = renderHook(() => useNotifications(1, undefined, "all", job));
+    await waitFor(() => expect(hook.result.current.items[0]?.id).toBe(id));
+    expect(state.resolve).toHaveBeenCalledWith("push_notice_id_v1",{p_job:job});
+    expect(state.filters).toHaveBeenCalledWith("id",id,false);
+    expect(state.write).not.toHaveBeenCalled();
+    state.resolve.mockResolvedValue({data:null,error:null});
+    await act(async () => {await hook.result.current.refresh();});
+    expect(hook.result.current.items).toEqual([]);
+    expect(state.read).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops a pending push on account change and never falls back to another user's feed", async () => {
+    const pending = deferred<{data:string;error:null}>();
+    state.resolve.mockReturnValueOnce(pending.promise).mockResolvedValue({data:null,error:null});
+    const hook=renderHook(() => useNotifications(1,undefined,"all","10000000-0000-4000-8000-000000000001"));
+    await waitFor(() => expect(state.resolve).toHaveBeenCalledTimes(1));
+    state.user={id:"user-b"};
+    hook.rerender();
+    await act(async () => {pending.resolve({data:"20000000-0000-4000-8000-000000000002",error:null});});
+    await waitFor(() => expect(hook.result.current.loading).toBe(false));
+    expect(hook.result.current.items).toEqual([]);
+    expect(state.read).not.toHaveBeenCalled();
+    expect(state.write).not.toHaveBeenCalled();
+  });
+
+  it("filters before the page limit, retains the global count and drops late feed results", async () => {
+    const pending = deferred<unknown>();
+    state.read.mockImplementationOnce(() => pending.promise);
+    const hook = renderHook((feed: "bulletins" | "chat" | "unread") => useNotifications(100, undefined, feed),
+      { initialProps: "bulletins" as "bulletins" | "chat" | "unread" });
+    expect(state.filters).toHaveBeenCalledWith("type", expect.arrayContaining(["system_announcement", "registration_confirmed", "schedule_updated", "tournament_created", "club_schedule_updated"]), false);
+    expect(state.filters.mock.calls[0][1]).not.toContain("chat_message");
+    hook.rerender("chat");
+    expect(state.filters).toHaveBeenCalledWith("type", "chat_message", false);
+    await waitFor(() => expect(hook.result.current.items).toHaveLength(1));
+    await act(async () => pending.resolve({data:[{id:"old-bulletin"}],error:null}));
+    expect(hook.result.current.items[0].id).toBe("notification-user-a");
+    hook.rerender("unread");
+    expect(hook.result.current.items).toEqual([]);
+    expect(state.filters).toHaveBeenCalledWith("is_read", false, false);
+    await waitFor(() => expect(hook.result.current.unreadCount).toBe(1));
+    expect(state.filters.mock.calls.filter(([, , count]) => count)).toEqual(Array(3).fill(["is_read",false,true]));
+    expect(state.write).not.toHaveBeenCalled();
+  });
+
+  it("keeps realtime on the active tab and cancels stale click navigation", async () => {
+    const write = deferred<{error:null}>();
+    state.write.mockImplementationOnce(() => write.promise);
+    const hook = renderHook((feed: "all" | "chat") => useNotifications(100, undefined, feed),
+      {initialProps:"all" as "all" | "chat"});
+    await waitFor(() => expect(hook.result.current.items).toHaveLength(1));
+    const opening = hook.result.current.markRead("notification-user-a");
+    hook.rerender("chat");
+    expect(hook.result.current.unreadCount).toBe(1);
+    expect(state.listeners.filter(x => x.event === "INSERT")).toHaveLength(1);
+    await act(async () => {
+      write.resolve({error:null});
+      expect(await opening).toBe(false);
+    });
+    state.filters.mockClear();
+    await act(async () => state.listeners.find(x => x.event === "UPDATE")!.callback({new:{}}));
+    expect(state.filters).toHaveBeenCalledWith("type", "chat_message", false);
   });
 
   it("rejects a late previous-account snapshot", async () => {

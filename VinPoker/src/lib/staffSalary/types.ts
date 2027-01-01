@@ -26,6 +26,7 @@ export interface SalaryRow {
 }
 
 export interface SalaryMonthView {
+  actions?: { approve: boolean; pay: boolean };
   clubId: string;
   year: number;
   month: number;
