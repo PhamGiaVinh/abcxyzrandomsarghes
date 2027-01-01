@@ -755,6 +755,14 @@ if (Deno.args[0] === "selector") {
     const actual = new URL(matches[0].url);
     console.log("STAFF_PATH " + group + " " + actual.pathname + actual.search + actual.hash);
   }
+  if (Deno.args.includes("--partial-effort")) {
+    const reached = buttons.filter(button => button.text === "Đã phục vụ · 14 tài khoản Telegram");
+    const expected = new URL(link);
+    expected.searchParams.set("supportGroup","served");
+    if (reached.length !== 1 || reached[0].url !== expected.href) throw Error("wrong served cohort");
+    const actual = new URL(reached[0].url);
+    console.log("SERVED_PATH " + actual.pathname + actual.search + actual.hash);
+  }
   console.log("FIXTURE_PATH " + link.pathname + link.search + link.hash);
   console.log(
     "PASS owner delivery once with 12 new, 10 closed, 2 waiting including carryover, 1 assigned",

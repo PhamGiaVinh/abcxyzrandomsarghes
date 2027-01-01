@@ -175,13 +175,14 @@ export function createOwnerRuntime(
       const support = job.supportAccepted;
       const supportFits = (n: number) => count(n) !== "—" && count(job.contacts) !== "—" &&
         n <= job.contacts && (count(job.answers) === "—" || job.answers === 0 || n > 0);
-      const servedLine = () => {
+      const reach = (() => {
         const label = "Tài khoản Telegram đã phục vụ · ";
-        const conflict = label + "Cần đối soát";
+        const conflict = { text: label + "Cần đối soát" };
         if (served == null) {
-          if (support == null) return label + "Chưa đủ dữ liệu";
+          if (support == null) return { text: label + "Chưa đủ dữ liệu" };
           if (!supportFits(support)) return conflict;
-          return "Telegram đã nhận phản hồi CSKH cho " + support + " tài khoản · Chưa gộp tra cứu riêng";
+          return { text: "Telegram đã nhận phản hồi CSKH cho " + support + " tài khoản · Chưa gộp tra cứu riêng",
+            button: support > 0 ? { group: "support", text: "CSKH · " + support + " tài khoản" } : undefined };
         }
         if (!lookupLines.length) return conflict;
         const { supportOnly, lookupOnly, both } = served;
@@ -190,9 +191,10 @@ export function createOwnerRuntime(
         if (!Number.isSafeInteger(total) || !supportFits(supportOnly + both) ||
           lookupOnly + both === 0 || lookupOnly + both > lookupCount ||
           (support != null && support !== supportOnly + both)) return conflict;
-        return "Telegram đã nhận phản hồi cho " + total + " tài khoản · Chỉ CSKH " + supportOnly +
-          " · Chỉ tra cứu " + lookupOnly + " · Cả hai " + both;
-      };
+        return { text: "Telegram đã nhận phản hồi cho " + total + " tài khoản · Chỉ CSKH " + supportOnly +
+          " · Chỉ tra cứu " + lookupOnly + " · Cả hai " + both,
+          button: { group: "served", text: "Đã phục vụ · " + total + " tài khoản Telegram" } };
+      })();
       const contribution = foodRevenueLine(job.foodRevenue, job.foodMargins);
       // A prior-day booking can belong to today's tournament. Never divide by today's orders.
       const cohort = job.tourCohort;
@@ -208,7 +210,7 @@ export function createOwnerRuntime(
       const heading = [
         "CSKH · " + clubLabel(job.name),
         job.day + " · Bản " + count(job.revision),
-        servedLine(),
+        reach.text,
       ];
       const contactDetails = [
         "Tài khoản có tin CSKH xếp hàng: " + count(job.contacts),
@@ -369,6 +371,8 @@ export function createOwnerRuntime(
         if (pending.length) caseRows.push(pending);
         if (outcomes.length) caseRows.push(outcomes);
       }
+      const reachRow = "button" in reach && reach.button ? [[{ text: reach.button.text,
+        url: link.replace("#support-day","&supportGroup=" + reach.button.group + "#support-day") }]] : [];
       let message = null;
       if (enabled() && current()) {
         try {
@@ -385,7 +389,7 @@ export function createOwnerRuntime(
               link_preview_options: { is_disabled: true },
               reply_markup: {
                 inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []),
-                  ...(receipts.length ? [receipts] : []), ...caseRows],
+                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow],
               },
             },
           );

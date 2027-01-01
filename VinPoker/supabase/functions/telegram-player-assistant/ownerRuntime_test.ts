@@ -1415,10 +1415,14 @@ Deno.test("lookup totals omit impossible account counts without losing the owner
 
 Deno.test("support acceptance counts distinct peers even without private lookup evidence", async () => {
   for (const supportAccepted of [2, 0, undefined, null, -1, 4, 1.5, "2"]) {
-    const { runtime, sends, enable } = fixture("ok", { contacts: 3, answers: 0, supportAccepted });
+    const { runtime, sends, buttons, enable } = fixture("ok", { contacts: 3, answers: 0, supportAccepted });
     enable();
     await runtime.dispatch();
     const shown = supportAccepted === 2 || supportAccepted === 0;
+    const action = JSON.stringify(buttons);
+    if (action.includes("CSKH · 2 tài khoản") !== (supportAccepted===2) ||
+        action.includes("&supportRevision=1&supportGroup=support#support-day") !== (supportAccepted===2) ||
+        action.includes("supportGroup=served")) throw Error("invalid support shortcut");
     if (!sends[0]?.includes("Tài khoản có tin CSKH xếp hàng: 3") ||
       sends[0].includes("Telegram đã nhận phản hồi CSKH cho") !== shown ||
       (shown && !sends[0].includes("phản hồi CSKH cho " + supportAccepted + " tài khoản")) ||
@@ -1430,11 +1434,15 @@ Deno.test("served Telegram peers union is distinct from linked accounts and queu
   const good = { supportOnly: 1, lookupOnly: 2, both: 1 };
   for (const telegramServed of [good, undefined, { ...good, both: -1 }, { ...good, both: 1.5 },
     { ...good, supportOnly: 3 }, { ...good, lookupOnly: 3 }, { ...good, lookupOnly: 0, both: 0 }]) {
-    const { runtime, sends, enable } = fixture("ok", {
+    const { runtime, sends, buttons, enable } = fixture("ok", {
       contacts: 3, privateLookups: { ticket: 1, food: 1, journey: 1, accounts: 2 }, telegramServed,
     });
     enable();
     await runtime.dispatch();
+    const action = JSON.stringify(buttons);
+    if (action.includes("Đã phục vụ · 4 tài khoản Telegram") !== (telegramServed===good) ||
+        action.includes("&supportRevision=1&supportGroup=served#support-day") !== (telegramServed===good) ||
+        action.includes("supportGroup=support")) throw Error("invalid served shortcut");
     const line = "Telegram đã nhận phản hồi cho 4 tài khoản · Chỉ CSKH 1 · Chỉ tra cứu 2 · Cả hai 1";
     if (!sends[0]?.includes("Tra cứu riêng đã ghi nhận · 2 tài khoản") ||
       sends[0].includes("Telegram đã nhận phản hồi cho") !== (telegramServed === good) ||

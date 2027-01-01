@@ -356,6 +356,7 @@ export async function httpFixture(
             renewMarketing:approvals?()=>sql(String.raw`\i tests/assistant/approval-marketing.pg17.sql`):null,
             changeAudience:approvals ? ()=>sql("UPDATE public.club_channel_integrations SET target_ref='TEST_B' WHERE club_id='92000000-0000-4000-8000-000000000001' AND channel='telegram' AND target_ref='TEST_A'") : null,
             destination, ...receipt, archivedOwner, supportDay, feeReceipts, staffLinks, staffRows,
+            servedPath:run.stdout.split(/\r?\n/).find(line=>line.startsWith("SERVED_PATH "))?.slice(12),
             retry: retry ? {queued,text:retryText,uncertainText,dispatch} : null,
             read: async (method, payload, denied) => {
               const replyCall = retry && ["assistant_case_messages","assistant_staff_send","assistant_case_action"].includes(method);

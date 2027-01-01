@@ -130,7 +130,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review"].includes(scenario) ? scenario : null;
+  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","support"].includes(scenario) ? scenario : null;
   const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
     : scoped) + (group ? "&supportGroup="+group : "");
@@ -384,6 +384,42 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         assert.deepEqual(artifactReads, []);
       }
       console.log("PASS no support read", mode);
+      return;
+    }
+    if(group==="served" || group==="support") {
+      const combined = group==="served";
+      const panel = page.locator('[data-morning="'+group+'"]');
+      await panel.waitFor();
+      const report = responses[0].data;
+      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
+      assert.equal(report.day,reportDay);
+      assert.equal(report.revision,revision);
+      if(combined) {
+        const ids=report.privateLookups;
+        const expected=[Array.from({length:11},(_,i)=>"721:"+(1490+i)),
+          [...ids.food,...ids.journey].sort(),["721:1489 · "+ids.ticket[0]]];
+        await panel.getByText("Telegram đã nhận phản hồi cho 14 tài khoản",{exact:true}).waitFor();
+        assert.equal(await panel.locator("details[open]").count(),3);
+        for (const [i,rows] of expected.entries()) {
+          assert.deepEqual(await panel.locator("details").nth(i).locator("li:visible").allTextContents(),rows);
+        }
+      } else {
+        assert.equal(report.telegramServed,undefined);
+        assert.deepEqual(await panel.locator("li:visible").allTextContents(),["422:1"]);
+      }
+      await page.waitForTimeout(600);
+      const top=await panel.boundingBox();
+      assert.ok(top && top.y>=65 && top.y+top.height<=825,JSON.stringify(top));
+      const labels=combined ? panel.locator("summary") : panel.locator("li");
+      for(const label of await labels.all()) {
+        assert.ok(await label.evaluate(el=>{
+          const b=el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2));
+        }),"source obscured");
+      }
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await page.screenshot({path:join(out,group+"-link-"+width+".png")});
+      console.log("PASS pinned peer sources after login",group,width);
       return;
     }
     if(group) {
@@ -1693,6 +1729,15 @@ async function checkRoute(directory, local) {
   );
   const browser = await chromium.launch({ headless: true });
   try {
+    if (local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="peers") {
+      assert.ok(local.servedPath && local.supportDay);
+      for (const width of [390,820,1440]) {
+        await run(browser,width,root,{...local,destination:local.servedPath},"owner","served");
+        await run(browser,width,root,{...local,day:local.supportDay,revision:1,
+          destination:path+"?club="+club+"&date="+local.supportDay+"&supportRevision=1&supportGroup=support#support-day"},"owner","support");
+      }
+      return;
+    }
     if (local?.staffLinks) {
       assert.deepEqual(Object.keys(local.staffLinks).sort(),["backlog","case-staff"]);
       assert.deepEqual(local.staffRows.map(row=>row.probe),Array.from({length:12},(_,i)=>489+i));

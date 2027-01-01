@@ -1657,6 +1657,25 @@ it("keeps seven-day cohorts separate from today's replies and rejects reused del
   await screen.findByText("Chưa xác minh được số liệu. Vui lòng thử lại.");
 });
 
+it.each(["served","support"] as const)("Telegram shortcut distinguishes %s receipt sources",async sourceGroup=>{
+  const lookup=crypto.randomUUID(),shared=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,
+    activity:{contacts:["882:1","882:2"],answers:["882:1","882:2"],offers:[],decisions:[],clarifications:[],unconfirmed:[]},
+    ...(sourceGroup==="support" ? {supportAccepted:["882:1","882:2"]} : {
+      privateLookups:{accounts:[lookup],ticket:[lookup],food:[shared],journey:[]},
+      telegramServed:{supportOnly:["882:1"],lookupOnly:[lookup],both:[{support:"882:2",lookup:shared}]},
+    }),
+  }});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup={sourceGroup}/>);
+  const target=await screen.findByText(sourceGroup==="served"?"Telegram đã nhận phản hồi cho 3 tài khoản":"Mã phản hồi đại diện");
+  expect(rpc.mock.calls).toEqual([["assistant_support_version",{p_club:"a",p_day:day,p_revision:1}]]);
+  const panel=target.closest("[data-morning]")!;
+  await waitFor(()=>expect(document.activeElement).toBe(sourceGroup==="served"?panel:target));
+  expect(panel.matches("details[open]") || panel.querySelectorAll("details[open]").length===3).toBe(true);
+  expect([...panel.querySelectorAll("li")].map(x=>x.textContent))
+    .toEqual(sourceGroup==="served"?["882:1",lookup,"882:2 · "+shared]:["882:1","882:2"]);
+});
+
 it.each(["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review"] as const)("Telegram shortcut opens only the pinned %s list", async sourceGroup=>{
   const dayReview=crypto.randomUUID();
   rpc.mockClear();

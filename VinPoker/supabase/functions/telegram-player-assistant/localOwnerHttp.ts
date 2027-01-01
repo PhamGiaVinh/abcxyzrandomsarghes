@@ -65,10 +65,15 @@ bot.api.config.use((_prev, method, payload) => {
     const receipts = [];
     if (review) receipts.push({ text:"Kiểm tra ghế · "+review[1], url:url.replace("#","&supportGroup=seat-review#") });
     if (orders) receipts.push({ text:"Đơn bot tạo · "+orders[1], url:url.replace("#","&supportGroup=orders#") });
+    const reach = text.match(/Telegram đã nhận phản hồi (CSKH )?cho ([1-9]\d*) tài khoản/);
+    const reachRow = reach ? [[{
+      text: reach[1] ? "CSKH · "+reach[2]+" tài khoản" : "Đã phục vụ · "+reach[2]+" tài khoản Telegram",
+      url: url.replace("#","&supportGroup="+(reach[1]?"support":"served")+"#"),
+    }]] : [];
     if (!text.endsWith(url) || !("reply_markup" in payload) ||
         JSON.stringify(payload.reply_markup) !== JSON.stringify({
           inline_keyboard: [[{ text: "Mở báo cáo CLB", url }], ...(actions.length ? [actions] : []),
-            ...(receipts.length ? [receipts] : []), ...aiRows],
+            ...(receipts.length ? [receipts] : []), ...aiRows, ...reachRow],
         })) throw Error("unmatched digest revision");
     const markup = payload.reply_markup as {inline_keyboard:{url:string}[][]};
     for (const button of markup.inline_keyboard.flat()) {
