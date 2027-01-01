@@ -4991,3 +4991,10 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Tạm dừng trả lời tự động, trả lời nhân viên, nhắc lịch và chiến dịch riêng. Khách tra cứu sáu ngôn ngữ khi đã thu 400.000 VND và khi thu đủ sau khoản 600.000 VND, tiếp tục xem bàn 8 ghế 4. Mở lại hai hàng đợi hỗ trợ khi chuyển sang ghế 6. Tin chờ đến đúng chat khác. Giữ một đơn món 40.000 VND, bếp chuyển sang kiểm tra lại. Hai bản báo cáo Owner khớp một tài khoản, 30 biên nhận vé và 4 biên nhận món kể cả sau thu hồi liên kết.
 - Không thay đổi migration, Edge, cờ hay phạm vi phát hành. Kế thừa kiểm thử vòng đời dịch vụ tại d603b74da. Chưa UAT và không suy ra kết quả production.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-33a5dd34f.sha256 gồm 4 log, SHA-256 15ED28DDF77FA6BEC44B0BBF534B58F28A11A7965C71B02B86ECB198E07BFFDB.
+
+## VP-AI-07 · 5fa36bfba · 01/01/2027 · Tỷ lệ ghế của nhóm qua bot
+
+- Bản tin Owner dùng trạng thái ghế tại kỳ báo cáo. Tính riêng tỷ lệ có ghế và chờ ghế trên lượt do bot tạo đã thu đủ. Giữ số đã hoàn, đã đóng/hủy, cần kiểm tra, lịch sử từng xếp ghế và nhóm toàn CLB riêng. Không tính khi không có mẫu hoặc bằng chứng không khớp. Nút seat-bot giữ revision của báo cáo.
+- seatshare07-red.log có 2 ca thiếu tỷ lệ. seatshare07-green.log và seatshare07-inline.log đều còn lỗi thiếu cảnh báo nhắc lịch khi bản tin dài. seatshare07-short.log đạt 88/88 Deno ownerRuntime_test.ts sau khi rút gọn phần lặp. Mẫu giả 61/82 lượt thu đủ, 54 có ghế, 7 chờ hoặc 7 đã đóng cho tỷ lệ chờ 11,5% hoặc 0%. Không lấy số thu đủ trừ số có ghế.
+- seatshare07-pg-20270101173636.log đạt node tests/assistant/run-local.mjs --booking-owner-http trên PostgreSQL 17, PostgREST 14 cục bộ và Deno. Nhóm qua bot 1/2 có ghế, 1/2 chờ. Toàn CLB 1/5 có ghế, 1/5 chờ. Đã kiểm tra hai lượt gửi cạnh tranh và biên nhận lưu sau khởi động lại. Telegram và danh tính mô phỏng. Chưa UAT, chưa phát hành. Không đổi SQL, cờ hoặc hành vi xếp ghế.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-5fa36bfba.sha256 gồm 5 log, SHA-256 2C60335B425616C58890FD2EFFB8382CAB133FEB690F7208F51D3F1F16D2BD3E.
