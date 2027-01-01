@@ -18,10 +18,11 @@ const days = JSON.parse(readFileSync(join(process.argv[2],windowPath))).map(({or
 test("Journey trace verifies language, source, replay and management revision", () => {
   const matrix=Papa.parse(readFileSync(new URL("./acceptance.csv",import.meta.url),"utf8"),
     {header:true,skipEmptyLines:true}).data;
-  const files=new Map(Object.keys(pins).filter(p=>/joined01-|recover05-|service04-|again0[45]-pg-|matched04-pg-|location05-final-pg-|compact05-pg-|pages05-pg-|four05-pg-|vote07-windows|reach06-|guard-reminder-|management-eafa2e89a/.test(p))
+  const files=new Map(Object.keys(pins).filter(p=>/joined01-|recover05-|service04-|again0[45]-pg-|matched04-pg-|location05-final-pg-|compact05-pg-|pages05-pg-|four05-pg-|choice06-pg-|vote07-windows|reach06-|guard-reminder-|management-eafa2e89a/.test(p))
     .map(p=>[p,readFileSync(join(process.argv[2],p),"utf8")]));
   const refs=traceJourneys(files,matrix,days);
-  assert.equal(refs.size,110);
+  assert.equal(refs.size,113);
+  for(const id of ["T433","T434","T435"]) assert.deepEqual(refs.get(id).map(r=>r.revision),["b92b928d9"]);
   for(const id of ["T237","T238"]) assert.deepEqual(refs.get(id).map(r=>r.revision),["58548572d","e1b5c8a63","a2e353007",...(id==="T237"?["3475d474b"]:[])]);
   for(const id of ["T279","T287"]) assert.equal(refs.get(id).at(-1).revision,"5584466d9");
   assert.equal(refs.get("T005").length,2);
@@ -43,6 +44,9 @@ test("Journey trace verifies language, source, replay and management revision", 
     ["service04","one account, 30 ticket","two accounts, 30 ticket"],
     ["again04-pg","33 ticket and 4 food","32 ticket and 4 food"],
     ["again05-pg","33 ticket and 7 food","33 ticket and 4 food"],
+    ["choice06-pg","cannot revive","revives"],
+    ["choice06-pg","suppressed peer excluded","suppressed peer counted"],
+    ["choice06-pg","no resend after restart","resent after restart"],
     ["four05-pg","one paid meal","two paid meals"],
     ["four05-pg","four order IDs","three order IDs"],
     ["four05-pg","two Cashier receipts","one Cashier receipt"],

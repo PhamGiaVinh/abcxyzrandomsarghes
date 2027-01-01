@@ -99,6 +99,12 @@ export function traceJourneys(files, matrix, days) {
     "same trip registration and binding, one paid meal after two lost replies, seat 4 to 6, kitchen current to review",
     "three original bot orders in both Owner deliveries, one later meal in expanded TEST window, four order IDs and two Cashier receipts",
     "protected trip revisions, lost response, correction and no replay after both restarts");
+  const choice=suite("choice06-pg-20270101212344.log","b92b928d9",
+    "Đồng ý nhận tin · PostgreSQL 17, PostgREST 14, Telegram mô phỏng");
+  choice(["T433","T434","T435"],
+    "withdrawal after claim, stale opt-in rejected, consent revision 3 cannot revive revision 1 after restart",
+    "suppressed peer excluded, one accepted account and one direct response in Owner day",
+    "opt-out, accepted, provider timeout, refusal, lost authorization response and no resend after restart");
   const management=suite("reach06-pg-20270101171350.log","eafa2e89a",
     "Hành trình 3 · PostgreSQL 17, RPC phát lại, Telegram mô phỏng");
   management(["T392","T398"],
