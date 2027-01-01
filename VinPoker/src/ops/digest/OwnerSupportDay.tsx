@@ -23,7 +23,7 @@ import Costs, { SnapshotCosts } from "./OwnerSupportDayCosts";
 import AnswerReview from "./OwnerSupportDayReview";
 import Inventory from "./OwnerSupportDayInventory";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { SupportGroup } from "@/lib/digestNavigation";
+import { digestScrollBlock, type SupportGroup } from "@/lib/digestNavigation";
 import { z } from "zod";
 
 const labels = {
@@ -387,7 +387,7 @@ function GuestReach({guests,combined}:{guests:z.infer<typeof guestSchema>;combin
     {groups.map(group=><li className="py-2 text-xs" key={group[0]}>{group.join(" · ")}</li>)}
   </ol>;
   return <details data-morning="guests" className="space-y-2 rounded-lg border border-white/10 p-3 text-sm">
-    <summary className="cursor-pointer py-2 font-semibold">Tài khoản VinPoker đã phục vụ · {guests.linked.length}</summary>
+    <summary className="scroll-mt-24 cursor-pointer py-2 font-semibold">Tài khoản VinPoker đã phục vụ · {guests.linked.length}</summary>
     <p>{combined?"CSKH và tra cứu riêng":"Chỉ CSKH, chưa gộp tra cứu riêng"}. Mỗi dòng gom các mã phản hồi của một tài khoản VinPoker, kể cả khi đổi Telegram.</p>
     {rows(guests.linked)}
     <h4 className="font-semibold">Telegram có lượt chưa ghép · {guests.unlinked.length}</h4>
@@ -915,7 +915,7 @@ function ClubBacklog({work}:{work:ClubWork}) {
     ["carried","Từ ngày trước"],["review","Cần kiểm tra riêng"]] as const;
   const button="min-h-11 rounded-lg border border-white/20 px-3 disabled:opacity-50 aria-pressed:border-emerald-300 aria-pressed:bg-emerald-300/15";
   return <details data-morning="club-open" className="space-y-2 text-sm">
-    <summary className="cursor-pointer py-2 text-xl font-semibold">Tồn toàn CLB lúc 06:00 · {work.all.length}</summary>
+    <summary className="scroll-mt-24 cursor-pointer py-2 text-xl font-semibold">Tồn toàn CLB lúc 06:00 · {work.all.length}</summary>
     <p>AI còn mở · {work.ai.length} · Nhân viên · {work.staff.length}</p>
     <div role="group" aria-label="Lọc tồn toàn CLB" className="flex flex-wrap gap-2">
       {tabs.map(([key,label])=><button key={key} type="button" className={button}
@@ -1047,7 +1047,7 @@ function Morning({club,report,onDenied,sourceGroup,work,guests}:{guests:ReturnTy
     const focus=target instanceof HTMLDetailsElement ? target.querySelector("summary") : target;
     focus?.focus({preventScroll:true});
     const anchor = key==="food-bot" || key==="food-staff" ? target.querySelector("h4") : focus;
-    (anchor ?? target).scrollIntoView?.({block:key==="model-costs" || key==="lookups" || key==="cases" || key==="ratings" || key==="campaign"?"start":"center",behavior:"instant"});
+    (anchor ?? target).scrollIntoView?.({block:digestScrollBlock(key),behavior:"instant"});
   }
   function metric(label:string,value:number|null|undefined,key:string,attention=false) {
     const number=value==null?"—":key==="case-verified" ? (cases?.length ? value+"/"+cases.length : "Không có yêu cầu") : value;

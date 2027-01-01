@@ -1,4 +1,4 @@
-import { digestLoginUrl, digestSourceGroup, digestSourceRevision } from "@/lib/digestNavigation";
+import { digestScrollBlock, digestLoginUrl, digestSourceGroup, digestSourceRevision } from "@/lib/digestNavigation";
 import OwnerSupportDay from "@/ops/digest/OwnerSupportDay";
 import OwnerApprovals from "@/ops/digest/OwnerSupportDayApprovals";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -141,7 +141,7 @@ function ScopedDigest({ auth, onRefresh, onDenied }: DigestProps & { onDenied: (
           supportGroup==="model-costs" || supportGroup==="lookups" || supportGroup==="ratings" || supportGroup==="campaign" ? `[data-morning="${supportGroup}"]` :
           supportGroup==="served" ? 'section[data-morning="served"]' :
             `details[open][data-morning="${supportGroup}"] > summary`);
-        target?.scrollIntoView({block:supportGroup==="model-costs" || supportGroup==="lookups" || supportGroup==="ratings" || supportGroup==="campaign" ? "start" : "center",behavior:"instant"});
+        target?.scrollIntoView({block:digestScrollBlock(supportGroup),behavior:"instant"});
       });
       return ()=>cancelAnimationFrame(frame);
     }

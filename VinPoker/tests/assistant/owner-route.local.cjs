@@ -663,6 +663,15 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       }
       assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1));
       assert.deepEqual(errors,[]);
+      await page.getByText("Đăng nhập thành công!",{exact:true}).waitFor({state:"hidden"});
+      const last=panel.locator("li").last();
+      await last.evaluate(row=>{row.parentElement.scrollTop=row.parentElement.scrollHeight;});
+      await page.waitForFunction(g=>{
+        const list=document.querySelector('details[open][data-morning="'+g+'"]');
+        const row=Array.from(list.querySelectorAll("li")).at(-1);
+        const box=row.getBoundingClientRect();
+        return box.bottom<innerHeight && row.contains(document.elementFromPoint(box.left+box.width/2,box.bottom-3));
+      },group);
       await panel.screenshot({path:join(out,group+"-"+width+".png")});
       console.log("PASS morning link after sign-in",group,width);
       return;

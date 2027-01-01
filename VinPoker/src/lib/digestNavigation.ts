@@ -2,6 +2,11 @@ const digestPath = "/club/admin/daily-digest";
 
 const supportGroups = ["guests","club-open","backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","model-costs","lookups","support","work","food-bot","food-staff","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries","ratings","campaign"] as const;
 export type SupportGroup = typeof supportGroups[number];
+// Both the initial jump and the post-load adjustment need the same alignment.
+export function digestScrollBlock(group:string) {
+  return ["guests","club-open","model-costs","lookups","cases","ratings","campaign"].includes(group)
+    ? "start" : "center";
+}
 export function digestSourceGroup(search: URLSearchParams): SupportGroup | undefined {
   const group = search.get("supportGroup");
   return supportGroups.find(value => value === group);

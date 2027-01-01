@@ -1907,6 +1907,20 @@ it("rejects a request map missing an opened ticket", async () => {
   await screen.findByRole("alert");
 });
 
+it.each(["guests","club-open"])("keeps morning list above mobile navigation · %s",async group=>{
+  rpc.mockResolvedValueOnce({data:{...data,supportAccepted:["882:1"],guestReach:{linked:[["882:1"]],unlinked:[]},aiBacklog:{}}});
+  render(panel());
+  load();
+  const nav=within(await screen.findByRole("navigation",{name:"Tóm tắt đầu ngày"}));
+  const summary=document.querySelector<HTMLElement>('details[data-morning="'+group+'"] > summary')!;
+  const scroll=vi.fn();
+  summary.scrollIntoView=scroll;
+  fireEvent.click(nav.getByRole("button",{name:group==="guests"?/1 tài khoản VinPoker/:"Tồn toàn CLB 1"}));
+  expect(document.activeElement).toBe(summary);
+  expect(scroll).toHaveBeenCalledWith({block:"start",behavior:"instant"});
+  expect(summary.classList.contains("scroll-mt-24")).toBe(true);
+});
+
 it.each(["ok","duplicate","missing","unlinked lookup","legacy"])("guest reach traces a relink and private receipt · %s",async mode=>{
   const item={linked:[["882:1","882:2",id]],unlinked:[["882:3"]]};
   if(mode==="duplicate") item.unlinked[0].push("882:2");
