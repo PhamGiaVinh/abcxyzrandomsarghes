@@ -77,9 +77,9 @@ const AccountingControl = () => {
       </header>
 
       <MockNotice partialLive={liveTab} />
-      <Link to="/club/admin/finance" className="inline-block text-sm text-primary underline underline-offset-2">
+      {!(tab === "overview" && liveTab) && <Link to="/club/admin/finance" className="inline-block text-sm text-primary underline underline-offset-2">
         {t("accountingControl.link")}
-      </Link>
+      </Link>}
 
       <Tabs value={tab} onValueChange={goTo} className="w-full">
         <div className="overflow-x-auto -mx-3 px-3 md:mx-0 md:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
