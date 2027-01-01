@@ -48,6 +48,14 @@ const phrases: Record<Locale, string[]> = {
     "การแข่งขันของคุณกำลังจะเริ่ม เวลาเริ่มตามกำหนด",
   ],
 };
+const paused: Record<Locale, string> = {
+  vi: "Đăng ký nhắc lịch đang tạm dừng. Vui lòng thử lại sau.",
+  en: "New reminders are paused. Please try again later.",
+  "zh-CN": "暂时无法设置新提醒，请稍后再试。",
+  ja: "新しい通知の設定を一時停止しています。後でもう一度お試しください。",
+  ko: "새 알림 설정이 일시 중지되었습니다. 나중에 다시 시도해 주세요.",
+  th: "หยุดรับการตั้งเตือนใหม่ชั่วคราว โปรดลองอีกครั้งภายหลัง",
+};
 export function reminderHint(locale: Locale, reference: string) {
   return phrases[locale][0] + "\n/remind30 " + reference;
 }
@@ -72,6 +80,7 @@ export function bindReminders(
   club: string,
   enabled: () => boolean,
   request: Requester,
+  allowEnrollment = enabled,
 ) {
   bot.on("message:text", async (ctx, next) => {
     const m = ctx.message;
@@ -89,7 +98,9 @@ export function bindReminders(
     const locale = language(m.from.language_code || "vi"),
       copy = phrases[locale];
     let text = copy[3];
-    if (parsed) {
+    if (parsed?.[1].toLowerCase() === "remind30" && !allowEnrollment()) {
+      text = paused[locale];
+    } else if (parsed) {
       const reference = parsed[2].toUpperCase(),
         on = parsed[1].toLowerCase() === "remind30";
       try {

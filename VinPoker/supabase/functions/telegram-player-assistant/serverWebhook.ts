@@ -38,6 +38,7 @@ export function createServerWebhook(
       modelEnabled?: () => boolean;
       registrationEnabled?: () => boolean;
       remindersEnabled?: () => boolean;
+      reminderEnrollmentEnabled?: () => boolean;
       reentryEnabled?: () => boolean;
       foodOrdersEnabled?: () => boolean;
       bundleEnabled?: () => boolean;
@@ -62,7 +63,9 @@ export function createServerWebhook(
       });
     } catch { /* Never resend an accepted Telegram reply on a metrics failure. */ }
   };
-  bindReminders(config.bot,config.clubId,config.remindersEnabled ?? (()=>false),request);
+  const remindersOn = config.remindersEnabled ?? (() => false);
+  const allowEnrollment = () => remindersOn() && (config.reminderEnrollmentEnabled?.() ?? true);
+  bindReminders(config.bot, config.clubId, remindersOn, request, allowEnrollment);
   bindRegistration(
     config.bot,
     config.clubId,
@@ -71,7 +74,7 @@ export function createServerWebhook(
     "register",
     config.now,
     config.ticketEnabled,
-    config.remindersEnabled,
+    allowEnrollment,
     recordLookup,
   );
   bindRegistration(
@@ -82,7 +85,7 @@ export function createServerWebhook(
     "reentry",
     config.now,
     config.ticketEnabled,
-    config.remindersEnabled,
+    allowEnrollment,
     recordLookup,
   );
   bindMenu(

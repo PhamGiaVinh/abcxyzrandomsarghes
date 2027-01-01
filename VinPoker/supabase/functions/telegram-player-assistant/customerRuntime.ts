@@ -48,6 +48,8 @@ export function createCustomerRuntime(
     lookupMetricsEnabled: active(config.lookupMetricsEnabled),
     ticketEnabled: active(config.ticketEnabled),
     remindersEnabled: active(config.remindersEnabled),
+    reminderEnrollmentEnabled: () => !pausedTools?.has("reminder_claim") &&
+      !pausedTools?.has("reminder_set") && (config.reminderEnrollmentEnabled?.() ?? true),
     pairEnabled: active(config.pairEnabled),
     registrationEnabled: active(config.registrationEnabled),
     reentryEnabled: active(config.reentryEnabled),

@@ -83,6 +83,8 @@ for (const modeName of ["register", "reentry"] as const) {
         clubId: "A",
         now: () => now,
         lookupMetricsEnabled: () => metrics,
+        remindersEnabled: () => true,
+        reminderEnrollmentEnabled: () => mode === "success",
         ticketEnabled: () => mode.startsWith("read-") || mode === "success" || mode === "cancelled",
         registrationEnabled: () => enabled && modeName === "register",
         reentryEnabled: () => enabled && modeName === "reentry",
@@ -206,11 +208,12 @@ for (const modeName of ["register", "reentry"] as const) {
         )
       ) throw Error("receipt");
       if (!edits.at(-1)?.includes("/ticket ")) throw Error("missing lookup");
+      if (edits.at(-1)?.includes("/remind30 ") !== (modeName === "register")) throw Error("reminder offer");
       mode = "ticket-off";
       await send({ callback_query: cb });
       const offline = edits.at(-1) ?? "";
       if (
-        offline.includes("/ticket") || !offline.includes("12345678") ||
+        offline.includes("/remind30") || offline.includes("/ticket") || !offline.includes("12345678") ||
         !offline.includes("thu ngân")
       ) throw Error("offline lookup");
       mode = "expired";

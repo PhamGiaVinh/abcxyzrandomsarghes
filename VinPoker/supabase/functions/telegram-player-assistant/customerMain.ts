@@ -62,6 +62,8 @@ export async function customerService(
     (env("VP_CUSTOMER_" + lane + "_REPLIES_ENABLED") ?? "true") === "true";
   const campaigns = flag("PRIVATE_CAMPAIGNS");
   const reminders = flag("REMINDERS");
+  // A stopped sender requires reconciliation and restart. Keep withdrawals available.
+  let reminderWorkerReady = false;
   const app = createCustomerRuntime({
     bot,
     pausedTools,
@@ -75,6 +77,7 @@ export async function customerService(
     lookupMetricsEnabled: flag("LOOKUP_METRICS"),
     ticketEnabled: flag("TICKET"),
     remindersEnabled: reminders,
+    reminderEnrollmentEnabled: () => reminderWorkerReady,
     pairEnabled: flag("PAIR"),
     registrationEnabled: flag("REGISTRATION"),
     reentryEnabled: flag("REENTRY"),
@@ -135,15 +138,18 @@ export async function customerService(
         }
       }
       async function scheduledReminders() {
+        reminderWorkerReady = true;
         while (enabled() && reminders()) {
           try {
             await app.dispatchReminder();
           } catch {
+            reminderWorkerReady = false;
             console.error("Reminder worker stopped. Reconcile pending receipts before restart.");
             return;
           }
           if (!signal.aborted) await new Promise((resolve) => setTimeout(resolve, 1000));
         }
+        reminderWorkerReady = false;
       }
       const workers = [
         replies(),

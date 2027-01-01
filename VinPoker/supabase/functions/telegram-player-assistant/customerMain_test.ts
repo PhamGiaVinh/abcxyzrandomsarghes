@@ -48,6 +48,109 @@ Deno.test("pausing both reply receipts leaves the customer webhook running", asy
   }
 });
 
+for (const pause of ["reminder_claim", "reminder_authorize", "reminder_finish", "reminder_set", "worker error", "running"]) {
+  Deno.test("reminder choices during " + pause, async () => {
+    const original = globalThis.fetch, bot = fixture();
+    const choices: boolean[] = [], replies: string[] = [];
+    const env = { ...settings, VP_CUSTOMER_REMINDERS_ENABLED: "true",
+      VP_AI_PAUSED_TOOLS: pause.startsWith("reminder_") ? pause : "",
+      VP_CUSTOMER_AUTO_REPLIES_ENABLED: "false", VP_CUSTOMER_STAFF_REPLIES_ENABLED: "false" };
+    const stop = new AbortController();
+    let claims = 0;
+    bot.api.config.use((_prev, method, payload) => {
+      if (method !== "sendMessage" || !("text" in payload)) throw Error(method);
+      replies.push(String(payload.text));
+      return Promise.resolve({ok:true,result:true}) as never;
+    });
+    const app = await customerService(k => (env as Record<string,string>)[k], () => bot);
+    if (!app) throw Error("no service");
+    globalThis.fetch = async (url, init) => {
+      const op = String(url).split("assistant_").pop();
+      if (op === "reminder_claim") {
+        claims++;
+        return pause === "worker error" ? new Response(null, { status: 503 }) : Response.json(null);
+      }
+      if (op === "direct_begin") return Response.json(crypto.randomUUID());
+      if (op === "direct_end") return Response.json(true);
+      if (op !== "reminder_set") throw Error("unexpected request");
+      const args = JSON.parse(String((init as RequestInit).body));
+      choices.push(args.p_enabled);
+      return Response.json(args.p_enabled ? "on" : "off");
+    };
+    const run = app.run(stop.signal);
+    const send = (id: number, cmd: string) => app.handle(new Request("https://fixture.invalid/telegram/customer", {
+      method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": "fixture" },
+      body: JSON.stringify({update_id:id,message:{message_id:id,date:Math.floor(Date.now()/1000),
+        chat:{id:81,type:"private"},from:{id:81,is_bot:false,language_code:"vi"},text:cmd+" VINREG12345678"}}),
+    }));
+    try {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (!(await send(1,"/remind30")).ok || !(await send(2,"/unremind")).ok) throw Error("webhook");
+      const online = pause === "running", frozen = pause === "reminder_set";
+      if (choices.join() !== (online ? "true,false" : frozen ? "" : "false") ||
+        replies.length !== 2 || !replies[0].includes(online ? "/unremind" : "tạm dừng") ||
+        replies[1].includes("Đã tắt") !== !frozen ||
+        claims !== (pause === "worker error" || frozen || online ? 1 : 0)) throw Error("invalid choices " + choices);
+      env.VP_CUSTOMER_REMINDERS_ENABLED = "false";
+      await send(3,"/unremind");
+      if (replies.length !== 2 || choices.length !== (online ? 2 : frozen ? 0 : 1)) throw Error("flag off");
+    } finally {
+      stop.abort();
+      globalThis.fetch = original;
+      await run;
+    }
+  });
+}
+
+const net = await Deno.permissions.query({ name: "net", host: "127.0.0.1" });
+Deno.test({ ignore: net.state !== "granted" },
+  async function reminderWithoutWorkerHTTP() {
+    const bot = fixture(), replies: string[] = [];
+    const env: Record<string,string> = { ...settings, VP_CUSTOMER_REMINDERS_ENABLED: "true",
+      VP_CUSTOMER_AUTO_REPLIES_ENABLED: "false", VP_CUSTOMER_STAFF_REPLIES_ENABLED: "false" };
+    bot.api.config.use((_prev, _method, payload) => {
+      if ("text" in payload) replies.push(String(payload.text));
+      return Promise.resolve({ok:true,result:true}) as never;
+    });
+    const app = await customerService(k => env[k], () => bot);
+    if (!app) throw Error("no customer service");
+    const http = globalThis.fetch;
+    let writes = 0;
+    globalThis.fetch = async (url) => {
+      const op = String(url).split("assistant_").pop();
+      if (op === "direct_begin") return Response.json(crypto.randomUUID());
+      if (op === "direct_end") return Response.json(true);
+      writes++;
+      return Response.json("on");
+    };
+    const server = Deno.serve({hostname:"127.0.0.1",port:0,onListen(){}},app.handle);
+    const stop = new AbortController();
+    let done: Promise<void> | undefined;
+    try {
+      for (const id of [1,2]) {
+        if (id === 2) {
+          env.VP_CUSTOMER_REMINDERS_ENABLED = "false";
+          done = app.run(stop.signal);
+          env.VP_CUSTOMER_REMINDERS_ENABLED = "true";
+        }
+        const response = await http("http://127.0.0.1:" + server.addr.port + "/telegram/customer", {
+          method:"POST", headers:{"X-Telegram-Bot-Api-Secret-Token":"fixture"},
+          body:JSON.stringify({update_id:id,message:{message_id:id,date:Math.floor(Date.now()/1000),
+            chat:{id:81,type:"private"},from:{id:81,is_bot:false,language_code:"en"},text:"/remind30 VINREG12345678"}}),
+        });
+        await response.text();
+        if (!response.ok || writes || replies.length !== id || !replies.at(-1)?.includes("paused")) {
+          throw Error("accepted without a running sender at step " + id);
+        }
+      }
+    } finally {
+      stop.abort();
+      globalThis.fetch = http;
+      await server.shutdown();
+      await done;
+    }
+  });
+
 Deno.test("worker pauses are independent and reversible on restart", async () => {
   const original = globalThis.fetch;
   const calls: string[] = [];
@@ -210,7 +313,6 @@ Deno.test("customer route isolated from worker, staff and private schedule", asy
     globalThis.fetch = original;
   }
 });
-const net = await Deno.permissions.query({ name: "net", host: "127.0.0.1" });
 Deno.test(
   { ignore: net.state !== "granted" },
   async function loopbackCustomerHTTP() {
