@@ -16,9 +16,9 @@ export default {
     },
     extend: {
       fontFamily: {
-        display: ['AppDigits', 'Playfair Display', 'Georgia', 'serif'],
-        sans: ['Inter', 'AppDigits', 'Playfair Display', 'Georgia', 'serif'],
-        mono: ['Inter', 'AppDigits', 'Playfair Display', 'Georgia', 'serif'],
+        display: ['var(--brand-font)'],
+        sans: ['var(--brand-font)'],
+        mono: ['var(--brand-font)'],
         bebas: ['Bebas Neue', 'sans-serif'],
         jetbrains: ['JetBrains Mono', 'monospace'],
       },

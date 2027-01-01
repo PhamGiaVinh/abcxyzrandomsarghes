@@ -1,18 +1,12 @@
-/* VinPoker neon-green tournament clock — scoped styles (prefix: vpc-).
- * FIXED broadcast theme: the palette is defined here on .vpc-root and NEVER
- * references the app's --primary, so the clock stays neon-green in both the
- * dark and the [data-theme="vinpoker-warm"] app themes. Clubs change only the
- * background photo (--club-bg-image, injected inline by the component).
- * Mirrors the co-located scoped-CSS convention of poker/pokerTable.css. */
-
+/* Broadcast contrast stays fixed across app themes and club background photos. */
 .vpc-root {
-  --clock-green: #62ff8f;
-  --clock-green-2: #19d96a;
-  --clock-panel: linear-gradient(180deg, rgba(7, 16, 12, 0.82), rgba(3, 8, 6, 0.68));
-  --clock-line: rgba(98, 255, 143, 0.66);
-  --clock-bg-fallback: #03100a;
-  --clock-white: #f7fff8;
-  --clock-muted: rgba(235, 255, 239, 0.72);
+  --clock-green: #f5c570;
+  --clock-green-2: #e5ab52;
+  --clock-panel: linear-gradient(180deg, rgba(47, 9, 15, 0.82), rgba(25, 6, 9, 0.68));
+  --clock-line: rgba(230, 192, 132, 0.66);
+  --clock-bg-fallback: #430710;
+  --clock-white: #fff2dc;
+  --clock-muted: rgba(255, 242, 220, 0.72);
 
   position: relative;
   width: 100%;
@@ -48,21 +42,21 @@
   inset: 0;
   z-index: -4;
   background:
-    radial-gradient(circle at 50% 44%, rgba(29, 255, 110, 0.13), transparent 36%),
+    radial-gradient(circle at 50% 44%, rgba(173, 23, 44, 0.13), transparent 36%),
     linear-gradient(90deg, rgba(0, 0, 0, 0.66), rgba(0, 0, 0, 0.16) 48%, rgba(0, 0, 0, 0.66)),
     linear-gradient(180deg, rgba(0, 0, 0, 0.74), rgba(0, 0, 0, 0.2) 44%, rgba(0, 0, 0, 0.82));
 }
 
-/* Outer neon HUD frame. */
+/* Outer gold HUD frame. */
 .vpc-frame {
   position: absolute;
   inset: 1.1vmin;
   z-index: -1;
-  border: 0.2vmin solid rgba(98, 255, 143, 0.55);
+  border: 0.2vmin solid rgba(230, 192, 132, 0.55);
   border-radius: 1.6vmin;
   box-shadow:
-    0 0 18px rgba(98, 255, 143, 0.45),
-    inset 0 0 38px rgba(98, 255, 143, 0.06);
+    0 0 18px rgba(230, 192, 132, 0.45),
+    inset 0 0 38px rgba(230, 192, 132, 0.06);
   pointer-events: none;
 }
 
@@ -72,7 +66,7 @@
   border: 1px solid var(--clock-line);
   border-radius: 1.1vmin;
   background: var(--clock-panel);
-  box-shadow: 0 0 22px rgba(98, 255, 143, 0.14), inset 0 0 24px rgba(98, 255, 143, 0.05);
+  box-shadow: 0 0 22px rgba(230, 192, 132, 0.14), inset 0 0 24px rgba(230, 192, 132, 0.05);
   backdrop-filter: blur(10px);
 }
 
@@ -80,19 +74,19 @@
   color: var(--clock-green);
   font-weight: 800;
   letter-spacing: 0.01em;
-  text-shadow: 0 0 12px rgba(98, 255, 143, 0.42);
+  text-shadow: 0 0 12px rgba(230, 192, 132, 0.42);
 }
 .vpc-value {
   overflow-wrap: anywhere;
   color: var(--clock-white);
   font-weight: 900;
   line-height: 1.04;
-  text-shadow: 0 0 14px rgba(255, 255, 255, 0.18), 0 0 20px rgba(98, 255, 143, 0.18);
+  text-shadow: 0 0 14px rgba(255, 255, 255, 0.18), 0 0 20px rgba(230, 192, 132, 0.18);
   font-variant-numeric: tabular-nums;
 }
 
 .vpc-divider-x {
-  border-left: 1px solid rgba(98, 255, 143, 0.5);
+  border-left: 1px solid rgba(230, 192, 132, 0.5);
 }
 
 /* Title with side rules. */
@@ -101,9 +95,9 @@
   font-weight: 900;
   letter-spacing: 0.06em;
   line-height: 0.9;
-  color: #caffd4;
+  color: #ffe4a3;
   text-transform: uppercase;
-  text-shadow: 0 0 10px rgba(98, 255, 143, 0.95), 0 0 32px rgba(98, 255, 143, 0.42), 0 3px 0 rgba(0, 0, 0, 0.6);
+  text-shadow: 0 0 10px rgba(230, 192, 132, 0.95), 0 0 32px rgba(230, 192, 132, 0.42), 0 3px 0 rgba(0, 0, 0, 0.6);
 }
 
 /* Brand chip emblem. */
@@ -111,9 +105,9 @@
   border-radius: 50%;
   border: 0.7vmin solid rgba(193, 255, 203, 0.72);
   background:
-    radial-gradient(circle at center, rgba(98, 255, 143, 0.34) 0 28%, #0c1510 30% 52%, rgba(98, 255, 143, 0.8) 54% 57%, #111 59% 100%),
-    conic-gradient(from 0deg, #1e3, #111 15%, #1e3 22%, #111 39%, #1e3 48%, #111 64%, #1e3 74%, #111 88%, #1e3);
-  box-shadow: 0 0 18px var(--clock-green), inset 0 0 22px rgba(98, 255, 143, 0.42);
+    radial-gradient(circle at center, rgba(230, 192, 132, 0.34) 0 28%, #0c1510 30% 52%, rgba(230, 192, 132, 0.8) 54% 57%, #111 59% 100%),
+    conic-gradient(from 0deg, #e6c084, #111 15%, #1e3 22%, #111 39%, #1e3 48%, #111 64%, #1e3 74%, #111 88%, #e6c084);
+  box-shadow: 0 0 18px var(--clock-green), inset 0 0 22px rgba(230, 192, 132, 0.42);
 }
 
 .vpc-brand-layer {
@@ -130,13 +124,13 @@
 .vpc-brand-name {
   width: 100%;
   overflow: hidden;
-  color: #ecfff0;
+  color: #fff2dc;
   font-size: clamp(18px, 2.8vmin, 48px);
   font-weight: 900;
   letter-spacing: 0.08em;
   line-height: 1;
   text-overflow: ellipsis;
-  text-shadow: 0 0 16px rgba(98, 255, 143, 0.78), 0 3px 0 rgba(0, 0, 0, 0.7);
+  text-shadow: 0 0 16px rgba(230, 192, 132, 0.78), 0 3px 0 rgba(0, 0, 0, 0.7);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -148,7 +142,7 @@
   letter-spacing: 0.05em;
   line-height: 1.2;
   overflow-wrap: anywhere;
-  text-shadow: 0 0 10px rgba(98, 255, 143, 0.65);
+  text-shadow: 0 0 10px rgba(230, 192, 132, 0.65);
 }
 .vpc-has-custom-brand .vpc-brand-default {
   display: none;
@@ -168,20 +162,20 @@
   place-items: center;
   background:
     radial-gradient(circle at center, rgba(0, 0, 0, 0.94) 0 55%, transparent 56%),
-    repeating-conic-gradient(from 0deg, rgba(98, 255, 143, 0.98) 0 1.2deg, transparent 1.2deg 6deg),
-    radial-gradient(circle, rgba(98, 255, 143, 0.18), transparent 62%);
-  box-shadow: 0 0 14px var(--clock-green), 0 0 52px rgba(98, 255, 143, 0.5), inset 0 0 30px rgba(98, 255, 143, 0.16);
+    repeating-conic-gradient(from 0deg, rgba(230, 192, 132, 0.98) 0 1.2deg, transparent 1.2deg 6deg),
+    radial-gradient(circle, rgba(230, 192, 132, 0.18), transparent 62%);
+  box-shadow: 0 0 0 2px #dca148, 0 0 42px rgba(130, 34, 25, 0.5), inset 0 0 30px rgba(230, 192, 132, 0.16);
 }
 .vpc-ring::before {
   content: "";
   position: absolute;
   inset: 4.6%;
   border-radius: 50%;
-  border: 0.55vmin solid rgba(98, 255, 143, 0.95);
-  box-shadow: inset 0 0 30px rgba(98, 255, 143, 0.16), 0 0 25px rgba(98, 255, 143, 0.55);
+  border: 0.55vmin solid rgba(230, 192, 132, 0.95);
+  box-shadow: inset 0 0 30px rgba(230, 192, 132, 0.16), 0 0 25px rgba(230, 192, 132, 0.55);
   background:
-    radial-gradient(circle at center, rgba(4, 8, 6, 0.92), rgba(0, 0, 0, 0.88)),
-    repeating-linear-gradient(135deg, rgba(98, 255, 143, 0.04) 0 1px, transparent 1px 7px);
+    radial-gradient(circle at center, rgba(51, 5, 11, 0.92), rgba(0, 0, 0, 0.88)),
+    repeating-linear-gradient(135deg, rgba(230, 192, 132, 0.04) 0 1px, transparent 1px 7px);
 }
 .vpc-ring-inner {
   position: relative;
@@ -192,7 +186,7 @@
 .vpc-ring-level {
   color: var(--clock-green);
   font-weight: 900;
-  text-shadow: 0 0 12px var(--clock-green);
+  text-shadow: 0 1px 4px #190408;
 }
 .vpc-ring-time {
   font-family: "Arial Narrow", "Bebas Neue", Impact, Inter, sans-serif;
@@ -200,13 +194,13 @@
   letter-spacing: 0.02em;
   color: #fff;
   line-height: 0.96;
-  text-shadow: 0 0 18px rgba(255, 255, 255, 0.42), 0 0 34px rgba(98, 255, 143, 0.34);
+  text-shadow: 0 0 18px rgba(255, 255, 255, 0.42), 0 0 34px rgba(230, 192, 132, 0.34);
   font-variant-numeric: tabular-nums;
 }
 .vpc-ring-break {
   color: var(--clock-green);
   font-weight: 800;
-  text-shadow: 0 0 10px rgba(98, 255, 143, 0.62);
+  text-shadow: 0 0 10px rgba(230, 192, 132, 0.62);
 }
 
 /* Prizes list. */
@@ -216,7 +210,7 @@
   align-items: center;
   gap: 1vmin;
   padding: 0.75vmin 0;
-  border-bottom: 1px solid rgba(98, 255, 143, 0.18);
+  border-bottom: 1px solid rgba(230, 192, 132, 0.18);
   font-weight: 700;
 }
 .vpc-payout-row:last-child {
@@ -229,10 +223,10 @@
 
 /* Footer. */
 .vpc-footer {
-  border: 0.22vmin solid rgba(98, 255, 143, 0.6);
+  border: 0.22vmin solid rgba(230, 192, 132, 0.6);
   border-radius: 1.2vmin;
-  background: rgba(3, 8, 6, 0.78);
-  box-shadow: 0 0 18px rgba(98, 255, 143, 0.42), inset 0 0 24px rgba(98, 255, 143, 0.07);
+  background: rgba(25, 6, 9, 0.78);
+  box-shadow: 0 0 18px rgba(230, 192, 132, 0.42), inset 0 0 24px rgba(230, 192, 132, 0.07);
 }
 .vpc-footer-icon {
   color: var(--clock-green);

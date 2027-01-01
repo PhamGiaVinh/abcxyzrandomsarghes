@@ -59,6 +59,51 @@ describe("DealerSalaryScreen live PT balance", () => {
     vi.useRealTimers();
   });
 
+  it('waits for payroll evidence when a background read changes PT to FT',async()=>{
+    let finish!:(value:unknown)=>void;
+    const view=render(<DealerSalaryScreen/>);
+    await act(()=>vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByTestId('dealer-live-wage-balance')).toBeInTheDocument();
+    testState.rpc.mockResolvedValueOnce({data:{dealer_id:'dealer-1',club_id:'club',employment_type:'full_time'}})
+      .mockImplementationOnce(()=>new Promise(done=>{finish=done;}));
+    await act(()=>vi.advanceTimersByTimeAsync(5000));
+    expect(testState.rpc).toHaveBeenLastCalledWith('get_my_dealer_payroll',{p_dealer_id:'dealer-1'});
+    expect(screen.queryByTestId('dealer-live-wage-balance')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Chưa chốt bảng lương/)).not.toBeInTheDocument();
+    await act(async()=>finish({data:{dealer_id:'dealer-1',has_data:false}}));
+    expect(screen.getByText(/Chưa chốt bảng lương/)).toBeInTheDocument();
+    view.unmount();
+  });
+  it('stops projecting PT pay after checkout on the next visible five-second read',async()=>{
+    const view=render(<DealerSalaryScreen/>);
+    await act(()=>vi.advanceTimersByTimeAsync(1));
+    expect(testState.rpc).toHaveBeenCalledTimes(1);
+    testState.rpc.mockResolvedValue({data:{
+      dealer_id:'dealer-1',club_id:'club',employment_type:'part_time',hourly_rate_vnd:100000,
+      accrued_minutes:60,balance_vnd:100055,current_shift_open:false,current_shift_start:null,
+      accrual_mode:'capped_24h',standby_accrual_enabled:false,live_accrual_active:false,recent_payments:[],
+    },error:null});
+    await act(()=>vi.advanceTimersByTimeAsync(5000));
+    expect(screen.getByTestId('dealer-live-wage-balance')).toHaveTextContent('100.055');
+    await act(()=>vi.advanceTimersByTimeAsync(12000));
+    expect(testState.rpc).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('dealer-live-wage-balance')).toHaveTextContent('100.055');
+    view.unmount();
+    await act(()=>vi.advanceTimersByTimeAsync(60000));
+    expect(testState.rpc).toHaveBeenCalledTimes(2);
+  });
+  it('hides stale PT pay after a failed background read and recovers on focus',async()=>{
+    render(<DealerSalaryScreen/>);
+    await act(()=>vi.advanceTimersByTimeAsync(1));
+    testState.rpc.mockRejectedValueOnce(new Error('offline'));
+    await act(()=>vi.advanceTimersByTimeAsync(5000));
+    expect(screen.queryByTestId('dealer-live-wage-balance')).toBeNull();
+    expect(screen.getByText(/offline/)).toBeVisible();
+    await act(()=>vi.advanceTimersByTimeAsync(5000));
+    expect(testState.rpc).toHaveBeenCalledTimes(2);
+    await act(async()=>{window.dispatchEvent(new Event('focus'));});
+    expect(screen.getByTestId('dealer-live-wage-balance')).toHaveTextContent('100.000');
+  });
   it("re-renders the server-backed wage after one second", async () => {
     render(<DealerSalaryScreen />);
 
@@ -111,6 +156,21 @@ describe("DealerSalaryScreen live PT balance", () => {
     await act(async()=>{await Promise.resolve();await Promise.resolve();});
     expect(screen.getByTestId('dealer-live-wage-balance')).toHaveTextContent('0 ₫');expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+  it('shows only server receipt IDs on the corresponding PT payment', async () => {
+    const id = 'dce1beba-07b7-4653-be91-a510129f3473';
+    const payment = { amount_vnd: 50000, paid_at: '2026-08-10T07:00:00Z' };
+    testState.rpc.mockResolvedValueOnce({ data: { ...closedPt, recent_payments: [
+      { ...payment, payment_method: 'cash', id },
+      { ...payment, payment_method: 'bank', id: 'invalid' },
+      { ...payment, payment_method: 'bank_transfer' },
+    ] }, error: null });
+    render(<DealerSalaryScreen />);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const receipt = screen.getByText(id);
+    expect(receipt.closest('li')).toHaveTextContent('Tiền mặt');
+    expect(screen.getAllByText(/Mã chứng từ/)).toHaveLength(1);
+    expect(screen.queryByText('invalid')).not.toBeInTheDocument();
+  });
   it.each([
     ['bank', 'Chuyển khoản'],
     ['bank_transfer', 'Chuyển khoản'],
@@ -162,6 +222,17 @@ describe("DealerSalaryScreen live PT balance", () => {
     expect(screen.queryByText('Full-time · đã chốt')).not.toBeInTheDocument();
     expect(screen.getByText('Full-time · chưa chốt')).toBeInTheDocument();
   });
+  it.each([
+    [undefined,'Chưa xác minh'], [null,'Chưa xác minh'], ['unknown','Chưa xác minh'],
+    ['paid','Đã trả'], ['reconciled','Đã trả'], ['unpaid','Chưa trả'],
+  ])('FT payment evidence %s shows only the supported status',async(payment_status,label)=>{
+    testState.rpc.mockResolvedValueOnce({data:{dealer_id:'dealer-1',club_id:'club',employment_type:'full_time'}})
+      .mockResolvedValueOnce({data:{dealer_id:'dealer-1',has_data:true,net_pay_vnd:400000,payment_status}});
+    render(<DealerSalaryScreen/>);
+    await act(()=>vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByText(label as string)).toBeInTheDocument();
+    expect(screen.queryByText(/Số liệu do CLB chốt/)).not.toBeInTheDocument();
+  });
   it('keeps missing FT salary and hours distinct from verified zero',async()=>{
     testState.rpc.mockResolvedValueOnce({data:{dealer_id:'dealer-1',club_id:'club',employment_type:'full_time'},error:null})
       .mockResolvedValueOnce({data:{dealer_id:'dealer-1',has_data:true,net_pay_vnd:400000,monthly_salary_vnd:null,total_hours:null},error:null});
@@ -174,6 +245,13 @@ describe("DealerSalaryScreen live PT balance", () => {
       .mockResolvedValueOnce({data:{dealer_id:'dealer-1',has_data:true,net_pay_vnd:400000,monthly_salary_vnd:400000,total_hours:8,...overrides},error:null});
     render(<DealerSalaryScreen/>);await act(async()=>{await Promise.resolve();await Promise.resolve();});
     expect(screen.getByRole('alert')).toHaveTextContent('Chưa xác minh');
+  });
+  it.each([0.25, 8.58])('shows the saved FT hours without rounding %s to tenths', async (hours) => {
+    testState.rpc.mockResolvedValueOnce({data:{dealer_id:'dealer-1',club_id:'club',employment_type:'full_time'},error:null})
+      .mockResolvedValueOnce({data:{dealer_id:'dealer-1',has_data:true,period_status:'locked',net_pay_vnd:413077,total_hours:hours},error:null});
+    render(<DealerSalaryScreen/>);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(screen.getByText('Giờ làm').parentElement).toHaveTextContent(hours + 'h');
   });
   it('preserves explicit zero FT salary and hours',async()=>{
     testState.rpc.mockResolvedValueOnce({data:{dealer_id:'dealer-1',club_id:'club',employment_type:'full_time'},error:null})

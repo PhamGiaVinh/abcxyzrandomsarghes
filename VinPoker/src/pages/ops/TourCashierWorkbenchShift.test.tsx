@@ -1,8 +1,10 @@
+vi.mock('@/lib/onlinePoker/tournamentReads',async original=>({...await original<typeof import('@/lib/onlinePoker/tournamentReads')>(),get TOURNAMENT_PLAY_UI_ENABLED(){return mock.satelliteEnabled;}}));
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {persistCashPaymentIntent} from '@/lib/cashPaymentIntent';
 
 const mock = vi.hoisted(() => ({
+  satelliteEnabled: false,
   rpc: vi.fn(),
   refundReadFn: vi.fn(),
   bootstrapFailure:'' as ''|'toursNull'|'closedNull'|'hangTours',
@@ -10,7 +12,7 @@ const mock = vi.hoisted(() => ({
   signals:[] as Array<{name:string;args:unknown;signal:AbortSignal}>,
   tourIs: vi.fn(),
   tours: [] as Array<{ id: string; name: string; start_time: string; status: string; deleted_at?: string | null; registration_closed_at?:string|null }>,
-  refund: null as null | { id: string; amount: number; status: "requested"; reason: string },
+  refund: null as null | { id: string; amount: number; status: "requested" | "floor_cleared"; reason: string },
   openShift: null as null | {id:string;opening_cash:number;opened_at:string},
   closedMoney:{counted_cash:100 as number|null,variance_cash:0 as number|null},
   clubId:'club-a',
@@ -56,7 +58,7 @@ vi.mock("@/integrations/supabase/SupabaseClientContext", () => {
       return query;
     },
   };
-  return { useSupabaseClient: () => client };
+  return { useSupabaseClient: () => client, useSupabaseBackendScope: () => 'http://localhost' };
 });
 vi.mock("@/ops/auth/OpsCapabilityProvider", () => ({
   useOpsCapabilities: () => ({
@@ -69,9 +71,6 @@ vi.mock("@/ops/workspace/OpsWorkspaceProvider", () => ({
 }));
 vi.mock('react-router-dom',()=>({useSearchParams:()=>[new URLSearchParams(mock.search)]}));
 vi.mock('@/ops/auth/OpsAuthProvider',()=>({useOpsAuth:()=>mock.auth}));
-vi.mock("@/ops/opsMutations", () => ({
-  assertMutationOk: (data: unknown) => data,
-}));
 vi.mock("@/lib/featureFlags", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/featureFlags")>(),
   OPS_TOUR_CASHIER_ENABLED: true,
@@ -102,6 +101,7 @@ function prepareCash(reply:(args:Record<string,unknown>)=>Promise<{data:unknown;
 
 describe("closed Cashier shift correction", () => {
   beforeEach(() => {
+    mock.satelliteEnabled = false;
     mock.manualBank=false;
     mock.bootstrapFailure='';mock.bootstrapSignals=[];
     mock.tours = [];
@@ -174,6 +174,7 @@ describe("closed Cashier shift correction", () => {
     fireEvent.click(await screen.findByRole('button',{name:/Chuyển khoản cần xử lý/}));
     expect(await screen.findByText(bankA,{exact:true})).toBeVisible();
     expect(screen.getByText(bankB,{exact:true})).toBeVisible();
+    expect(screen.getByText(/Gửi mã khoản ngân hàng và số tiền cho chủ CLB/)).toBeVisible();
     expect(screen.getByText(/VINREG-KEPT/)).toBeVisible();
     expect(mock.rpc.mock.calls.some(([name])=>/resolve_|record_|manual_confirm/.test(name))).toBe(false);
   });
@@ -664,6 +665,77 @@ describe("closed Cashier shift correction", () => {
     for(const [,args] of reconciliations)expect(args.p_intent).toEqual(attempts[0][1].p_intent);
   });
 
+  it("guides a second cashier to refresh after the shift was closed", async () => {
+    prepareCash(() => Promise.reject(new Error("unexpected payment")));
+    const fallback = mock.rpc.getMockImplementation()!;
+    mock.rpc.mockImplementation((name: string, args: unknown) => name === "cashier_close_shift_v1"
+      ? Promise.resolve({ data: { ok: false, error: "shift_already_closed" }, error: null })
+      : fallback(name, args));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+      render(<TourCashierWorkbench />);
+      const close = await screen.findByRole("button", { name: "Chốt ca" });
+      await waitFor(() => expect(close).toBeEnabled());
+      fireEvent.change(screen.getByLabelText("Thực đếm khi chốt"), { target: { value: "123456" } });
+      fireEvent.click(close);
+      expect(await screen.findByText(/Ca này đã được chốt. Bấm Làm mới/)).toBeVisible();
+      expect(screen.queryByText("shift_already_closed")).not.toBeInTheDocument();
+      expect(mock.rpc.mock.calls.filter(([name]) => name === "cashier_close_shift_v1")).toHaveLength(1);
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it("keeps counted cash only while the same shift is open", async () => {
+    prepareCash(() => Promise.reject(new Error("unexpected payment")));
+    render(<TourCashierWorkbench />);
+    const input = () => screen.getByLabelText("Thực đếm khi chốt");
+    await screen.findByLabelText("Thực đếm khi chốt");
+    fireEvent.change(input(), { target: { value: "560000" } });
+    const refresh = async () => {
+      const before = mock.bootstrapSignals.length;
+      fireEvent.click(screen.getByRole("button", { name: "Làm mới" }));
+      await waitFor(() => {
+        expect(mock.bootstrapSignals.length).toBeGreaterThan(before);
+        expect(mock.bootstrapSignals.at(-1)?.aborted).toBe(true);
+      });
+    };
+    await refresh();
+    expect(input()).toHaveValue("560000");
+    mock.openShift = { ...mock.openShift!, id: "shift-next" };
+    await refresh();
+    expect(input()).toHaveValue("");
+  });
+
+  it.each([
+    { action: "Mở ca", rpc: "cashier_open_shift_v1", field: "p_opening_cash", error: "Nhập tiền đầu ca hợp lệ." },
+    { action: "Chốt ca", rpc: "cashier_close_shift_v1", field: "p_counted_cash", error: "Nhập số tiền thực đếm hợp lệ." },
+  ])("$action requires an explicit amount and accepts zero", async ({ action, rpc, field, error }) => {
+    prepareCash(() => Promise.reject(new Error("unexpected payment")));
+    const opening = action === "Mở ca";
+    if (opening) mock.openShift = null;
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+      render(<TourCashierWorkbench />);
+      const button = await screen.findByRole("button", { name: action });
+      await waitFor(() => expect(button).toBeEnabled());
+      const input = opening ? screen.getByPlaceholderText("Tiền đầu ca (VND)") : screen.getByLabelText("Thực đếm khi chốt");
+      for (const value of ["", "   "]) {
+        fireEvent.change(input, { target: { value } });
+        fireEvent.click(button);
+        expect(screen.getByText(error)).toBeVisible();
+        expect(confirm).not.toHaveBeenCalled();
+        expect(mock.rpc.mock.calls.some(([name]) => name === rpc)).toBe(false);
+      }
+      fireEvent.change(input, { target: { value: "0" } });
+      fireEvent.click(button);
+      await waitFor(() => expect(mock.rpc).toHaveBeenCalledWith(rpc, expect.objectContaining({ [field]: 0 })));
+      expect(confirm).toHaveBeenCalledTimes(opening ? 0 : 1);
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
   it("excludes soft-deleted tours before restoring a stored Cashier selection", async () => {
     mock.tours = [
       { id: "tour-a", name: "Tour A", start_time: "2026-09-15T10:00:00Z", status: "registering" },
@@ -800,6 +872,27 @@ describe("closed Cashier shift correction", () => {
     expect(await screen.findByText(/Đã ghi nhận hoàn/)).toBeInTheDocument();
     expect(mock.rpc.mock.calls.filter(([name])=>name==='cashier_complete_refund_v1')).toHaveLength(1);
     vi.restoreAllMocks();
+  });
+
+  it.each(["requested","floor_cleared"] as const)("shows payout for a seating exception only after Floor clearance (%s)", async status => {
+    prepareCash(async()=>({data:null,error:null}));
+    mock.refund={id:"refund-review",amount:100000,status,reason:"Khách chưa nhận ghế"};
+    const fallback=mock.rpc.getMockImplementation()!;
+    const row={id:cashRegistration,tournament_id:cashTour,status:"pending",player_name:"Review TEST",reference_code:"REVIEW-TEST",total_pay:100000,received:100000,bucket:"needs_review",legacy_detail_missing:false,receipt_code:null,table_number:null,seat_number:null,cashier_seating_error:"starting_stack_missing"};
+    mock.rpc.mockImplementation((name,args)=>name==="cashier_tour_worklist_v1"?Promise.resolve({data:{ok:true,enabled:true,updated_at:"2026-10-20T00:00:00Z",counts:{counter:0,completed:0,waiting_seat:0,needs_review:1,total:1},rows:[row]},error:null}):fallback(name,args));
+    render(<TourCashierWorkbench/>);
+    fireEvent.click(await screen.findByRole("button",{name:"Cần xử lý · 1"}));
+    fireEvent.click(await screen.findByRole("button",{name:/Review TEST Còn/}));
+    const detail=within(await screen.findByRole("dialog",{name:/Review TEST/}));
+    const submit={name:"Ghi nhận đã chi hoàn"};
+    if(status==="requested"){
+      await detail.findByText(/Chờ Floor xác nhận/);
+      expect(detail.queryByRole("button",submit)).toBeNull();
+      expect(detail.queryByLabelText("Tiền mặt")).toBeNull();
+    }else{
+      expect(await detail.findByRole("button",submit)).toBeTruthy();
+      expect(detail.queryByText(/Chờ Floor xác nhận/)).toBeNull();
+    }
   });
 
   it("lets Cashier record a verified waiting-seat refund without a Floor click", async () => {
@@ -1043,4 +1136,35 @@ describe("closed Cashier shift correction", () => {
     ]);
   });
 
+  it('preserves focus in the private ticket field when the scanner mounts', async () => {
+    prepareCash(async () => ({data:null,error:null}));
+    mock.satelliteEnabled = true;
+    render(<TourCashierWorkbench/>);
+    const ticket = screen.getByLabelText('Mã vé riêng');
+    ticket.focus();
+    await screen.findByRole('button',{name:/TEST-CASH-PLAYER/});
+    expect(document.activeElement).toBe(ticket);
+  });
+  it('keeps ticket controls and reads off when the pilot is disabled',async()=>{
+    prepareCash(async()=>({data:null,error:null}));
+    render(<TourCashierWorkbench/>);
+    await screen.findByRole('button',{name:/TEST-CASH-PLAYER/});
+    expect(screen.queryByLabelText('Mã vé riêng')).toBeNull();
+    expect(mock.rpc.mock.calls.some(([name])=>String(name).startsWith('op_satellite_'))).toBe(false);
+  });
+  it.each([[true,'satellite',true],[true,'regular',false],[false,'satellite',false]] as const)(
+    'gates Satellite result reads by flag %s and active tournament mode %s',async(enabled,mode,expected)=>{
+      prepareCash(async()=>({data:null,error:null}));
+      mock.satelliteEnabled=enabled;
+      Object.assign(mock.tours[0],{operations_mode:mode});
+      render(<TourCashierWorkbench/>);
+      await screen.findByRole('button',{name:/TEST-CASH-PLAYER/});
+      const calls=mock.rpc.mock.calls.filter(([name])=>name==='op_tournament_get_result_controls_v1');
+      expect(calls.length>0).toBe(expected);
+      // A ticket can target a regular tournament, even when the source was a Satellite.
+      expect(!!screen.queryByRole('region',{name:'Đổi vé Satellite'})).toBe(enabled);
+      if(expected)expect(calls[0][1]).toEqual({
+        p_expected_actor_id:mock.auth.user.id,p_expected_club_id:cashClub,p_tournament_id:cashTour,
+      });
+    });
 });

@@ -93,7 +93,7 @@ function connectionFixture(){
  let callbacks,waiting=false,connections=0,disconnects=0;
  const refreshRuntime=()=>waiting?pending.promise:Promise.resolve(runtime);
  const provider={kind:'openai_realtime',connect:async handlers=>{connections++;callbacks=handlers;},disconnect:async()=>{disconnects++;}};
- const sandbox={Error,performance:{now:()=>1},runtime,runtimeError:null,refreshRuntime,refreshRuntimeRef:{current:refreshRuntime},
+ const sandbox={Error,speaking:{current:false},receiveSpeech:{current:()=>false},previewSpeech:{current:()=>{}},performance:{now:()=>1},runtime,runtimeError:null,refreshRuntime,refreshRuntimeRef:{current:refreshRuntime},
   providerOverride:provider,providerRef:{current:provider},hook:{tournamentId:'tour',tournamentTableId:'table',handId:'hand',manualActionGenerationRef:{current:0}},
   manualGeneration:0,handStepRef:{current:'step-1'},revealFlight:{current:null},turnRef:{current:'turn-1'},partialTurnRef:{current:null},
   connectionGenerationRef:{current:0},connectionScopeKey:'scope',connectionScopeRef:{current:'scope'},runtimeScopeRef:{current:'hand-scope'},
@@ -113,6 +113,18 @@ function connectionFixture(){
  const mountDevices=()=>runInNewContext(effectCode,sandbox)();
  return {...functions,pending,writes,sandbox,events,mountDevices,disconnects:()=>disconnects,connections:()=>connections,wait:()=>{waiting=true;},emit:()=>callbacks.onTranscript({isFinal:true,providerEventId:'event',transcript:'call',capturedAt:'test'})};
 }
+test('speaker playback cannot publish a dealer transcript or enqueue a command',async()=>{
+ const f=connectionFixture();await f.connect();
+ const writes=f.writes.length;
+ let received=0;
+ f.sandbox.receiveSpeech.current=()=>{received++;return true;};
+ f.sandbox.speaking.current=true;
+ f.emit();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.writes.length,writes);assert.equal(received,0);
+ f.sandbox.speaking.current=false;
+ f.emit();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(received,1);
+});
 test('disconnect prevents pending transcript runtime refresh from creating a late attempt',async()=>{
  const f=connectionFixture();await f.connect();f.wait();f.emit();await f.disconnect();
  const writes=f.writes.length;f.pending.resolve(f.sandbox.runtime);await new Promise(resolve=>setImmediate(resolve));
@@ -188,7 +200,7 @@ test('actual runtime timeout releases connecting without falsely claiming an ass
 function boardFixture(candidate=boardCallback){
  assert.ok(candidate);
  const build=deferred(),commit=deferred(),writes=[];let calls=0,applied=0;
- const sandbox={Error,runtimeScopeKey:'scope',runtimeScopeRef:{current:'scope'},validationGenerationRef:{current:1},connectionGenerationRef:{current:1},
+ const sandbox={Error,streaming:false,proposalProviderEventId:'test',receiptRef:{current:(version,id)=>writes.push(['receipt',version,id])},runtimeScopeKey:'scope',runtimeScopeRef:{current:'scope'},validationGenerationRef:{current:1},connectionGenerationRef:{current:1},
   assistCommitRef:{current:null},validationState:'validated',validatedReceipt:{voice_event_id:'root',state_version:'before',idempotency_key:'key',trace_id:'trace'},
   validatedProposal:{ok:true,intentDomain:'board',command:{rawTranscript:'flop',newCards:['Ah','5s','2d']},expectedWorkflowState:'enter_flop',expectedStreet:'flop',cumulativeCards:['Ah','5s','2d'],expectedExistingBoardCount:0},
   hook:{tournamentId:'tour',tournamentTableId:'table',handId:'hand',applyVoiceBoardReceipt:()=>{applied++;return true;}},
@@ -234,7 +246,8 @@ test('current Board hashing failure releases guard and preserves a visible retry
 function privateCommitFixture(kind){
  const f=boardFixture(kind==='hole'?holeCallback:finishCallback),s=f.sandbox;
  s.crypto=globalThis.crypto;s.mode='assist';s.providerRef={current:null};s.requestIdentitiesRef={current:new Map()};
- const attempt={event:{providerEventId:'event',transcript:'test speech'},runtimeSnapshot:{config:{provider_model:'test'}},
+ s.muckKey='';
+ const attempt={muckedSeats:[],event:{providerEventId:'event',transcript:'test speech'},runtimeSnapshot:{config:{provider_model:'test'}},
   proposal:{expectedStateVersion:'before',command:{cards:['Ah','Kd']},player:{seatNumber:1,playerId:'player',entryNumber:1}},receipt:{settlement_origin:'test',settlement_digest:'digest'}};
  s.privateHoleCardsAttemptsRef={current:[attempt]};s.finishAttempt=attempt;
  for(const name of ['setPrivateHoleCardsAttempts','setConfirmedHoleSeat','setFinishAttempt','setFinalTranscript'])s[name]=value=>f.writes.push([name,value]);
@@ -294,4 +307,17 @@ test('action readback after disconnect cannot clear the current proposal',async(
  const pending=f.run();f.commit.resolve(true);await new Promise(resolve=>setImmediate(resolve));
  ++f.sandbox.connectionGenerationRef.current;const writes=f.writes.length;
  read.resolve({active_hand:{hand_id:'hand',state_version:'after'}});await pending;assert.equal(f.writes.length,writes);
+});
+
+test('continuous Board only advances the queue after matching readback',async()=>{
+ for(const version of ['after','different']){
+  const f=boardFixture();
+  f.sandbox.streaming=true;
+  f.sandbox.refreshRuntime=async()=>({active_hand:{hand_id:'hand',state_version:version}});
+  const pending=f.run();
+  f.build.resolve({});
+  f.commit.resolve({state_version_after:'after'});
+  await pending;
+  assert.deepEqual(f.writes.filter(([key])=>key==='receipt'),version==='after'?[['receipt','after','test']]:[]);
+ }
 });

@@ -14,7 +14,7 @@ const HUB_TABS: readonly OpsTab[] = [
 export function OpsBottomNav() {
   const location = useLocation();
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/8 bg-[#020403]/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/8 bg-[#2b0b10]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
       <div className="mx-auto grid h-16 max-w-lg grid-cols-4">
         {HUB_TABS.map((tab) => {
           const [pathname, search = ""] = tab.to.split("?");
@@ -25,8 +25,8 @@ export function OpsBottomNav() {
             key={tab.to}
             to={tab.to}
             className={cn(
-              "flex min-h-11 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-300",
-              isActive ? "text-emerald-300" : "text-[#91a49b]",
+              "flex min-h-11 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#f5c570]",
+              isActive ? "text-[#f5c570]" : "text-[#d8bfb0]",
             )}
           >
             <tab.icon className="h-5 w-5" strokeWidth={isActive ? 2.4 : 2} />

@@ -16,6 +16,7 @@ import { RUNTIME_LIVE } from '@/lib/onlinePoker/types';
 import { sessionReadEpoch } from '@/lib/sessionReadEpoch';
 import { useOnlineCreateIntent } from '@/hooks/useOnlineCreateIntent';
 import type { OnlineCreatePayload } from '@/lib/onlinePoker/createReceipt';
+import { TOURNAMENT_PLAY_UI_ENABLED } from '@/lib/onlinePoker/tournamentReads';
 import { useLobby } from '@/lib/onlinePoker/useOnlinePoker';
 import { PokerComingSoon } from '@/components/poker/PokerComingSoon';
 import { CreateTableDialog } from '@/components/poker/CreateTableDialog';
@@ -58,7 +59,7 @@ export default function OnlinePoker() {
 }
 
 function OnlinePokerWorkspace({ actorId, backend }: { actorId: string; backend: string }) {
-  const { tables, loading, error, refresh } = useLobby();
+  const { tables, loading, error, refresh } = useLobby(TOURNAMENT_PLAY_UI_ENABLED ? actorId : undefined);
   const nav = useNavigate();
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -144,6 +145,7 @@ function OnlinePokerWorkspace({ actorId, backend }: { actorId: string; backend: 
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           {tables.map((t) => {
+            const mine = t.isMine && !error && !loading;
             const isFull = t.seatedCount >= t.maxSeats;
             const isPaused = t.status === 'paused';
             const avail = t.maxSeats - t.seatedCount;
@@ -171,7 +173,7 @@ function OnlinePokerWorkspace({ actorId, backend }: { actorId: string; backend: 
                 </div>
 
                 <Button asChild size="sm" className="w-full mt-auto" variant={isFull || isPaused ? 'outline' : 'default'} disabled={isPaused}>
-                  <Link to={`/poker/table/${t.id}`}>{isFull ? 'Xem bàn' : 'Vào chơi →'}</Link>
+                  <Link to={`/poker/table/${t.id}`}>{mine ? 'Bàn của bạn' : isFull ? 'Xem bàn' : 'Vào chơi →'}</Link>
                 </Button>
               </Card>
             );

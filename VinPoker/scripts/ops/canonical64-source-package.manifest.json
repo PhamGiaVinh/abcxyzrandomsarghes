@@ -163,14 +163,24 @@
       }
     },
     {
-      "version": "20270128000361",
+      "version": "20270128000510",
       "name": "staff_salary_supplement_self_reader_v1",
-      "path": "VinPoker/supabase/pending-migrations/20270128000361_staff_salary_supplement_self_reader_v1.sql",
+      "path": "VinPoker/supabase/pending-migrations/20270128000510_staff_salary_supplement_self_reader_v1.sql",
       "normalizedSqlSha256": "335e7175c5b2a01a81d070a719494e3da0fa748a06807a7d048672996930fcb9",
       "provenance": {
         "kind": "original-committed-git",
         "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
         "path": "VinPoker/supabase/migrations/20270128000361_staff_salary_supplement_self_reader_v1.sql"
+      },
+      "qualifiedSource": {
+        "head": "d61fa5825a11e330a0a1b818118b28b502202727",
+        "version": "20270128000361",
+        "path": "VinPoker/supabase/pending-migrations/20270128000361_staff_salary_supplement_self_reader_v1.sql",
+        "normalizedSqlSha256": "335e7175c5b2a01a81d070a719494e3da0fa748a06807a7d048672996930fcb9"
+      },
+      "retainedMigration": {
+        "filename": "20270128000361_tracker_voice_explicit_muck.sql",
+        "normalizedSqlSha256": "a44089919919e9d71d6275d0ee6b5681f2ba655e2ac188fedc16ce07e1c92a4c"
       }
     },
     {

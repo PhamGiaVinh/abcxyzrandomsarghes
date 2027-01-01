@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it } from "vitest";
@@ -55,4 +56,19 @@ describe("SeriesIntelligenceWorkspaceNav", () => {
       "aria-current",
     );
   });
+});
+
+it.each(["vi", "en", "ja", "ko", "zh-CN", "th"])("localizes both workspace links in %s", async lang => {
+  const original = i18n.language;
+  try {
+    await i18n.changeLanguage(lang);
+    renderNav("market");
+    for (const key of ["operations", "market"]) {
+      const label = i18n.getResource(lang, "translation", "seriesNav." + key);
+      expect(label).toBeTruthy();
+      expect(screen.getByRole("link", { name: label }).getAttribute("aria-current")).toBe(key === "market" ? "page" : null);
+    }
+  } finally {
+    await i18n.changeLanguage(original);
+  }
 });

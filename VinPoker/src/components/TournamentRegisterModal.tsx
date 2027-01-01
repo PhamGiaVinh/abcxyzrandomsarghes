@@ -389,7 +389,7 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, existingI
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{t("tournamentRegister.title")}</DialogTitle>
+          <DialogTitle>{t(mode === "reentry" ? "tournamentRegister.reentryTitle" : "tournamentRegister.title")}</DialogTitle>
           <DialogDescription className="text-xs">{tournamentName}</DialogDescription>
         </DialogHeader>
 
@@ -458,6 +458,9 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, existingI
             )}
             {paymentUnverified && <div role="alert" className="rounded-xl border border-border p-3 space-y-2 text-sm">
               <p>{t("tournamentRegister.quoteUnverified")}</p>
+              {mode === "reentry" && registration.state === "open" && (
+                <p>{t("tournamentRegister.counterCodeLabel")} <span className="font-mono break-all">{info.reference_code}</span></p>
+              )}
               <Button variant="outline" onClick={() => setReceiptReadRevision(value => value + 1)}>{t("tournamentRegister.refreshQuote")}</Button>
             </div>}
             {confirmedWithoutReceipt && <p role="status" className="rounded-xl border border-border p-3 text-sm">{t("tournamentRegister.confirmedReceiptPending")}</p>}

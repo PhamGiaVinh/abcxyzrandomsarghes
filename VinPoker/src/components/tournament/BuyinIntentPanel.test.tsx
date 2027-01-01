@@ -109,3 +109,29 @@ it('asks the cashier to check a fully funded pending receipt without requesting 
  expect(screen.queryByText(/tournamentRegister.quoteAdditionalLimit/)).toBeNull();
  expect(screen.queryByText('tournamentRegister.quoteCounterPayment')).toBeNull();
 });
+it.each([true,false])('keeps the reference and verified waiver decision after funding (%s)',async awarded=>{
+ const paid=awarded?510000:560000;
+ const committed={...initial,accepted:true,status:'committed' as const,admission_state:'committed' as const,
+  registration_id:'55555555-5555-4555-8555-555555555555',registration_status:'paid_waiting_seat',
+  free_rake_awarded:awarded,received:paid,applied:paid,net_received:paid,net_applied:paid};
+ const p=props();
+ mocks.rpc.mockResolvedValueOnce({data:committed,error:null});
+ render(<BuyinIntentPanel {...p} initial={{...initial,accepted:true}}/>);
+ const decision=awarded?'tournamentRegister.quoteRakeWaived':'tournamentRegister.quoteRakeNotWaived';
+ expect(screen.queryByText(decision)).toBeNull();
+ const refresh=()=>fireEvent.click(screen.getByRole('button',{name:'tournamentRegister.refreshQuote'}));
+ refresh();
+ await screen.findByText(decision);
+ expect(screen.getAllByText(initial.reference_code)).toHaveLength(1);
+ expect(screen.queryByText('tournamentRegister.quoteCounterPayment')).toBeNull();
+ mocks.rpc.mockResolvedValueOnce({data:null,error:true});
+ refresh();
+ await screen.findByRole('alert');
+ expect(screen.queryByText(decision)).toBeNull();
+});
+it('shows the closed refunded reference once without an active waiver',()=>{
+ render(<BuyinIntentPanel {...props()} registrationState="closed" initial={{...initial,status:'committed',admission_state:'committed',
+  registration_id:tour,registration_status:'cancelled',free_rake_awarded:true,refund_status:'paid',received:510000,applied:510000,refunded_amount:510000}}/>);
+ expect(screen.getAllByText(initial.reference_code)).toHaveLength(1);
+ expect(screen.queryByText('tournamentRegister.quoteRakeWaived')).toBeNull();
+});

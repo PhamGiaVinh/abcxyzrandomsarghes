@@ -14,14 +14,13 @@ vi.mock('@/hooks/useOperationalCapabilities',()=>({useOperationalCapabilities:()
 vi.mock('@/hooks/useFnbClubs',()=>({useFnbClubs:()=>({clubs:[{id:'00000000-0000-4000-8000-000000000002',name:'TEST CLB'}]})}));
 vi.mock('@/hooks/useFnbCreateIntent',()=>({useFnbCreateIntent:()=>({busy:false,pending:null,blocked:false,submit:f.submit})}));
 vi.mock('@/hooks/useFnbOrders',()=>({useFnbOrders:(_club:string,status:string[])=>({data:status[0]==='pending'?[{
- id:'00000000-0000-4000-8000-000000000001',table_label:null,customer_name:'TEST khách',subtotal_vnd:100000,items:[],
+ id:'00000000-0000-4000-8000-000000000001',club_id:_club,status:'pending',table_label:null,customer_name:'TEST khách',subtotal_vnd:100000,items:[],
 }]:[],isLoading:false})}));
 vi.mock('@/hooks/useFnbLinkTargets',()=>({useFnbLinkTargets:()=>({data:undefined})}));
 vi.mock('@/components/fnb/OrderEntryPanel',()=>({OrderEntryPanel:({onSubmit}:any)=><button onClick={()=>onSubmit({
  client_request_id:'TEST-create-original',table_label:null,customer_name:'TEST khách',note:null,subtotal_vnd:100000,
  items:[{menu_item_id:'00000000-0000-4000-8000-000000000006',name_snapshot:'Giỏ cũ',qty:2,unit_price_snapshot:50000}],
 })}>TEST tạo đơn</button>}));
-vi.mock('@/components/fnb/FnbReceiptDialog',()=>({FnbReceiptDialog:()=>null}));
 vi.mock('@/components/fnb/ShiftReconciliationPanel',()=>({ShiftReconciliationPanel:()=>null}));
 vi.mock('@/components/ui/tabs',()=>({Tabs:({children}:any)=><div>{children}</div>,TabsList:({children}:any)=><div>{children}</div>,
  TabsTrigger:({children}:any)=><span>{children}</span>,TabsContent:({children}:any)=><div>{children}</div>}));

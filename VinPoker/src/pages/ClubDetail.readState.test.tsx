@@ -7,7 +7,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{from:(table:string)=>{
  const filters:Record<string,string>={};const q={select:()=>q,eq:(key:string,value:string)=>{filters[key]=value;return q;},gte:()=>q,order:()=>q,maybeSingle:()=>q,abortSignal:(signal:AbortSignal)=>{h.signals.push(signal);return q;},then:(resolve:(v:unknown)=>unknown,reject?:(e:unknown)=>unknown)=>Promise.resolve(h.read(table,filters)).then(resolve,reject)};return q;
 }}}));
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
-vi.mock('@/lib/featureFlags',()=>({FEATURES:{clubSeriesSchedule:true}}));
+vi.mock('@/lib/featureFlags',()=>({FEATURES:{clubSeriesSchedule:true},isClubMediaPublicationEnabled:()=>false}));
 import ClubDetail from './ClubDetail';
 const row=(id='club-a')=>({id,name:id==='club-a'?'Club A':'Club B',region:'TEST',daily_schedule_image_url:null,weekly_schedule_image_url:null});
 const normal=(table:string,filters:Record<string,string>)=>({data:table==='clubs'?row(filters.id):[],error:null});

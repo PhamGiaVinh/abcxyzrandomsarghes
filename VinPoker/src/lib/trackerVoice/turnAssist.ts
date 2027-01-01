@@ -1,4 +1,4 @@
-// Shared by the tablet and the Edge validator. Never infer an explicit conflicting seat.
+// Shared by the tablet and the Edge validator. Actor binding still requires a fresh hand version.
 type TurnRuntime = {
   ok: boolean; can_mint_session: boolean; read_only: boolean; correction_pending: boolean;
   config: {

@@ -63,7 +63,7 @@ export function OwnerDailyDigestView({
   }, [onRefresh]);
   return (
     <div className="min-w-0 space-y-4" data-owner-digest-report>
-      <header className="rounded-3xl border border-emerald-300/12 bg-[#07100c] px-4 py-5 sm:px-6 sm:py-6">
+      <header className="vb-masthead vb-work">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">
@@ -73,20 +73,20 @@ export function OwnerDailyDigestView({
             <h1 className="mt-3 max-w-3xl text-3xl font-bold tracking-[-0.03em] text-white sm:text-4xl">
               Một ngày vận hành, nhìn trong 60 giây
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#91a49b]">
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#c7b4aa]">
               {clubName} · Snapshot đọc-chỉ từ Owner Daily Digest. Web không tự cộng lại số tiền hay số liệu nghiệp vụ.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             {onChangeClub && (
               <button type="button" onClick={onChangeClub}
-                className="flex min-h-11 items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 text-sm font-semibold text-[#d7e3dc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">
+                className="flex min-h-11 items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 text-sm font-semibold text-[#fff2dc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e6c084]">
                 <Repeat2 className="h-4 w-4" aria-hidden="true" /> Đổi CLB
               </button>
             )}
             <button type="button" onClick={onRefresh} disabled={refreshing}
               data-ops-action="daily-digest.refresh"
-              className="flex min-h-11 items-center gap-2 rounded-2xl border border-emerald-300/20 bg-emerald-300/8 px-4 text-sm font-semibold text-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 disabled:opacity-50">
+              className="flex min-h-11 items-center gap-2 rounded-2xl border border-[#e6c084]/40 bg-emerald-300/8 px-4 text-sm font-semibold text-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e6c084] disabled:opacity-50">
               <RefreshCw className={refreshing ? "h-4 w-4 animate-spin" : "h-4 w-4"} aria-hidden="true" /> Làm mới
             </button>
           </div>
@@ -102,16 +102,16 @@ export function OwnerDailyDigestView({
       </header>
 
       {onReportDateChange && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-[#07100c] px-4 py-3">
-          <label htmlFor="owner-digest-date" className="text-sm font-semibold text-[#d7e3dc]">
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-[#191215] px-4 py-3">
+          <label htmlFor="owner-digest-date" className="text-sm font-semibold text-[#fff2dc]">
             {t("ownerDigest.dateLabel", "Ngày báo cáo")}
           </label>
           <input id="owner-digest-date" type="date" value={isOwnerDigestReportDate(reportDate) ? reportDate : ""}
             onChange={event => onReportDateChange(event.target.value || null)}
             aria-invalid={reportDate !== null && !isOwnerDigestReportDate(reportDate)}
-            className="min-h-11 min-w-0 rounded-xl border border-emerald-300/20 bg-[#0b1711] px-3 text-sm text-white [color-scheme:dark] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300" />
+            className="min-h-11 min-w-0 rounded-xl border border-[#e6c084]/40 bg-[#24171b] px-3 text-sm text-white [color-scheme:dark] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e6c084]" />
           <button type="button" disabled={reportDate === null} onClick={() => onReportDateChange(null)}
-            className="min-h-11 rounded-xl border border-white/10 px-3 text-sm text-[#d7e3dc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 disabled:opacity-50">
+            className="min-h-11 rounded-xl border border-white/10 px-3 text-sm text-[#fff2dc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e6c084] disabled:opacity-50">
             {t("ownerDigest.latest", "Mới nhất")}
           </button>
           {reportDate !== null && !isOwnerDigestReportDate(reportDate) && <p role="alert" className="w-full text-sm text-amber-200">
@@ -142,7 +142,7 @@ export function OwnerDailyDigestView({
           <a
             aria-describedby={periodFormat ? "owner-digest-period" : undefined}
             href={`/club/admin/finance?${new URLSearchParams({ club: report.clubId, from: report.reportDate, to: report.reportDate })}`}
-            className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300/20 px-4 text-sm text-emerald-200"
+            className="inline-flex min-h-11 items-center rounded-xl border border-[#e6c084]/40 px-4 text-sm text-emerald-200"
           >
             Đối chiếu tài chính ngày này
           </a>
@@ -150,13 +150,13 @@ export function OwnerDailyDigestView({
             <section className="rounded-2xl border border-amber-300/20 bg-amber-300/7 p-4" aria-label="Lưu ý trong báo cáo">
               {report.warningCodes.length > 0 && <>
                 <h2 className="font-semibold text-amber-100">Cần kiểm tra số liệu</h2>
-                <ul className="mt-2 list-disc space-y-2 pl-5 text-sm text-[#b9c8c0]">
+                <ul className="mt-2 list-disc space-y-2 pl-5 text-sm text-[#dacabc]">
                   {report.warningCodes.map((code, index) => <li className="break-words" key={index}>{digestNotice(code)}</li>)}
                 </ul>
               </>}
               {report.actionCodes.length > 0 && <>
                 <h2 className="mt-4 font-semibold text-amber-100">Việc cần xem</h2>
-                <ul className="mt-2 list-disc space-y-2 pl-5 text-sm text-[#b9c8c0]">
+                <ul className="mt-2 list-disc space-y-2 pl-5 text-sm text-[#dacabc]">
                   {report.actionCodes.map((code, index) => <li className="break-words" key={index}>{digestNotice(code)}</li>)}
                 </ul>
               </>}
@@ -178,7 +178,7 @@ export function OwnerDailyDigestView({
 
 function LoadingState() {
   return <div className="grid gap-4 xl:grid-cols-2" aria-busy="true" aria-label="Đang tải Báo cáo ngày">
-    {[0, 1].map((item) => <div key={item} className="h-72 animate-pulse rounded-3xl border border-white/7 bg-[#07100c]" />)}
+    {[0, 1].map((item) => <div key={item} className="h-72 animate-pulse rounded-3xl border border-white/7 bg-[#191215]" />)}
   </div>;
 }
 
@@ -192,19 +192,19 @@ function MessageState({ icon: Icon, title, body, code, danger = false }: {
   return <div role="status" className={`flex min-h-72 flex-col items-center justify-center rounded-3xl border px-5 text-center ${danger ? "border-rose-300/20 bg-rose-300/8" : "border-amber-300/20 bg-amber-300/8"}`}>
     <Icon className={`h-8 w-8 ${danger ? "text-rose-200" : "text-amber-200"}`} aria-hidden="true" />
     <h2 className="mt-4 text-lg font-semibold text-white">{title}</h2>
-    <p className="mt-2 max-w-xl text-sm leading-6 text-[#b9c8c0]">{body}</p>
+    <p className="mt-2 max-w-xl text-sm leading-6 text-[#dacabc]">{body}</p>
     {code && <code className="mt-3 text-xs text-amber-100">{code}</code>}
   </div>;
 }
 
 function Notice({ title, body }: { title: string; body: string }) {
   return <div className="rounded-2xl border border-amber-300/12 bg-amber-300/7 px-4 py-3 text-sm leading-6">
-    <strong className="text-amber-100">{title}:</strong> <span className="text-[#b9c8c0]">{body}</span>
+    <strong className="text-amber-100">{title}:</strong> <span className="text-[#dacabc]">{body}</span>
   </div>;
 }
 
 function StatusBadge({ icon: Icon, label, tone = "neutral" }: { icon: typeof CalendarDays; label: string; tone?: "neutral" | "positive" | "warning" }) {
-  const color = tone === "positive" ? "border-emerald-300/20 bg-emerald-300/8 text-emerald-200" : tone === "warning" ? "border-amber-300/20 bg-amber-300/8 text-amber-100" : "border-white/10 bg-white/5 text-[#d7e3dc]";
+  const color = tone === "positive" ? "border-[#e6c084]/40 bg-emerald-300/8 text-emerald-200" : tone === "warning" ? "border-amber-300/20 bg-amber-300/8 text-amber-100" : "border-white/10 bg-white/5 text-[#fff2dc]";
   return <span className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-xs font-semibold ${color}`}><Icon className="h-4 w-4" aria-hidden="true" />{label}</span>;
 }
 

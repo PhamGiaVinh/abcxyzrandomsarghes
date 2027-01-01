@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -96,4 +97,22 @@ describe("Chip overview canonical participation", () => {
     expect(screen.getByText("9.750.000")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+});
+
+it("relabels an open overview without reloading chip data or losing the seat discrepancy", async () => {
+  render(<DashboardTab tournamentId="tour" inv={inv} denoms={[]} />);
+  await screen.findByText("9.750.000");
+  const calls = db.rpc.mock.calls.length;
+  try {
+    for (const lang of ["en", "ko", "ja", "th", "zh-CN", "vi"]) {
+      await act(async () => { await i18n.changeLanguage(lang); });
+      const warning = i18n.getResource(lang, "translation", "chipSummary.partial");
+      expect(warning).toBeTruthy();
+      expect(screen.getByText(warning)).toBeInTheDocument();
+      expect(screen.getByText((9750000).toLocaleString(lang))).toBeInTheDocument();
+      expect(db.rpc).toHaveBeenCalledTimes(calls);
+    }
+  } finally {
+    await act(async () => { await i18n.changeLanguage("vi"); });
+  }
 });

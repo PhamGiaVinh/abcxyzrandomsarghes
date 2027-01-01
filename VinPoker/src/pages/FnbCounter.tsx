@@ -52,7 +52,7 @@ function FnbCounterInner() {
   const { user, session, loading: authLoading, isClubOwner, isAdmin, isFnb, isFnbCashier } = useAuth();
   const { clubs, error: clubError, reload: reloadClubs } = useFnbClubs();
   const [clubId, setClubId] = useState("");
-  const access = useOperationalCapabilities();
+  const access = useOperationalCapabilities({ refreshOnResume: true });
   const activeClub = clubs?.find(club => club.id === clubId)?.id ?? clubs?.[0]?.id;
 
   const isOperator = access.allows("fnb");
@@ -99,7 +99,11 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
   const [payOpen, setPayOpen] = useState(false);
   const [paying, setPaying] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [showShipped, setShowShipped] = useState(false);
   const [receiptOrderId, setReceiptOrderId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!canPay) setReceiptOrderId(null);
+  }, [canPay]);
   const [compOpen, setCompOpen] = useState(false);
   const [compOrder, setCompOrder] = useState<NewOrder | null>(null);
   const [compReason, setCompReason] = useState("");
@@ -243,7 +247,7 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
   if(paymentDenied)return <FnbClubReadError message="Quyền thu tiền hoặc phiên đăng nhập đã thay đổi. Tải lại để xác minh quyền hiện tại." onRetry={()=>window.location.reload()}/>;
   return (
     <div className="container mx-auto max-w-5xl px-4 py-6 space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="vb-masthead vb-work flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold flex items-center gap-2"><Wallet className="w-5 h-5 text-primary" /> F&amp;B · Quầy thu ngân</h1>
           <p className="text-xs text-muted-foreground">Gọi món = trả trước. Tạo đơn → thu tiền → đơn xuống bếp.</p>
@@ -310,7 +314,13 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
         </TabsContent>
 
         <TabsContent value="paid" className="mt-4">
-          <OrdersTab clubId={activeClub} status="paid" canPay={canPay} emptyText="Chưa có đơn đã thu.">
+          {canPay && (
+            <Button className="mb-3" variant="outline" onClick={() => setShowShipped(value => !value)}>
+              {showShipped ? "Quay lại đơn đã thu" : "Xem đơn đã bưng"}
+            </Button>
+          )}
+          <OrdersTab clubId={activeClub} status={canPay && showShipped ? "shipped" : "paid"} canPay={canPay}
+            emptyText={canPay && showShipped ? "Chưa có đơn đã bưng." : "Chưa có đơn đã thu."}>
             {(o) => (
               <>
               <Button size="sm" variant="outline" disabled={!canPay} onClick={() => setReceiptOrderId(o.id)}>{t("fnbReceipt.open")}</Button>
@@ -336,7 +346,7 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
         busy={amendment.busy} locked={!!amendment.pending||amendment.blocked} notice={null} recovery={amendmentRecovery}
         onSubmit={draft=>{if(canPay)void amendment.submit(draft);}} onClose={()=>setAmendOrderId(null)}
         onUnavailable={()=>{setAmendOrderId(null);closePayment(false);setPaymentDenied(true);}}/>}
-      {receiptOrderId && <FnbReceiptDialog key={activeClub + receiptOrderId} actorId={actorId} clubId={activeClub} orderId={receiptOrderId} onClose={() => setReceiptOrderId(null)} />}
+      {canPay && receiptOrderId && <FnbReceiptDialog key={activeClub + receiptOrderId} actorId={actorId} clubId={activeClub} orderId={receiptOrderId} onClose={() => setReceiptOrderId(null)} />}
 
       {FEATURES.fnbComp && (
         <Dialog open={compOpen} onOpenChange={setCompOpen}>
@@ -395,30 +405,29 @@ function deliveryLabel(item: FnbOrder["items"][number]) {
 }
 
 function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
-  canPay?: boolean;
-  clubId: string; status: "pending" | "paid"; emptyText: string;
+  clubId: string; status: "pending" | "paid" | "shipped"; emptyText: string; canPay?: boolean;
   children: (o: FnbOrder) => React.ReactNode;
 }) {
-  const { data, isLoading, isError, refetch } = useFnbOrders(clubId, status === "paid" ? ["paid", "shipped"] : [status]);
+  const { data, isLoading, isError, refetch } = useFnbOrders(clubId, [status]);
   const { data: linkTargets } = useFnbLinkTargets(clubId);
   if (isLoading) return <Skeleton className="h-24 w-full" />;
   if (isError) return <div role="alert" className="space-y-3 rounded-lg border border-destructive/40 p-4">
     <p className="text-sm text-destructive">Không tải được danh sách đơn tại quầy. Chưa thể xác minh trạng thái đơn; hãy tải lại trước khi thu hoặc hoàn tiền.</p>
     <Button variant="outline" onClick={() => { void refetch(); }}>Thử tải lại đơn</Button>
   </div>;
-  const orders = data ?? [];
+  const orders = (data ?? []).filter(o => o.club_id === clubId && o.status === status);
   if (orders.length === 0) {
     return <div className="rounded-lg border border-border bg-muted/20 py-8 text-center text-sm text-muted-foreground">{emptyText}</div>;
   }
   return (
     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
       {orders.map((o) => (
-        <Card key={o.id} className="min-w-0 p-4 space-y-2">
+        <Card key={status + ":" + o.id} className="min-w-0 p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1 text-sm font-semibold truncate" title={orderDisplayLabel(o, linkTargets)}>{orderDisplayLabel(o, linkTargets)}</div>
             <div className="font-mono font-semibold shrink-0">{formatVND(o.subtotal_vnd)}</div>
           </div>
-          {status === "paid" && (
+          {canPay && status !== "pending" && (
             <dl className="space-y-1 text-xs text-muted-foreground">
               <div><dt>Mã đơn tra kho</dt><dd className="select-all break-all font-mono text-foreground">{o.id}</dd></div>
               {canPay && o.club_id === clubId && (o.status === "paid" || o.status === "shipped") &&
@@ -428,7 +437,7 @@ function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
             </dl>
           )}
           <div className="break-words text-xs text-muted-foreground">
-            {status === "paid" && o.items.length > 0 ? (
+            {status !== "pending" && o.items.length > 0 ? (
               <ul className="space-y-1">
                 {o.items.map((it) => (
                   <li key={it.id}>

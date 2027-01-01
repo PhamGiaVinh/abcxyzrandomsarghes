@@ -39,7 +39,7 @@ it("waits for role loading before choosing a destination",()=>{
 
 it("shows exactly three main destinations to the owner",()=>{
  auth.isClubOwner=true;mount();
- const navigation=screen.getByRole("navigation",{name:"Quầy & Tài chính"});
+ const navigation=screen.getByRole("navigation",{name:"Tài chính & Đối soát"});
  expect(navigation.querySelectorAll("a")).toHaveLength(3);
  expect(navigation.textContent).toContain("Quầy");
  expect(navigation.textContent).toContain("Đối soát");

@@ -62,7 +62,7 @@ export default function FloorDashboard() {
     <div className="operations-typography container mx-auto min-w-0 p-3 md:p-6">
       {error&&<div role="status" className="mb-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground"><span>{error}</span><Button variant="outline" onClick={refresh}>Thử lại</Button></div>}
       <BackButton to="/" label={t("nav.schedule")} className="mb-2" />
-      <div className="mb-4 flex items-center gap-3">
+      <div className="vb-masthead vb-work mb-4 flex items-center gap-3">
         <div className="flex items-center gap-1.5 px-3 py-1.5 bg-primary/15 text-primary rounded-md text-xs font-bold border border-primary/30">
           <LayoutGrid className="w-3.5 h-3.5" /> FLOOR
         </div>

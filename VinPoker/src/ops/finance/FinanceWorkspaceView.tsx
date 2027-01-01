@@ -1,3 +1,4 @@
+import { MetricValue } from "@/components/ui/MetricValue";
 import { AlertTriangle, Calculator, RefreshCw, Scale, ShieldCheck } from "lucide-react";
 import type { FinanceRange, FinanceSummaryRead } from "@/ops/finance/financeReadAdapter";
 
@@ -18,22 +19,22 @@ export function FinanceWorkspaceView({
 }) {
   return (
     <div className="min-w-0 space-y-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      <header className="vb-masthead vb-work flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#d8bc85]">
-            <Scale className="h-4 w-4" /> Reconciliation ledger
+            <Scale className="h-4 w-4" /> Báo cáo CLB
           </div>
           <h1 className="mt-2 text-3xl font-bold tracking-[-0.02em] text-white">Tài chính &amp; Đối soát</h1>
-          <p className="mt-1 text-sm text-[#91a49b]">{clubName} · {formatRange(range)} · Tạm tính</p>
+          <p className="mt-1 text-sm text-[#c7b4aa]">{clubName} · {formatRange(range)} · Tạm tính</p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="rounded-full border border-sky-300/20 bg-sky-300/8 px-3 py-1 text-xs font-semibold text-sky-200">READ_ONLY</span>
+          <span className="text-sm font-medium text-[#e6c084]">Chỉ xem</span>
           <button
             type="button"
             data-ops-action="finance.refresh"
             onClick={onRefresh}
             disabled={loading}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-[#b9c8c0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 disabled:opacity-50"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-[#fff2dc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e6c084] disabled:opacity-50"
             aria-label="Làm mới Tài chính & Đối soát"
           >
             <RefreshCw className={loading ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
@@ -41,9 +42,9 @@ export function FinanceWorkspaceView({
         </div>
       </header>
 
-      <div className="rounded-2xl border border-sky-300/15 bg-sky-300/8 px-4 py-3 text-sm leading-6 text-sky-100">
+      <div className="text-sm leading-6 text-[#c7b4aa]">
         <ShieldCheck className="mr-2 inline h-4 w-4" />
-        Chỉ dùng <code>get_club_finance_summary</code>. Không đọc bảng để tự cộng fallback; contribution không được gọi là lợi nhuận.
+        Số còn lại sau chi phí chỉ tính các khoản đã ghi nhận. Lợi nhuận cuối kỳ có thể thay đổi.
       </div>
 
       {blockedReason ? (
@@ -54,11 +55,16 @@ export function FinanceWorkspaceView({
         <BlockedState reason="FINANCE_SUMMARY_RPC_UNAVAILABLE" />
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            <Metric label="Doanh thu tạm tính" value={summary.revenue.total} tone="emerald" />
-            <Metric label="Lương đã lưu" value={summary.cost.payrollNet} tone="ivory" />
-            <Metric label="Chi phí CLB" value={summary.cost.clubExpenses} tone="amber" />
-            <Metric label="Net server" value={summary.net} tone={summary.net >= 0 ? "emerald" : "red"} />
+          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-6">
+            <Metric art="red" label="Doanh thu tạm tính" value={summary.revenue.total} />
+            <div className="vb-report-card vb-panel bg-card vb-report-black-red min-w-0 sm:col-span-2">
+              <div className="text-xs">Lương đã lưu</div>
+              <div className="text-lg font-bold tabular-nums"><MetricValue value={formatMoney(summary.cost.payrollNet)} /></div>
+              <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-xs">
+                <span>Chi phí CLB</span><MetricValue value={formatMoney(summary.cost.clubExpenses)} />
+              </div>
+            </div>
+            <Metric art="gold" label="Còn lại sau chi phí" value={summary.net} />
           </div>
           <div className="grid gap-3 lg:grid-cols-2">
             <Breakdown title="Nguồn thu" rows={[
@@ -83,7 +89,7 @@ export function FinanceWorkspaceView({
                 ["FT net tạm tính", summary.staffLive.ftProvisionalNet],
                 ["PT chưa trả", summary.staffLive.ptUnpaidBalance],
               ]} />
-              <p className="text-sm leading-6 text-[#91a49b]">
+              <p className="text-sm leading-6 text-[#c7b4aa]">
                 FT kỳ {summary.staffLive.ftPeriod}; PT là số dư chưa trả hiện tại, có thể gồm ca từ kỳ trước.
                 Các khoản này chưa cộng vào chi phí đã ghi nhận trong khoảng báo cáo.
               </p>
@@ -97,7 +103,7 @@ export function FinanceWorkspaceView({
                 ["Dealer FT gross dự tính",summary.dealerFtLive.gross],
                 ["Dealer FT net dự tính",summary.dealerFtLive.net],
               ]}/>
-              <p className="text-sm leading-6 text-[#91a49b]">Kỳ {summary.dealerFtLive.period}; chỉ gồm dealer chưa được ghi nhận trong kỳ. Ca đang mở dự tính theo giờ chuẩn, chưa cộng vào chi phí đã ghi nhận.</p>
+              <p className="text-sm leading-6 text-[#c7b4aa]">Kỳ {summary.dealerFtLive.period}; chỉ gồm dealer chưa được ghi nhận trong kỳ. Ca đang mở dự tính theo giờ chuẩn, chưa cộng vào chi phí đã ghi nhận.</p>
             </div>
           ) : <StateCard title="Chưa có dữ liệu dự tính dealer FT đã xác minh."/>}
           {summary.dealerLive ? (
@@ -107,7 +113,7 @@ export function FinanceWorkspaceView({
                 ["Đã chốt, chưa trả",summary.dealerLive.ptFinalizedUnpaidBalance],
                 ["Tổng PT dealer chưa trả",summary.dealerLive.ptTotalUnpaid],
               ]}/>
-              <p className="text-sm leading-6 text-[#91a49b]">Số dư hiện tại, có thể gồm ca từ kỳ trước. Chưa cộng vào chi phí đã ghi nhận; chi phí PT được ghi nhận khi trả.</p>
+              <p className="text-sm leading-6 text-[#c7b4aa]">Số dư hiện tại, có thể gồm ca từ kỳ trước. Chưa cộng vào chi phí đã ghi nhận; chi phí PT được ghi nhận khi trả.</p>
             </div>
           ) : <StateCard title="Chưa có dữ liệu lương dealer PT đã xác minh."/>}
           <div className="rounded-2xl border border-amber-300/15 bg-amber-300/8 px-4 py-3 text-sm leading-6 text-amber-100">
@@ -120,30 +126,24 @@ export function FinanceWorkspaceView({
   );
 }
 
-function Metric({ label, value, tone }: { label: string; value: number; tone: "emerald" | "ivory" | "amber" | "red" }) {
-  const toneClass = {
-    emerald: "text-emerald-200",
-    ivory: "text-[#f2ece6]",
-    amber: "text-amber-200",
-    red: "text-rose-200",
-  }[tone];
+function Metric({ label, value, art }: { label: string; value: number; art: "red" | "gold" }) {
   return (
-    <div className="rounded-2xl border border-white/7 bg-[#07100c] px-4 py-3">
-      <span className="text-[11px] text-[#91a49b]">{label}</span>
-      <span className={`mt-1 block truncate font-mono text-lg font-semibold ${toneClass}`}>{formatMoney(value)}</span>
+    <div className={`vb-report-card vb-panel bg-card vb-report-${art} min-w-0 sm:col-span-2`}>
+      <span className="text-xs">{label}</span>
+      <span className="mt-1 block break-words text-xl font-bold tabular-nums"><MetricValue value={formatMoney(value)} /></span>
     </div>
   );
 }
 
 function Breakdown({ title, rows }: { title: string; rows: [string, number][] }) {
   return (
-    <section className="rounded-3xl border border-white/8 bg-[#07100c] p-4 sm:p-5">
+    <section className="rounded-xl border border-[#e6c084]/15 bg-[#191215] p-4 sm:p-5">
       <h2 className="font-semibold text-white">{title}</h2>
       <div className="mt-3 divide-y divide-white/7">
         {rows.map(([label, value]) => (
           <div key={label} className="flex items-center justify-between gap-3 py-3 text-sm">
-            <span className="text-[#91a49b]">{label}</span>
-            <span className="font-mono text-[#f2ece6]">{formatMoney(value)}</span>
+            <span className="text-[#c7b4aa]">{label}</span>
+            <span className="text-right font-medium text-[#fff2dc]"><MetricValue value={formatMoney(value)} /></span>
           </div>
         ))}
       </div>
@@ -156,7 +156,11 @@ function BlockedState({ reason }: { reason: string }) {
     <div className="flex min-h-64 flex-col items-center justify-center rounded-3xl border border-amber-300/20 bg-amber-300/8 px-5 text-center">
       <AlertTriangle className="h-8 w-8 text-amber-200" />
       <p className="mt-3 font-semibold text-white">Tài chính tạm khóa</p>
-      <p className="mt-2 max-w-lg text-sm leading-6 text-[#b9c8c0]">RPC server thiếu, lỗi hoặc trả sai contract. Không dùng fallback phía trình duyệt.</p>
+      <p className="mt-2 max-w-lg text-sm leading-6 text-[#fff2dc]">
+        {reason === "FINANCE_RECEIPT_PRICE_UNAVAILABLE"
+          ? "Có lượt mua đã thanh toán nhưng thiếu giá tại thời điểm mua. Hãy kiểm tra chứng từ của các giải trong kỳ trước khi xem lại báo cáo."
+          : "Chưa xác minh được số liệu từ máy chủ. Hãy thử làm mới báo cáo."}
+      </p>
       <p className="mt-2 font-mono text-xs text-amber-200">{reason}</p>
     </div>
   );
@@ -164,8 +168,8 @@ function BlockedState({ reason }: { reason: string }) {
 
 function StateCard({ title }: { title: string }) {
   return (
-    <div className="flex min-h-64 flex-col items-center justify-center rounded-3xl border border-white/8 bg-[#07100c] px-5 text-center">
-      <Calculator className="h-8 w-8 text-[#91a49b]" />
+    <div className="flex min-h-64 flex-col items-center justify-center rounded-3xl border border-white/8 bg-[#191215] px-5 text-center">
+      <Calculator className="h-8 w-8 text-[#c7b4aa]" />
       <p className="mt-3 font-semibold text-white">{title}</p>
     </div>
   );

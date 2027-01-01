@@ -101,8 +101,8 @@ export function buildPayrollPreviewHtml(
       <td>${escapeHtml(r.full_name)}</td>
       <td>${r.employment_type === "full_time" ? "FT" : "PT"}</td>
       <td class="right">${r.total_shifts}</td>
-      <td class="right">${(r.total_hours ?? 0).toFixed(1)}h</td>
-      <td class="right">${(r.ot_hours ?? 0).toFixed(1)}h</td>
+      <td class="right">${formatPayrollHours(r.total_hours)}h</td>
+      <td class="right">${formatPayrollHours(r.ot_hours)}h</td>
       <td class="right">${formatVND(r.regular_pay_vnd)}</td>
       <td class="right">${formatVND(r.ot_pay_vnd)}</td>
       <td class="right">${formatVND(r.gross_pay_vnd)}</td>
@@ -116,16 +116,23 @@ export function buildPayrollPreviewHtml(
       <div><span>Họ và tên</span><strong>${escapeHtml(single.full_name)}</strong></div>
       <div><span>Loại hợp đồng</span><strong>${single.employment_type === "full_time" ? "Toàn thời gian" : "Bán thời gian"}</strong></div>
       <div><span>Ngày công</span><strong>${single.total_shifts} ca</strong></div>
-      <div><span>Tổng giờ</span><strong>${(single.total_hours ?? 0).toFixed(1)} giờ</strong></div>
+      <div><span>Tổng giờ</span><strong>${formatPayrollHours(single.total_hours)} giờ</strong></div>
     </section>
   ` : "";
 
   const singleIncomeRows = single ? [
     ["Lương cơ bản", "—", single.base_salary_vnd],
-    ["Thu nhập theo giờ", `${(single.total_hours ?? 0).toFixed(1)} giờ`, single.regular_pay_vnd],
-    ["Tăng ca", `${(single.ot_hours ?? 0).toFixed(1)} giờ`, single.ot_pay_vnd],
+    ["Thu nhập theo giờ", `${formatPayrollHours(single.regular_hours)} giờ`, single.regular_pay_vnd],
+    ["Tăng ca", `${formatPayrollHours(single.ot_hours)} giờ`, single.ot_pay_vnd],
     ["Điều chỉnh", "Theo quyết định kỳ lương", single.total_adjustments_vnd],
   ].filter(([, , amount]) => amount !== 0) : [];
+
+  const deductions = single ? ([
+    ["BHXH", single.bhxh_deduction_vnd],
+    ["BHYT", single.bhyt_deduction_vnd],
+    ["BHTN", single.bhtn_deduction_vnd],
+    ["Thuế thu nhập cá nhân (PIT)", single.pit_deduction_vnd],
+  ] as const).filter(([, amount]) => Number.isFinite(amount) && amount !== 0) : [];
 
   const singleIncomeTable = single ? `
     <table class="payroll-table payroll-table--single">
@@ -208,10 +215,24 @@ export function buildPayrollPreviewHtml(
       ${singleIdentity}
       <h2 class="payroll-section">I. Thu nhập</h2>
       ${singleIncomeTable || multiIncomeTable}
+      ${deductions.length ? `
+        <h2 class="payroll-section">II. Khấu trừ</h2>
+        <table class="payroll-table">
+          <thead><tr><th>Khoản khấu trừ</th><th class="right">Số tiền (đ)</th></tr></thead>
+          <tbody>
+            ${deductions.map(([label, amount]) => `<tr><td>${label}</td><td class="right">${formatVND(amount)}</td></tr>`).join("")}
+          </tbody>
+        </table>
+      ` : ""}
       ${single ? `<section class="payroll-net"><span>THỰC LĨNH</span><strong>${formatVND(single.net_pay_vnd)}</strong></section>` : ""}
       <footer class="payroll-note"><span class="payroll-draft">Tạm tính:</span> Bản này chỉ dùng để xem trước. Phiếu đã chốt bất biến được tạo qua luồng server.</footer>
     </article>
   `;
+}
+
+function formatPayrollHours(hours: number): string {
+  if (!Number.isFinite(hours)) return "—";
+  return Number.isInteger(hours) ? hours.toFixed(1) : String(hours);
 }
 
 function formatVND(n: number): string {

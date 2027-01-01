@@ -6,6 +6,27 @@
 // passed in (no queries here), tapping calls onSelect. Hardcoded Vietnamese to
 // match the rest of the operator-only HandInputPanel.
 
+import { useSyncExternalStore } from "react";
+
+function subscribeToConnection(notify: () => void) {
+  window.addEventListener("offline", notify);
+  window.addEventListener("online", notify);
+  return () => {
+    window.removeEventListener("offline", notify);
+    window.removeEventListener("online", notify);
+  };
+}
+
+function OfflineNotice() {
+  const online = useSyncExternalStore(subscribeToConnection, () => navigator.onLine, () => true);
+  if (online) return null;
+  return (
+    <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+      Mất kết nối. Danh sách bàn và số người chơi có thể đã thay đổi.
+    </p>
+  );
+}
+
 export interface InputTableSummary {
   /** Physical game_tables.id used by the existing hand engine and picker. */
   id: string;
@@ -118,6 +139,7 @@ export function InputTableMap({
     <div className="space-y-2">
       {loadError && <div role="alert" className="text-sm text-destructive">{loadError}</div>}
       <h2 className="px-0.5 text-lg font-semibold text-foreground">Bản đồ bàn Live Tracker</h2>
+      <OfflineNotice />
       {selectionNotice && <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">{selectionNotice}</div>}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
         {tables.map((tbl) => {

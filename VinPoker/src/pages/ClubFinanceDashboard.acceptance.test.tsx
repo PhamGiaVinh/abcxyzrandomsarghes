@@ -198,3 +198,21 @@ it('blocks duplicate downloads, discards a denied read and retries with newly ve
  expect(f.verify).toHaveBeenCalledTimes(2);
  expect(f.export.mock.calls[0][0]).toEqual([{...club,_stt:1}]);
 });
+
+it.each([[0,0,0],[0,30000,0],[0,0,30000],[-100000,-30000,0]])(
+ 'exports verified F&B amounts for the period (%i, %i, %i) without adding a club',
+ async(fnb,fnbCogs,compCogs)=>{
+  const base=dealerSummary();
+  f.summary={...base,fnbAvailable:true,revenue:{...base.revenue,fnb:999}};
+  const summary={...base,fnbAvailable:true,revenue:{...base.revenue,fnb},cost:{...base.cost,fnbCogs,compCogs}};
+  f.verify.mockResolvedValueOnce({summary,clubs:[{id:'club-a',name:'Verified club'}]});
+  mount();
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));});
+  expect(f.export.mock.calls[0][0]).toEqual([]);
+  const sheet=f.export.mock.calls.find(c=>c[3]==='F&B THEO KỲ');
+  expect(sheet).toBeDefined();
+  const [rows,columns]=sheet!;
+  expect(columns.map((c:any)=>c.get(rows[0]))).toEqual([
+   'Tất cả CLB được quyền xem','2026-10-03','2026-11-01',fnb,fnbCogs,compCogs,
+  ]);
+ });

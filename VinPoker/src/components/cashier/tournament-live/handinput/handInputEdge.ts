@@ -95,6 +95,7 @@ export function buildRecordActionBody(p: {
     ...(p.metadata
       ? {
           source: p.metadata.source,
+          ...(p.metadata.onRuntime ? {return_voice_runtime:true}:{}),
           tournament_table_id: p.metadata.tournamentTableId,
           voice_event_id: p.metadata.voiceEventId,
           ...(p.metadata.turnAssist ? { turn_assist: true } : {}),

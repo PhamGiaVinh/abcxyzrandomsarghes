@@ -3,6 +3,15 @@ import { describe, expect, it } from "vitest";
 import { SeatReceipt } from "./SeatReceipt";
 
 describe("SeatReceipt", () => {
+  it("aligns the Final Day QR modules with whole pixels in the existing frame", () => {
+    const code = "FD-0123456789abcdef0123456789abcdef";
+    const { container } = render(<SeatReceipt tournamentName="Final Day" playerName="TEST"
+      tableNumber={1} seatNumber={1} receiptCode={code} qrValue={code} />);
+    const qr = container.querySelector("svg");
+    expect(qr).toHaveAttribute("width", "164");
+    expect(qr).toHaveAttribute("height", "164");
+    expect(qr).toHaveAttribute("viewBox", "0 0 41 41");
+  });
   it("renders a confirmed buy-in receipt with real receipt and reference codes", () => {
     const { container } = render(
       <SeatReceipt
@@ -50,11 +59,21 @@ describe("SeatReceipt", () => {
     expect(screen.queryByText(/Bàn .*Ghế/)).not.toBeInTheDocument();
   });
 
+  it("keeps the original QR and labels refunded seats as historical", () => {
+    const { container } = render(<SeatReceipt tournamentName="TEST" playerName="Người chơi" status="refunded"
+      tableNumber={1} seatNumber={3} receiptCode="PAST" qrValue="PAST" />);
+    expect(screen.getByText("BÀN / GHẾ KHI CẤP PHIẾU")).toBeVisible();
+    expect(screen.getByText(/Bàn 1.*Ghế 3/)).toBeVisible();
+    expect(screen.getByText("Phiếu chỉ dùng để đối soát. Không dùng để nhận ghế.")).toBeVisible();
+    expect(screen.queryByText(/Vui lòng xuất trình|GOOD LUCK/i)).toBeNull();
+    expect(container.querySelector("svg")).toBeInTheDocument();
+  });
   it("marks a paid refund without presenting the receipt as confirmed", () => {
     render(<SeatReceipt tournamentName="TEST" playerName="Người chơi" status="refunded"
       tableNumber={null} seatNumber={null} receiptCode="SEAT-RECEIPT-QR"
       qrValue="SEAT-RECEIPT-QR" totalPay={6_600_000} />);
 
+    expect(screen.queryByText("Chưa xếp bàn")).toBeNull();
     expect(screen.getByText("Đã hoàn tiền")).toBeInTheDocument();
     expect(screen.queryByText("Đã xác nhận")).not.toBeInTheDocument();
     expect(screen.getByText("6.600.000 VND")).toBeInTheDocument();

@@ -1551,9 +1551,9 @@ test('current Floor bust and player reentry preserve separate paid entry generat
  const club='a2000000-0000-4000-8000-000000000001',tour='a3000000-0000-4000-8000-000000000001';
  const headers=(token:string)=>({apikey:anon,Authorization:`Bearer ${token}`,'Content-Type':'application/json'});
  let failure:Record<string,unknown>|null=null,currentActor:number|null=null;
- const rpc=async(token:string,name:string,args:Record<string,unknown>)=>{const started=performance.now(),startedAt=Date.now();let status:number|undefined;try{const response=await fetch(api+'/rest/v1/rpc/'+name,{method:'POST',headers:headers(token),body:JSON.stringify(args),signal:AbortSignal.timeout(5000)});status=response.status;const data=await response.json();expect(response.ok,name).toBe(true);return {data,ms:performance.now()-started};}catch(cause){failure={operation:[floorRosterRpc,'floor_bust_player_v3','resolve_cashier_cash_buyin_intent_v1'].includes(name)?name:'unknown',actorIndex:currentActor,startedAt,finishedAt:Date.now(),...audienceFailure(cause,status)};throw cause;}};
+ const rpc=async(token:string,name:string,args:Record<string,unknown>)=>{const started=performance.now(),startedAt=Date.now();let status:number|undefined;try{const response=await fetch(api+'/rest/v1/rpc/'+name,{method:'POST',headers:headers(token),body:JSON.stringify(args),signal:AbortSignal.timeout(5000)});status=response.status;const data=await response.json();expect(response.ok,name).toBe(true);return {data,ms:performance.now()-started};}catch(cause){failure={operation:[floorRosterRpc,'floor_bust_player_v4','resolve_cashier_cash_buyin_intent_v1'].includes(name)?name:'unknown',actorIndex:currentActor,startedAt,finishedAt:Date.now(),...audienceFailure(cause,status)};throw cause;}};
  type Seat={entry_id:string;player_id:string;entry_no:number;chip_count:number};
- type Table={session_revision:number;control_epoch:number;control_mode:string;seats:Seat[]};
+ type Table={table_session_id:string;session_revision:number;control_epoch:number;control_mode:string;seats:Seat[]};
  const roster=async()=>{const {data}=await rpc(owner,floorRosterRpc,{p_tournament_id:tour});expect(Array.isArray(data)).toBe(true);return data as Table[];};
  const location=async(player:string)=>{const tables=await roster(),table=tables.find(t=>t.seats.some(s=>s.player_id===player));expect(table).toBeTruthy();return {table:table!,seat:table!.seats.find(s=>s.player_id===player)!};};
  const rows:{actor:number;bustMs:number;bustRetryMs:number;registrationMs:number;registrationRetryMs:number;paymentMs:number;paymentRetryMs:number;independentReadMs:number;registrationTiming:ReturnType<typeof reentryServerTiming>;registrationRetryTiming:ReturnType<typeof reentryServerTiming>}[]=[];let phase='authorization';
@@ -1601,10 +1601,10 @@ test('current Floor bust and player reentry preserve separate paid entry generat
   for(let actor=0;actor<staff.length;actor++){
    currentActor=actor;
    const before=await location(staff[actor].userId);expect(before.table.control_mode).toBe('manual');expect(before.seat.entry_no).toBe(1);expect(before.seat.chip_count).toBe(20000);
-   const intent={p_entry_id:before.seat.entry_id,p_expected_revision:before.table.session_revision,p_expected_control_epoch:before.table.control_epoch,p_expected_chip_count:20000,p_request_id:crypto.randomUUID(),p_reason:'floor_v3_operator_bust'};
-   if(actor===0){const stale=await rpc(owner,'floor_bust_player_v3',{...intent,p_expected_revision:intent.p_expected_revision+1,p_request_id:crypto.randomUUID()});expect(stale.data.error).toBe('STALE_STATE');}
-   const busted=await rpc(owner,'floor_bust_player_v3',intent);expect(busted.data.ok).toBe(true);expect(busted.data.manual_nonzero_chip_override).toBe(true);expect(busted.data.payout_applied).toBe(false);
-   const bustRetry=await rpc(owner,'floor_bust_player_v3',intent);expect(bustRetry.data).toEqual(busted.data);
+   const intent={p_entry_id:before.seat.entry_id,p_expected_table_session_id:before.table.table_session_id,p_expected_revision:before.table.session_revision,p_expected_control_epoch:before.table.control_epoch,p_expected_chip_count:20000,p_request_id:crypto.randomUUID(),p_reason:'floor_v3_operator_bust'};
+   if(actor===0){const wrong=await rpc(owner,'floor_bust_player_v4',{...intent,p_expected_table_session_id:crypto.randomUUID()});expect(wrong.data.error).toBe('table_session_mismatch');const stale=await rpc(owner,'floor_bust_player_v4',{...intent,p_expected_revision:intent.p_expected_revision+1,p_request_id:crypto.randomUUID()});expect(stale.data.error).toBe('STALE_STATE');}
+   const busted=await rpc(owner,'floor_bust_player_v4',intent);expect(busted.data.ok).toBe(true);expect(busted.data.manual_nonzero_chip_override).toBe(true);expect(busted.data.payout_applied).toBe(false);
+   const bustRetry=await rpc(owner,'floor_bust_player_v4',intent);expect(bustRetry.data).toEqual(busted.data);
    expect((await roster()).flatMap(t=>t.seats).some(s=>s.player_id===staff[actor].userId)).toBe(false);
    let registration:Awaited<ReturnType<typeof reenter>>;
    if(transportCandidate&&actor===0){
@@ -2103,22 +2103,40 @@ test('anonymous public replay reads the recorded hand through actual HTTP',async
   const actual=await publicResponse;expect(actual.ok()).toBe(true);verify(await actual.json());evidence.actualBrowserRpc=true;
   const rail=viewer.getByTestId('replay-action-rail');await expect(rail).toBeVisible();navigationToReadyMs=performance.now()-at;navigationSamplesMs.push(navigationToReadyMs);
   const slider=rail.getByRole('slider',{name:'Tua lại ván'});
+  // The fixture records ante, SB, BB and two folds. Lotus also shows the deal and result.
+  const lotus=process.env.VITE_SPECTATOR_LOTUS_TABLE!=='false';
+  const verifyReplayRange=async()=>{
+   await expect(slider).toHaveAttribute('aria-valuemax',lotus?'7':'5');
+   await expect(rail.getByTestId('lotus-step-count')).toHaveCount(lotus?1:0);
+  };
+  await verifyReplayRange();
   // Hand 9023 has five recorded actions. Lotus also shows the deal and the single-pot result.
   const replaySteps=['Bắt đầu ván','đóng ante','đóng SB','đóng BB','Chia bài','fold','fold','Kết quả ván'];
   const maxStep=String(replaySteps.length-1);
-  await expect(slider).toHaveAttribute('aria-valuemax',maxStep);
+  if(lotus)await expect(slider).toHaveAttribute('aria-valuemax',maxStep);
   const verifyStep=async(index:number)=>{
    await expect(slider).toHaveAttribute('aria-valuenow',String(index));
+   if(!lotus)return;
    await expect(rail.getByTestId('lotus-step-count')).toHaveText(index+'/'+maxStep);
    await expect(rail.locator('strong[aria-live="polite"]')).toContainText(replaySteps[index]);
   };
-  await rail.getByTitle('Về đầu',{exact:true}).click();await verifyStep(0);
-  await rail.getByTitle('Tiến 1 bước',{exact:true}).click();await verifyStep(1);evidence.sliderAdvanced=true;
-  for(let index=2;index<replaySteps.length;index++){
-   await rail.getByTitle('Tiến 1 bước',{exact:true}).click();
-   await verifyStep(index);
+  if(lotus){
+   const label=rail.locator('strong[aria-live="polite"]');
+   await rail.getByTitle('Về đầu',{exact:true}).click();
+   await expect(label).toHaveText('Bắt đầu ván');
+   for(let step=1;step<=7;step++){
+    await rail.getByTitle('Tiến 1 bước',{exact:true}).click();
+    await expect(slider).toHaveAttribute('aria-valuenow',String(step));
+    await verifyStep(step);
+    if(step<=3)await expect(label).toHaveText([/ đóng ante$/,/ đóng SB$/,/ đóng BB$/][step-1]);
+    if(step===4)await expect(label).toHaveText('Chia bài');
+    if(step===5||step===6)await expect(label).toHaveText(/ fold$/);
+    if(step===7)await expect(label).toHaveText('Kết quả ván');
+   }
   }
-  await rail.getByTitle('Về đầu',{exact:true}).click();await verifyStep(0);evidence.sliderRewound=true;
+  await rail.getByTitle('Về đầu',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','0');
+  await rail.getByTitle('Tiến 1 bước',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','1');evidence.sliderAdvanced=true;
+  await rail.getByTitle('Về đầu',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','0');evidence.sliderRewound=true;
   // Independent document loads under the same operational audience. No retry:
   // the first failed scoped response or missing rail fails the entire test.
   for(let iteration=1;iteration<5;iteration++){
@@ -2129,7 +2147,7 @@ test('anonymous public replay reads the recorded hand through actual HTTP',async
    },{timeout:10000});void response.catch(()=>{});
    const started=performance.now();await viewer.reload();
    const actual=await response;expect(actual.ok()).toBe(true);verify(await actual.json());
-   await expect(rail).toBeVisible();await expect(slider).toHaveAttribute('aria-valuemax',maxStep);
+   await expect(rail).toBeVisible();await verifyReplayRange();
    navigationSamplesMs.push(performance.now()-started);
    await rail.getByTitle('Về đầu',{exact:true}).click();await verifyStep(0);
    await rail.getByTitle('Tiến 1 bước',{exact:true}).click();await verifyStep(1);
@@ -2189,17 +2207,26 @@ test('anonymous prepared HUD reads canonical operational history and replay',asy
   };
   phase='felt';await viewer.goto('/live/'+tour+'?tableId='+hand.tournament_table_id+'&tab=hands');
   await openTable();checks.actualTableOpen=true;
-  // The nameplate changes Chip/BB; the separate avatar opens the player HUD.
-  // Resolve its accessible name from the actual player's rendered plate rather
-  // than clicking a different control and waiting for an RPC it never sends.
-  const physicalSeat=players[0].seat_number;
-  expect(Number.isInteger(physicalSeat)).toBe(true);
-  const playerSeat=viewer.locator('[data-lotus-table][data-detail="full"] [data-physical-seat="'+physicalSeat+'"]');
-  const unitPlate=playerSeat.getByRole('button',{name:/ · Chip \/ BB$/});await expect(unitPlate).toBeVisible({timeout:15000});
-  const plateLabel=await unitPlate.getAttribute('aria-label'),unitSuffix=' · Chip / BB';
-  expect(plateLabel?.endsWith(unitSuffix)).toBe(true);
-  const hudName=plateLabel!.slice(0,-unitSuffix.length);expect(hudName.length).toBeGreaterThan(0);
-  const seat=playerSeat.getByRole('button',{name:'Thống kê '+hudName,exact:true});await expect(seat).toBeVisible({timeout:15000});
+  // Select the physical seat from the recorded hand. Both subsequent RPCs
+  // must still identify the same player and tournament, independent of skin.
+  const seat=await (async()=>{
+   if(process.env.VITE_SPECTATOR_LOTUS_TABLE!=='false'){
+    const number=players[0].seat_number;
+    expect(Number.isInteger(number)&&number>0).toBe(true);
+    const physical=viewer.locator('.lotus-seat[data-physical-seat="'+number+'"]');
+    const target=physical.getByRole('button',{name:/^Thống kê .+/});
+    await expect(target).toBeVisible({timeout:15000});
+    return target;
+   }
+   const unitPlate=viewer.getByRole('button').filter({has:viewer.getByTestId('felt-stack-'+player)});
+   await expect(unitPlate).toBeVisible({timeout:15000});
+   const plateLabel=await unitPlate.getAttribute('aria-label'),unitSuffix=' · Chip / BB';
+   expect(plateLabel?.endsWith(unitSuffix)).toBe(true);
+   const hudName=plateLabel!.slice(0,-unitSuffix.length);expect(hudName.length).toBeGreaterThan(0);
+   const target=viewer.getByRole('button',{name:hudName,exact:true});
+   await expect(target).toBeVisible({timeout:15000});
+   return target;
+  })();
   const responseFor=(name:string)=>viewer.waitForResponse(response=>{if(!new URL(response.url()).pathname.endsWith('/rest/v1/rpc/'+name))return false;const args=response.request().postDataJSON();return args?.p_tournament_id===tour&&args?.p_player_id===player;},{timeout:10000});
   const summaryResponse=responseFor('get_public_player_hud_summary_v1'),historyResponse=responseFor('get_public_player_hud_history_v1');void summaryResponse.catch(()=>{});void historyResponse.catch(()=>{});
   const firstHudOpen={iteration:0,kind:'first-open' as const,warmup:false,summaryVisibleMs:null as number|null,historyVisibleMs:null as number|null,status:'pending' as 'pending'|'passed'};hudOpenSamples.push(firstHudOpen);
@@ -2534,7 +2561,7 @@ test('two paid entry generations move and bust through actual Floor buttons',asy
    const afterMove=await roster();expect(afterMove.flatMap(t=>t.seats).filter(s=>s.entry_id===seat.entry_id)).toHaveLength(1);const receiving=afterMove.find(t=>t.tournament_table_id===destination.tournament_table_id)!;expect(receiving.seats.find(s=>s.entry_id===seat.entry_id)).toMatchObject({player_id:player.userId,entry_no:entryNo,chip_count:20000,seat_number:row.seat});
    const receivingSheet=await openRoster(receiving),receivedSeat=receivingSheet.getByTestId('floor-seat-row-'+row.seat);await expect(receivedSeat).toContainText(seat.display_name);await expect(receivedSeat).toContainText('Lần tham gia '+entryNo);await expect(receivedSeat).toContainText(/20[.,]000/);row.receivingSeated=true;
    phase='bust-button-entry-'+entryNo;report();await receivedSeat.click();await receivingSheet.locator('[data-ops-action="floor.player.open_bust"]').click();const confirm=page.getByRole('alertdialog');await expect(confirm.getByRole('heading',{name:'Loại người chơi khỏi giải?',exact:true})).toBeVisible();
-   const bustedResponse=page.waitForResponse(r=>/\/rpc\/(floor_bust_player_v3|floor_operator_bust_seat_v1)$/.test(new URL(r.url()).pathname));await confirm.locator('[data-ops-action="floor.player.bust"]').click();const busted=await bustedResponse;expect(busted.ok()).toBe(true);expect((await busted.json()).ok).toBe(true);row.actualBustButton=true;row.bustRpc=new URL(busted.url()).pathname.split('/').at(-1)!;
+   const bustedResponse=page.waitForResponse(r=>/\/rpc\/(floor_bust_player_v4|floor_operator_bust_seat_v1)$/.test(new URL(r.url()).pathname));await confirm.locator('[data-ops-action="floor.player.bust"]').click();const busted=await bustedResponse;expect(busted.ok()).toBe(true);expect((await busted.json()).ok).toBe(true);row.actualBustButton=true;row.bustRpc=new URL(busted.url()).pathname.split('/').at(-1)!;
    const entries=await read('tournament_entries?select=id,player_id,entry_no,status,current_stack&tournament_id=eq.'+tour+'&order=entry_no');expect(entries).toHaveLength(entryNo);expect(entries.every((e:{status:string;current_stack:number})=>e.status==='busted'&&e.current_stack===0)).toBe(true);expect((await roster()).flatMap(t=>t.seats)).toHaveLength(0);
    const emptyTable=(await roster()).find(t=>t.tournament_table_id===destination.tournament_table_id)!;const emptySheet=await openRoster(emptyTable);await expect(emptySheet.getByTestId('floor-seat-row-'+row.seat)).toContainText('Ghế trống');row.receivingEmpty=true;report();
   }

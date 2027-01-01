@@ -1,7 +1,9 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { ArrowLeft, Sparkles, FileSpreadsheet, Info, ShieldCheck, ChevronDown, FileText, BarChart3, CalendarRange, Dice5, FileImage, ClipboardList } from "lucide-react";
+import { ArrowLeft, FileSpreadsheet, Info, ShieldCheck, ChevronDown, FileText, BarChart3, CalendarRange, Dice5, FileImage, ClipboardList } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -19,7 +21,7 @@ import { TurnoutForecastPanel, type ForecastFeedWithFee } from "@/components/ser
 import { ScheduleGeneratorPanel } from "@/components/series-intelligence/ScheduleGeneratorPanel";
 import { FestivalEvPanel } from "@/components/series-intelligence/FestivalEvPanel";
 import { ScheduleExportPanel } from "@/components/series-intelligence/ScheduleExportPanel";
-import { Stepper, type StepperItem } from "@/components/series-intelligence/Stepper";
+import { goToSeriesStep, Stepper, type StepperItem } from "@/components/series-intelligence/Stepper";
 import { StepSection } from "@/components/series-intelligence/StepSection";
 import { SeriesIntelEmptyState } from "@/components/series-intelligence/SeriesIntelEmptyState";
 import { SeriesCaptureConsole } from "@/components/series-intelligence/SeriesCaptureConsole";
@@ -44,6 +46,7 @@ import { mapSeriesClubPulseDemoToCopilotContextV1, SERIES_CLUB_PULSE_DEMO_CLUB_I
  * ④Kiểm rủi ro & EV → ⑤Xuất. UI-only re-architecture — no backend / DB / write path, no logic change.
  */
 export default function SeriesIntelligence() {
+  const { t } = useTranslation();
   const nav = useNavigate();
   const { user, session, isAdmin, isClubAdmin, isClubOwner, loading } = useAuth();
   const readerScope = JSON.stringify([user?.id ?? null, sessionReadEpoch(session)]);
@@ -70,6 +73,7 @@ export default function SeriesIntelligence() {
   const [draft, setDraft] = useState<ScheduleEvent[] | null>(null);
   // Forecast → overlay feed (lifted like `draft`): TurnoutForecastPanel emits it; MonteCarloPanel offers it
   // as an OPT-IN center source (default stays group history). Only exists while the forecast flag is on.
+  const [showForecast, setShowForecast] = useState(true);
   const [forecastFeed, setForecastFeed] = useState<ForecastFeedWithFee | null>(null);
   // CTA "Xem rủi ro overlay với dự đoán này": bump the signal → the simulator switches source + we scroll to it.
   const [forecastSignal, setForecastSignal] = useState(0);
@@ -87,11 +91,11 @@ export default function SeriesIntelligence() {
   const viewOverlayWithForecast = () => {
     setForecastSignal((s) => s + 1);
     // scroll after the state flush so the panel has re-rendered in forecast mode
-    setTimeout(() => document.getElementById("mc-overlay-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+    setTimeout(() => goToSeriesStep("mc-overlay-panel"), 60);
   };
 
   const hasData = lib.count > 0;
-  const scrollToLoad = (): void => document.getElementById("step-load")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const scrollToLoad = (): void => goToSeriesStep("step-load");
   // "Dùng dữ liệu mẫu" — reuses the EXISTING sample CSV + parser + add-handler (no new data/logic).
   const loadSample = (): void => {
     const parsed = parseSeriesCsv(SAMPLE_CSV_TEXT);
@@ -99,16 +103,16 @@ export default function SeriesIntelligence() {
   };
 
   const stepItems: StepperItem[] = [
-    { n: 1, label: "Nạp dữ liệu", targetId: "step-load" },
-    { n: 2, label: "Dữ liệu nói gì", targetId: "step-insights" },
+    { n: 1, label: t("seriesNav.load"), targetId: "step-load" },
+    { n: 2, label: t("seriesNav.insights"), targetId: "step-insights" },
     ...(FEATURES.forwardLayerMonteCarlo
       ? [
-          { n: 3, label: "Lên lịch", targetId: "step-schedule" },
-          { n: 4, label: "Kiểm rủi ro & EV", targetId: "step-risk" },
-          { n: 5, label: "Xuất", targetId: "step-export" },
+          { n: 3, label: t("seriesNav.schedule"), targetId: "step-schedule" },
+          { n: 4, label: t("seriesNav.risk"), targetId: "step-risk" },
+          { n: 5, label: t("seriesNav.export"), targetId: "step-export" },
         ]
       : []),
-    ...(FEATURES.seriesDecisionLog ? [{ n: 6, label: "Ghi quyết định", targetId: "step-capture" }] : []),
+    ...(FEATURES.seriesDecisionLog ? [{ n: 6, label: t("seriesNav.log"), targetId: "step-capture" }] : []),
   ];
 
   if (loading) return null;
@@ -127,50 +131,46 @@ export default function SeriesIntelligence() {
   return (
     <div className="container max-w-5xl mx-auto p-4 space-y-5">
       {/* header */}
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon" onClick={() => nav(-1)} aria-label="Quay lại">
+      <div className="vb-masthead vb-work flex items-center gap-1">
+        <Button variant="ghost" size="icon" onClick={() => nav(-1)} className="size-11 shrink-0 -ml-2" aria-label={t("seriesNav.back")}>
           <ArrowLeft className="w-4 h-4" />
         </Button>
         <div className="min-w-0">
-          <h1 className="font-display text-2xl text-primary flex items-center gap-2">
-            <Sparkles className="w-5 h-5 shrink-0" /> {SERIES_INTEL.title}
+          <h1 className="font-display text-xl sm:text-2xl text-primary [overflow-wrap:anywhere]">
+            {SERIES_INTEL.title}
           </h1>
-          <p className="text-xs text-muted-foreground">{SERIES_INTEL.commandCenterSubtitle}</p>
+          <p className="text-xs text-muted-foreground">{t("seriesNav.intro")}</p>
         </div>
       </div>
 
       <SeriesIntelligenceWorkspaceNav active="operations" />
 
-      {FEATURES.seriesClubPulseV1 && <ClubPulsePanel key={readerScope} enabled demoMode={clubPulseDemoMode} onDemoModeChange={setClubPulseDemoMode} onPulseChange={acceptClubPulse} />}
-      {FEATURES.seriesClubPulseV1 && user && !clubPulseDemoMode && moneyClubId && (
-        <TourRevenuePanel key={`${readerScope}:${moneyClubId}`} clubId={moneyClubId} />
-      )}
+      <Stepper items={stepItems} current={hasData ? undefined : 1} />
 
-      {/* transparency badge + report entry */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-3 py-1 text-[11px] text-muted-foreground">
-          <ShieldCheck className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden />
-          {SERIES_INTEL.transparencyBadge}
+      <aside className="space-y-2 border-y border-border/70 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="flex min-w-0 items-center gap-2 text-sm font-medium">
+            <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden />
+            {t("seriesNav.source")}
+          </h2>
+          <Button variant="outline" size="sm" className="h-auto min-h-11 max-w-[50%] shrink-0 gap-2 whitespace-normal" onClick={() => setMode("report")}>
+            <FileText aria-hidden className="hidden size-4 sm:block" /> {t("seriesNav.report")}
+          </Button>
         </div>
-        <Button variant="outline" size="sm" className="gap-2" onClick={() => setMode("report")}>
-          <FileText className="h-4 w-4" /> Xem báo cáo
-        </Button>
-      </div>
+        <p className="text-sm leading-relaxed text-muted-foreground">{t("seriesNav.boundary")}</p>
+      </aside>
 
       {!FEATURES.clubSeriesIntelligence && (
         <Card className="p-3 border-primary/40 bg-primary/5 flex items-start gap-2 text-xs text-muted-foreground">
           <Info className="w-4 h-4 text-primary shrink-0" />
-          <span>{SERIES_INTEL.previewNote}</span>
+          <span>{t("seriesNav.preview")}</span>
         </Card>
       )}
 
-      {/* safety boundary */}
-      <Card className="p-4 gradient-card border-primary/40">
-        <p className="text-sm text-muted-foreground">{SERIES_INTEL.safetyBoundary}</p>
-      </Card>
-
-      {/* step legend */}
-      <Stepper items={stepItems} current={hasData ? undefined : 1} />
+      {FEATURES.seriesClubPulseV1 && <ClubPulsePanel key={readerScope} enabled demoMode={clubPulseDemoMode} onDemoModeChange={setClubPulseDemoMode} onPulseChange={acceptClubPulse} />}
+      {FEATURES.seriesClubPulseV1 && user && !clubPulseDemoMode && moneyClubId && (
+        <TourRevenuePanel key={`${readerScope}:${moneyClubId}`} clubId={moneyClubId} />
+      )}
 
       {/* W1 — Trợ lý Series: workflow ring + "hôm nay cần làm gì" (gated; hooks only run when mounted) */}
       {FEATURES.seriesAssistant && <SeriesAssistant csvEvents={lib.activeEvents} onLoadSample={loadSample} />}
@@ -196,15 +196,15 @@ export default function SeriesIntelligence() {
       <StepSection
         id="step-load"
         n={1}
-        title="Nạp dữ liệu"
-        subtitle="Tải CSV các series đã chạy — mỗi file là một series. Chỉ nằm trên trình duyệt này."
+        title={t("seriesNav.load")}
+        subtitle={t("seriesNav.loadHint")}
         icon={<FileSpreadsheet className="h-4 w-4 text-primary" />}
       >
         <Collapsible defaultOpen={!hasData}>
           <CollapsibleTrigger asChild>
-            <Button variant="outline" className="w-full justify-between gap-2">
+            <Button variant="outline" className="min-h-11 h-auto whitespace-normal w-full justify-between gap-2">
               <span className="flex items-center gap-2">
-                <FileSpreadsheet className="w-4 h-4" /> {SERIES_INTEL.csvSectionLabel}
+                <FileSpreadsheet className="w-4 h-4" /> {t("seriesNav.csv")}
               </span>
               <ChevronDown className="w-4 h-4 opacity-60" />
             </Button>
@@ -236,7 +236,7 @@ export default function SeriesIntelligence() {
 
                 <Card className="p-4 gradient-card border-primary/40">
                   <h3 className="font-display text-base flex items-center gap-2 mb-2">
-                    <FileSpreadsheet className="w-4 h-4 text-primary" /> Cột CSV cần chuẩn bị
+                    <FileSpreadsheet className="w-4 h-4 text-primary" /> {t("seriesNav.columns")}
                   </h3>
                   <div className="flex flex-wrap gap-1.5">
                     {SERIES_INTEL.requiredColumns.map((c) => (
@@ -287,8 +287,8 @@ export default function SeriesIntelligence() {
       <StepSection
         id="step-insights"
         n={2}
-        title="Dữ liệu nói gì"
-        subtitle="Các series đã qua: kinh tế, rủi ro, và mỗi giải thường đông bao nhiêu."
+        title={t("seriesNav.insights")}
+        subtitle={t("seriesNav.insightsHint")}
         icon={<BarChart3 className="h-4 w-4 text-primary" />}
       >
         <OwnerCommandCenter csvEvents={lib.activeEvents} />
@@ -309,8 +309,8 @@ export default function SeriesIntelligence() {
         <StepSection
           id="step-schedule"
           n={3}
-          title="Lên lịch"
-          subtitle="Sinh lịch festival nháp: giờ thi đấu, cấu trúc, GTD — sửa được, cần TD review."
+          title={t("seriesNav.schedule")}
+          subtitle={t("seriesNav.scheduleHint")}
           icon={<CalendarRange className="h-4 w-4 text-primary" />}
         >
           <ScheduleGeneratorPanel draft={draft} onDraftChange={setDraft} />
@@ -322,12 +322,25 @@ export default function SeriesIntelligence() {
         <StepSection
           id="step-risk"
           n={4}
-          title="Kiểm rủi ro & EV"
-          subtitle="Soi rủi ro trước, EV sau. Mô phỏng overlay GTD & EV (Monte Carlo) — kịch bản, không phải dự báo."
+          title={t("seriesNav.risk")}
+          subtitle={t("seriesNav.riskHint")}
           icon={<Dice5 className="h-4 w-4 text-primary" />}
         >
           {/* forecast FIRST (reading order = data flow: dự báo → rủi ro overlay → EV) */}
           {FEATURES.seriesTurnoutForecast && (
+            <label className="flex items-center gap-3 text-sm font-medium">
+              <Switch
+                aria-label="Dự báo lượt tham dự"
+                checked={showForecast}
+                onCheckedChange={(checked) => {
+                  setShowForecast(checked);
+                  if (!checked) setForecastFeed(null);
+                }}
+              />
+              Dự báo lượt tham dự
+            </label>
+          )}
+          {FEATURES.seriesTurnoutForecast && showForecast && (
             <TurnoutForecastPanel
               csvEvents={lib.activeEvents}
               onForecastFeed={setForecastFeed}
@@ -338,7 +351,7 @@ export default function SeriesIntelligence() {
             series={lib.series}
             overrideLabels={grouping.overrideLabels}
             audience="internal"
-            forecastFeed={FEATURES.seriesTurnoutForecast ? forecastFeed : undefined}
+            forecastFeed={FEATURES.seriesTurnoutForecast && showForecast ? forecastFeed : undefined}
             forecastSourceSignal={forecastSignal}
           />
           <FestivalEvPanel draft={draft} />
@@ -351,8 +364,8 @@ export default function SeriesIntelligence() {
         <StepSection
           id="step-export"
           n={5}
-          title="Xuất"
-          subtitle="Poster PNG + Excel để marketing & vận hành. Poster dán nhãn DRAFT tới khi bạn xác nhận đã TD review."
+          title={t("seriesNav.export")}
+          subtitle={t("seriesNav.exportHint")}
           icon={<FileImage className="h-4 w-4 text-primary" />}
         >
           <ScheduleExportPanel draft={draft} />
@@ -364,8 +377,8 @@ export default function SeriesIntelligence() {
         <StepSection
           id="step-capture"
           n={6}
-          title="Ghi quyết định & Kết quả"
-          subtitle="Ghi quyết định vận hành + kết quả sau giải cho từng giải (chủ CLB). Tầng ghi dữ liệu — không model, không dự đoán."
+          title={t("seriesNav.log")}
+          subtitle={t("seriesNav.logHint")}
           icon={<ClipboardList className="h-4 w-4 text-primary" />}
         >
           <SeriesCaptureConsole />

@@ -1,4 +1,5 @@
 import '@/i18n';
+import {FnbReceiptSheet} from './FnbReceiptSheet';
 import '@testing-library/jest-dom/vitest';
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
@@ -25,11 +26,45 @@ it('a definite server rejection disables continuing the same request and leaves 
  h.value!.error='fnbPrintJob.rejected';h.value!.current={job,events:[]};h.value!.pending={stage:'claiming',intent:{...scope,requestId:'request',configRevision:1,copyNumbers:[1,2,3,4],originalJobId:null}};mount();expect(screen.getByRole('button',{name:'Tiếp tục in job đã xác minh'})).toBeDisabled();expect(screen.getByRole('button',{name:'Đã đối chiếu, không tự gửi lại'})).toBeEnabled();
 });
 it('linked reprint uses original selected copy numbers and frozen config',async()=>{
- const {win}=popup();h.value!.current={job,events:[]};h.value!.history=[h.value!.current];mount();for(const n of [1,2,4])fireEvent.click(screen.getByRole('checkbox',{name:'In lại liên '+n}));fireEvent.click(screen.getByRole('button',{name:'In lại các liên đã chọn'}));await waitFor(()=>expect(win.print).toHaveBeenCalled());expect(vi.mocked(h.value!.start).mock.calls[0][0]).toEqual({configRevision:1,copyNumbers:[3],originalJobId:'job'});expect(win.document.querySelectorAll('.fnb-receipt-copy')).toHaveLength(1);expect(win.document.body.textContent).toContain('Liên 3/4 · FROZEN 3');expect(win.document.body.textContent).toContain('BẢN IN LẠI');expect(win.document.body.textContent).toContain('Mã lượt in gốc: job');
+ const {win}=popup();h.value!.current={job,events:[]};h.value!.history=[h.value!.current];mount();expect(screen.getByRole('button',{name:'In lại các liên đã chọn'})).toBeDisabled();for(const input of screen.getAllByRole('checkbox'))expect(input).not.toBeChecked();fireEvent.click(screen.getByRole('checkbox',{name:'In lại liên 3'}));fireEvent.click(screen.getByRole('button',{name:'In lại các liên đã chọn'}));await waitFor(()=>expect(win.print).toHaveBeenCalled());expect(vi.mocked(h.value!.start).mock.calls[0][0]).toEqual({configRevision:1,copyNumbers:[3],originalJobId:'job'});expect(win.document.querySelectorAll('.fnb-receipt-copy')).toHaveLength(1);expect(win.document.body.textContent).toContain('Liên 3/4 · FROZEN 3');expect(win.document.body.textContent).toContain('BẢN IN LẠI');expect(win.document.body.textContent).toContain('Mã lượt in gốc: job');
+ const repeated = win.document.querySelector('thead [data-copy-id]')?.getAttribute('data-copy-id');
+ expect(repeated?.split("\n")).toEqual([
+   'Liên 3/4 · FROZEN 3', 'BẢN IN LẠI', 'Mã đơn ' + scope.orderId,
+   'Mã lượt in: reprint-job', 'Mã lượt in gốc: job',
+ ]);
 });
 it('per-copy confirmation and audit recovery do not open any popup',()=>{
  const {open}=popup();h.value!.current={job,events:[{id:'event',requestId:'event-request',jobId:job.id,reportedBy:scope.actorId,type:'browser_dialog_opened',copyNumber:0,reason:null,createdAt:'2026-12-06T00:01:00Z'}]};h.value!.history=[h.value!.current];mount();fireEvent.click(screen.getByRole('button',{name:'Xác nhận liên 1 đã ra giấy'}));expect(h.value!.observe).toHaveBeenCalledWith(h.value!.current,'paper_confirmed',1,null);fireEvent.click(screen.getByRole('button',{name:'Đối chiếu / gửi lại cùng mã'}));expect(open).not.toHaveBeenCalled();
 });
 it('unmount closes an empty popup and a retired callback cannot print',async()=>{
  const {win}=popup();let done!:(value:unknown)=>void;h.value!.start=vi.fn((_draft,native)=>new Promise<boolean>(resolve=>{done=()=>{void native(job).catch(()=>{});resolve(false)}}));const view=mount();fireEvent.click(screen.getByRole('button',{name:'Tạo lượt in & in 4 liên'}));view.unmount();await act(async()=>done(null));expect(win.close).toHaveBeenCalled();expect(win.print).not.toHaveBeenCalled();
+});
+it('describes each reprint choice from the original job after the outlet changes its printers',()=>{
+ h.value!.current={job:{...job,id:'child',originalJobId:job.id,copyNumbers:[3]},events:[]};
+ h.value!.history=[h.value!.current,{job,events:[]}];
+ const copies=job.copies.slice(0,3).map(c=>({...c,name:'Mới',destination:'Quầy mới',printer_label:'NEW'}));
+ render(<FnbAuditedPrintPanel scope={scope} config={{revision:2,copies}}/>);
+ expect(screen.getAllByRole('checkbox')).toHaveLength(4);
+ for(const n of [1,2,3,4]){
+  const input=screen.getByRole('checkbox',{name:'In lại liên '+n});
+  expect(input).toHaveAccessibleDescription('FROZEN '+n+' · Nơi nhận: Bếp '+n+' · Máy in dự kiến: P'+n);
+ }
+ expect(h.value!.start).not.toHaveBeenCalled();
+});
+
+it('keeps the last item with the total and payment method on every copy', () => {
+  const items = Array.from({length: 5}, (_, i) => ({
+    id: String(i), name: 'Món ' + (i + 1), quantity: 1, unitPrice: 20000,
+  }));
+  const {container} = render(<FnbReceiptSheet job={{...job, receipt: {...job.receipt, items}}} />);
+  const copies = container.querySelectorAll('.fnb-receipt-copy');
+  expect(copies).toHaveLength(4);
+  for (const copy of copies) {
+    const last = copy.querySelector('tbody:last-child');
+    expect(last?.querySelectorAll('tr')).toHaveLength(2);
+    expect(last?.firstElementChild).toHaveTextContent('Món 5');
+    expect(last?.lastElementChild).toHaveTextContent('100.000');
+    expect(last?.lastElementChild).toHaveTextContent('Đã thu tiền mặt');
+    expect(copy.querySelectorAll('.fnb-receipt-total')).toHaveLength(1);
+  }
 });

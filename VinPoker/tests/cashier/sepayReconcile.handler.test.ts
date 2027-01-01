@@ -4,7 +4,7 @@ import {webcrypto} from 'node:crypto';
 import ts from 'typescript';
 import {describe,expect,it,vi} from 'vitest';
 
-async function run({intentRoute={handled:false,legacy_routing_allowed:true} as unknown,intentRouteError=false,autoConfirm=true,gateData=undefined as unknown,throwClubs=false,clubsData=[{club_id:'TEST_CLUB',master_account_number:'TEST_ACCOUNT'}] as unknown,privacyFault='',providerStatus=200,badBuyin=false,badRetry=false,badUpdate=false,throwUpdate=false,unknown=false,throwBuyin=false,pending=false,throwRetry=false,badWorklist=false,missingWorklist=false,startPage=1,claimBusy=false,checkpointError=false,providerBody='{"data":[],"meta":{"pagination":{"total":0,"has_more":false}}}',providerPages=[] as string[],accountRows=[{id:'51100000-0000-4000-8000-000000000001',account_number:'TEST_ACCOUNT',active:true}]}={}) {
+async function run({manualPending=false,manualReplay=undefined as unknown,intentRoute={handled:false,legacy_routing_allowed:true} as unknown,intentRouteError=false,autoConfirm=true,gateData=undefined as unknown,throwClubs=false,clubsData=[{club_id:'TEST_CLUB',master_account_number:'TEST_ACCOUNT'}] as unknown,privacyFault='',providerStatus=200,badBuyin=false,badRetry=false,badUpdate=false,throwUpdate=false,unknown=false,throwBuyin=false,pending=false,throwRetry=false,badWorklist=false,missingWorklist=false,startPage=1,claimBusy=false,checkpointError=false,providerBody='{"data":[],"meta":{"pagination":{"total":0,"has_more":false}}}',providerPages=[] as string[],accountRows=[{id:'51100000-0000-4000-8000-000000000001',account_number:'TEST_ACCOUNT',active:true}]}={}) {
  let handler!:(req:Request)=>Promise<Response>;
  const sensitive='SYNTHETIC_BANK_TOKEN_DO_NOT_LOG';const errors=vi.fn();
  const updates:unknown[]=[];let providerCalls=0;const providerUrls:string[]=[];
@@ -15,11 +15,13 @@ async function run({intentRoute={handled:false,legacy_routing_allowed:true} as u
   if(name==='sepay_get_active_payment_clubs')return privacyFault==='clubs'?{data:null,error:{message:sensitive}}:{data:clubsData,error:null};
   if(name==='sepay_get_club_api_token')return {data:'LOCAL_TEST_TOKEN',error:null};
   if(name==='sepay_ingest_verified_transactions')return {data:null,error:privacyFault==='ingest'?{message:sensitive}:null};
-  if(name==='settle_bank_transaction')return {data:null,error:{message:sensitive}};
+  if(name==='settle_bank_transaction')return manualReplay?{data:manualReplay,error:null}: {data:null,error:{message:sensitive}};
   if(name==='sepay_take_settlement_batch_v1')return privacyFault==='worklist'?{data:null,error:{message:sensitive}}:missingWorklist?{data:null,error:{message:'missing RPC'}}
    :{data:badWorklist?[{id:'first'},{id:'first'}]:[{id:'first'},{id:'second'}],error:null};
   if(name==='cashier_route_verified_intent_bank_v2')return intentRouteError?{data:null,error:{message:sensitive}}:{data:intentRoute,error:null};
   if(name==='cashier_record_verified_bank_v1') {
+   if(manualPending)return {data:{handled:true,outcome:'manual_receipt_requires_reconciliation'},error:null};
+   if(manualReplay)return {data:{handled:false},error:null};
    if(privacyFault==='buyin'&&args?.p_bank_transaction_id==='first')return {data:null,error:{message:sensitive}};
    if(throwBuyin&&args?.p_bank_transaction_id==='first')throw new Error('TEST unavailable');
    return args?.p_bank_transaction_id==='first'&&badBuyin
@@ -240,6 +242,21 @@ describe('actual SePay reconcile handler outcomes (mock I/O)',()=>{
    expect(rpc.mock.calls.some(([name])=>name==='cashier_retry_paid_seating_v1')).toBe(true);
   });
  }
+ it('counts manual receipts awaiting reconciliation as pending without fallback',async()=>{
+  const {body,rpc}=await run({manualPending:true});
+  expect(body.results[0]).toMatchObject({failed:0,business_pending:2,settled:0,succeeded:0,status:'pending'});
+  expect(rpc.mock.calls.some(([name])=>name==='settle_bank_transaction')).toBe(false);
+ });
+ it('counts prior manual confirmations as successful replays without new settlements',async()=>{
+  const {body,rpc}=await run({manualReplay:{ok:true,outcome:'manual_confirmed',already_settled:true}});
+  expect(body.results[0]).toMatchObject({failed:0,business_pending:0,settled:0,succeeded:2,status:'ok'});
+  const calls=rpc.mock.calls.filter(([name])=>name==='settle_bank_transaction');
+  expect(calls.map(([,args])=>args?.p_auto_confirm)).toEqual([false,false]);
+ });
+ it.each([false,undefined,'true'])('rejects unproven manual replays (%s)',async already_settled=>{
+  const {body}=await run({manualReplay:{ok:true,outcome:'manual_confirmed',already_settled}});
+  expect(body.results[0]).toMatchObject({failed:2,settled:0,succeeded:0});
+ });
  it('keeps a fully successful pull and settlement successful',async()=>{
   const {body}=await run();expect(body.ok).toBe(true);expect(body.settled).toBe(2);
   expect(body.results[0]).toMatchObject({attempted:2,succeeded:2,failed:0,business_pending:0,status:'ok'});

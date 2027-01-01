@@ -52,6 +52,29 @@ describe("close dialog canonical session routing", () => {
       await waitFor(() => expect(sessionStorage.length).toBe(0));
     } finally { view.unmount(); }
   });
+  it("distinguishes namesakes by source seat before committing a break", async () => {
+    const moves = [3, 7].map((sourceSeatNumber, i) => ({
+      entryId: "entry-" + i, playerName: "TEST Player", sourceSeatNumber,
+      destinationTournamentTableId: "table-2", destinationTableNumber: 5,
+      destinationSeatNumber: i + 1, transferMode: "immediate",
+    }));
+    fixture.roster.mockResolvedValue({ ok: true, data: [{ tournamentId: "tour-1", tournamentTableId: "table-1",
+      tableSessionId: "session-1", sessionRevision: 7, controlEpoch: 2, seats: moves.map(({ entryId }) => ({ entryId })) }] });
+    fixture.plan.mockResolvedValue({ ok: true, data: { planHash: "hash-7", complete: true,
+      sourceTournamentTableId: "table-1", sourceTableNumber: 4, expectedRevision: 7, moves, blockers: [] } });
+    const view = render(<CloseTableDialog open onOpenChange={vi.fn()} tournamentId="tour-1" actorId="owner-a"
+      tournamentName="TEST" tournamentDate={null} tableTtId="table-1" tableNumber={4} occupiedCount={2} onDone={vi.fn()} />);
+    try {
+      const preview = await screen.findByRole("button", { name: "Xem kế hoạch chuyển" });
+      await waitFor(() => expect(preview).not.toBeDisabled());
+      fireEvent.click(preview);
+      const plan = await screen.findByLabelText("Kế hoạch chuyển người");
+      expect(plan.children[0]).toHaveTextContent("Ghế 3 · TEST Player → Bàn 5 · Ghế 1");
+      expect(plan.children[1]).toHaveTextContent("Ghế 7 · TEST Player → Bàn 5 · Ghế 2");
+      expect(fixture.break).not.toHaveBeenCalled();
+    } finally { view.unmount(); }
+  });
+
   it("shows incomplete-plan blockers and never commits them", async () => {
     fixture.roster.mockResolvedValue({ ok: true, data: [{ tournamentId: "tour-1", tournamentTableId: "table-1",
       tableSessionId: "session-1", sessionRevision: 7, controlEpoch: 2, seats: [{ entryId: null }] }] });

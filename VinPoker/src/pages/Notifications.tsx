@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useNotifications, ICON_FOR, routeForNotification, timeAgo } from "@/hooks/useNotifications";
@@ -11,6 +11,30 @@ export default function Notifications() {
   const { items, unreadCount, loading, error, markRead, markAllRead, refresh } = useNotifications(100);
   const [tab, setTab] = useState<"all" | "unread">("all");
   const nav = useNavigate();
+
+  // A seat receipt can arrive while the realtime connection is down.
+  useEffect(() => {
+    if (loading) return;
+    const readVisibleInbox = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) void refresh();
+    };
+    let resumeTimer: number | undefined;
+    const onResume = () => {
+      window.clearTimeout(resumeTimer);
+      resumeTimer = window.setTimeout(readVisibleInbox, 200);
+    };
+    const timer = window.setInterval(readVisibleInbox, 25_000);
+    window.addEventListener("focus", onResume);
+    window.addEventListener("online", onResume);
+    document.addEventListener("visibilitychange", onResume);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(resumeTimer);
+      window.removeEventListener("focus", onResume);
+      window.removeEventListener("online", onResume);
+      document.removeEventListener("visibilitychange", onResume);
+    };
+  }, [loading, refresh]);
 
   const list = tab === "unread" ? items.filter((n) => !n.is_read) : items;
 

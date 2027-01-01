@@ -37,6 +37,7 @@ import { DocumentRedirect } from "@/components/DocumentRedirect";
 import { ReentryPanel } from "@/components/cashier/ReentryPanel";
 import { SatelliteTicketRedeemPanel } from "@/components/cashier/SatelliteTicketRedeemPanel";
 import { SePaySettlementTab } from "@/components/cashier/SePaySettlementTab";
+import StaffPtCash from '@/components/cashier/StaffPtCash';
 import DealerPtWageTab from "@/components/cashier/DealerPtWageTab";
 import { TournamentPayoutTab } from "@/components/cashier/TournamentPayoutTab";
 import { FEATURES, OPS_TOUR_CASHIER_ENABLED } from "@/lib/featureFlags";
@@ -244,7 +245,7 @@ export default function CashierDashboard() {
 
   return (
     <div className="container mx-auto p-3 md:p-6">
-      <div className="mb-4 flex items-center justify-between gap-3 flex-wrap">
+      <div className="vb-masthead vb-work mb-4 flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-xl md:text-2xl font-bold flex items-center gap-2">
             <Wallet className="w-5 h-5 text-primary" /> Cashier CLB
@@ -306,7 +307,7 @@ export default function CashierDashboard() {
           {section === "members" && <MembersPanel clubIds={clubIds} clubs={clubs} />}
           {section === "reports" && <ReportsPanel clubIds={clubIds} clubs={clubs} />}
           {section === "pt_wages" && (showPtWages
-            ? <DealerPtWageTab key={JSON.stringify([userId, [...clubIds].sort()])} clubIds={clubIds} clubs={clubs} ownerClubIds={ownerClubIds} finalizeStatements />
+            ? <>{userId && <StaffPtCash key={userId} clubs={clubs} actor={userId} />}<DealerPtWageTab key={JSON.stringify([userId, [...clubIds].sort()])} clubIds={clubIds} clubs={clubs} ownerClubIds={ownerClubIds} finalizeStatements /></>
             : <Card className="p-8 text-center text-sm text-muted-foreground">Tính năng này chưa được mở cho tài khoản của bạn.</Card>)}
           {section === "tournament_registrations" && (
             showRegistrations ? (
@@ -342,7 +343,7 @@ export default function CashierDashboard() {
               <SePaySettlementTab clubIds={clubIds} />
             ) : (
               <Card className="p-8 text-center text-sm text-muted-foreground">
-                Tính năng này chưa được mở cho tài khoản của bạn.
+                Tài khoản này chưa mở được Đối soát SePay. Gửi mã khoản ngân hàng và số tiền cho chủ CLB để đối chiếu. Không thu lại tiền của khách.
               </Card>
             )
           )}

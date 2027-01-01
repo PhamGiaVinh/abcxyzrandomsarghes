@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ user: { id: "actor-a" } as { id: string } | null, read: vi.fn(), inventoryRead: vi.fn(), callbacks: [] as Array<() => void> }));
+const state = vi.hoisted(() => ({ user: { id: "actor-a" } as { id: string } | null, read: vi.fn(), inventoryRead: vi.fn(), subscription: vi.fn(), callbacks: [] as Array<() => void> }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: state.user }) }));
 vi.mock("@/lib/featureFlags", async importOriginal => ({
   FEATURES: { ...(await importOriginal<typeof import("@/lib/featureFlags")>()).FEATURES, floorTableControlV3: true },
@@ -17,7 +17,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
       select: (value: string) => { selection = value; return query; },
       eq: (column: string, value: unknown) => { filters.push([column, "eq", value]); return query; }, is: () => query,
       in: (_column: string, values: string[]) => { ids = values; return query; },
-      gte: () => query,
+      gte: () => query, neq: () => query,
       not: (column: string, operator: string, value: unknown) => { filters.push([column, "not." + operator, value]); return query; },
       order: () => query,
       then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) =>
@@ -28,14 +28,14 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
   channel: () => {
     const channel = {
       on: (_kind: string, _filter: unknown, callback: () => void) => { state.callbacks.push(callback); return channel; },
-      subscribe: () => channel,
+      subscribe: (listener: (status: string) => void) => { state.subscription(listener); return channel; },
     };
     return channel;
   },
   removeChannel: vi.fn(),
 } }));
 
-import { useCheckedInDealers, useDealerOperationalTables, useSwingConfigs, useTodayCheckedOutDealers } from "./useDealerSwing";
+import { useActiveAssignmentsWithTimeline, useCheckedInDealers, useDealerOperationalTables, useSwingConfigs, useTodayCheckedOutDealers } from "./useDealerSwing";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -305,4 +305,47 @@ describe("Dealer production read scope", () => {
     await act(async () => { window.dispatchEvent(new Event("online")); await vi.advanceTimersByTimeAsync(150); });
     expect(state.read).toHaveBeenCalledTimes(2);
   });
+});
+
+it("refreshes a disconnected assignment feed after checkout and stops fast polling on reconnect", async () => {
+  vi.useFakeTimers();
+  try {
+    state.user = { id: "actor-a" };
+    state.read.mockReset().mockReturnValueOnce({ data: [{ id: "old", table_id: "t" }], error: null })
+      .mockReturnValue({ data: [], error: null });
+    const view = renderHook(() => useActiveAssignmentsWithTimeline(["club-a"]));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(view.result.current.data).toHaveLength(1);
+    const notify = state.subscription.mock.calls.at(-1)![0];
+    act(() => notify("CHANNEL_ERROR"));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(view.result.current.data).toEqual([]);
+    act(() => notify("SUBSCRIBED"));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    const reads = state.read.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    expect(state.read).toHaveBeenCalledTimes(reads);
+    view.unmount();
+  } finally { vi.useRealTimers(); }
+});
+
+it("fences a delayed assignment feed across clubs and avoids overlapping fallback reads", async () => {
+  vi.useFakeTimers();
+  try {
+    state.user = { id: "actor-a" };
+    const old = deferred<ReturnType<typeof rows>>();
+    state.read.mockReset().mockReturnValueOnce(old.promise).mockReturnValue({ data: [], error: null });
+    const view = renderHook((club: string) => useActiveAssignmentsWithTimeline([club]), { initialProps: "a" });
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    expect(state.read).toHaveBeenCalledTimes(1);
+    const obsolete = state.subscription.mock.calls.at(-1)![0];
+    view.rerender("b");
+    await act(async () => { old.resolve(rows("a")); obsolete("SUBSCRIBED"); });
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    expect(state.read.mock.calls.map(([ids]) => ids)).toEqual([["a"], ["b"], ["b"]]);
+    expect(view.result.current.data).toEqual([]);
+    view.unmount();
+    await act(() => vi.advanceTimersByTimeAsync(4000));
+    expect(state.read).toHaveBeenCalledTimes(3);
+  } finally { vi.useRealTimers(); }
 });

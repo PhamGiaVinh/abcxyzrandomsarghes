@@ -28,7 +28,7 @@ export function trackerBetPoint(point: { l: number; t: number }, portrait: boole
   if (point.t < 20) return { l: point.l === 50 ? 50 : point.l < 50 ? 36 : 64, t: 24 };
   if (point.t < 50) return { l: point.l < 50 ? 37 : 63, t: 36 };
   if (point.t < 80) return { l: point.l < 50 ? 37 : 63, t: 65 };
-  return { l: point.l < 50 ? 38 : 62, t: 77 };
+  return { l: point.l < 50 ? 38 : 62, t: 71 };
 }
 export function trackerTableSizes(portrait: boolean) {
   const board = portrait ? 'clamp(32px,9.6cqi,42px)' : 'clamp(44px,5.2cqi,60px)';

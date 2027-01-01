@@ -27,6 +27,11 @@ export function isCashierCashExpensePreviewEnabled(
   environment:unknown=import.meta.env.VITE_FLOOR_UAT_ENV,
 ):boolean{return flag==='preview'&&mutations==='preview'&&environment==='preview';}
 
+// Owner-gated rollout; absent/unapproved builds retain the existing Media surface.
+export function isClubMediaPublicationEnabled(value: unknown = import.meta.env.VITE_CLUB_MEDIA_PUBLICATION_V1): boolean {
+  return value === 'true';
+}
+
 /**
  * Floor Table Control V3 is dark unless the build supplies one exact approved
  * flag/environment pair. Truthy-looking, partial, or mixed values stay OFF.
@@ -895,9 +900,9 @@ export const FEATURES = {
   /**
    * Scheduled pool entry for dealer self check-in (app + Telegram). UI-only mirror
    * of the server flag `dealer_selfcheckin_config.scheduled_pool_enabled`. When ON,
-   * the dealer app shows the pool-entry note ("đã có mặt · vào pool lúc HH:MM" while
-   * early, "đang trong pool" once the scheduled start is reached) and the check-in
-   * toast reflects pending vs entered. **ON** (2026-06-16, Phase C): migration
+   * the dealer app distinguishes roster check-in from attendance. The schedule
+   * alone cannot confirm rotation. The check-in toast uses the RPC response.
+   * **ON** (2026-06-16, Phase C): migration
    * `20260915000000` is applied live, the telegram-bot is redeployed, and the server
    * flag `dealer_selfcheckin_config.scheduled_pool_enabled` is set true. This flag is
    * UI-only — the rule is enforced server-side regardless of it; it just shows the

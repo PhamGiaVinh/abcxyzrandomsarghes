@@ -1,8 +1,8 @@
-/* Operator reports need native readable text; keep the public poker theme outside this workspace. */
+/* Keep report numbers aligned and inherit the shared surface palette. */
 .finance-workspace,
 .finance-workspace :where(h1, h2, h3, h4, h5, h6, input, textarea, select, button, table),
 .finance-workspace .font-display,
 .finance-workspace .font-mono {
-  font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Arial, sans-serif !important;
+  font-family: var(--brand-font) !important;
   font-variant-numeric: tabular-nums;
 }

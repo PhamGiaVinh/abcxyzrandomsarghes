@@ -357,3 +357,36 @@ it.each([false, true])('reads verified completion on opening last hand; observed
   await waitFor(()=>expect(screen.getByTestId('rendered-felt')).toHaveAttribute('data-verified','true'));
   expect(rpc.mock.calls.some(([name,args])=>name==='get_public_tournament_settlement'&&args.p_hand_id==='settled-hand')).toBe(true);
 });
+
+it('hides the old tournament clock on rejoin until the delayed metadata read completes', async () => {
+  vi.spyOn(Math, 'random').mockReturnValue(.99);
+  vi.useFakeTimers();
+  let level = 1;
+  rpc.mockImplementation(async (name: string) => ({ error: null, data:
+    name === 'get_public_tournament_table_live_or_last_hand_v2'
+      ? { access: 'public', state: 'live', tableId: 'table', tableSessionId: 'session', hand: {
+          id: 'hand-' + level, tournamentId: 'tour', tableId: 'table', tableSessionId: 'session',
+          handNumber: level, levelNumber: level, smallBlind: 100 * level, bigBlind: 200 * level,
+          status: 'in_progress', buttonSeat: 2, board: [], pot: 0, players: [], actions: [],
+        } }
+      : name === 'get_public_tournament_clock_summary'
+        ? [{ ...publicClock, tournament_id: 'tour', players_remaining: 0, average_stack: 0,
+            remaining_seconds: 720, current_level: level, small_blind: 100 * level, big_blind: 200 * level }]
+        : null }));
+  render(<TournamentLiveView tournamentId="tour" spectator selectedTableIdOverride="table" />);
+  await act(async () => {
+    statuses.forEach(fn => fn('SUBSCRIBED'));
+    await vi.advanceTimersByTimeAsync(2500);
+  });
+  expect(screen.getByText(/Lv\.1 /)).toBeInTheDocument();
+  level = 2;
+  await act(async () => {
+    statuses.forEach(fn => { fn('CHANNEL_ERROR'); fn('SUBSCRIBED'); });
+    await vi.advanceTimersByTimeAsync(2500);
+  });
+  expect(screen.getByText('Hand #2')).toBeInTheDocument();
+  expect(screen.queryByText(/Lv\.1 /)).not.toBeInTheDocument();
+  expect(screen.queryByText('12:00')).not.toBeInTheDocument();
+  await act(async () => { await vi.advanceTimersByTimeAsync(11000); });
+  expect(screen.getByText(/Lv\.2 /)).toBeInTheDocument();
+});

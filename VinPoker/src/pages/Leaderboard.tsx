@@ -28,6 +28,20 @@ const hasMoneyFields = (row: unknown, fields: string[]) =>
       && Number.isFinite(Number(value));
   });
 
+function RankBadge({ rank }: { rank: number }) {
+  const medal = rank === 1 ? "from-[#fff0b8] to-[#eab24e]"
+    : rank === 2 ? "from-[#f7f8fb] to-[#b2bac6]"
+    : rank === 3 ? "from-[#ffdab5] to-[#c7885e]" : "";
+  return (
+    <span className={`inline-flex min-w-8 min-h-8 shrink-0 items-center justify-center rounded-full px-1.5 text-sm font-bold tabular-nums ${medal ? "bg-gradient-to-b text-[#361511] " + medal : "text-muted-foreground"}`}>
+      {rank}
+    </span>
+  );
+}
+
+const rankTab = "h-full min-h-11 min-w-0 whitespace-normal px-1.5 leading-tight [overflow-wrap:anywhere]";
+const filterStyle = "h-auto min-h-11 gap-1 bg-card/50 text-left [&>span]:line-clamp-none [&>span]:min-w-0 [&>span]:[overflow-wrap:anywhere] [&>svg]:shrink-0";
+
 const Leaderboard = () => {
   const { user, session } = useAuth();
   return <ScopedLeaderboard key={JSON.stringify([user?.id, sessionReadEpoch(session)])} />;
@@ -312,32 +326,19 @@ const ScopedLeaderboard = () => {
   };
 
   return (
-    <div className="space-y-8">
-      {/* Hero Section */}
-      <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-card via-card to-background px-6 py-12 md:px-10 md:py-16">
-        {/* Decorative glow effects */}
-        <div className="pointer-events-none absolute -top-20 -right-20 w-72 h-72 rounded-full bg-primary/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -left-16 w-80 h-80 rounded-full bg-primary/10 blur-[120px]" />
-
-        {/* Content */}
-        <div className="relative z-10 space-y-4">
+    <div className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
+      <div className="vb-masthead">
+        <div className="space-y-2">
           {/* Badge */}
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-primary/30 bg-primary/10 backdrop-blur-sm w-fit">
+          <div className="inline-flex items-center gap-2 text-primary">
             <Trophy className="w-3.5 h-3.5 text-primary" />
-            <span className="text-[10px] font-bold tracking-[0.28em] uppercase text-primary">{t("leaderboardPage.heroBadge")}</span>
+            <span className="text-xs font-semibold">{t("leaderboardPage.heroBadge")}</span>
           </div>
 
           {/* Title */}
-          <h1 className="font-display text-3xl md:text-5xl lg:text-6xl tracking-[0.04em] text-primary leading-[0.9] drop-shadow-[0_0_24px_hsl(var(--primary)/0.35)]">
+          <h1>
             {t("leaderboardPage.title")}
           </h1>
-
-          {/* Chronograph divider */}
-          <div className="flex items-center gap-2 pt-2 max-w-md">
-            <div className="flex-1 h-[1px] bg-primary/60" />
-            <div className="w-2 h-2 bg-primary rotate-45 shrink-0 shadow-[0_0_8px_hsl(var(--primary))]" />
-            <div className="flex-1 h-[1px] bg-primary/30" />
-          </div>
         </div>
       </div>
 
@@ -351,21 +352,21 @@ const ScopedLeaderboard = () => {
           else if (v === "club" && clubFilter === "all" && clubs[0]) setClubFilter(clubs[0].id);
         }}
       >
-        <TabsList className="grid grid-cols-3 w-full">
-          <TabsTrigger value="overall">{t("leaderboardPage.overall")}</TabsTrigger>
-          <TabsTrigger value="club">{t("leaderboardPage.byClub")}</TabsTrigger>
-          <TabsTrigger value="trusted" className="gap-1">
-            <ShieldCheck className="w-3.5 h-3.5" /> {t("leaderboardPage.trustedTab")}
+        <TabsList aria-label={t("leaderboardPage.title")} className="grid h-auto w-full grid-cols-[1fr_1fr_1.35fr] items-stretch sm:grid-cols-3">
+          <TabsTrigger value="overall" className={rankTab}>{t("leaderboardPage.overall")}</TabsTrigger>
+          <TabsTrigger value="club" className={rankTab}>{t("leaderboardPage.byClub")}</TabsTrigger>
+          <TabsTrigger value="trusted" className={rankTab+" gap-1"}>
+            <ShieldCheck aria-hidden className="hidden size-4 shrink-0 sm:block" /> {t("leaderboardPage.trustedTab")}
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="overall" className="mt-6">
+        <TabsContent value="overall" className="mt-3">
           <div className="text-xs text-muted-foreground">{t("leaderboardPage.allTimeSubtitle", { n: overallList.length })}</div>
         </TabsContent>
 
-        <TabsContent value="club" className="mt-6">
+        <TabsContent value="club" className="mt-3">
           <Select value={clubFilter !== "all" ? clubFilter : ""} onValueChange={(v) => { setClubFilter(v); setPage(1); }}>
-            <SelectTrigger className="bg-card/50 border-border/40"><SelectValue placeholder={t("leaderboardPage.selectClub")} /></SelectTrigger>
+            <SelectTrigger aria-label={t("leaderboardPage.selectClub")} className={filterStyle}><SelectValue placeholder={t("leaderboardPage.selectClub")} /></SelectTrigger>
             <SelectContent>
               {clubs.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
             </SelectContent>
@@ -377,10 +378,10 @@ const ScopedLeaderboard = () => {
           )}
         </TabsContent>
 
-        <TabsContent value="trusted" className="mt-6 space-y-4">
+        <TabsContent value="trusted" className="mt-3 space-y-2">
           <div className="flex flex-wrap items-center gap-3">
             <Select value={timeFilter} onValueChange={(v: any) => { setTimeFilter(v); setPage(1); }}>
-              <SelectTrigger className="w-[140px] bg-card/50 border-border/40"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label={t("leaderboardPage.period")} className={filterStyle+" flex-[1_1_7rem]"}><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="week">{t("leaderboardPage.timeWeek")}</SelectItem>
                 <SelectItem value="month">{t("leaderboardPage.timeMonth")}</SelectItem>
@@ -388,7 +389,7 @@ const ScopedLeaderboard = () => {
               </SelectContent>
             </Select>
             <Select value={sortBy} onValueChange={(v: any) => { setSortBy(v); setPage(1); }}>
-              <SelectTrigger className="w-[180px] bg-card/50 border-border/40"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label={t("leaderboardPage.order")} className={filterStyle+" flex-[2_1_12rem]"}><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="total">{t("leaderboardPage.sortByTotal")}</SelectItem>
                 <SelectItem value="played">{t("leaderboardPage.sortByPlayed")}</SelectItem>
@@ -414,7 +415,8 @@ const ScopedLeaderboard = () => {
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           placeholder={t("leaderboardPage.searchPlaceholder")}
-          className="pl-9 bg-card/50 border-border/40"
+          aria-label={t("leaderboardPage.searchPlaceholder")}
+          className="h-11 pl-9 bg-card/50"
         />
       </div>
 
@@ -442,16 +444,10 @@ const ScopedLeaderboard = () => {
                   </TableHeader>
                   <TableBody>
                     {trustedPageItems.map((p) => {
-                      const rank = p.rank;
-                      const rankStyle =
-                        rank === 1 ? "bg-gradient-to-br from-warning to-warning text-background"
-                        : rank === 2 ? "bg-gradient-to-br from-slate-200 to-slate-400 text-background"
-                        : rank === 3 ? "bg-gradient-to-br from-warning to-warning text-background"
-                        : "bg-muted text-muted-foreground";
                       return (
                         <TableRow key={p.key} className="even:bg-muted/30">
                           <TableCell>
-                            <span className={`inline-flex w-7 h-7 rounded-full items-center justify-center text-xs font-bold ${rankStyle}`}>{rank}</span>
+                            <RankBadge rank={p.rank} />
                           </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-2">
@@ -460,9 +456,9 @@ const ScopedLeaderboard = () => {
                             </div>
                           </TableCell>
                           <TableCell className="text-right">{p.played}</TableCell>
-                          <TableCell className="text-right text-gold font-display">{fmtVnd(p.total)}</TableCell>
-                          <TableCell className="text-right">{fmtVnd(p.avg)}</TableCell>
-                          <TableCell className="text-right">{fmtVnd(p.biggest)}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right tabular-nums text-gold font-display">{fmtVnd(p.total)}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtVnd(p.avg)}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtVnd(p.biggest)}</TableCell>
                           <TableCell className="text-right">
                             <Button size="sm" variant="outline" onClick={() => openHistory(p)}>{t("leaderboardPage.view")}</Button>
                           </TableCell>
@@ -476,24 +472,32 @@ const ScopedLeaderboard = () => {
               {/* Mobile cards */}
               <div className="md:hidden space-y-2">
                 {trustedPageItems.map((p) => {
-                  const rank = p.rank;
-                  const rankStyle =
-                    rank === 1 ? "bg-gradient-to-br from-warning to-warning text-background"
-                    : rank === 2 ? "bg-gradient-to-br from-slate-200 to-slate-400 text-background"
-                    : rank === 3 ? "bg-gradient-to-br from-warning to-warning text-background"
-                    : "bg-muted text-muted-foreground";
                   return (
-                    <Card key={p.key} className="p-3">
-                      <div className="flex items-center gap-2 mb-2">
-                        <span className={`inline-flex w-7 h-7 rounded-full items-center justify-center text-xs font-bold ${rankStyle}`}>{rank}</span>
-                        {p.avatar_url && <img src={p.avatar_url} alt={p.name} className="w-8 h-8 rounded-full object-cover border border-border" />}
-                        <span className="font-medium flex-1 truncate">{p.name}</span>
+                    <Card key={p.key} className="space-y-3 p-3">
+                      <div className="flex items-center gap-2">
+                        <RankBadge rank={p.rank} />
+                        {p.avatar_url && <img src={p.avatar_url} alt="" className="size-8 shrink-0 rounded-full object-cover" />}
+                        <span className="min-w-0 flex-1 font-semibold">{p.name}</span>
+                        <Button size="sm" variant="ghost" className="h-auto min-h-11 max-w-[40%] whitespace-normal px-2 text-primary"
+                          aria-label={t("leaderboardPage.viewDetail")+" · "+p.name} onClick={() => openHistory(p)}>
+                          {t("leaderboardPage.view")} <ChevronRight aria-hidden className="size-4 shrink-0" />
+                        </Button>
                       </div>
-                      <div className="font-display text-xl text-gold">{fmtVnd(p.total)}</div>
-                      <div className="text-xs text-muted-foreground mt-0.5">
-                        {t("leaderboardPage.playedCount", { n: p.played })} · {fmtVnd(p.avg)}
-                      </div>
-                      <Button size="sm" variant="outline" className="w-full mt-2" onClick={() => openHistory(p)}>{t("leaderboardPage.viewDetail")}</Button>
+                      <dl className="grid grid-cols-2 gap-3 tabular-nums">
+                        <div className="col-span-2 flex flex-wrap items-baseline justify-between gap-x-2 border-b pb-2">
+                          <dt className="text-sm text-muted-foreground">{t("leaderboardPage.colTotal")}</dt>
+                          <dd className="font-display text-xl text-gold">{fmtVnd(p.total)}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted-foreground">{t("leaderboardPage.colAvg")}</dt>
+                          <dd className="font-semibold">{fmtVnd(p.avg)}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted-foreground">{t("leaderboardPage.colBiggest")}</dt>
+                          <dd className="font-semibold">{fmtVnd(p.biggest)}</dd>
+                        </div>
+                      </dl>
+                      <div className="text-xs text-muted-foreground">{t("leaderboardPage.playedCount", { n: p.played })}</div>
                     </Card>
                   );
                 })}
@@ -502,7 +506,7 @@ const ScopedLeaderboard = () => {
           )}
 
           {trustedPages > 1 && (
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-center [&>button]:min-h-11">
               <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={trustedSafePage <= 1}>
                 <ChevronLeft className="w-4 h-4" /> {t("leaderboardPage.prev")}
               </Button>
@@ -526,47 +530,26 @@ const ScopedLeaderboard = () => {
               <div className="p-6 text-center text-sm text-muted-foreground">
                 {q ? t("leaderboardPage.noPlayers") : isOverall ? t("leaderboardPage.emptyOverall") : t("leaderboardPage.emptyClub")}
               </div>
-            ) : pageItems.map((p) => {
-              const rank = p.rank;
-              const rankStyle =
-                rank === 1
-                  ? "bg-gradient-to-br from-warning to-warning text-background shadow-[0_0_18px_hsl(45_90%_55%/0.7)] ring-2 ring-warning animate-scale-in"
-                  : rank === 2
-                  ? "bg-gradient-to-br from-slate-200 to-slate-400 text-background shadow-[0_0_14px_hsl(0_0%_75%/0.6)] ring-2 ring-border animate-scale-in"
-                  : rank === 3
-                  ? "bg-gradient-to-br from-warning to-warning text-background shadow-[0_0_14px_hsl(30_70%_45%/0.6)] ring-2 ring-warning animate-scale-in"
-                  : rank <= 10
-                  ? "bg-gradient-to-br from-primary/70 to-primary text-primary-foreground shadow-[0_0_10px_hsl(var(--primary)/0.5)] ring-1 ring-primary/60"
-                  : "bg-muted/50 text-muted-foreground";
-              const nameStyle =
-                rank === 1 ? "text-warning font-bold drop-shadow-[0_0_6px_hsl(45_90%_55%/0.6)]"
-                : rank === 2 ? "text-foreground font-semibold"
-                : rank === 3 ? "text-warning font-semibold"
-                : rank <= 10 ? "text-primary font-medium" : "";
-              return (
-                <div key={p.key} className="flex items-center gap-3 p-3 hover-scale animate-fade-in">
-                  <div className={`min-w-[2.25rem] h-9 px-2 rounded-full flex items-center justify-center font-display font-bold text-sm transition-all ${rankStyle}`}>
-                    {rank}
-                  </div>
-                  {p.avatar_url && (
-                    <div className="w-9 h-9 rounded-full overflow-hidden bg-muted/40 border border-border shrink-0">
-                      <img src={p.avatar_url} alt={p.name} className="w-full h-full object-cover" />
-                    </div>
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <div className={`truncate ${nameStyle || "font-medium"}`}>{p.name}</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-xs text-muted-foreground">{t("leaderboardPage.winnings")}</div>
-                    <div className="font-display text-primary">{fmt(p.winnings)}</div>
-                  </div>
+            ) : (
+              <>
+                <div className="flex justify-between gap-3 bg-primary/5 px-3 py-2 text-xs font-semibold text-muted-foreground">
+                  <span><span className="mr-2 inline-block w-8 text-center">#</span>{t("leaderboardPage.colPlayer")}</span>
+                  <span className="text-right">{t("leaderboardPage.winnings")}</span>
                 </div>
-              );
-            })}
+                {pageItems.map(p => (
+                  <div key={p.key} className="flex items-center gap-2 px-3 py-3 sm:gap-3">
+                    <RankBadge rank={p.rank} />
+                    {p.avatar_url && <img src={p.avatar_url} alt="" className="size-8 shrink-0 rounded-full object-cover" />}
+                    <div className="min-w-0 flex-1 font-medium">{p.name}</div>
+                    <div className="max-w-[45%] text-right font-display font-semibold tabular-nums text-primary">{fmt(p.winnings)}</div>
+                  </div>
+                ))}
+              </>
+            )}
           </Card>
 
           {totalPages > 1 && (
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-center [&>button]:min-h-11">
               <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={safePage <= 1}>
                 <ChevronLeft className="w-4 h-4" /> {t("leaderboardPage.prev")}
               </Button>

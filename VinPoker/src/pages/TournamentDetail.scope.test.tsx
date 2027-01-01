@@ -103,11 +103,37 @@ it('does not require an unused private legacy registration lookup',async()=>{
 });
 const queued = {registration_id:'reg',status:'pending',payment_state:'unverified',total_pay:560000,received_amount:null,receipt_code:null};
 const paid = {...queued,payment_state:'paid_waiting_seat',received_amount:510000,total_pay:510000,remaining_amount:0};
-function pendingRegistration(){
+function pendingRegistration(used_free_rake?:boolean){
  const normal=h.read.getMockImplementation()!;
  h.read.mockImplementation((table:string,filters:Record<string,unknown>)=>table==='tournament_registrations'
-  ?Promise.resolve({data:{id:'reg',status:'pending'},error:null}):normal(table,filters));
+  ?Promise.resolve({data:{id:'reg',status:'pending',used_free_rake},error:null}):normal(table,filters));
 }
+it.each([50000,0])('shows only outstanding server surplus while waiting for a seat (%s)',async unallocated=>{
+ pendingRegistration();
+ h.receipt.mockResolvedValue({...paid,funding:{intent_id:'intent',received:560000,applied:510000,unallocated,
+  returned_unallocated_amount:50000-unallocated,refunded_amount:0,net_received:510000+unallocated,net_applied:510000}});
+ render(<TournamentDetail/>);
+ await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
+ expect(screen.getByText(/tournamentRegister.fundingApplied/)).toHaveTextContent(/510\.000\s*₫/);
+ const line=screen.queryByText(/tournamentRegister.fundingSurplus/);
+ if(unallocated)expect(line).toHaveTextContent(/50\.000\s*₫/);
+ else expect(line).toBeNull();
+});
+it.each([true,false])('shows the committed waiver %s for a funded waiting registration',async awarded=>{
+ pendingRegistration(awarded);
+ h.receipt.mockResolvedValue({...paid,funding:{intent_id:'intent',unallocated:0}});
+ render(<TournamentDetail/>);
+ await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
+ expect(screen.getByText(awarded?'tournamentRegister.quoteRakeWaived':'tournamentRegister.quoteRakeNotWaived')).toBeTruthy();
+ expect(screen.getAllByText(/quoteRake/)).toHaveLength(1);
+});
+it('does not infer a waiver from a legacy payment',async()=>{
+ pendingRegistration(false);h.receipt.mockResolvedValue(paid);
+ render(<TournamentDetail/>);
+ await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
+ expect(screen.queryByText(/quoteRake/)).toBeNull();
+ expect(screen.queryByText(/tournamentRegister.fundingApplied/)).toBeNull();
+});
 it('shows the server-paid waiting seat instead of offering a second payment for a pending row',async()=>{
  pendingRegistration();h.receipt.mockResolvedValue(paid);
  render(<TournamentDetail/>);
@@ -127,6 +153,22 @@ it('rechecks on click when a cashier has already settled the displayed request',
  render(<TournamentDetail/>);fireEvent.click(await screen.findByRole('button',{name:/Hàng chờ đăng ký/}));
  await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
  expect(screen.queryByTestId('registration-modal')).toBeNull();
+});
+it('refreshes the registration badge only after retrying the same receipt',async()=>{
+ pendingRegistration();
+ h.receipt.mockResolvedValueOnce(null).mockResolvedValueOnce({...paid,registration_id:'other'}).mockResolvedValueOnce(paid);
+ const refresh=vi.fn();
+ window.addEventListener('vinpoker:registration-changed',refresh);
+ try{
+  render(<TournamentDetail/>);
+  fireEvent.click(await screen.findByRole('button',{name:/Thử tải lại phiếu/}));
+  const retry=await screen.findByRole('button',{name:/Thử tải lại phiếu/});
+  expect(refresh).not.toHaveBeenCalled();
+  fireEvent.click(retry);
+  await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('registration-modal')).toBeNull();
+ }finally{window.removeEventListener('vinpoker:registration-changed',refresh);}
 });
 it('keeps an unreadable receipt out of the payment dialog and retries the read',async()=>{
  pendingRegistration();h.receipt.mockResolvedValueOnce(null).mockResolvedValueOnce(paid);

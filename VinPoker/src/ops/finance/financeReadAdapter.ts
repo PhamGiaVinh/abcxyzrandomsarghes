@@ -42,6 +42,9 @@ export async function loadFinanceSummary(
     p_from: range.from,
     p_to: range.to,
   }));
+  if (result.error?.code === "22023" && result.error.message === "finance_report_receipt_price_unavailable") {
+    throw new Error("FINANCE_RECEIPT_PRICE_UNAVAILABLE");
+  }
   if (result.error) throw new Error("FINANCE_SUMMARY_RPC_UNAVAILABLE");
   return parseFinanceSummary(result.data);
 }

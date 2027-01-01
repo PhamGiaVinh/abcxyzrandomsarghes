@@ -49,42 +49,63 @@ function ConfirmedRegistrationAction({registrationId}:{registrationId:string}) {
   </>;
 }
 
-function PendingRegistrationAction({registrationId,onOpen}:{registrationId:string;onOpen:()=>void}) {
+function PendingRegistrationAction({registrationId,usedFreeRake,onOpen}:{registrationId:string;usedFreeRake?:boolean;onOpen:()=>void}) {
   const {t:tr}=useTranslation();
-  const [state,setState]=useState<'loading'|'queue'|'paid'|'confirmed'|'refunded'|'unknown'>('loading');
+  const [state,setState]=useState<'loading'|'queue'|{paid:true;funded:boolean;applied?:number;unallocated:number}|'confirmed'|'refunded'|'unknown'>('loading');
   const generation=useRef(0);
-  const verify=useCallback(async (openIfWaiting:boolean)=>{
+  const verify=useCallback(async (action:'initial'|'retry'|'open')=>{
     const request=++generation.current;
     setState('loading');
     const receipt=await fetchBuyinReceipt({registrationId}).catch(()=>null);
     if(request!==generation.current)return;
     if(!receipt || receipt.registration_id!==registrationId)return setState('unknown');
+    if(action==='retry')window.dispatchEvent(new Event('vinpoker:registration-changed'));
     if(receipt.payment_state==='refunded'||receipt.status==='refunded')return setState('refunded');
     if(receipt.status==='confirmed'&&receipt.payment_state==='confirmed')return setState('confirmed');
     if(receipt.status!=='pending')return setState('unknown');
-    if(receipt.payment_state==='paid_waiting_seat')return setState('paid');
+    if(receipt.payment_state==='paid_waiting_seat')return setState({
+      paid:true, funded:!!receipt.funding?.intent_id,
+      applied:receipt.funding?.applied, unallocated:receipt.funding?.unallocated??0,
+    });
     if(receipt.payment_state!=='partial'&&!isPendingRegistrationRequest(receipt))return setState('unknown');
     setState('queue');
-    if(openIfWaiting)onOpen();
+    if(action==='open')onOpen();
   },[registrationId,onOpen]);
 
   useEffect(()=>{
-    void verify(false);
+    void verify('initial');
     return ()=>{generation.current++;};
   },[verify]);
 
   if(state==='unknown')return <div role="alert" className="rounded-lg bg-card p-3 text-center text-sm">
     <p>{tr('tournamentDetailPage.receiptUnknown','Chưa xác minh được thanh toán.')}</p>
-    <Button variant="outline" onClick={()=>void verify(false)}>{tr('tournamentDetailPage.retryReceipt','Thử tải lại phiếu')}</Button>
+    <Button variant="outline" onClick={()=>void verify('retry')}>{tr('tournamentDetailPage.retryReceipt','Thử tải lại phiếu')}</Button>
   </div>;
-  if(state==='queue')return <Button onClick={()=>void verify(true)} size="lg" className="w-full gradient-gold text-primary-foreground border-0">
+  if(state==='queue')return <Button onClick={()=>void verify('open')} size="lg" className="w-full gradient-gold text-primary-foreground border-0">
     {tr('tournamentDetailPage.waitingRequest','Hàng chờ đăng ký · Xem chi tiết')}
   </Button>;
-  const label=state==='paid'?tr('tournamentDetailPage.waitingSeat','Đã đăng ký · Đang chờ xếp ghế')
+  const label=typeof state==='object'?tr('tournamentDetailPage.waitingSeat','Đã đăng ký · Đang chờ xếp ghế')
     :state==='confirmed'?tr('tournamentDetailPage.registeredCheckin')
     :state==='refunded'?tr('tournamentDetailPage.refunded','Đã hoàn tiền')
     :tr('tournamentDetailPage.verifying','Đang xác minh đăng ký');
-  return <Button disabled size="lg" className="w-full" variant="secondary">{label}</Button>;
+  return <>
+    {typeof state==='object' && state.applied != null && (
+      <p className="text-center text-sm font-medium">
+        {tr('tournamentRegister.fundingApplied')} <strong>{formatVND(state.applied)}</strong>
+      </p>
+    )}
+    {typeof state==='object' && state.funded && typeof usedFreeRake==='boolean' && (
+      <p className="text-center text-sm font-medium">
+        {tr(usedFreeRake?'tournamentRegister.quoteRakeWaived':'tournamentRegister.quoteRakeNotWaived')}
+      </p>
+    )}
+    {typeof state==='object'&&state.unallocated>0&&(
+      <p className="rounded-lg bg-card p-2 text-center text-sm font-medium">
+        {tr('tournamentRegister.fundingSurplus')}: {formatVND(state.unallocated)}
+      </p>
+    )}
+    <Button disabled size="lg" className="w-full" variant="secondary">{label}</Button>
+  </>;
 }
 
 const TournamentDetail = () => {
@@ -154,7 +175,7 @@ const ScopedTournamentDetail = () => {
         // Re-entry ON: a player can hold a confirmed INITIAL reg AND a pending re-entry → scope each
         // (and only reference source_entry_id here, where STAGE B's column is guaranteed applied).
         const { data: r2 } = await read(supabase.from("tournament_registrations")
-          .select("id, status, reference_code, total_pay")
+          .select("id, status, reference_code, total_pay, used_free_rake")
           .eq("tournament_id", id!).eq("player_id", actorId)
           .is("source_entry_id", null)
           .in("status", ["pending", "confirmed"]).abortSignal(controller.signal).maybeSingle());
@@ -177,7 +198,7 @@ const ScopedTournamentDetail = () => {
           currentRegistration = null;
           if (seat && en?.registration_id && en.status !== "busted" && en.seat_id === seat.id) {
             const { data: paid } = await read(supabase.from("tournament_registrations")
-              .select("id, status, reference_code, total_pay")
+              .select("id, status, reference_code, total_pay, used_free_rake")
               .eq("tournament_id", id!).eq("player_id", actorId).eq("id", en.registration_id)
               .not("source_entry_id", "is", null).eq("status", "confirmed")
               .abortSignal(controller.signal).maybeSingle());
@@ -190,7 +211,7 @@ const ScopedTournamentDetail = () => {
         setMyEliminated(eliminated);
       } else {
         const { data: r2 } = await read(supabase.from("tournament_registrations")
-          .select("id, status, reference_code, total_pay")
+          .select("id, status, reference_code, total_pay, used_free_rake")
           .eq("tournament_id", id!).eq("player_id", actorId)
           .in("status", ["pending", "confirmed"])
           .abortSignal(controller.signal).maybeSingle());
@@ -348,7 +369,7 @@ const ScopedTournamentDetail = () => {
             ) : myReg2?.status === "confirmed" ? (
               <ConfirmedRegistrationAction key={myReg2.id} registrationId={myReg2.id}/>
             ) : myReg2?.status === "pending" ? (
-              <PendingRegistrationAction key={myReg2.id} registrationId={myReg2.id} onOpen={openPending}/>
+              <PendingRegistrationAction key={myReg2.id} registrationId={myReg2.id} usedFreeRake={myReg2.used_free_rake} onOpen={openPending}/>
             ) : openIntentId ? (
               <Button size="lg" className="w-full" onClick={()=>{
                 setSelectedIntentId(openIntentId);

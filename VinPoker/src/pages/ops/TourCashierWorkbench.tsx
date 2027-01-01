@@ -1,6 +1,9 @@
 import {waitForManualPlayerResponse} from '@/lib/floorManualPlayerIntent';
 import {useTournamentRegistrationGate} from '@/hooks/useTournamentRegistrationGate';
-import { useEffect, useRef, useState } from "react";
+import { TOURNAMENT_PLAY_UI_ENABLED } from '@/lib/onlinePoker/tournamentReads';
+import { TournamentResultControls } from '@/components/poker/TournamentResultControls';
+import { ControlledSatelliteTicketPanel } from '@/components/cashier/ControlledSatelliteTicketPanel';
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from 'react-router-dom';
 import {parseBookingCashierTarget,type BookingCashierTarget} from '@/lib/bookingCashierTarget';
 import {paidSeatReason} from '@/lib/paidSeatReason';
@@ -24,7 +27,7 @@ import CashierIntentWorkbench from '@/ops/cashier/CashierIntentWorkbench';
 import CashierCashExpenseForm from '@/components/cashier/CashierCashExpenseForm';
 import CashierManualBankPanel from '@/components/cashier/CashierManualBankPanel';
 
-type Tour = { id: string; name: string; start_time: string | null; status: string; registration_closed_at?: string | null };
+type Tour = { id: string; name: string; start_time: string | null; status: string; registration_closed_at?: string | null; operations_mode?: string | null };
 type Bucket = "counter" | "completed" | "waiting_seat" | "needs_review" | "all";
 type Row = {
   id: string; tournament_id: string; tournament_name?: string; status: "pending" | "confirmed"; player_name: string; phone: string | null; member_card_id: string | null;
@@ -122,6 +125,11 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
   const [openingCash, setOpeningCash] = useState("");
   const [countedCash, setCountedCash] = useState("");
   const [shift, setShift] = useState<Shift | null>(null);
+  useEffect(() => {
+    setOpeningCash("");
+    setCountedCash("");
+  }, [clubId, shift?.id]);
+
   const [closedShifts, setClosedShifts] = useState<Shift[]>([]);
   const [closedShiftId, setClosedShiftId] = useState<string | null>(null);
   const [closedShiftSummary, setClosedShiftSummary] = useState<ShiftSummary | null>(null);
@@ -180,7 +188,12 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
     };
   },[cashScope,cashReady,user?.id,clubId]);
   const scanPending = useRef(false);
-  const scanner = useRef<HTMLInputElement>(null);
+  const scanner = useRef<HTMLInputElement | null>(null);
+  const attachScanner = useCallback((input: HTMLInputElement | null) => {
+    scanner.current = input;
+    // Restoring a saved tournament can mount this input mid-scan in the private ticket field.
+    if (input && input.ownerDocument.activeElement === input.ownerDocument.body) input.focus();
+  }, []);
   const cashInput = useRef<HTMLInputElement>(null);
   const closeDetail = useRef<HTMLButtonElement>(null);
   const activeTour = tours.find((tour) => tour.id === tourId) ?? null;
@@ -216,7 +229,10 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
     let active = true;
     const controller=new AbortController();
     setBootstrapReady(false);
-    let tourRead=client.from("tournaments").select("id,name,start_time,status,registration_closed_at")
+    const tournaments=client.from("tournaments");
+    let tourRead=(TOURNAMENT_PLAY_UI_ENABLED
+      ? tournaments.select("id,name,start_time,status,registration_closed_at,operations_mode")
+      : tournaments.select("id,name,start_time,status,registration_closed_at"))
       .eq("club_id",clubId).is("deleted_at",null);
     if(bookingFocus)tourRead=tourRead.eq('id',bookingFocus.tournamentId);
     void observeTrackerContextRead(Promise.all([
@@ -597,12 +613,16 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
         return;
       }
       const code = cause instanceof Error ? cause.message : "";
+      if (name === "cashier_close_shift_v1" && code === "shift_already_closed") {
+        setError("Ca này đã được chốt. Bấm Làm mới để kiểm tra ca hiện tại trước khi nhập lại số tiền.");
+        return;
+      }
       setError(code === "verified_payment_history_required"
         ? "Chưa đối chiếu đủ khoản thu trong sổ giao dịch; không thể hoàn tự động. Cần đối soát riêng."
         : code === "active_seat_or_chips"
           ? "Lượt này đã có ghế hoặc chip hoạt động; chưa thể hoàn tại quầy."
           : code === "floor_clearance_required"
-            ? "Lượt này từng được xếp ghế hoặc đã chơi; cần Floor xử lý theo quy trình cũ trước khi chi hoàn."
+            ? "Chờ Floor xác nhận điều kiện hoàn tiền. Nếu đã chi, báo quản lý đối soát và không chi lần nữa."
           : code || "Máy chủ chưa xác nhận thao tác.");
     } finally {
       mutationLock.current = false; setBusy(false);
@@ -790,7 +810,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
             className="w-28 rounded-lg border border-white/15 bg-[#08110c] p-2 text-white" /></label>
         <button type="button" disabled={busy} onClick={() => {
           const amount = Number(countedCash);
-          if (!Number.isSafeInteger(amount) || amount < 0) { setError("Nhập số tiền thực đếm hợp lệ."); return; }
+          if (!countedCash.trim() || !Number.isSafeInteger(amount) || amount < 0) { setError("Nhập số tiền thực đếm hợp lệ."); return; }
           if (!window.confirm(`Chốt ca chung với tiền mặt thực đếm ${formatMoney(amount)}?`)) return;
           void mutate("cashier_close_shift_v1", { p_shift_id: shift.id, p_counted_cash: amount }, (result) => {
             setNotice(`Đã chốt ca. Chênh lệch: ${formatReportedMoney(result.variance_cash)}.`);
@@ -802,7 +822,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
             className="ml-auto w-40 rounded-lg border border-white/15 bg-[#08110c] p-2 text-white" />
           <button type="button" disabled={busy || !worklist?.enabled} onClick={() => {
             const amount = Number(openingCash);
-            if (!Number.isSafeInteger(amount) || amount < 0) { setError("Nhập tiền đầu ca hợp lệ."); return; }
+            if (!openingCash.trim() || !Number.isSafeInteger(amount) || amount < 0) { setError("Nhập tiền đầu ca hợp lệ."); return; }
             void mutate("cashier_open_shift_v1", { p_club_id: clubId, p_opening_cash: amount }, () => {
               setNotice("Đã mở ca chung."); setOpeningCash("");
             });
@@ -861,15 +881,23 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
       </div>
     </section>}
 
+    {TOURNAMENT_PLAY_UI_ENABLED && cashReady && user && !bookingFocus && (
+      <ControlledSatelliteTicketPanel onPermissionDenied={capabilities.refresh} scope={cashScope} actorId={user.id} clubId={clubId}
+        activeTournamentId={activeTour?.id ?? null} onSelectTournament={changeTour} onSettled={refresh} />
+    )}
+    {TOURNAMENT_PLAY_UI_ENABLED && cashReady && bootstrapReady && user && activeTour?.operations_mode === 'satellite' && (
+      <TournamentResultControls scope={JSON.stringify([cashScope,activeTour.id])}
+        actorId={user.id} clubId={clubId} tournamentId={activeTour.id} />
+    )}
     {!tourId ? <section className="rounded-2xl border border-white/10 bg-[#101c17] p-5">
       <h2 className="text-lg font-semibold">Các tour tại {clubName}</h2>
       <p className="mt-1 text-sm text-[#a9baae]">Chọn tour một lần, quét liên tục. Hệ thống không tự đổi tour theo đồng hồ.</p>
       <div className="mt-4 grid gap-2 sm:grid-cols-2">{tours.map((tour) => <button key={tour.id} type="button" disabled={busy} onClick={() => changeTour(tour.id)}
         className="min-h-16 rounded-xl border border-white/10 p-3 text-left hover:border-emerald-300/50">{tour.name}<span className="block text-xs text-[#a9baae]">{dateTime(tour.start_time)} · {tour.status}</span></button>)}</div>
-      <p className="mt-4 text-sm text-amber-200">Chưa phân bổ / khoản thừa toàn CLB: {issueCountLabel}. <a href="/cashier?tab=sepay_settlement" className="underline underline-offset-2">Mở đối soát SePay</a></p>
+      <p className="mt-4 text-sm text-amber-200">Chưa phân bổ / khoản thừa toàn CLB: {issueCountLabel}. <a href="/cashier?tab=sepay_settlement" className="underline underline-offset-2">Mở đối soát SePay (cần quyền)</a></p>
     </section> : <>
       <label className="relative block"><Search className="absolute left-4 top-3.5 h-5 w-5 text-[#9caf9f]" />
-        <input ref={scanner} autoFocus disabled={busy||!!bookingFocus} value={query} onChange={(event) => {
+        <input ref={attachScanner} disabled={busy||!!bookingFocus} value={query} onChange={(event) => {
           requestVersion.current++; lookupSelectionVersion.current++;
           setQuery(event.target.value); setPage(0); setWorklist(null); setSelected(null);
           setCashAmount(""); scanPending.current = false;
@@ -899,7 +927,8 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
       <p className="flex items-center gap-2 text-xs text-[#9fb1a6]"><Clock3 className="h-3.5 w-3.5" /> Cập nhật {dateTime(worklist?.updated_at ?? null)} · tự làm mới mỗi 10 giây {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}</p>
       {issuesView ? <section className="rounded-2xl border border-amber-300/20 bg-[#101c17] p-4">
         <h2 className="font-semibold">Cần xử lý tại {clubName}</h2>
-        <p className="mt-1 text-xs text-[#a9baae]">Khoản thừa của tour đang chọn và chuyển khoản chưa ghép mã của toàn CLB. Không thu hoặc hoàn tiền dựa trên ảnh; xử lý bằng đối soát có quyền.</p>
+        <p className="mt-1 text-xs text-[#a9baae]">Khoản thừa của tour đang chọn và chuyển khoản chưa ghép mã của toàn CLB. Không thu hoặc hoàn tiền dựa trên ảnh.</p>
+        <p className="mt-2 text-sm text-amber-100">Chưa có quyền đối soát? Gửi mã khoản ngân hàng và số tiền cho chủ CLB để đối chiếu.</p>
         {issuesError ? <p role="alert" className="mt-4 text-sm text-rose-200">Chưa tải được danh sách, không thể kết luận là không có khoản cần xử lý.</p>
           : !issues ? <p role="status" className="mt-4 text-sm text-[#a9baae]">Đang tải khoản cần xử lý…</p>
           : !issues.rows.length ? <p className="mt-4 text-sm text-[#a9baae]">Chưa có khoản nào trong nhóm này.</p>
@@ -910,7 +939,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
             </span>
             <strong className="text-amber-200">{formatMoney(issue.amount)}</strong>
           </div>)}
-        <a href="/cashier?tab=sepay_settlement" className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-amber-300/40 px-4 text-sm text-amber-100">Mở đối soát SePay</a>
+        <a href="/cashier?tab=sepay_settlement" className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-amber-300/40 px-4 text-sm text-amber-100">Mở đối soát SePay (cần quyền)</a>
       </section> : <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
         <section className="min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#101c17]">
           {!worklist ? <p role="status" className="p-5 text-sm text-[#a9baae]">{loading ? "Đang tải danh sách tour…" : "Chưa đọc được danh sách; bấm Làm mới để thử lại."}</p>
@@ -980,6 +1009,13 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
                   className="min-h-11 rounded-lg border border-amber-300/40 px-4 text-sm text-amber-200 disabled:opacity-40">Yêu cầu hoàn tiền</button>
                 {selected.legacy_detail_missing && <p className="text-xs text-amber-200">Lượt cũ có thể thiếu sổ khoản thu. Máy chủ chỉ chấp nhận nếu đối chiếu đủ tiền; nếu bị từ chối, cần đối soát riêng, không tự tính lại.</p>}</>
                 : refund.status === "paid" ? <p className="text-sm text-emerald-200">Đã ghi nhận hoàn {formatMoney(refund.amount)}.</p>
+                  : refund.status !== "floor_cleared" && (
+                    refund.status !== "requested" || selected.bucket !== "waiting_seat" ||
+                    selected.status !== "pending" || selected.cashier_seating_error != null || selected.receipt_code != null
+                  ) ? <p role="status" className="text-sm text-amber-200">
+                    Chờ Floor xác nhận điều kiện hoàn {formatMoney(refund.amount)}. Chưa chi tiền.
+                    Nhờ Floor đối chiếu mã đăng ký trong mục Người chơi của giải.
+                  </p>
                   : <><p className="text-sm text-emerald-200">Cần ghi nhận chi hoàn {formatMoney(refund.amount)}.</p>
                       <div className="grid grid-cols-2 gap-2"><label className="text-xs">Tiền mặt
                         <input inputMode="numeric" value={refundCash} onChange={(event) => setRefundCash(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/15 bg-[#08120d] p-2 text-sm" /></label>

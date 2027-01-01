@@ -1,3 +1,4 @@
+import { startLiveReportRefresh } from '@/lib/liveReportRefresh';
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Clock, Lock, Info, History, Wallet } from "lucide-react";
@@ -51,7 +52,7 @@ interface PtWage {
   standby_accrual_enabled?: boolean;
   current_shift_cap_reached?: boolean;
   live_accrual_active?: boolean;
-  recent_payments?: Array<{ amount_vnd: number; paid_at: string; payment_method?: string | null }>;
+  recent_payments?: Array<{ id?: string; amount_vnd: number; paid_at: string; payment_method?: string | null }>;
 }
 interface FtPayslip {
   has_data?: boolean;
@@ -119,11 +120,10 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
   const readGeneration = useRef(0);
   useEffect(() => () => { readGeneration.current += 1; }, []);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (background = false) => {
     if (!dealerId || !isDealer || linkLoading) return;
     const generation = ++readGeneration.current;
-    setLoading(true);
-    setError(null);
+    if (!background) { setLoading(true); setError(null); }
     try {
       if (source === "mock") {
         setEmpType("part_time");
@@ -140,12 +140,15 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
       if (wage.dealer_id !== dealerId || wage.club_id !== dealer?.clubId) throw new Error('Chưa xác minh được phạm vi lương dealer. Vui lòng tải lại.');
       const et = wage.employment_type;
       if (et !== 'part_time' && et !== 'full_time') throw new Error('Chưa xác minh được loại hợp đồng lương. Vui lòng tải lại.');
+      setError(null);
       setEmpType(et);
       if (et === "part_time") {
         setPt(partTimeEvidence(wage));
         ptFetchedAt.current = Date.now();
         setFt(null);
       } else {
+        // A background PT refresh can discover a new FT contract before payroll arrives.
+        if (background) setLoading(true);
         const { data: ftp, error: e2 } = await observeTrackerContextRead(db.rpc("get_my_dealer_payroll", { p_dealer_id: dealerId }));
         if (generation !== readGeneration.current) return;
         if (e2) throw e2;
@@ -171,13 +174,22 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
   }, [dealerId, dealer?.clubId, isDealer, linkLoading, source]);
 
   useEffect(() => { load(); }, [load]);
-  // tick the display every 1s; resync PT from the server every 60s
   useEffect(() => {
     const tick = setInterval(() => setNowMs(Date.now()), 1000);
-    const resync = setInterval(() => { if (empType === "part_time") load(); }, 60000);
-    return () => { clearInterval(tick); clearInterval(resync); };
-  }, [empType, load]);
+    return () => clearInterval(tick);
+  }, []);
 
+  const shiftOpen = pt?.current_shift_open;
+  useEffect(() => {
+    if (source !== "live" || empType !== "part_time" || loading) return;
+    // The first read already populated the screen. Keep the last verified
+    // balance visible while checking whether another device closed this shift.
+    let initial = true;
+    return startLiveReportRefresh(async () => {
+      if (initial) { initial = false; return; }
+      await load(true);
+    }, shiftOpen && !error ? 5_000 : 60_000);
+  }, [source, empType, shiftOpen, error, loading, load]);
   const Header = (
     <>
       <h1 className="text-xl font-display font-bold text-foreground mb-1">{t("dealer.salary.title", "Lương của tôi")}</h1>
@@ -291,14 +303,26 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
           </div>
           {history.length === 0 ? (
             <div className="px-4 py-3 text-[12px] text-muted-foreground">{t("dealer.salary.noHistory", "Chưa có lịch sử thanh toán")}</div>
-          ) : history.map((h, i) => (
-            <div key={i} className="flex items-center justify-between px-4 py-3">
-              <span className="text-[13px] text-muted-foreground">
-                {new Date(h.paid_at).toLocaleDateString("vi-VN")}{h.payment_method ? ` · ${h.payment_method === "bank" || h.payment_method === "bank_transfer" ? "Chuyển khoản" : h.payment_method === "cash" ? "Tiền mặt" : h.payment_method}` : ""}
-              </span>
-              <span className="font-mono text-[13px] font-bold text-foreground">{formatVND(h.amount_vnd)}</span>
-            </div>
-          ))}
+          ) : (
+            <ul className="divide-y divide-border">
+              {history.map((h, i) => (
+                <li key={i} className="px-4 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] text-muted-foreground">
+                      {new Date(h.paid_at).toLocaleDateString("vi-VN")}{h.payment_method ? ` · ${h.payment_method === "bank" || h.payment_method === "bank_transfer" ? "Chuyển khoản" : h.payment_method === "cash" ? "Tiền mặt" : h.payment_method}` : ""}
+                    </span>
+                    <span className="font-mono text-[13px] font-bold text-foreground">{formatVND(h.amount_vnd)}</span>
+                  </div>
+                  {typeof h.id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(h.id) && (
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {t("dealer.salary.receiptId", "Mã chứng từ")}
+                      <span className="block select-all break-all font-mono text-foreground">{h.id}</span>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
     );
@@ -315,6 +339,7 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
       </div>
     );
   }
+  const unpaid = ft.payment_status === "unpaid";
   const paid = ft.payment_status === "paid" || ft.payment_status === "reconciled";
   const closed = ["locked", "payment_prepared", "paid", "reconciled"].includes(ft.period_status ?? "");
   const draft = ["draft", "rejected", "submitted", "approved"].includes(ft.period_status ?? "");
@@ -333,8 +358,8 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
               : draft ? t("dealer.salary.ftNotClosed", "Full-time · chưa chốt")
                 : t("dealer.salary.ftUnverified", "Full-time · chưa xác minh trạng thái chốt")}</div>
           </div>
-          <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${paid ? "text-primary border-primary/40 bg-primary/10" : "text-amber-400 border-amber-500/40 bg-amber-500/10"}`}>
-            {paid ? t("dealer.salary.paid", "Đã trả") : t("dealer.salary.unpaid", "Chưa trả")}
+          <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${paid ? "text-primary border-primary/40 bg-primary/10" : unpaid ? "text-amber-400 border-amber-500/40 bg-amber-500/10" : "text-muted-foreground border-border"}`}>
+            {paid ? t("dealer.salary.paid", "Đã trả") : unpaid ? t("dealer.salary.unpaid", "Chưa trả") : t("dealer.salary.paymentUnknown", "Chưa xác minh")}
           </span>
         </div>
         <div className="text-center my-3">
@@ -345,7 +370,7 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
 
       <div className="rounded-2xl border border-border bg-card divide-y divide-border mb-3">
         <Row label={t("dealer.salary.monthlySalary", "Lương tháng")} value={ft.monthly_salary_vnd==null?'Chưa có dữ liệu':formatVND(ft.monthly_salary_vnd)} />
-        <Row label={t("dealer.salary.hours", "Giờ làm")} value={ft.total_hours==null?'Chưa có dữ liệu':`${ft.total_hours.toFixed(1)}h`} />
+        <Row label={t("dealer.salary.hours", "Giờ làm")} value={ft.total_hours==null?'Chưa có dữ liệu':`${Number.isInteger(ft.total_hours) ? ft.total_hours.toFixed(1) : ft.total_hours}h`} />
         {(ft.ot_pay_vnd ?? 0) > 0 && <Row label={t("dealer.salary.ot", "Tăng ca (OT)")} value={`+${formatVND(ft.ot_pay_vnd ?? 0)}`} positive />}
         {(ft.bhxh_deduction_vnd ?? 0) > 0 && <Row label="BHXH (8%)" value={`−${formatVND(ft.bhxh_deduction_vnd ?? 0)}`} negative />}
         {(ft.bhyt_deduction_vnd ?? 0) > 0 && <Row label="BHYT (1.5%)" value={`−${formatVND(ft.bhyt_deduction_vnd ?? 0)}`} negative />}
@@ -356,7 +381,7 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
       </div>
 
       <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-        <Info className="w-3.5 h-3.5" />{t("dealer.salary.ftSavedNote", "Số liệu do CLB chốt — giá trị đã lưu, không tự tính lại.")}
+        <Info className="w-3.5 h-3.5" />{t("dealer.salary.ftSavedNote", "Số liệu từ bảng lương đã lưu của CLB.")}
       </div>
     </div>
   );

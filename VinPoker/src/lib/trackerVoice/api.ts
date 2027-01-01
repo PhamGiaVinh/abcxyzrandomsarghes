@@ -21,7 +21,9 @@ async function throwEdgeFunctionError(error: { message: string; context?: Respon
   } catch {
     // Supabase may provide a non-JSON proxy response; preserve its own message.
   }
-  throw new Error(payload?.error ?? payload?.code ?? error.message);
+  throw Object.assign(new Error(payload?.error ?? payload?.code ?? error.message), {
+    code: payload?.code, status: error.context?.status,
+  });
 }
 
 export async function loadTrackerVoiceRuntimeContext(
@@ -34,7 +36,11 @@ export async function loadTrackerVoiceRuntimeContext(
     p_tournament_table_id: tournamentTableId,
   } as never);
   if (error) throw new Error(error.message);
-  const result = data as unknown as TrackerVoiceRuntimeContext | null;
+  return parseVoiceRuntime(data,tournamentTableId);
+}
+
+export function parseVoiceRuntime(data:unknown,tournamentTableId:string){
+  const result = data as TrackerVoiceRuntimeContext | null;
   if (result?.ok !== true) throw new Error(typeof result?.error === "string" ? result.error : "Không tải được quyền Voice cho bàn này.");
   const config = result.config;
   const hand = result.active_hand;
@@ -76,6 +82,8 @@ export async function validateTrackerVoiceEvent(
       provider_confidence: input.providerConfidence ?? null,
       execution_mode: input.executionMode,
       ...(input.turnAssist ? { turn_assist: true } : {}),
+      ...(input.turnActorSeat != null ? { turn_actor_seat: input.turnActorSeat } : {}),
+      ...(input.contextualWager ? { contextual_wager: true } : {}),
       expected_state_version: input.expectedStateVersion,
       idempotency_key: input.idempotencyKey,
       trace_id: input.traceId,
@@ -120,6 +128,7 @@ export async function commitTrackerVoiceBoard(
     body: {
       tournament_id: input.tournamentId,
       action: "commit_voice_board",
+      ...(input.onRuntime ? {return_voice_runtime:true}:{}),
       ...(input.autoBoardVersion ? { turn_assist: true, expected_state_version: input.autoBoardVersion } : {}),
       tournament_table_id: input.tournamentTableId,
       hand_id: input.handId,
@@ -160,6 +169,7 @@ export async function commitTrackerVoiceBoard(
     || receipt.previous_board.some((card, index) => card !== request.payload.cumulativeCards[index])) {
     throw new Error("Voice Board không trả canonical receipt hợp lệ.");
   }
+  input.onRuntime?.((data as {voice_runtime?:unknown}).voice_runtime);
   return receipt;
 }
 
@@ -228,6 +238,7 @@ export async function prepareTrackerVoiceFinish(
     body: {
       tournament_id: input.tournamentId,
       action: "prepare_voice_finish",
+      ...(input.muckedSeats?.length ? { mucked_seats: input.muckedSeats } : {}),
       tournament_table_id: input.tournamentTableId,
       hand_id: input.handId,
       final_transcript: input.finalTranscript,
@@ -279,6 +290,7 @@ export async function commitTrackerVoiceFinish(
     body: {
       tournament_id: input.tournamentId,
       action: "commit_voice_finish",
+      ...(input.muckedSeats?.length ? { mucked_seats: input.muckedSeats } : {}),
       tournament_table_id: input.tournamentTableId,
       hand_id: input.handId,
       final_transcript: input.finalTranscript,

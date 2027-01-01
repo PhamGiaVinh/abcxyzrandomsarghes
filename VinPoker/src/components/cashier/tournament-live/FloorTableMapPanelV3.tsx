@@ -980,6 +980,7 @@ function ScopedFloorTableMapPanelV3({
                 }
                 if (!seat.entryId) return;
                 const ok = await run("Đã loại người chơi khỏi giải.", () => v3.bustPlayer({
+                  tableSessionId: selectedTable.tableSessionId,
                   entryId: seat.entryId,
                   expectedRevision: selectedTable.sessionRevision,
                   expectedControlEpoch: selectedTable.controlEpoch,

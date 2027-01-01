@@ -298,12 +298,14 @@ describe("TournamentRegisterModal payment options", () => {
     expect(screen.queryByText("tournamentRegister.proofTitle")).not.toBeInTheDocument();
     expect(screen.queryByText("tournamentRegister.autoVerifyHint")).not.toBeInTheDocument();
   });
-  it('does not ask an existing registration to pay again while its receipt is unavailable',async()=>{
+  it.each(['register', 'reentry'] as const)('keeps %s read-only while its receipt is unavailable',async mode=>{
     vi.mocked(supabase.functions.invoke).mockResolvedValueOnce({data:{registration_id:'registration-test',reference_code:'VINREGTEST',total_pay:510000,
       breakdown:{buy_in:500000,club_fee:0,service_fee:10000},bank_name:null,account_number:null,account_holder:null,already_registered:true},error:null});
     vi.mocked(fetchBuyinReceipt).mockResolvedValue(null);
-    render(<TournamentRegisterModal tournamentId="tour-test" tournamentName="Tour A" open onClose={vi.fn()}/>);
+    render(<TournamentRegisterModal tournamentId="tour-test" tournamentName="Tour A" open mode={mode} onClose={vi.fn()}/>);
     expect(await screen.findByText('tournamentRegister.quoteUnverified')).toBeInTheDocument();
+    if (mode === 'reentry') expect(screen.getByText('VINREGTEST')).toBeInTheDocument();
+    expect(screen.queryByText('tournamentRegister.transferInfo')).toBeNull();
     expect(screen.queryByText('tournamentRegister.counterCashOnly')).toBeNull();
     expect(screen.queryByRole('button',{name:'tournamentRegister.cancelReg'})).toBeNull();
     fireEvent.click(screen.getByRole('button',{name:'tournamentRegister.refreshQuote'}));
@@ -339,3 +341,11 @@ describe("TournamentRegisterModal payment options", () => {
     expect(onCompleted).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each([["register", "title"], ["reentry", "reentryTitle"]] as const)(
+  "names the %s payment dialog for the active registration mode",
+  async (mode, key) => {
+    render(<TournamentRegisterModal tournamentId="tour-test" tournamentName="Tour A" open mode={mode} onClose={vi.fn()} />);
+    expect(await screen.findByText("tournamentRegister." + key)).toBeInTheDocument();
+  },
+);

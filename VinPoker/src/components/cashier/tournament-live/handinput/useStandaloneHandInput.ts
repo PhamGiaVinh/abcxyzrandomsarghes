@@ -376,6 +376,9 @@ export function useStandaloneHandInput(tournamentId: string) {
   // A final mic transcript can arrive after a local manual write, before React
   // has rendered the new actor. Mark the boundary when the writer acquires it.
   const manualActionGenerationRef = useRef(0);
+  const voiceRepair = useRef<null|((cmd:import("@/lib/trackerVoice/streetEdit").StreetEdit)=>boolean)>(null);
+  const pendingSpeechUndo = useRef<null|(()=>boolean)>(null);
+  const [speechUndoAvailable,setSpeechUndoAvailable] = useState(false);
   const handSubmitGuardRef = useRef(createSingleFlightGuard());
   const blindPostFlightRef = useRef(createSingleFlightGuard());
   const finishOwnsSubmittingRef = useRef(false);
@@ -546,6 +549,8 @@ export function useStandaloneHandInput(tournamentId: string) {
     setTableSelectionNotice(null);
   }, [tournamentId]);
 
+  const pickerRead = useRef<((active: () => boolean) => Promise<void>) | null>(null);
+
   // ----- Load tables (read-only enrichment, no new RPC) -------------------
   useEffect(() => {
     let cancelled = false;
@@ -554,7 +559,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     setAvailableTables([]);
     setTableSelectionNotice(null);
 
-    const isCurrentRequest = () => !cancelled && tableListLoadGuardRef.current.isCurrent(requestToken);
+
 
     if (!tournamentId) {
       setTableLoadState("not_found");
@@ -566,7 +571,8 @@ export function useStandaloneHandInput(tournamentId: string) {
 
     setTableLoadState("loading");
     setTableLoadError(null);
-    const loadTables = async () => {
+    const loadTables = async (active = () => true) => {
+      const isCurrentRequest = () => !cancelled && active() && tableListLoadGuardRef.current.isCurrent(requestToken);
       try {
         const { data: tournament, error: tournamentError } = await observeTrackerContextRead(supabase
           .from("tournaments")
@@ -734,20 +740,50 @@ export function useStandaloneHandInput(tournamentId: string) {
         setTableLoadError("Không thể tải danh sách bàn. Hãy thử lại.");
       }
     };
+    pickerRead.current = loadTables;
     void loadTables();
     return () => {
+      pickerRead.current = null;
       cancelled = true;
     };
     // Review fix: gate user?.id on the flag so flag-OFF the dep is a constant null and
     // the base table queries don't double-fire when auth resolves async (byte-identical).
   }, [tournamentId, FEATURES.trackerMultiTable ? user?.id ?? null : null, tableReloadAttempt]);
 
+  // Refresh server counts without resetting selection or reloading an active hand.
+  useEffect(() => {
+    if (!FEATURES.floorDeferredTrackerMoveV1 || tableId || !tournamentId) return;
+    if (tableLoadState !== "ready" && tableLoadState !== "error") return;
+    let active = true;
+    let pending = false;
+    const refresh = async () => {
+      if (pending || document.hidden || !navigator.onLine) return;
+      pending = true;
+      try {
+        await pickerRead.current?.(() => active);
+      } finally {
+        pending = false;
+      }
+    };
+    // A failed read can coincide with a disconnect. Keep recovery events armed
+    // without repeatedly polling a server that rejected the request.
+    const timer = tableLoadState === "ready" ? window.setInterval(refresh, 5000) : undefined;
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [tableId, tournamentId, tableLoadState, tableReloadAttempt, user?.id]);
+
   // trackerMultiTable review fix: while the picker is open (no table selected), refresh
   // JUST the lock info every ~45s — so a lock that goes stale becomes takeover-able
   // without a page reload, and the shown age isn't frozen. The base table list is NOT
   // re-fetched. Flag OFF (or a table selected) → no interval, no RPC.
   useEffect(() => {
-    if (!FEATURES.trackerMultiTable || tableId || !tournamentId || !user?.id) return;
+    if (FEATURES.floorDeferredTrackerMoveV1 || !FEATURES.trackerMultiTable || tableId || !tournamentId || !user?.id) return;
     let cancelled = false;
     const refreshLocks = async () => {
       const { data, error } = await supabase.rpc("get_tracker_table_locks" as any, {
@@ -1687,29 +1723,16 @@ export function useStandaloneHandInput(tournamentId: string) {
 
   const activePlayers = useMemo(() => players.filter((p) => !p.is_folded && !p.is_all_in), [players]);
 
-  // trackerShowdownRevealOrder (operator hint): player_ids of the still-in players in
-  // the order they'd table at showdown (last aggressor on the final street first, else
-  // first-to-act from the SB, then clockwise). Purely informational — the showdown
-  // panel lists players in this order with a ①②③ badge so the operator enters them in
-  // the same sequence the viewer reveals. Flag OFF → undefined → panel unchanged.
+  // Dealer entry follows the physical button, independent of replay presentation.
   const showdownOrderIds = useMemo<string[] | undefined>(() => {
     if (!FEATURES.trackerShowdownRevealOrder) return undefined;
     const shown = players.filter((p) => !p.is_folded);
     if (shown.length <= 1) return undefined;
-    const STREET_IDX: Record<string, number> = { preflop: 0, flop: 1, turn: 2, river: 3, showdown: 4 };
-    const AGGR = new Set(["bet", "raise", "all_in"]);
-    const maxStreet = actions.reduce((m, a) => Math.max(m, STREET_IDX[a.street] ?? 0), 0);
-    const shownSeats = new Set(shown.map((p) => p.seat_number));
-    const lastAggr = [...actions]
-      .filter((a) => (STREET_IDX[a.street] ?? 0) === maxStreet && AGGR.has(a.action_type))
-      .sort((a, b) => a.action_order - b.action_order)
-      .pop();
-    const finalAggressorSeat = lastAggr && shownSeats.has(lastAggr.seat_number) ? lastAggr.seat_number : null;
     const seatToPid = new Map(shown.map((p) => [p.seat_number, p.player_id]));
-    return showdownRevealOrder({ shownSeatNumbers: shown.map((p) => p.seat_number), buttonSeat, finalAggressorSeat })
+    return showdownRevealOrder({ shownSeatNumbers: shown.map((p) => p.seat_number), buttonSeat })
       .map((sn) => seatToPid.get(sn))
       .filter((x): x is string => !!x);
-  }, [players, actions, buttonSeat]);
+  }, [players, buttonSeat]);
 
   const usedCards = useMemo(() => {
     const s = new Set<Card>();
@@ -2619,6 +2642,7 @@ export function useStandaloneHandInput(tournamentId: string) {
         return false;
       } else {
         if (!isConfirmedActionWrite(data)) return blockForAuthoritativeReload();
+        metadata?.onRuntime?.(dataRecord?.voice_runtime);
         if ((data as any)?.validation?.code) {
           toast.warning(
             `Cảnh báo luật: ${friendlyValidationError((data as any).validation.code, (data as any).validation.message)}`
@@ -3154,6 +3178,7 @@ export function useStandaloneHandInput(tournamentId: string) {
   const shrink = streetRollbackPlan && "deletes" in streetRollbackPlan && streetRollbackPlan.deletes === 0 ? streetRollbackPlan.street : null;
   const canStepBack = !!shrink || (undoStack.length>0 && !(streetRollbackPlan && "blocked" in streetRollbackPlan) && !isSummary);
   const enqueueUndo = () => {
+    if (pendingSpeechUndo.current?.()) return;
     if (isReadOnly || (!queue.count && (actionSyncBlocked || submitting || !canStepBack))) return;
     setQueue(prev=>({scope:undoScope,count:(prev.scope===undoScope?prev.count:0)+1}));
   };
@@ -3253,6 +3278,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     setSubmitting(false);
     if(ok){setCommunityCards(prev=>prev.map((card,i)=>i<next.length?next[i] as Card:card));toast.success("Đã sửa board")}
     else toast.error("Chưa xác nhận sửa board. Tải lại bàn và kiểm tra các lá đã công khai.");
+    return ok;
   };
 
   // The executor: ONE async step per render — MANDATORY, because restoreLastSnapshot
@@ -4453,7 +4479,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     currentStreet,
     streetLabel: STREET_LABELS[currentStreet],
     actions,
-    manualActionGenerationRef,
+    manualActionGenerationRef, voiceRepair, pendingSpeechUndo, setSpeechUndoAvailable,
     communityCards,
     setCommunityCards,
     usedCards,
@@ -4530,7 +4556,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     endingStacksManuallyEdited,
     rankShifts,
     // undo
-    canUndo: canStepBack || queue.count>0,
+    canUndo: speechUndoAvailable || canStepBack || queue.count>0,
     undoQueued:queue.count,
     undoBoard:shrink,
     saveBoardDraft,
@@ -4567,7 +4593,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     handleResetButton,
     handleSeatTap,
     handleSeatNumberTap,
-    handleUndo:async()=>{await handleUndo()},
+    handleUndo:async()=>{if(!pendingSpeechUndo.current?.())await handleUndo()},
     enqueueUndo,
     handleUpdateCommunityCards,
     applyVoiceBoardReceipt,
@@ -4584,6 +4610,9 @@ export function useStandaloneHandInput(tournamentId: string) {
     handleSkipRevealRunout,
     handleToggleWinner,
     handleToggleMuck,
+    handleVoiceMuck: (playerId: string) => {
+      setMuckedPlayerIds(prev => prev.has(playerId) ? prev : new Set([...prev, playerId]));
+    },
     handleAutoSettle,
     handleHoleCardChange,
     handleConfirmShowdownResult,

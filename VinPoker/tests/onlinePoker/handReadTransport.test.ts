@@ -66,3 +66,26 @@ it.each(['hand','metadata'])('passes %s read abort through the actual Supabase P
  for(let i=0;i<20&&!sent;i++)await Promise.resolve();
  expect(sent).toBe(controller.signal);controller.abort();await outcome;expect(h.fetch).toHaveBeenCalledTimes(1);
 });
+
+it('marks only a verified seat for the signed-in lobby actor and clears it on a failed refresh',async()=>{
+ const actor='d1e02b6b-5486-4fc1-93c3-f64371a8afff';
+ const reads:URL[]=[];
+ let fail=false;
+ h.fetch.mockImplementation(async(input:unknown)=>{
+  const url=new URL(String(input));reads.push(url);
+  const own=url.searchParams.has('user_id');
+  const rows=url.pathname.endsWith('/online_poker_tables')?[{id:'a'},{id:'b'}]:
+    own?[{table_id:'b',user_id:actor},{table_id:'a',user_id:'different'}]:[{table_id:'a'},{table_id:'b'}];
+  return new Response(JSON.stringify(own&&fail?{message:'unavailable'}:rows),{status:own&&fail?403:200,headers:{'Content-Type':'application/json'}});
+ });
+ const first=await listTablesLive(undefined,actor);
+ expect(first.filter(t=>t.isMine).map(t=>t.id)).toEqual(['b']);
+ const own=reads.filter(r=>r.searchParams.has('user_id'));
+ expect(own).toHaveLength(1);
+ expect(own[0].searchParams.get('user_id')).toBe('eq.'+actor);
+ expect(own[0].searchParams.get('status')).toBe('eq.sitting');
+ fail=true;
+ const next=await listTablesLive(undefined,actor);
+ expect(next.some(t=>t.isMine)).toBe(false);
+ expect(next.map(t=>t.seatedCount)).toEqual([1,1]);
+});
