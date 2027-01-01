@@ -32,6 +32,30 @@ function packet(table:string){return{data:table==='booking_chats'?[booking]:tabl
 function deferred(){let resolve!:(v:unknown)=>void;const promise=new Promise(r=>{resolve=r;});return{promise,resolve};}
 const view=()=> <MemoryRouter><ChatInbox/></MemoryRouter>;
 describe('ChatInbox private account incarnation',()=>{
+ it('matches unaccented booking queries locally and restores the list on clear',async()=>{
+  h.read.mockImplementation((table:string)=>table==='tournaments'?{data:[{id:'tour-a',name:'Đêm Hà Nội'.normalize('NFD')}],error:null}:packet(table));
+  render(view());await screen.findByText('PRIVATE BOOKING');
+  const input=screen.getByPlaceholderText('chatInbox.searchBookings');
+  const reads=h.read.mock.calls.length;
+  fireEvent.change(input,{target:{value:'  DEM HA NOI  '}});
+  expect(screen.getByText('PRIVATE BOOKING')).toBeInTheDocument();
+  fireEvent.change(input,{target:{value:'not there'}});
+  expect(screen.queryByText('PRIVATE BOOKING')).toBeNull();
+  expect(screen.getAllByText('chatInbox.noBookingMatches').length).toBeGreaterThan(0);
+  fireEvent.click(screen.getByRole('button',{name:'chatInbox.clearSearch'}));
+  expect(input).toHaveFocus();expect(input).toHaveValue('');
+  expect(screen.getByText('PRIVATE BOOKING')).toBeInTheDocument();
+  expect(h.read).toHaveBeenCalledTimes(reads);expect(h.write).not.toHaveBeenCalled();
+ });
+ it('keeps IME composition intact and cancels pending directory lookup on Escape',async()=>{
+  render(view());await screen.findByText('PRIVATE DM');vi.useFakeTimers();
+  const input=screen.getByPlaceholderText('chatInbox.searchUsers');
+  fireEvent.change(input,{target:{value:'Alice'}});
+  fireEvent.keyDown(input,{key:'Escape',isComposing:true});expect(input).toHaveValue('Alice');
+  fireEvent.keyDown(input,{key:'Escape'});expect(input).toHaveValue('');
+  await act(async()=>{await vi.advanceTimersByTimeAsync(350);});
+  expect(h.search).not.toHaveBeenCalled();
+ });
  it('reserves booking titles and counts for the booking tab even for admins',async()=>{
   h.admin=true;
   render(view());

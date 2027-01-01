@@ -1,3 +1,4 @@
+import { foldChatSearch } from "@/lib/chatSearch";
 import { InboxDraft } from "@/components/groups/InboxDraft";
 import { useInboxTime } from "@/hooks/useInboxTime";
 import { ReminderFilter, ReminderRow, useInboxReminders } from "@/components/InboxReminders";
@@ -16,7 +17,7 @@ import { useUnreadChats } from "@/hooks/useUnreadChats";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { BriefcaseBusiness, Loader2, MessageCircle, Inbox, Search, ArchiveRestore, UserSearch, Send, Users } from "lucide-react";
+import { BriefcaseBusiness, Loader2, MessageCircle, Inbox, Search, ArchiveRestore, UserSearch, Send, Users, X } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { GroupList } from "@/components/groups/GroupList";
@@ -54,6 +55,47 @@ const ChatInbox = () => {
 const inboxReturn = new WeakMap<object, {
   epoch: number; actor: string; tab: "dm" | "groups" | "bookings"; archived: boolean; href: string; top: number;
 }>();
+
+function InboxSearch({ value, onChange, directory = false }: {
+  value: string;
+  onChange: (value: string) => void;
+  directory?: boolean;
+}) {
+  const { t } = useTranslation();
+  const input = useRef<HTMLInputElement>(null);
+  const Icon = directory ? UserSearch : Search;
+  const label = t(directory ? "chatInbox.searchUsers" : "chatInbox.searchBookings");
+  const clear = () => {
+    onChange("");
+    input.current?.focus({ preventScroll: true });
+  };
+  return (
+    <div className="relative">
+      <Icon aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        ref={input}
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        onKeyDown={event => {
+          if (event.key !== "Escape" || !value || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          event.stopPropagation();
+          clear();
+        }}
+        aria-label={label}
+        placeholder={label}
+        autoComplete="off"
+        className="h-11 rounded-full border-border bg-muted/60 pl-10 pr-12"
+      />
+      {value && (
+        <button type="button" aria-label={t("chatInbox.clearSearch")} onClick={clear}
+          className="absolute right-0 top-0 grid size-11 place-items-center rounded-full text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+          <X aria-hidden className="size-4" />
+        </button>
+      )}
+    </div>
+  );
+}
 
 const ScopedChatInbox = () => {
   const stamp = useInboxTime();
@@ -224,14 +266,13 @@ const ScopedChatInbox = () => {
     ? chats.filter(row=>showReception ? row.player_id!==user?.id : row.player_id===user?.id)
     : chats,[chats,user?.id,showReception]);
   const filtered = useMemo(() => {
-    if (!q.trim()) return scopedBookings;
-    const s = q.toLowerCase();
-    return scopedBookings.filter((c) => {
-      const t = tournaments[c.tournament_id]?.name?.toLowerCase() ?? "";
-      const cl = clubs[c.club_id]?.name?.toLowerCase() ?? "";
-      const p = profiles[c.player_id]?.display_name?.toLowerCase() ?? "";
-      return t.includes(s) || cl.includes(s) || p.includes(s);
-    });
+    const query = foldChatSearch(q.trim());
+    if (!query) return scopedBookings;
+    return scopedBookings.filter(c => [
+      tournaments[c.tournament_id]?.name,
+      clubs[c.club_id]?.name,
+      profiles[c.player_id]?.display_name,
+    ].some(name => typeof name === "string" && foldChatSearch(name).includes(query)));
   }, [scopedBookings, q, tournaments, clubs, profiles]);
 
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
@@ -293,7 +334,7 @@ const ScopedChatInbox = () => {
             {hasWork && <span className="block">{t("inboxSpaces.scope")}</span>}
             {t("inboxSummary.totals", { count, conversations })}
           </>
-            : tab === "bookings" && !busy && !error && t("chatInbox.bookingsCount", { n: scopedBookings.length })}
+            : tab === "bookings" && !busy && !error && t("chatInbox.bookingsCount", { n: q.trim() ? `${visibleBookings.length}/${scopedBookings.length}` : scopedBookings.length })}
         </div>
       </div>
 
@@ -356,15 +397,7 @@ const ScopedChatInbox = () => {
           {unarchiveError && <div role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm space-y-2">
             <p>{unarchiveError}</p><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>{void load();}}>{t("chatInbox.retry")}</Button>
           </div>}
-          <div className="relative">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={t("chatInbox.searchBookings")}
-              className="h-11 rounded-full border-border bg-muted/60 pl-10"
-            />
-          </div>
+          <InboxSearch value={q} onChange={setQ} />
 
           {error && scopedBookings.length > 0 && <div role="status" className="rounded-lg border border-destructive/40 bg-card p-3 space-y-2">
             <p className="text-sm">{error}</p><Button type="button" variant="outline" size="sm" onClick={()=>{void load();}}>{t("chatInbox.retry")}</Button>
@@ -390,13 +423,19 @@ const ScopedChatInbox = () => {
                 </TabsTrigger>
               </TabsList>
               <TabsContent value="active" className="space-y-4 mt-3">
-                <Section stamp={stamp} marks={personalMarks} t={t} title={t("chatInbox.sectionActive")} items={open} tournaments={tournaments} clubs={clubs} profiles={profiles} unread={perChat} userId={user.id} lastMsg={lastMsg} highlight />
+                {q.trim() && active.length === 0 ? (
+                  <p role="status" className="py-4 text-center text-sm text-muted-foreground">{t("chatInbox.noBookingMatches")}</p>
+                ) : (
+                  <Section stamp={stamp} marks={personalMarks} t={t} title={t("chatInbox.sectionActive")} items={open} tournaments={tournaments} clubs={clubs} profiles={profiles} unread={perChat} userId={user.id} lastMsg={lastMsg} highlight />
+                )}
                 {closed.length > 0 && (
                   <Section stamp={stamp} marks={personalMarks} t={t} title={t("chatInbox.sectionClosed")} items={closed} tournaments={tournaments} clubs={clubs} profiles={profiles} unread={perChat} userId={user.id} lastMsg={lastMsg} />
                 )}
               </TabsContent>
               <TabsContent value="archived" className="space-y-2 mt-3">
-                {archived.length === 0 ? (
+                {q.trim() && archived.length === 0 ? (
+                  <p role="status" className="py-4 text-center text-sm text-muted-foreground">{t("chatInbox.noBookingMatches")}</p>
+                ) : archived.length === 0 ? (
                   <Card className="p-8 text-center">
                     <p className="text-sm text-muted-foreground">{t("chatInbox.noArchived")}</p>
                     <p className="text-xs text-muted-foreground mt-1">{t("chatInbox.autoArchiveHint")}</p>
@@ -500,16 +539,7 @@ const DirectMessagesTab = ({ userId, threads, marks }: { userId: string; marks: 
 
   return (
     <div className="space-y-3">
-      <div className="relative">
-        <UserSearch className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={searchQ}
-          onChange={(e) => setSearchQ(e.target.value)}
-          aria-label={t("chatInbox.searchUsers")}
-          placeholder={t("chatInbox.searchUsers")}
-          className="pl-9 bg-card border-border"
-        />
-      </div>
+      <InboxSearch directory value={searchQ} onChange={setSearchQ} />
 
       {searchQ.trim().length >= 2 && (
         <Card className="p-2 max-h-72 overflow-y-auto">

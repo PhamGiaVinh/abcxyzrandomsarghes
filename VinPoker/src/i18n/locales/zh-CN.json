@@ -2937,6 +2937,8 @@
     "bookingsCount": "{{n}} 条预订",
     "tabDM": "私信",
     "tabBookings": "预订",
+    "clearSearch": "清除搜索",
+    "noBookingMatches": "没有符合搜索条件的预订。",
     "searchBookings": "按赛事、俱乐部或选手搜索…",
     "retry": "重试",
     "loadFail": "无法加载收件箱",
