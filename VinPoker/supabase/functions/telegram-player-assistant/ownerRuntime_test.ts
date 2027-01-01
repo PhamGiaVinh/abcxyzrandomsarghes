@@ -56,6 +56,7 @@ function fixture(outcome: string, metrics: Record<string, unknown> = {}) {
     club,
     customerBot: 111,
     enabled: () => enabled,
+    shiftsEnabled: () => outcome === "shifts",
     secret: "local",
   }, (path, init) => {
     const args = JSON.parse(String(init.body));
@@ -67,6 +68,10 @@ function fixture(outcome: string, metrics: Record<string, unknown> = {}) {
     }
     if (path.endsWith("subscribe") && (args.p_customer_bot !== 111 || args.p_sent !== 1700000000)) throw Error("missing consent context");
     if (args.p_club !== club || args.p_bot !== 117) throw Error("scope");
+    if (path.endsWith("owner_shifts")) {
+      return Promise.resolve(Response.json({club,bot:117,chat:81,command:args.p_command,
+        zone:"America/New_York",from:"2026-11-01",through:"2026-11-07",...metrics}));
+    }
     if (path.endsWith("authorize")) {
       if (args.p_customer_bot !== 111 || args.p_chat !== 81 || !args.p_attempt ||
         args.p_day !== "2026-12-01" || args.p_revision !== (metrics.revision ?? 1)) throw Error("wrong destination");
@@ -153,6 +158,23 @@ Deno.test("owner report gates private commands and records mismatched receipt as
     ) throw Error("digest");
   }
 });
+Deno.test("private dealer hours distinguish the repeated clock hour and reject ambiguous timestamps", async () => {
+  const shift = {start:"2026-11-01T01:30:00-04:00",end:"2026-11-01T01:30:00-05:00",state:"published"};
+  for (const start of [shift.start,"2026-11-01T01:30:00","2026-11-01"]) {
+    const {runtime,enable,calls,sends} = fixture("shifts",{shifts:[{...shift,start}]});
+    enable();
+    const response = await runtime.webhook(new Request("http://localhost", {
+      method:"POST", headers:{"X-Telegram-Bot-Api-Secret-Token":"local"},
+      body:JSON.stringify({update_id:1,message:{message_id:2,date:1793511000,chat:{type:"private",id:81},
+        from:{id:81,is_bot:false},text:"/shifts"}}),
+    }));
+    if (!response.ok || calls.join()!=="/rest/v1/rpc/assistant_owner_shifts" || sends.length!==1) throw Error("shift route");
+    if (start === shift.start) {
+      if (!sends[0].includes("01:30 GMT-04:00 01/11/2026 → 01:30 GMT-05:00 01/11/2026 · Đã công bố")) throw Error("ambiguous shift");
+    } else if (!sends[0].startsWith("Không xác minh được lịch")) throw Error("missing offset accepted");
+  }
+});
+
 Deno.test("owner separates channel posts, unavailable and empty campaigns", () => {
   const empty = reachLines({
     privatePeers: 0,

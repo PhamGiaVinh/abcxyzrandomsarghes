@@ -33,6 +33,7 @@ bot.api.config.use((_prev, method, payload) => {
       !(payload.chat_id === 82 && "protect_content" in payload &&
         payload.protect_content === true))
   ) throw Error("bad destination");
+  if (Deno.args[0] === "--staff-read" && payload.chat_id !== 82) throw Error("wrong dealer");
   if (trip && (payload.chat_id !== 82 || !("link_preview_options" in payload) ||
     payload.link_preview_options?.is_disabled !== true)) throw Error("unsafe owner destination");
   if (scheduledSnapshot && (payload.chat_id !== 81 || !("protect_content" in payload) ||
@@ -149,6 +150,28 @@ const build = () =>
     token,
   });
 const service = build();
+if (Deno.args[0] === "--staff-read") {
+  const [, stage, command, start, end] = Deno.args;
+  const response = await service.webhook(new Request("http://localhost", {
+    method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": "local" },
+    body: JSON.stringify({update_id:Number(command)+100, message:{
+      date:Math.floor(Date.now()/1000),message_id:Number(command),chat:{type:"private",id:82},
+      from:{id:82,is_bot:false},text:"/shifts",
+    }}),
+  }));
+  if (!response.ok || sent.length !== (stage==="duplicate" ? 0 : 1)) throw Error("staff response");
+  if (stage==="inactive") {
+    if (!sent[0].startsWith("Không xác minh được lịch") || sent[0].includes("GMT")) throw Error("inactive dealer");
+  } else if (stage!=="duplicate") {
+    const rows = sent[0].split("\n");
+    const night = rows.filter(row=>row.endsWith(" · Đã công bố"));
+    if (stage==="published") {
+      if (rows.length!==4 || night.length!==1 || !night[0].startsWith("21:00 GMT") ||
+        !night[0].includes(start+" → 03:00 GMT") || !night[0].includes(end+" · Đã công bố")) throw Error("night shift");
+    } else if (rows.length!==3 || night.length) throw Error("unpublished shift");
+  }
+  Deno.exit(0);
+}
 if (trip) {
   const restart = Deno.args[1] === "restart";
   const state = await service.tick();

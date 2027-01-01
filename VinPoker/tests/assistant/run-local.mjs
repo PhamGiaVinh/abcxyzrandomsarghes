@@ -1264,7 +1264,9 @@ END $$;
       throw Error("shift shutdown lost receipt or allowed new actions");
     console.log("PASS stopped review and publication, retained receipt");
   } else if (process.argv[2] === "--staff-http") {
-    console.log(sql(String.raw`\i tests/assistant/staff-shifts.pg17.sql
+    console.log(sql(String.raw`\i tests/assistant/shift-proposals.pg17.sql
+\i tests/assistant/shift-publish-setup.pg17.sql
+\i supabase/pending-migrations/20270130000038_assistant_shift_deadline.sql
 \i supabase/pending-migrations/20270130000017_assistant_owner_consent.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,owner:true,staff:true});

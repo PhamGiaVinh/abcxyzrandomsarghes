@@ -489,6 +489,8 @@ function shiftText(
   ) throw Error();
   const fmt = new Intl.DateTimeFormat("vi-VN", {
     timeZone: v.zone,
+    timeZoneName: "longOffset",
+    year: "numeric",
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
@@ -500,7 +502,10 @@ function shiftText(
   ];
   for (const s of v.shifts) {
     const state = states.get(s.state);
-    if (!state || !(Date.parse(s.end) > Date.parse(s.start))) throw Error();
+    // Both endpoints must identify an instant, even when local clocks repeat.
+    if (!state || ![s.start, s.end].every(value => typeof value === "string" &&
+      /^\d{4}-\d{2}-\d{2}T\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value)) ||
+      !(Date.parse(s.end) > Date.parse(s.start))) throw Error();
     lines.push(
       fmt.format(new Date(s.start)) + " → " + fmt.format(new Date(s.end)) +
         " · " + state,

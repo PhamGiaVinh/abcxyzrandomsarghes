@@ -1493,7 +1493,42 @@ export async function httpFixture(
         if(!stamp || new Date(stamp[1]).getUTCMinutes()%5!==1) throw Error("owner schedule off cadence");
         console.log("PASS Deno.cron owner dispatch",stamp[1]);
       }
-      if (shiftMode) console.log("PASS private published shifts and concurrent webhook replay");
+      if (shiftMode) {
+        console.log("PASS private published shifts and concurrent webhook replay");
+        const [proposal,club,day,start,end]=sql(`SELECT id,club_id,work_date,
+          to_char(work_date,'DD/MM/YYYY'),to_char(work_date+1,'DD/MM/YYYY')
+          FROM public.assistant_shift_proposals WHERE revision=4`).trim().split("|");
+        const readShift=(stage,command)=>{
+          const read=runWebhook("--staff-read",stage,String(command),start,end,"--staff");
+          if(read.status!==0) throw Error("staff schedule "+stage+" "+(read.stderr?.match(/Error: (staff response|inactive dealer|night shift|unpublished shift|wrong dealer)/)?.[1]??read.status));
+        };
+        const owner="SET ROLE authenticated; SET request.jwt.claim.sub='91000000-0000-4000-8000-000000000001'; ";
+        const args=`'${club}','${day}','${proposal}',4`;
+        const publish=owner+`SELECT public.assistant_publish_shifts(${args})->>'run_id';`;
+        readShift("draft",32);
+        if(sql(owner+`SELECT public.assistant_review_shifts(${args},'approved')->'review'->>'decision';`).trim()!=="approved")
+          throw Error("missing shift approval");
+        readShift("approved",33);
+        const run=sql(publish).trim();
+        if(!/^[a-f0-9-]{36}$/.test(run) || sql(publish).trim()!==run) throw Error("publication replay");
+        readShift("published",34);
+        readShift("duplicate",34);
+        sql("UPDATE public.dealers SET status='inactive' WHERE club_id='"+club+"'");
+        readShift("inactive",35);
+        const proof=sql(`SELECT count(*) FROM public.assistant_shift_publications p
+          JOIN public.assistant_shift_reviews v ON v.proposal_id=p.proposal_id AND v.decision='approved'
+          JOIN public.dealer_shift_assignments a ON a.run_id=p.run_id AND a.status='published'
+          JOIN public.assistant_shift_reads r ON r.club_id=a.club_id AND r.dealer_id=a.dealer_id
+            AND r.bot=117 AND r.chat=82 AND r.command=34 AND a.id=ANY(r.assignments)
+          WHERE p.proposal_id='${proposal}' AND p.run_id='${run}' AND a.work_date='${day}'
+            AND cardinality(r.assignments)=3 AND NOT EXISTS(
+              SELECT FROM public.assistant_shift_reads WHERE command=35)
+            AND (SELECT count(*) FROM public.assistant_shift_reads old
+              WHERE old.binding=r.binding AND old.command IN(31,32,33)
+              AND cardinality(old.assignments)=2 AND NOT a.id=ANY(old.assignments))=3`).trim();
+        if(proof!=="1") throw Error("staff read assignment evidence");
+        console.log("PASS approved night hidden until publication, same assignment on private lookup, replay and inactive dealer after restart");
+      }
       if (receipt !== (cronDay ? "222|accepted|42" : "117|accepted|42")) throw Error("owner receipt mismatch");
       console.log(
         "PASS private opt-in, overlapping scheduled sends, restart and stored receipt",
