@@ -5284,3 +5284,9 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Trong chat riêng, khi xem trang cũ hoặc mốc đã hết hiệu lực, gửi /journeys để lấy danh sách mới nhất. Trang cuối rỗng chỉ báo hết hành trình cũ hơn. Không tự gửi lệnh, không hiện mã mốc cũ. Sáu ngôn ngữ, chỉ ghi lượt tra cứu khi có kết quả và Telegram xác nhận tin riêng với cờ KPI đang bật.
 - Deno cache khóa theo dự án, recent_test.ts và customerMain_test.ts, --allow-net=127.0.0.1 sau thay đổi booking.ts. Ca mới lỗi thiếu hướng dẫn trước sửa. Sau sửa đạt 46/46 gồm bốn ca HTTP nội bộ từng bỏ qua, Telegram và RPC mô phỏng. Chỉ mục D:/wt/vp-ai-deno-cache/continue-1230/evidence-8335acb31.sha256. Không tạo DB hay build. Giữ bằng chứng PostgreSQL trước đó cho logic truy vấn không đổi.
 - Edge telegram-player-assistant chưa triển khai. Không thêm migration hoặc cờ. Chưa UAT và chưa phát hành.
+
+## VP-AI-07 · b9b49917c87baefed28c353dddb8759591d22574 · 01/01/2027 · Làm tròn bản tin Telegram Owner
+
+- Với 2.999 lượt có ghế và 1 lượt chờ trong 3.000 lượt đã thu đủ, hiển thị >99,9% và <0,1%. Giữ 0% và 100% cho tỷ lệ chính xác. Áp dụng cho các tỷ lệ tính từ số đếm trong bản tin. Bình quân dương làm tròn về 0 hiển thị <0,000001 USD, tách khỏi lượt miễn phí và số chờ đối soát. Không đổi số đo, mẫu số, tiền hoặc sổ cái.
+- Deno dùng cache và lockfile dự án, ownerRuntime_test.ts. Hai ca mới thất bại trước sửa, 99/99 đạt sau sửa gồm cả bản tin rút gọn. Chỉ mục D:/wt/vp-ai-deno-cache/continue-1230/evidence-b9b49917c.sha256. Telegram và RPC mô phỏng. Không tạo build hoặc DB, không thêm cờ hay migration.
+- Phạm vi là bản tin Telegram, chưa đồng bộ cách làm tròn trên web. Edge telegram-player-assistant chưa triển khai. Chưa UAT hay phát hành.
