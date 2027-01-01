@@ -118,7 +118,12 @@ export function ClubTasks({list,selected,setClub,chat}:{selected?:string;setClub
   </section>;
 }
 
-export type TaskDraftSlot={draft?:{club:string;booking?:string;origin?:Origin;description:string;priority:string;due:string}};
+// The parent owns this slot across temporary disconnects. Never persist a
+// submitted description or use the retry map to populate the form.
+export type TaskDraftSlot={
+  creates?:{room?:string;requests:Map<string,string>};
+  draft?:{club:string;booking?:string;origin?:Origin;description:string;priority:string;due:string};
+};
 type WorkspaceProps={renderChat?:(people:WorkRecipient[])=>React.ReactNode;draftSlot?:TaskDraftSlot;club:string;booking?:string;bookingCode?:string;bookingSource?:{id:string;at:string};clearSource?:()=>void;origin?:Origin;composerRef?:React.RefCallback<HTMLDetailsElement>};
 export function TaskWorkspace(props:WorkspaceProps){
   const scope=JSON.stringify([props.club,props.booking,props.origin?.room,props.origin?.seq]);
@@ -150,7 +155,7 @@ function ScopedTasks({renderChat,club,booking,bookingCode,origin,composerRef,boo
         const allowed=new Set(next.tasks.filter(t=>t.mine&&t.state==='working').map(taskKey));
         for(const key of notes.current.keys())if(!allowed.has(key))notes.current.delete(key);
       }
-      if(!next.people.length)delete slot.draft;
+      if(!next.people.length){delete slot.draft;delete slot.creates}
       setData(withRecipientLabels(next));
       setError(false);
     }catch(cause){
@@ -158,7 +163,7 @@ function ScopedTasks({renderChat,club,booking,bookingCode,origin,composerRef,boo
         // Always hide the board. Only transport failures may retain unsent
         // fields in memory until the next roster and task revision check.
         if(!(cause instanceof TemporaryTaskReadError)){
-          notes.current.clear();delete slot.draft;
+          notes.current.clear();delete slot.draft;delete slot.creates;
         }
         setData(undefined);
         setError(true);
@@ -182,16 +187,22 @@ function ScopedTasks({renderChat,club,booking,bookingCode,origin,composerRef,boo
     if(locked.current||!live.current)return false;
     locked.current=true;epoch.current++;setBusy(true);setStatus('');
     const key=JSON.stringify([club,name,args]);
+    let requests=pending.current;
+    if(name==='club_task_create_v2'){
+      slot.creates??={room:origin?.room,requests:new Map()};
+      requests=slot.creates.requests;
+    }
     try{
       const command:Record<string,unknown>={p_club:club,...args};
       if(name!=='club_task_lead_v1'){
-        if(!pending.current.has(key))pending.current.set(key,crypto.randomUUID());
-        command.p_request=pending.current.get(key);
+        if(!requests.has(key))requests.set(key,crypto.randomUUID());
+        command.p_request=requests.get(key);
       }
       const result=await rpc(name,command);
       if(name==='club_task_create_v2')id.parse(result);
       else if(result!==(name==='club_task_lead_v1'?true:Number(args.p_revision)+1))throw new Error('task_ack');
-      pending.current.delete(key);setStatus('saved');return true;
+      if(live.current&&requests.get(key)===command.p_request)requests.delete(key);
+      setStatus('saved');return true;
     }catch(cause){
       if(resetRecipient&&cause&&typeof cause==='object'&&'code' in cause&&cause.code==='40001'
           &&'message' in cause&&cause.message==='task_recipient_changed'){

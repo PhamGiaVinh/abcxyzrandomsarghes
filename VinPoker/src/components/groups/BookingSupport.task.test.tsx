@@ -162,3 +162,47 @@ it('keeps same-guest tickets distinct through filtering, review and assignment',
  expect(commands).toEqual([['club_task_create_v2',expect.objectContaining({p_booking:id(1200000002),p_description:'Check capacity'})]]);
  expect(JSON.stringify(commands)).not.toMatch(/PRIVATE|#1200000002|Guest|Flight B/);
 });
+
+it.each([false,true])('keeps retry identity after reconnect only while still authorized (revoked=%s)',async revoked=>{
+  const online=vi.spyOn(navigator,'onLine','get').mockReturnValue(true);
+  const commands=()=>rpc.mock.calls.filter(([name])=>name==='club_task_create_v2').map(([,args])=>args);
+  async function review(){
+    fireEvent.click(await screen.findByRole('button',{name:/clubTasks.create/}));
+    const recipient=screen.getByLabelText('clubTasks.recipient');
+    const text=screen.getByLabelText('clubTasks.description');
+    expect(recipient).toHaveValue('');
+    expect(text).toHaveValue('');
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    fireEvent.change(recipient,{target:{value:member}});
+    fireEvent.change(text,{target:{value:'Check capacity'}});
+    fireEvent.click(screen.getByRole('checkbox'));
+    return screen.getByRole('button',{name:'clubTasks.assign'});
+  }
+  try{
+    await open();
+    const first=await review();
+    rpc.mockRejectedValueOnce(new TypeError('reply lost'));
+    fireEvent.click(first);
+    await screen.findByText('clubTasks.changed');
+    online.mockReturnValue(false);
+    fireEvent(window,new Event('offline'));
+    expect(screen.queryByLabelText('clubTasks.description')).toBeNull();
+    allowed=!revoked;
+    online.mockReturnValue(true);
+    fireEvent(window,new Event('online'));
+    await screen.findByText('PRIVATE GUEST');
+    if(revoked){
+      await waitFor(()=>expect(rpc.mock.calls.filter(([n])=>n==='club_task_board_v1').length).toBeGreaterThan(2));
+      expect(screen.queryByLabelText('clubTasks.description')).toBeNull();
+      allowed=true;
+      fireEvent(window,new Event('online'));
+    }
+    const retry=await review();
+    expect(commands()).toHaveLength(1);
+    fireEvent.click(retry);
+    await screen.findByText('clubTasks.saved');
+    expect(commands()).toHaveLength(2);
+    expect(commands()[0].p_request).toBeTruthy();
+    expect(commands()[0].p_request===commands()[1].p_request).toBe(!revoked);
+  }finally{online.mockRestore()}
+});
