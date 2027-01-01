@@ -29,7 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const STATUS_LABEL: Record<SalaryPeriodStatus, string> = {
   prepared: "Đã chốt · chờ gửi",
-  submitted: "Đã gửi · chờ chủ CLB duyệt",
+  submitted: "Đã gửi · chờ duyệt",
   approved: "Đã duyệt",
   rejected: "Bị từ chối",
 };
@@ -95,9 +95,9 @@ export default function StaffSalaryChot({ embedded, scopedClubId }: { embedded?:
   const status: SalaryPeriodStatus = view?.status ?? "prepared";
   const hasRuns = view?.hasRuns ?? false;
   const rows = hasRuns ? view?.lockedRows ?? [] : view?.previewRows ?? [];
-  // The monthly report provides no delegated approval or payment grants.
-  const canApprove = activeClub?.role === "owner";
-  const canMarkPaid = activeClub?.role === "owner";
+  const useGrants = FEATURES.staffMonthDelegation && !preview;
+  const canApprove = useGrants ? view?.actions?.approve === true : activeClub?.role === "owner";
+  const canMarkPaid = useGrants ? view?.actions?.pay === true : activeClub?.role === "owner";
   const busy =
     !view || clubsQuery.isFetching || monthQuery.isFetching ||
     actions.chot.isPending ||
@@ -371,7 +371,7 @@ function ActionBar({
         </Button>
       </div>
     ) : (
-      <p className="text-[12px] text-muted-foreground text-right">Đã gửi — đang chờ chủ CLB duyệt.</p>
+      <p className="text-[12px] text-muted-foreground text-right">Đã gửi — đang chờ người có quyền duyệt.</p>
     );
   }
   return (

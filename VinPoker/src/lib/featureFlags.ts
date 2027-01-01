@@ -83,6 +83,7 @@ export const FEATURES = {
   staffPtFund: false, // requires 4839 and controlled activation
   ptStatementDelegation: false, // 4838, payrollDelegation and ptCashSources required
   ptCashSources: false, // 4837 and controlled release required
+  staffMonthDelegation: false, // Requires 4870 and reviewed monthly authorization
   payrollDelegation: false, // 4836 and owner release required
   chatReplies: false, // Requires reviewed 4843 and verified message policies.
   bookingSupportImages: false, // Private support reads require 4832, 4833 and 4840.
