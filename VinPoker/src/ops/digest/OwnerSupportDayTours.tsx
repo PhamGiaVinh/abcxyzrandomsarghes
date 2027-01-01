@@ -708,7 +708,8 @@ export default function BotTours({ bot, sources, ...scope }: Scope & { bot: stri
     <p>Phí qua bot được đối soát tại thời điểm tra cứu, chưa trừ chi phí. Bản chốt toàn giải gồm mọi kênh và có thể bao gồm nhiều ngày. Hai số này có thể trùng nhau, không cộng gộp.</p>
     <details className="text-sm">
       <summary className="cursor-pointer py-2">Chưa tính biên đóng góp của giải</summary>
-      <p>Cần đối chiếu phần phí CLB giữ lại và thu khác với khoản bù bảo đảm, lương dealer, quản lý sàn, thu ngân, chi phí tiếp thị, giá vốn món tặng hoặc trợ giá và các chi phí trực tiếp khác của giải.</p>
+      <p>Cần đối chiếu phần phí CLB giữ lại và thu khác với khoản bù bảo đảm, lương dealer, quản lý sàn, thu ngân, chi phí tiếp thị và các chi phí trực tiếp khác của giải.</p>
+      <p>Giá vốn món tặng và đơn bán dưới giá vốn chỉ tính ở cấp ngày của CLB.</p>
       <p>Quỹ thưởng thuộc về người chơi. Biên đóng góp chưa trừ chi phí vận hành chung.</p>
     </details>
     {Array.from(groups, ([tour, ids]) => <details key={tour}>

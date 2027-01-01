@@ -102,7 +102,48 @@ function FoodMargins({raw,costs,groups}:{
   </section>;
 }
 
-function FoodCosts({raw,artifact,ledger,origins,groups,margins}:{
+const foodSupport=z.object({
+  artifact:uuid,net:signed,belowNet:signed,
+  rows:z.array(z.object({id:uuid,price:amount,net:signed,kind:z.enum(["comp","below"])}).strict()),
+}).strict();
+
+function FoodSupport({raw,costs,sales}:{raw:unknown;costs:z.infer<typeof foodCosts>;sales:Map<string|undefined,LedgerEntry>}){
+  if(raw===undefined)return null;
+  const summary=foodSupport.safeParse(raw).data;
+  const orders=new Map(summary?.rows.map(x=>[x.id,x]));
+  const ids=new Set(costs.rows.map(x=>x.id));
+  const verified=summary && summary.artifact===costs.artifact && orders.size===summary.rows.length &&
+    costs.rows.every(x=>{
+      const line=sales.get(x.id), item=orders.get(x.id);
+      if(!x.comp && x.sale && x.cancel && line?.paid!==line?.cancelled)return false;
+      const price=x.comp?0:x.sale?line?.paid:line?.cancelled;
+      if(price===undefined || x.cost===null || x.returned===null)return false;
+      if(!x.comp && price>=x.cost)return !item;
+      return item && item.kind===(x.comp?"comp":"below") && item.price===price &&
+        item.net===(x.sale?x.cost:0)-x.returned;
+    }) && summary.rows.every(x=>ids.has(x.id)) &&
+    summary.rows.reduce((n,x)=>n+BigInt(x.net),BigInt(0))===BigInt(summary.net) &&
+    BigInt(summary.net)-BigInt(summary.belowNet)===BigInt(costs.compNet!);
+  if(!verified)return <p>Chưa khớp chi phí món tặng và đơn bán dưới giá vốn.</p>;
+  const money=(value:number)=>value.toLocaleString("vi-VN")+" ₫";
+  return <section aria-label="Món tặng và đơn bán dưới giá vốn" className="space-y-1 border-t border-white/10 py-2">
+    <p className="font-semibold">Giá vốn món tặng và đơn bán dưới giá vốn · {money(summary.net)}</p>
+    <p>Đơn bán dưới giá vốn · {money(summary.belowNet)}</p>
+    <p>Chỉ tính ở cấp ngày, không phân bổ vào giải. Các khoản này đã nằm trong giá vốn toàn CLB.</p>
+    {summary.rows.length>0 && <details>
+      <summary className="cursor-pointer py-2">Xem {summary.rows.length} đơn và giá bán ban đầu</summary>
+      <ul className="max-h-80 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
+        {summary.rows.map(x=><li key={x.id} className="py-2">
+          <p>{x.kind==="comp"?"Tặng":"Bán dưới giá vốn"} · {x.id}</p>
+          <p>Giá bán {money(x.price)} · Giá vốn trong ngày {money(x.net)}</p>
+        </li>)}
+      </ul>
+    </details>}
+  </section>;
+}
+
+function FoodCosts({raw,artifact,ledger,origins,groups,margins,support}:{
+  support?:unknown;
   groups?:GroupData[];margins:unknown;
   raw:unknown;artifact:string;ledger:LedgerEntry[];origins:Map<string,string>;
 }){
@@ -129,7 +170,8 @@ function FoodCosts({raw,artifact,ledger,origins,groups,margins}:{
     </div>:<>
       <p>Giá vốn đơn bán sau hoàn · {money(costs.net!)}</p>
       <p>Giá vốn món tặng sau hoàn · {money(costs.compNet!)}</p>
-      <p>Ghi nhận khi thu, trừ giá vốn được hoàn khi hủy. Có thể gồm đơn kỳ trước. Chưa phân bổ cho giải.</p>
+      <p>Ghi nhận khi thu, trừ giá vốn được hoàn khi hủy. Có thể gồm đơn kỳ trước.</p>
+      <FoodSupport raw={support} costs={costs} sales={sales} />
       <FoodMargins costs={costs} raw={margins} groups={groups} />
       {costs.rows.length>0 && <details>
         <summary className="cursor-pointer py-2">Xem giá vốn theo {costs.rows.length} đơn</summary>
@@ -145,7 +187,7 @@ function FoodCosts({raw,artifact,ledger,origins,groups,margins}:{
   </section>;
 }
 
-export function FoodOriginCheck({ledger,costs,margins,artifact,...inputs}:Inputs & {margins:unknown;ledger:LedgerEntry[];costs:unknown;artifact:string}){
+export function FoodOriginCheck({ledger,costs,margins,artifact,support,...inputs}:Inputs & {support?:unknown;margins:unknown;ledger:LedgerEntry[];costs:unknown;artifact:string}){
   const {bot,staff,complete}=readGroups(inputs);
   const byOrder=new Map(ledger.map(row=>[row.id,row]));
   const rows=complete?[bot,staff].flatMap((group,i)=>group.sources.map(source=>{
@@ -158,7 +200,7 @@ export function FoodOriginCheck({ledger,costs,margins,artifact,...inputs}:Inputs
   const issues=rows.filter(row=>row.problem);
   const outside=ledger.length-rows.filter(row=>byOrder.has(row.source.order)).length;
   return <section aria-label="Nguồn đơn F&B" className="my-2 space-y-1 rounded-lg border border-white/15 p-3">
-    <FoodCosts raw={costs} margins={margins} groups={complete&&!issues.length?[bot,staff]:undefined}
+    <FoodCosts raw={costs} support={support} margins={margins} groups={complete&&!issues.length?[bot,staff]:undefined}
       artifact={artifact} ledger={ledger} origins={new Map(rows.filter(x=>!x.problem).map(x=>
       [x.source.order,x.assisted?"Nhân viên tạo có AI hỗ trợ":"Đơn bot tạo"]))} />
     <h4 className="font-semibold">Đối chiếu với đơn F&amp;B trong CRM</h4>

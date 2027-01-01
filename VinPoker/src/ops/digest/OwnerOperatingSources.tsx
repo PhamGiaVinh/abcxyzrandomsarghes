@@ -225,9 +225,9 @@ function CompareBookings({fees,daily}:{fees:string[];daily:string[]}) {
   </div>;
 }
 
-export default function OperatingSources({data,state,load,registrations,payoutRows,foodMargins,foodCosts,foodSales,assistedFoodSales}:{
+export default function OperatingSources({data,state,load,registrations,payoutRows,foodSupport,foodMargins,foodCosts,foodSales,assistedFoodSales}:{
   payoutRows?:VerifiedPayoutRows;
-  foodMargins?:unknown;foodCosts?:unknown;foodSales?:unknown;assistedFoodSales?:unknown;
+  foodSupport?:unknown;foodMargins?:unknown;foodCosts?:unknown;foodSales?:unknown;assistedFoodSales?:unknown;
   data:OwnerDailyDigestReport;state:z.infer<typeof evidence>|"loading"|"failed"|null;load:()=>void;
   registrations:SupportDaySource["registrations"];
 }) {
@@ -240,7 +240,7 @@ export default function OperatingSources({data,state,load,registrations,payoutRo
     {state && typeof state==="object" && <div className="space-y-2">
       <p>Gồm mọi kênh đăng ký đã xác nhận cho các giải bắt đầu trong ngày nghiệp vụ. Mỗi khách chỉ tính một lần dù đăng ký lại.</p>
       <DailyBotReceipts asOf={data.snapshot!.asOf} zone={data.snapshot!.timezone} payoutRows={payoutRows} source={state} daily={registrations} />
-      {state.food && <FoodOriginCheck margins={foodMargins} costs={foodCosts} artifact={state.artifact}
+      {state.food && <FoodOriginCheck support={foodSupport} margins={foodMargins} costs={foodCosts} artifact={state.artifact}
         ledger={state.food} value={foodSales} assisted={assistedFoodSales} />}
       {state.finance?.length ? <details>
         <summary className="cursor-pointer py-2">Đối chiếu phí với Tài chính &amp; Đối soát</summary>

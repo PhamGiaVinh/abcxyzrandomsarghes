@@ -973,6 +973,47 @@ it.each(["ok","wrongArtifact","swapped","missing","duplicate","refund","badNet",
     }
   });
 
+it.each(["legacy","same-day","full-return","below","exact","prior","wrong-total","wrong-artifact","duplicate","omit","extra","wrong-price","wrong-sign","unequal-reversal"])(
+  "food support costs · %s",async mode=>{
+    const counter=crypto.randomUUID(),gift=crypto.randomUUID(),artifact=digest.digestId;
+    const empty={sales:0,reversals:0,review:[],afterCancellations:0,priorPeriodReversals:0,sources:[]};
+    const prior=mode==="prior",cancel=prior||["same-day","full-return","unequal-reversal"].includes(mode);
+    const paid=mode==="exact"?8000:mode==="extra"?9000:5000;
+    const returned=cancel?(mode==="full-return"?8000:2000):0;
+    const value=(prior?0:8000)-returned;
+    const costs={artifact,net:value,compNet:7000,rows:[
+      {id:counter,comp:false,sale:!prior,cancel,cost:8000,returned,lines:[crypto.randomUUID()]},
+      {id:gift,comp:true,sale:true,cancel:false,cost:7000,returned:0,lines:[crypto.randomUUID()]}]};
+    const comp={id:gift,price:0,net:7000,kind:"comp"};
+    const sale={id:counter,price:mode==="wrong-price"?4999:paid,net:mode==="wrong-sign"?-value:value,kind:"below"};
+    const rows=[comp,...(["exact","omit"].includes(mode)?[]:[sale]),...(mode==="duplicate"?[comp]:[])];
+    const support={artifact:mode==="wrong-artifact"?crypto.randomUUID():artifact,rows,
+      belowNet:mode==="exact"?0:value,net:mode==="wrong-total"?5:7000+(mode==="exact"?0:value)};
+    const paidToday=prior?0:paid, reversed=cancel?(mode==="unequal-reversal"?4999:paid):0;
+    render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,
+      registrations:0,attendance:0,entries:0,staffCount:0,rakeAmount:0,fnbAmount:paidToday-reversed,
+      snapshot:{...digest.snapshot!,revision:1,asOf:data.generatedAt,serviceFee:0}}} />);
+    rpc.mockResolvedValueOnce({data:{...data,crmSource,foodSales:empty,assistedFoodSales:empty,foodCosts:costs,
+      foodSupport:mode==="legacy"?undefined:support}});
+    load();
+    const open=await screen.findByText("Xem đăng ký, chấm công và F&B");
+    rpc.mockResolvedValueOnce({data:{artifact,guests:[],staff:[],food:[{id:counter,paid:paidToday,cancelled:reversed}]}});
+    fireEvent.click(open);
+    const scope=within(await screen.findByRole("region",{name:"Giá vốn F&B",hidden:true}));
+    scope.getByText("Giá vốn món tặng sau hoàn · 7.000 ₫");
+    if(mode==="legacy"){expect(scope.queryByText(/Giá vốn món tặng và đơn bán dưới giá vốn/)).toBeNull();return;}
+    if(["same-day","full-return","below","exact","prior"].includes(mode)){
+      scope.getByText("Giá vốn món tặng và đơn bán dưới giá vốn · "+support.net.toLocaleString("vi-VN")+" ₫");
+      scope.getByText(/Chỉ tính ở cấp ngày, không phân bổ vào giải/);
+      scope.getByText("Đơn bán dưới giá vốn · "+support.belowNet.toLocaleString("vi-VN")+" ₫");
+      if(mode!=="exact")scope.getByText("Bán dưới giá vốn · "+counter);
+      else expect(scope.queryByText("Bán dưới giá vốn · "+counter)).toBeNull();
+    }else{
+      scope.getByText(/Chưa khớp chi phí món tặng và đơn bán dưới giá vốn/);
+      expect(scope.queryByText(/Giá vốn món tặng và đơn bán dưới giá vốn ·/)).toBeNull();
+    }
+  });
+
 it.each(["ok","wrongArtifact","duplicate","sharedLine","missing","mismatch","excess","legacy","unverified","compOverlap"])(
   "checks frozen food costs against inventory and revenue · %s",async mode=>{
     const counter=crypto.randomUUID(),gift=crypto.randomUUID(),line=crypto.randomUUID();
@@ -2687,6 +2728,7 @@ it.each(["off","ok","absent","event","mispriced","duplicate","foreign","review",
     rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
     load();
     fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+    expect(screen.getByText(/chỉ tính ở cấp ngày của CLB/)).toBeTruthy();
     const label="Đối chiếu quỹ thưởng toàn giải";
     if(mode==="off"){expect(screen.queryByText(label)).toBeNull();return;}
     const attribution=mode==="manual"?null:{kind:"initial",at:mode==="late"?data.generatedAt:data.start};

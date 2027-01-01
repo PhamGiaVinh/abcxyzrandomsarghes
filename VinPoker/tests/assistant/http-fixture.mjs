@@ -400,9 +400,14 @@ export async function httpFixture(
           // has two accepted replies, another misses cutoff and B shares a chat.
           const prize=archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="prize";
           const multi=archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="multi";
-          const supportDay = archivedOwner ? sql((multi?"SET vinpoker.test_prize='multi';\n":prize?"SET vinpoker.test_prize='on';\n":process.env.VINPOKER_TEST_SHORTCUTS==="basepay"?"SET vinpoker.test_refund='on';\n":"")+String.raw`\i tests/assistant/support-accepted.pg17.sql`).trim() : null;
+          const foodSupport=archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="basepay" && process.env.VINPOKER_FOOD_SUPPORT==="1";
+          const supportDay = archivedOwner ? sql((foodSupport?"SET vinpoker.test_food_support='on';\n":"")+(multi?"SET vinpoker.test_prize='multi';\n":prize?"SET vinpoker.test_prize='on';\n":process.env.VINPOKER_TEST_SHORTCUTS==="basepay"?"SET vinpoker.test_refund='on';\n":"")+String.raw`\i tests/assistant/support-accepted.pg17.sql`).trim() : null;
           if (archivedOwner && !/^\d{4}-\d\d-\d\d$/.test(supportDay)) throw Error("missing support day");
           if(archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="basepay"){
+            if(foodSupport){
+              sql(String.raw`\i tests/assistant/food-support.pg17.sql`);
+              console.log("PASS frozen gift, below cost, exact cost, prior partial return, invalid references, ACL and replay");
+            }
             sql(String.raw`\i tests/assistant/base-pay.pg17.sql`);
             sql(String.raw`\i tests/assistant/tour-funding.pg17.sql`);
             console.log("PASS native Finance and four paid receipts, three confirmed quotes, signed balance after GTD");

@@ -126,12 +126,12 @@ BEGIN
      INSERT INTO public.fnb_menu_items(id,club_id,name,price_vnd) VALUES(menu,a,'TEST cost only',45000),(second_menu,a,'TEST return only',25000);
      INSERT INTO public.fnb_orders(id,club_id,source,status,client_request_id,subtotal_vnd,cogs_vnd,paid_by,paid_at,created_at,is_comp)
      VALUES(meal,a,'counter','paid','assistant:'||quote::text,70000,40000,owner_a,paid,paid-interval '2 minutes',false),
-       (counter_id,a,'counter','paid','TEST independent counter',45000,8000,owner_a,hi-interval '1 hour',hi-interval '2 hours',false),
+       (counter_id,a,'counter','paid','TEST independent counter',45000,CASE WHEN current_setting('vinpoker.test_food_support',true)='on' THEN 50000 ELSE 8000 END,owner_a,hi-interval '1 hour',hi-interval '2 hours',false),
        (gift,a,'counter','paid','TEST complimentary',0,7000,owner_a,hi-interval '1 hour',hi-interval '2 hours',true);
      INSERT INTO public.fnb_order_items(order_id,club_id,menu_item_id,name_snapshot,qty,unit_cost_snapshot,line_status,shipped_at)
        VALUES(meal,a,menu,'TEST kept',1,30000,'shipped',paid+interval '1 minute'),
          (meal,a,second_menu,'TEST returned',1,10000,'cancelled',NULL),
-         (counter_id,a,menu,'TEST counter',2,3999.9,'paid',NULL),
+         (counter_id,a,menu,'TEST counter',2,CASE WHEN current_setting('vinpoker.test_food_support',true)='on' THEN 24999.9 ELSE 3999.9 END,'paid',NULL),
          (gift,a,menu,'TEST comp',1,7000,'paid',NULL);
      INSERT INTO floor_private.fnb_paid_line_snapshot_v1(line_id,order_id,club_id,qty,unit_cost,ingredients)
        SELECT id,order_id,club_id,qty,unit_cost_snapshot,'[]' FROM public.fnb_order_items WHERE order_id IN (meal,counter_id,gift);
@@ -289,7 +289,7 @@ BEGIN
    SET LOCAL ROLE authenticated;
    snap:=public.assistant_owner_support(a,d);
    IF snap->'campaignRegistrations' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'withdrawal at registration cutoff'; END IF;
-   IF snap ? 'foodMargins' OR snap#>'{foodCosts,net}' IS DISTINCT FROM 'null'::jsonb OR snap#>'{foodCosts,compNet}' IS DISTINCT FROM 'null'::jsonb
+   IF snap ? 'foodSupport' OR snap ? 'foodMargins' OR snap#>'{foodCosts,net}' IS DISTINCT FROM 'null'::jsonb OR snap#>'{foodCosts,compNet}' IS DISTINCT FROM 'null'::jsonb
      OR (snap#>'{foodCosts,rows}' @> '[{"cost":null,"returned":null,"lines":[]}]') IS NOT TRUE
    THEN RAISE EXCEPTION 'missing lines treated as zero'; END IF;
    RAISE SQLSTATE 'Z0069';
@@ -304,7 +304,7 @@ BEGIN
      'bot',jsonb_build_object('ids',jsonb_build_array(snap#>'{foodSales,sources,0,order}'),'revenue',-70000,'cost',-10000,'difference',-60000),
      'assisted','{"ids":[],"revenue":0,"cost":0,"difference":0}'::jsonb)
  THEN RAISE EXCEPTION 'bot cancellation margin, counter or comp leakage'; END IF;
- IF snap#>'{foodCosts,net}' IS DISTINCT FROM '-2000'::jsonb OR snap#>'{foodCosts,compNet}' IS DISTINCT FROM '7000'::jsonb
+ IF snap#>'{foodCosts,net}' IS DISTINCT FROM (CASE WHEN current_setting('vinpoker.test_food_support',true)='on' THEN '40000' ELSE '-2000' END)::jsonb OR snap#>'{foodCosts,compNet}' IS DISTINCT FROM '7000'::jsonb
  OR jsonb_array_length(snap#>'{foodCosts,rows}') IS DISTINCT FROM 3
  OR (snap#>'{foodCosts,rows}' @> '[{"sale":false,"cancel":true,"cost":40000,"returned":10000},{"comp":true,"cost":7000}]') IS NOT TRUE
  OR has_function_privilege('authenticated','public.assistant_capture_food_costs()','EXECUTE')

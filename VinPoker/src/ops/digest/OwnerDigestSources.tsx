@@ -188,7 +188,7 @@ function ReceiptChecks({data,report,onDenied}:{data:OwnerDailyDigestReport;repor
         disabled={busy} onClick={checkAll}>Kiểm tra các nguồn cùng phiên bản</button>
     </section>
     <OperatingSources payoutRows={due.state && typeof due.state==="object" ? due.state.rows : undefined} data={data} registrations={report.registrations} {...ops}
-      foodMargins={report.foodMargins} foodCosts={report.foodCosts} foodSales={report.foodSales} assistedFoodSales={report.assistedFoodSales} />
+      foodSupport={report.foodSupport} foodMargins={report.foodMargins} foodCosts={report.foodCosts} foodSales={report.foodSales} assistedFoodSales={report.assistedFoodSales} />
     {data.outstandingPayoutAmount!==null && <PayoutSources data={data} {...due} />}
     {data.provisionalPayrollAmount!==null && <PayrollSources {...wages} />}
   </>;

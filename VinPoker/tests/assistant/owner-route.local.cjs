@@ -1413,6 +1413,36 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
           assert.equal((await local.read("assistant_tour_funding",calls.at(-1)[1],true)).status,403);
           console.log("PASS native net funding, one split refund, seven visible movements",width);
         }
+        if(process.env.VINPOKER_FOOD_SUPPORT==="1"){
+          const trigger=page.getByText("Xem đăng ký, chấm công và F&B",{exact:true});
+          const disclosure=trigger.locator("xpath=ancestor::details[1]");
+          await disclosure.locator("summary").first().click();
+          await trigger.click();
+          const supported=disclosure.getByRole("region",{name:"Món tặng và đơn bán dưới giá vốn"});
+          await supported.getByText("Giá vốn món tặng và đơn bán dưới giá vốn · 57.000 ₫",{exact:true}).waitFor();
+          await supported.getByText("Đơn bán dưới giá vốn · 50.000 ₫",{exact:true}).waitFor();
+          await supported.getByText(/Chỉ tính ở cấp ngày, không phân bổ vào giải/).waitFor();
+          assert.equal(await page.getByText(/chỉ tính ở cấp ngày của CLB/).count(),1);
+          await supported.getByText("Xem 2 đơn và giá bán ban đầu",{exact:true}).click();
+          const frozen=responses[0].data;
+          const {foodSupport,foodCosts}=frozen;
+          assert.equal(foodSupport.artifact,foodCosts.artifact);
+          assert.equal(foodSupport.rows.length,2);
+          for(const item of foodSupport.rows){
+            const order=foodCosts.rows.find(x=>x.id===item.id);
+            const comp=item.kind==="comp";
+            assert.equal(order.comp,comp);
+            assert.equal(order.cost,item.net);
+            assert.equal(order.lines.length,1);
+            await supported.getByText((comp?"Tặng":"Bán dưới giá vốn")+" · "+order.id,{exact:true}).waitFor();
+          }
+          await supported.getByText("Giá bán 45.000 ₫ · Giá vốn trong ngày 50.000 ₫",{exact:true}).waitFor();
+          assert.ok(!(await supported.innerText()).includes(frozen.foodSales.sources[0].order));
+          await supported.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+          assert.equal(await supported.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+          await supported.screenshot({path:join(out,"food-support-"+width+".png")});
+          console.log("PASS club-level food support, gift and under-cost sale, prior regular cancellation excluded",width);
+        }
       }
       return;
     }

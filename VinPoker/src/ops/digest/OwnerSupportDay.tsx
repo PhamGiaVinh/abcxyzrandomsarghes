@@ -665,6 +665,7 @@ const schema = z.object({
   food: foodSchema.optional(),
   foodMargins: z.unknown().optional(),
   foodCosts: z.unknown().optional(),
+  foodSupport: z.unknown().optional(),
   foodSales: z.unknown().optional(),
   assistedFoodSales: z.unknown().optional(),
   roomAllotment: z.unknown().optional(),
@@ -799,7 +800,7 @@ const schema = z.object({
   ) &&
   new Set([...r.sources.waiting, ...r.sources.assigned]).size === r.backlog
 );
-export type SupportDaySource = Pick<z.infer<typeof schema>, "day" | "timezone" | "start" | "endExclusive" | "revision" | "generatedAt" | "crmSource" | "registrations" | "foodMargins" | "foodCosts" | "foodSales" | "assistedFoodSales">;
+export type SupportDaySource = Pick<z.infer<typeof schema>, "day" | "timezone" | "start" | "endExclusive" | "revision" | "generatedAt" | "crmSource" | "registrations" | "foodMargins" | "foodSupport" | "foodCosts" | "foodSales" | "assistedFoodSales">;
 function duration(seconds: number) {
   if (seconds < 60) return seconds + " giây";
   const hours = Math.floor(seconds / 3600);
