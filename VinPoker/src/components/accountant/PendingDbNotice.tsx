@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Database, ShieldAlert, WifiOff } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import type { CapabilityState } from "@/hooks/accountant/useAccountantCapabilities";
@@ -8,17 +9,15 @@ import type { CapabilityState } from "@/hooks/accountant/useAccountantCapabiliti
  * a transient network problem (never inferred from empty data).
  */
 export function PendingDbNotice({ state }: { state: CapabilityState }) {
+  const { t } = useTranslation();
   if (state === "loading") {
-    return <p role="status" className="p-5 text-[13px] text-muted-foreground">Đang kiểm tra quyền kế toán…</p>;
+    return <p role="status" className="p-5 text-[13px] text-muted-foreground">{t("accountDesk.checking")}</p>;
   }
   if (state === "not_installed") {
     return (
       <Card className="p-5 border-warning/40 bg-warning/10 text-[13px] text-warning flex items-start gap-2.5">
         <Database className="w-4 h-4 mt-0.5 shrink-0" />
-        <span>
-          Chưa mở quyền kế toán cho mục này — chờ chủ CLB áp DB (migration
-          <span className="font-mono"> 20261236000000</span>). Giao diện đã sẵn sàng, không cần cập nhật thêm.
-        </span>
+        <span>{t("accountDesk.unavailable")}</span>
       </Card>
     );
   }
@@ -26,14 +25,14 @@ export function PendingDbNotice({ state }: { state: CapabilityState }) {
     return (
       <Card className="p-5 border-destructive/40 bg-destructive/10 text-[13px] text-destructive flex items-start gap-2.5">
         <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0" />
-        <span>Bạn chưa có quyền dùng mục này ở CLB đang chọn.</span>
+        <span>{t("accountDesk.forbidden")}</span>
       </Card>
     );
   }
   return (
     <Card className="p-5 border-border text-[13px] text-muted-foreground flex items-start gap-2.5">
       <WifiOff className="w-4 h-4 mt-0.5 shrink-0" />
-      <span>Không kiểm tra được quyền (lỗi mạng). Thử tải lại trang.</span>
+      <span>{t("accountDesk.network")}</span>
     </Card>
   );
 }

@@ -24,7 +24,7 @@ describe('private attachment signed read lifetime',()=>{
  it('shows an explicit retry when signed image bytes fail instead of leaving a broken image',async()=>{
   render(<PrivateChatAttachment {...props}/>);
   fireEvent.error(await screen.findByAltText('TEST resolved attachment'));
-  expect(screen.queryByAltText('TEST resolved attachment')).toBeNull();expect(screen.getByRole('alert')).toHaveTextContent('Không xác minh');
+  expect(screen.queryByAltText('TEST resolved attachment')).toBeNull();expect(screen.getByRole('alert')).toHaveTextContent('Không tải được ảnh.');
   fireEvent.click(screen.getByRole('button',{name:'Thử mở tệp riêng'}));
   await screen.findByAltText('TEST resolved attachment');expect(h.sign).toHaveBeenCalledTimes(2);
  });
@@ -52,6 +52,7 @@ describe('private attachment signed read lifetime',()=>{
  it('ends a hung read and ignores its late signed URL after deliberate retry',async()=>{
   vi.useFakeTimers();const old=deferred();h.sign.mockReturnValueOnce(old.promise);
   render(<PrivateChatAttachment {...props}/>);
+  expect(screen.queryByRole('button',{name:'Thử mở tệp riêng'})).toBeNull();
   await act(async()=>vi.advanceTimersByTimeAsync(20000));
   expect(screen.getByRole('alert')).toHaveTextContent('Không xác minh');
   fireEvent.click(screen.getByRole('button',{name:'Thử mở tệp riêng'}));await act(async()=>vi.advanceTimersByTimeAsync(1));
@@ -67,6 +68,32 @@ describe('private attachment signed read lifetime',()=>{
   Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});
   fireEvent(document,new Event('visibilitychange'));await act(async()=>vi.advanceTimersByTimeAsync(1));
   expect(h.sign).toHaveBeenCalledTimes(2);expect(screen.getByAltText('TEST resolved attachment')).toBeInTheDocument();
+ });
+ it.each(['pageshow','focus','visibilitychange'])('drops an expired booking image on %s before suspended timers run',async event=>{
+  vi.useFakeTimers();
+  render(<PrivateChatAttachment {...props} reference={privateChatAttachmentReference(path.replace('/dm/','/booking/'))} scope={{kind:'booking',id:chat}}/>);
+  await act(async()=>vi.advanceTimersByTimeAsync(1));
+  expect(screen.getByAltText('TEST resolved attachment')).toBeInTheDocument();
+  Object.defineProperty(navigator,'onLine',{configurable:true,value:false});
+  vi.setSystemTime(Date.now()+61000);
+  fireEvent(event==='visibilitychange'?document:window,new Event(event));
+  expect(screen.queryByAltText('TEST resolved attachment')).toBeNull();
+  expect(h.sign).toHaveBeenCalledTimes(1);
+  Object.defineProperty(navigator,'onLine',{configurable:true,value:true});
+  h.sign.mockResolvedValueOnce({data:null,error:{message:'denied'}});
+  fireEvent(window,new Event('online'));
+  await act(async()=>vi.advanceTimersByTimeAsync(1));
+  expect(screen.getByRole('alert')).toHaveTextContent('Không xác minh');
+  expect(h.sign).toHaveBeenCalledTimes(2);
+ });
+ it('never renders an expired signing response after the phone resumes',async()=>{
+  vi.useFakeTimers();
+  const delayed=deferred();h.sign.mockReturnValueOnce(delayed.promise);
+  render(<PrivateChatAttachment {...props}/>);
+  vi.setSystemTime(Date.now()+61000);
+  await act(async()=>delayed.resolve({data:{signedUrl:'https://test.invalid/expired'},error:null}));
+  expect(screen.queryByAltText('TEST resolved attachment')).toBeNull();
+  expect(screen.getByRole('alert')).toHaveTextContent('Không xác minh');
  });
  it('does not keep an expired URL while foreground renewal hangs',async()=>{
   vi.useFakeTimers();render(<PrivateChatAttachment {...props}/>);await act(async()=>vi.advanceTimersByTimeAsync(1));
