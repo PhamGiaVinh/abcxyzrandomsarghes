@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, reentryBundle = false, journey = false, bookingReport = false, food, mealFlow=false, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, foodLedger=false, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, agendaBrowser, topicSwitch=false },
+  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, reentryBundle = false, journey = false, bookingReport = false, food, mealFlow=false, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, foodLedger=false, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, agendaBrowser, crmBrowser, topicSwitch=false },
 ) {
   const realCron = ownerMode && (Boolean(cronDay) || (bookingReport && process.env.VP_TEST_OWNER_CRON === "1"));
   const secret = randomBytes(32).toString("hex");
@@ -47,7 +47,7 @@ export async function httpFixture(
   if (!archivedOwner && topicSwitch === "quality") sql(String.raw`\i supabase/pending-migrations/20270130000035_assistant_owner_recovery.sql
 \i supabase/pending-migrations/20270130000036_assistant_case_revision_order.sql`);
   if (ownerMode && !cronDay && !bookingReport && !shiftMode) console.log(sql(String.raw`\i tests/assistant/owner-authorize.pg17.sql`));
-  if (!archivedOwner && !staffFoodDir && !ownerMode) {
+  if (!archivedOwner && !staffFoodDir && !ownerMode && !crmBrowser) {
     // Some single-service fixtures omit the inbox. Install just the empty
     // handoff relation for those fixtures. --http uses the full inbox and grants.
     if (sql("SELECT to_regclass('public.assistant_support_cases') IS NULL").trim()==="t") {
@@ -130,6 +130,10 @@ export async function httpFixture(
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     if (!ready) throw Error("PostgREST not ready or anonymous grant mismatch");
+    if (crmBrowser) {
+      const {crmTest}=await import("./crm-browser.mjs");
+      return await crmTest({root,sql,dir:crmBrowser,asUser:id=>sign("authenticated",id)});
+    }
     if (agendaBrowser) {
       if (!archivedOwner) throw Error("agenda requires local archive");
       return await agendaBrowser(async (viewer,method,args)=>{
