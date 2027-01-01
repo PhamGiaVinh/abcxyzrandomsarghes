@@ -370,6 +370,13 @@ export async function httpFixture(
             console.log("PASS two overlapping PT pairs, adjacent shifts excluded, unchanged receipt sum and replay");
           }
           if(approvals) sql(String.raw`\i tests/assistant/approval-browser.pg17.sql`);
+          const corrections=archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="correction";
+          const correctionRows=()=>sql(`SELECT count(*),count(correction_request),count(DISTINCT correction_request)
+            FROM public.assistant_owner_support_days WHERE club_id='92000000-0000-4000-8000-000000000001'
+              AND business_day='${supportDay}'`).trim();
+          const deliveries=()=>sql("SELECT coalesce(jsonb_agg(to_jsonb(d) ORDER BY attempt),'[]') FROM public.assistant_owner_deliveries d");
+          const beforeDelivery=corrections?deliveries():null;
+          if(corrections && correctionRows()!=="1|0|0")throw Error("correction baseline");
           await checkRoute(process.env.VINPOKER_OWNER_BUILD, {
             renewMarketing:approvals?()=>sql(String.raw`\i tests/assistant/approval-marketing.pg17.sql`):null,
             changeAudience:approvals ? ()=>sql("UPDATE public.club_channel_integrations SET target_ref='TEST_B' WHERE club_id='92000000-0000-4000-8000-000000000001' AND channel='telegram' AND target_ref='TEST_A'") : null,
@@ -392,6 +399,9 @@ export async function httpFixture(
                 if (denied || payload.p_club!=="92000000-0000-4000-8000-000000000001" ||
                   (method==="assistant_decide_agenda" && (payload.p_revision!==1 || !["approve","publish"].includes(payload.p_action))))
                   throw Error("unexpected agenda scope");
+              } else if (corrections && ["assistant_owner_support","assistant_correct_support_day","assistant_correction_receipt"].includes(method)){
+                if(payload.p_club!=="92000000-0000-4000-8000-000000000001" || payload.p_day!==supportDay)
+                  throw Error("correction scope");
               } else if (replyCall) {
                 if (denied || payload.p_club!=="92000000-0000-4000-8000-000000000001" ||
                   (method==="assistant_case_action" && payload.p_action!=="take") ||
@@ -409,6 +419,10 @@ export async function httpFixture(
               return {status:result.status, data:result.status===204 ? null : await result.json()};
             },
           });
+          if(corrections){
+            if(correctionRows()!=="5|4|4" || deliveries()!==beforeDelivery)throw Error("correction history or delivery drift");
+            console.log("PASS five report versions, four correction requests, unchanged delivery history");
+          }
           if (approvals && sql(`SELECT count(*) FROM public.assistant_agenda_publications p
             JOIN public.assistant_agenda_reviews r ON r.proposal=p.proposal AND r.reviewer=p.publisher AND r.decision='approve'
             JOIN public.assistant_agenda_versions v ON v.id=p.proposal AND v.actor<>r.reviewer AND v.revision=1

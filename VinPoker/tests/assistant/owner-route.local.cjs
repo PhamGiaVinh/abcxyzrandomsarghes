@@ -337,6 +337,9 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         }
         if (result.status===204) return route.fulfill({headers,status:204});
         responses.push(result);
+        if(local.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="correction" &&
+          method==="assistant_correct_support_day" && width===390 && result.status===200)
+          return send({message:"TEST lost correction response"},503);
         return send(result.data, result.status);
       }
       if (method === "assistant_owner_period") return send({
@@ -709,6 +712,64 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     }
     await page.getByText("Xem báo cáo CSKH · Bản " + revision, { exact: true })
       .click();
+    if(local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="correction"){
+      const panel=page.locator("[data-support-panel]");
+      const button=name=>panel.getByRole("button",{name,exact:true});
+      const original=await button("Về bản mới nhất").waitFor().then(()=>responses[0].data);
+      assert.equal(original.revision,1);
+      await button("Về bản mới nhất").click();
+      await panel.getByText("Điều chỉnh báo cáo CSKH",{exact:true}).click();
+      const prior=responses[1].data;
+      const expected=width===390?1:width===820?3:4;
+      assert.equal(prior.revision,expected);
+      const args={p_club:club,p_day:reportDay,p_expected:expected,p_reason:"source_fix"};
+      const other=async n=>{
+        const req={...args,p_expected:n,p_request:require("node:crypto").randomUUID(),p_reason:"reconciliation"};
+        const result=await local.read("assistant_correct_support_day",req,false);
+        assert.equal(result.status,200);
+        assert.equal(result.data.revision,n+1);
+        return result.data;
+      };
+      await panel.getByLabel("Lý do điều chỉnh").selectOption("source_fix");
+      const confirm=button("Xác nhận tạo bản "+(expected+1));
+      if(width===820)await other(expected);
+      await confirm.click();
+      if(width===390){
+        const lookup=button("Kiểm tra kết quả điều chỉnh");
+        await lookup.waitFor();
+        assert.equal(responses[2].status,200);
+        await other(2);
+        await lookup.click();
+        await panel.getByText(/Bản 2 · Lịch sử/).waitFor();
+        assert.equal(await panel.getByText("Điều chỉnh báo cáo CSKH",{exact:true}).count(),0);
+        assert.deepEqual(calls[3],["assistant_correction_receipt",calls[2][1]]);
+        assert.deepEqual(responses[3].data,responses[2].data);
+        const req=calls[2][1];
+        for(const change of [{p_reason:"late_event"},{p_expected:2},{p_request:require("node:crypto").randomUUID()}]){
+          assert.deepEqual(await local.read("assistant_correction_receipt",{...req,...change},false),{status:200,data:null});
+        }
+        for(const method of ["assistant_correction_receipt","assistant_correct_support_day"])
+          assert.equal((await local.read(method,req,true)).status,403);
+        const replay=await Promise.all([0,1].map(()=>local.read("assistant_correct_support_day",req,false)));
+        for(const r of replay)assert.deepEqual(r,responses[2]);
+      }else if(width===820){
+        await panel.getByText(/Báo cáo đã thay đổi/).waitFor();
+        assert.equal(responses[2].status,409);
+        assert.equal(responses[2].data.code,"PT409");
+        assert.equal(await button("Kiểm tra kết quả điều chỉnh").count(),0);
+      }else{
+        await panel.getByText("Lý do điều chỉnh · Sửa dữ liệu nguồn",{exact:true}).waitFor();
+        assert.equal(responses[2].data.revision,5);
+      }
+      assert.equal(calls.filter(([method])=>method==="assistant_correct_support_day").length,1);
+      assert.deepEqual(calls[2],["assistant_correct_support_day",{...args,p_request:calls[2][1].p_request}]);
+      const version=await local.read("assistant_support_version",{p_club:club,p_day:reportDay,p_revision:1},false);
+      assert.deepEqual(version.data,original);
+      assert.deepEqual(errors,[]);
+      await page.screenshot({path:join(out,"correction-"+width+".png")});
+      console.log("PASS correction",width,width===390?"lost response, historical lookup, foreign denial and duplicate replay":width===820?"stale owner conflict":"new revision and original intact");
+      return;
+    }
     if(local?.windowCheck){
       await local.windowCheck(page);
       assert.deepEqual(errors,[]);
@@ -1963,7 +2024,7 @@ async function checkRoute(directory, local) {
       }
       return;
     }
-    if(local?.archivedOwner && (local.prizeRun || local.multiProof || ["finance","basepay"].includes(process.env.VINPOKER_TEST_SHORTCUTS))) {
+    if(local?.archivedOwner && (local.prizeRun || local.multiProof || ["finance","basepay","correction"].includes(process.env.VINPOKER_TEST_SHORTCUTS))) {
       assert.equal(process.env.VINPOKER_PG_DIGEST_V2,"1");
       for(const revision of local.multiProof?[1,2]:[1]) for(const width of [390,820,1440]) await run(browser,width,root,{
         ...local,day:local.supportDay,revision,supportOnly:true,

@@ -251,6 +251,7 @@
   "20270130000088_assistant_day_base_pay.sql": "a7026278ac06e3e8fa5c97ec1e9c0ae83f16cb755eb48e5e532f2200f6112317",
   "20270130000089_assistant_marketing_conflict.sql": "954d9b7b9d2fb4243fb16259b840dee9d9de281bd14a04d150dc962e94438dd5",
   "20270130000090_assistant_sla_conflict.sql": "22304ec656b32c83ef7f366ddffc256e02dc8144a70ddb9dbc0d6bf67e2e9b0e",
+  "20270130000091_assistant_correction_receipt.sql": "3fcecfbaf56a08a28eebe149db803732634b0506a0d373373a90eb742a609bb6",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -340,5 +341,6 @@
   "ROLLBACK_20270130000087_assistant_shift_basis.sql": "ea70c5492755972906a49673ac81b79d6d53ce54b186686e5c596250adfa4c7a",
   "ROLLBACK_20270130000088_assistant_day_base_pay.sql": "82cec165cea272824381afd4de3d01bb2fe12d63491748c71a6d1cc837d9c1f4",
   "ROLLBACK_20270130000089_assistant_marketing_conflict.sql": "e5b074a023b7986dcbba184743bda1ef709661c65aa6a14275c1a8926ea3db80",
-  "ROLLBACK_20270130000090_assistant_sla_conflict.sql": "a3bd584494bcb29378f378beba691afb42603861264e748d1b8702874135ec39"
+  "ROLLBACK_20270130000090_assistant_sla_conflict.sql": "a3bd584494bcb29378f378beba691afb42603861264e748d1b8702874135ec39",
+  "ROLLBACK_20270130000091_assistant_correction_receipt.sql": "946ce832618708c8d42f2f4e5f59ce6a731481f603c062837932ebd2de5fcee3"
 }

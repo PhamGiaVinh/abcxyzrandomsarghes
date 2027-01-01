@@ -2497,3 +2497,44 @@ it.each(["match","pending","foreign","denied","empty","split","refresh"])("tour 
     expect(screen.queryByRole("region",{name:"Lương cơ bản theo giải"})).toBeNull();
   }
 });
+it.each(["PT409","40001","lost","missing","denied","wrong","scope","invalid"])("owner correction receipt · %s",async mode=>{
+  const view=render(panel());
+  rpc.mockResolvedValueOnce({data});
+  load();
+  fireEvent.click(await screen.findByText("Điều chỉnh báo cáo CSKH"));
+  fireEvent.change(screen.getByLabelText("Lý do điều chỉnh"),{target:{value:"late_event"}});
+  const conflict=mode==="PT409"||mode==="40001";
+  if(conflict||mode==="invalid")rpc.mockResolvedValueOnce({error:{code:conflict?mode:"22023"}});
+  else rpc.mockRejectedValueOnce(Error("TEST response lost"));
+  fireEvent.click(screen.getByText("Xác nhận tạo bản 2"));
+  const lookup="Kiểm tra kết quả điều chỉnh";
+  if(conflict||mode==="invalid"){
+    await screen.findByText(conflict?/Báo cáo đã thay đổi/:/Yêu cầu điều chỉnh không hợp lệ/);
+    expect(screen.queryByText(lookup)).toBeNull();
+    return;
+  }
+  const button=await screen.findByText(lookup);
+  const [method,args]=rpc.mock.calls.at(-1)!;
+  expect(method).toBe("assistant_correct_support_day");
+  expect(args.p_request).toEqual(expect.any(String));
+  if(mode==="scope"){
+    view.rerender(panel("b"));
+    expect(screen.queryByText(lookup)).toBeNull();
+    return;
+  }
+  const revised={...data,revision:mode==="wrong"?3:2,correctionReason:"late_event"};
+  rpc.mockResolvedValueOnce(mode==="denied"?{status:403}:{data:mode==="missing"?null:revised});
+  fireEvent.click(button);
+  if(mode==="lost"){
+    await screen.findByText(/Bản 2 · Lịch sử/);
+    expect(screen.queryByText("Điều chỉnh báo cáo CSKH")).toBeNull();
+    expect(screen.queryByText(lookup)).toBeNull();
+  }else if(mode==="denied")await screen.findByText(/Quyền xem báo cáo đã thay đổi/);
+  else{
+    await screen.findByText(/Chưa xác minh được bản điều chỉnh/);
+    expect(screen.queryByText(/Bản 3 · Lịch sử/)).toBeNull();
+    expect(screen.getByText(lookup)).toBeTruthy();
+  }
+  expect(rpc).toHaveBeenLastCalledWith("assistant_correction_receipt",args);
+  expect(rpc).toHaveBeenCalledTimes(3);
+});

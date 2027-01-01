@@ -949,6 +949,9 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
   const [busy, setBusy] = useState(false);
   const [historical, setHistorical] = useState(false);
   const [reason, setReason] = useState("");
+  type Correction = {p_expected:number; p_request:string; p_reason:string};
+  const [pending,setPending]=useState<Correction>();
+  const inFlight=useRef(false);
   // The snapshot remounts when any part of the requested scope changes.
   const opened = useRef(false);
   useEffect(()=>{
@@ -956,28 +959,39 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
     opened.current=true;
     void load(sourceRevision);
   },[sourceGroup,sourceRevision]);
-  async function load(version?: number, correction?: string) {
+  async function load(version?: number, correction?: string, receipt?: Correction) {
+    if (inFlight.current) return;
+    inFlight.current=true;
     setBusy(true);
     setReport(undefined);
     setError("");
     try {
       const { supabase } = await import("@/integrations/supabase/client");
       const scope = { p_club: club, p_day: day };
-      const expected = report?.revision;
-      const response = correction
-        ? await supabase.rpc("assistant_correct_support_day" as never, {
-          ...scope, p_expected: expected, p_request: crypto.randomUUID(), p_reason: correction,
-        } as never)
+      const intent=receipt ?? (correction && report ? {
+        p_expected:report.revision,p_request:crypto.randomUUID(),p_reason:correction,
+      } : undefined);
+      if (correction && !intent) throw Error();
+      if (intent) setPending(intent);
+      const response = intent
+        ? await supabase.rpc((receipt ? "assistant_correction_receipt" : "assistant_correct_support_day") as never,
+          {...scope,...intent} as never)
         : version
         ? await supabase.rpc("assistant_support_version" as never, { ...scope, p_revision: version } as never)
         : await supabase.rpc("assistant_owner_support" as never, scope as never);
       if (response.status === 401 || response.status === 403 || response.error?.code === "42501") return onDenied();
-      if (response.error?.code === "40001") {
+      if (response.error?.code === "40001" || response.error?.code === "PT409") {
+        setPending(undefined);
         setError("Báo cáo đã thay đổi. Hãy mở lại bản mới nhất trước khi điều chỉnh.");
         return;
       }
       if (response.error) {
         if (response.error.code === "22023") {
+          if (intent) {
+            setPending(undefined);
+            setError("Yêu cầu điều chỉnh không hợp lệ. Hãy đọc lại báo cáo.");
+            return;
+          }
           setError(
             "Kiểm tra múi giờ CLB và thời điểm tạo báo cáo từ 07:00 hôm sau.",
           );
@@ -990,13 +1004,17 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
       if (value.day !== day || !validFollowup(value) || (version && value.revision !== version) ||
         !matchesCrmSource(club,value) ||
         !validClubDay(day, value.timezone, value.start, value.endExclusive, value.generatedAt) ||
-        (correction && (!expected || value.revision !== expected + 1 || value.correctionReason !== correction))) throw Error();
-      setHistorical(Boolean(version));
+        (intent && (value.revision !== intent.p_expected + 1 || value.correctionReason !== intent.p_reason))) throw Error();
+      setPending(undefined);
+      setHistorical(Boolean(version || receipt));
       setReason("");
       setReport(value);
     } catch {
-      setError("Chưa xác minh được số liệu. Vui lòng thử lại.");
+      setError(correction || receipt
+        ? "Chưa xác minh được bản điều chỉnh. Kiểm tra kết quả trước khi tạo yêu cầu mới."
+        : "Chưa xác minh được số liệu. Vui lòng thử lại.");
     } finally {
+      inFlight.current=false;
       setBusy(false);
     }
   }
@@ -1011,13 +1029,15 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
         <button
           type="button"
           disabled={busy}
-          onClick={() => load(sourceRevision)}
+          onClick={() => load(pending ? undefined : sourceRevision)}
           className="min-h-11 rounded-xl bg-emerald-300 px-4 font-semibold text-emerald-950"
         >
-          {busy ? "Đang tải…" : sourceRevision ? "Xem báo cáo CSKH · Bản "+sourceRevision : "Xem báo cáo CSKH"}
+          {busy ? "Đang tải…" : pending ? "Về bản mới nhất" : sourceRevision ? "Xem báo cáo CSKH · Bản "+sourceRevision : "Xem báo cáo CSKH"}
         </button>
       )}
       {error && <p role="alert" className="text-amber-200">{error}</p>}
+      {pending && !busy && <button type="button" className="min-h-11 underline"
+        onClick={()=>load(undefined,undefined,pending)}>Kiểm tra kết quả điều chỉnh</button>}
       {report && (
         <>
           <p className="text-sm">{report.timezone} · Bản {report.revision}{historical && " · Lịch sử"}</p>
