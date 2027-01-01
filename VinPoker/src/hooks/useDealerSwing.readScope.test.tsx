@@ -349,3 +349,31 @@ it("fences a delayed assignment feed across clubs and avoids overlapping fallbac
     expect(state.read).toHaveBeenCalledTimes(3);
   } finally { vi.useRealTimers(); }
 });
+
+it("refreshes the roster when only one of its three feeds disconnects and stops after all rejoin", async () => {
+  vi.useFakeTimers();
+  try {
+    state.user = { id: "actor-a" };
+    state.read.mockReset().mockReturnValue({ data: [], error: null });
+    const view = renderHook(() => useCheckedInDealers(["club-a"]));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const feeds = state.subscription.mock.calls.slice(-3).map(([notify]) => notify);
+    expect(feeds).toHaveLength(3);
+    act(() => feeds.forEach(notify => notify("SUBSCRIBED")));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    act(() => {
+      feeds[0]("CHANNEL_ERROR");
+      feeds[1]("SUBSCRIBED");
+    });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    state.read.mockReturnValue(rows("new-attendance"));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(view.result.current.data[0]?.id).toBe("new-attendance");
+    act(() => feeds[0]("SUBSCRIBED"));
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    const calls = state.read.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    expect(state.read).toHaveBeenCalledTimes(calls);
+    view.unmount();
+  } finally { vi.useRealTimers(); }
+});
