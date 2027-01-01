@@ -155,6 +155,7 @@ describe('booking retry identity',()=>{
         await vi.advanceTimersByTimeAsync(20001);
       });
       expect(screen.getByText('bookingRetry.failed')).toBeTruthy();
+      expect(screen.queryByText('bookingRetry.wait')).toBeNull();
       expect(field).toHaveValue('Private request');
       expect(JSON.stringify(sessionStorage)).not.toContain('Private request');
       h.receipt.mockReturnValue({data:{...inserts()[0],created_at:new Date().toISOString()}});
