@@ -5339,3 +5339,10 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Vitest ban đầu thiếu số đếm trong 5 ca, sau đó thiếu mô tả riêng cho 3 ca tặng. OwnerSupportDay.test.tsx cuối cùng đạt 566/566, gồm dữ liệu trống, báo cáo cũ, hoàn toàn bộ, hoàn một phần và chứng từ sai. TypeScript tsconfig.assistant-owner.json đạt.
 - Vite build riêng OwnerSupportDay và CSS trong bộ nhớ. Chromium cục bộ với dữ liệu giả ở 390/820/1440 px mở danh sách, kiểm tra 1 đơn tặng và 1 đơn hủy kỳ trước, hai mã dòng và không tràn ngang. Chưa kiểm trên thiết bị thực hoặc qua Telegram thật.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-2a228c817.sha256. Không tạo DB TEST hoặc dist mới. Chưa UAT T001–T500 hoặc phát hành production.
+
+## VP-AI-03 · c631c4a5030c99047c0ef1594fb48f0fc090865e · 02/01/2027 · Từ nút phản hồi đến bản tin Owner
+
+- --service-http dùng PostgreSQL 17 và PostgREST 14 cục bộ, Telegram giả lập, sáu ngôn ngữ, dữ liệu TEST. e5e189d77 xác nhận 30 phản hồi tại DB nhưng thiếu số lượt chấm trong bản tin. Chuỗi TEST cũ thiếu 125 và 127. Giữ lần chưa đạt vp-ai-00-uWaMTL. Bổ sung chuỗi phụ thuộc cho riêng bộ thử dịch vụ, gồm bảng fnb_orders TEST trống. Không đổi migration hay bot triển khai.
+- Đọc callback từ nút đã gửi, phát lại đúng thao tác rồi chọn giá trị khác. Đối chiếu từng xác nhận ngôn ngữ và từng mã ở server. 12 đã giải quyết, 6 chưa giải quyết, 12 lượt chấm (6 điểm 5, 6 điểm 2). Bản tin 3,5/5, nút CSAT đúng revision, phát lại không gửi thêm. Kiểm tra từ chối phản hồi trên phiếu chuyển nhân viên vẫn dùng SQL.
+- 72 tài khoản, 84 yêu cầu, 126 biên nhận, 12 xác nhận hợp lệ, 54 mở phía AI, 18 chuyển nhân viên. 69 yêu cầu mới còn mở và 16 phiếu tồn gồm 1 cũ. Chỉ mục acceptance-evidence.mjs nối 72 mã với 84 yêu cầu, trong đó 18 mã có dòng phản hồi. T026 và các bản dịch giữ cả câu hỏi hai nguồn và lần bổ sung ba nguồn. Đối chiếu với older05-matrix.csv, các cột cũ của 500 dòng không đổi.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-c631c4a50.sha256 gồm log hai lần, tap03-matrix.csv, chỉ mục và kiểm chứng nén NTFS DB đã đạt. 500 mã chưa UAT. Chưa phát hành hay kích hoạt production.

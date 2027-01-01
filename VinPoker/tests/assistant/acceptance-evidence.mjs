@@ -444,11 +444,46 @@ assert.equal(validators.size, 0);
 assert.equal(records.size, 500);
 const ownerAndCrm=traceOwnerAndCrm(files,days);
 const journeys=traceJourneys(files,matrix.data,days);
+// Additional service probes never replace the original two-source or withdrawal cases.
+const serviceDay=log("tap03-service-",[
+  "PASS 72 service outcomes, 6 joined and 6 partial checks, 126 receipts, 18 waiting cases, 6 locales",
+  "PASS 30 webhook votes, 12 resolved, 6 unresolved, 12 ratings, CSAT 3.5 by event",
+  "PASS service sources 72 peers, 84 requests, 12 verified, 0 unknown, 54 open, 18 staff including 3 closed, 3 assigned, 12 waiting plus 1 carried",
+  "PASS Owner V1, 69 known open requests, 16 outstanding tickets, 5 revision links and delivery replay",
+]);
+const serviceLines=files.get(serviceDay).split(/\r?\n/);
+const serviceEvidence=new Map();
+const tapLine=expected=>{
+  const i=serviceLines.indexOf(expected);
+  assert(i>=0 && serviceLines.lastIndexOf(expected)===i,expected);
+  return "L"+(i+1);
+};
+for(let lang=0;lang<6;lang++) for(let slot=19;slot<=30;slot++){
+  const n=lang*30+slot,id="T"+String(n).padStart(3,"0");
+  const locale=matrix.data[n-1]["Điều kiện TEST"].split(" ")[0];
+  const prefix="PASS "+id+" "+locale+" ";
+  const base=30000+n*10;
+  const lines=[tapLine(prefix+"webhook and replay")];
+  const keys=["716:"+base];
+  if(slot===26 || slot===30){
+    lines.push(tapLine(prefix+(slot===26?"room, menu and policy with replay":
+      "withdrawn room, retained menu and policy, consent and replay")));
+    keys.push("716:"+(base+4));
+  }
+  const votes=({25:"yes,5",26:"yes",27:"no,2"})[slot];
+  const feedback=votes?tapLine(prefix+"feedback "+(slot===26?base+4:base)+" "+votes+
+    " replay and changed choice retained first"):"";
+  serviceEvidence.set(id,{lines:lines.join(", "),keys:keys.join(", "),feedback});
+}
+assert.equal(serviceEvidence.size,72);
+assert.equal(serviceLines.filter(line=>/^PASS T\d{3} /.test(line)).length,102);
+
 const result = matrix.data.map((row, i) => {
   const id = "T" + String(i + 1).padStart(3, "0");
   assert.equal(row["Mã"], id);
   const {path, pointer, layer, shared} = records.get(id);
   const detail=ownerAndCrm.get(id);
+  const probe=serviceEvidence.get(id);
   const extra=journeys.get(id)??[];
   const claim=extra.some(r=>r.revision==="eafa2e89a")?managementFile:"";
   const ref = row["Tham chiếu bằng chứng"];
@@ -460,6 +495,10 @@ const result = matrix.data.map((row, i) => {
     "Log Owner và CRM":detail?.path??"", "Dòng Owner và CRM":detail?.line??"",
     "SHA256 log Owner và CRM":pins[detail?.path]??"",
     "Ảnh của nhóm kiểm thử":detail?.photo??"", "SHA256 ảnh nhóm":pins[detail?.photo]??"",
+    "Revision CSKH đến Owner":probe?"c631c4a5030c99047c0ef1594fb48f0fc090865e":"",
+    "Log CSKH đến Owner":probe?serviceDay:"","SHA256 CSKH đến Owner":probe?pins[serviceDay]:"",
+    "Tin yêu cầu TEST":probe?.keys??"","Dòng yêu cầu TEST":probe?.lines??"",
+    "Dòng phản hồi qua nút":probe?.feedback??"",
     "Webhook hội thoại":turns.get(id)?.path??"", "Dòng webhook":turns.get(id)?.line??"",
     "SHA256 webhook":turns.has(id)?pins[turns.get(id).path]:"",
     "Trang lịch sử TEST":pages.get(id)?.page??"",
