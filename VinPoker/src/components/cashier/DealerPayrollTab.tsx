@@ -222,9 +222,9 @@ function getExportValue(key: ColumnKey): (r: DealerPayrollRow) => string | numbe
     case "full_name":       return (r) => r.full_name;
     case "employment_type": return (r) => r.employment_type === "full_time" ? "FT" : "PT";
     case "total_shifts":    return (r) => r.total_shifts;
-    case "total_hours":     return (r) => r.total_hours ? Number(r.total_hours.toFixed(1)) : 0;
-    case "regular_hours":   return (r) => r.regular_hours ? Number(r.regular_hours.toFixed(1)) : 0;
-    case "ot_hours":        return (r) => r.ot_hours ? Number(r.ot_hours.toFixed(1)) : 0;
+    case "total_hours":     return (r) => r.total_hours ?? 0;
+    case "regular_hours":   return (r) => r.regular_hours ?? 0;
+    case "ot_hours":        return (r) => r.ot_hours ?? 0;
     case "base_pay":        return (r) => r.base_salary_vnd;
     case "regular_pay":     return (r) => r.regular_pay_vnd;
     case "ot_pay":          return (r) => r.ot_pay_vnd;
