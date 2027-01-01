@@ -5463,3 +5463,9 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Theo SQL 20270129000095, 20270130000060 và 20270130000084, một mẫu thuộc một nhóm và thời gian đo là giây nguyên. Với hai mẫu, chỉ nhóm chung có thể có trung vị lẻ nửa giây. Phiếu tiếp nối chỉ trừ thời gian xử lý và sửa lại. Nếu tổng mâu thuẫn, bot báo cần đối soát và ẩn nút chỉ số thời gian.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-fe5b4913e.sha256. Lần đầu thiếu quyền môi trường của thư viện. Deno cached-only frozen với quyền môi trường, Telegram giả. Hai ca đỏ trước sửa, 105/105 đạt sau sửa. Sau đó thêm và chạy riêng 1 ca sinh 448 tổ hợp hợp lệ cho 1–6 phiếu, đạt. Gói median07-regression.json.gz đã giải nén đối chiếu từng byte.
 - Chưa kiểm UAT, không thay DB, lịch gửi, cờ hoặc production. Không suy diễn tính đúng của từng mẫu gốc từ tổng hợp.
+
+## VP-AI-07 · e11195237080a746f6a5d45377823bd0f320ecae · 02/01/2027 · Mở lại trong 7 ngày
+
+- Nút Telegram mở đúng nhóm reopen-7 của phiếu nhân viên đã đủ 168 giờ quan sát. Tách phiếu gốc, tiếp nối và thiếu theo dõi. Vẫn mở được khi tử số bằng 0 hoặc chỉ có phiếu thiếu theo dõi. Không tạo nút khi không có nguồn hoặc số liệu mâu thuẫn.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-e11195237.sha256. Deno cached-only và Vitest tái hiện thiếu nút, mất đường dẫn và chưa tự mở. Sau sửa 106/106 Deno, bổ sung kiểm tra cửa sổ rỗng và chạy riêng ca 7 ngày đạt. Vitest 69 ca liên quan, TypeScript Owner và Vite player đạt. Build gzip 4.780.420 byte đã giải nén kiểm 403 SHA-256.
+- VINPOKER_TEST_SHORTCUTS=reopen-7 trong owner-route.local.cjs. Chromium 390/820/1440 đăng nhập mô phỏng, chỉ đọc assistant_support_version đúng CLB, ngày, bản 2. Kiểm 1/2, một phiếu thiếu theo dõi, focus, dòng cuối và tràn ngang. Ảnh vp-owner-route-CkJa7z. Bot và web thử riêng, RPC giả, không tạo DB. Chưa UAT, chưa gửi thật, không đổi migration, cờ hay production.
