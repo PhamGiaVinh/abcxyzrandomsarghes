@@ -513,6 +513,8 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     if(!JSON.stringify(crowded.buttons[0]).includes("&supportRevision=1&supportGroup=campaign#support-day"))
       throw Error("compact campaign link");
     const compact = crowded.sends[0];
+    if (!compact.includes("Ghế lúc báo cáo · Lượt tạo trong ngày thu đủ trước 06:00, chưa trừ hoàn tiền " + 5*n))
+      throw Error("compact seat cohort");
     if (compact.indexOf("Còn mở phía AI:")<0 || compact.indexOf("Còn mở phía AI:")>compact.indexOf("Hạn phản hồi lúc 06:00"))
       throw Error("missing core intake in compact report");
     if (compact.length > 4096 || !compact.endsWith("&supportRevision=1#support-day") ||
@@ -538,8 +540,15 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
       "Chưa giao và chưa hủy lúc 06:00: " + n + " · Trong đó đã thu " + n,
       "Còn chờ " + n,
       "Một phần " + n + " · Cần kiểm tra " + n,
+      bookingSupportLine(large.bookingSupport, large.bookingReview),
+      "Thiếu thời điểm xử lý · " + n + " hành trình toàn CLB chưa phân bổ theo ngày",
     ]) if (compact.split(marker).length !== 2) throw Error("lost or repeated " + marker);
   }
+  const incomplete = fixture("ok", { ...large, bookingSupport: undefined });
+  incomplete.enable();
+  await incomplete.runtime.dispatch();
+  if (incomplete.sends[0]?.split("Hỗ trợ hành trình · Chưa có dữ liệu").length !== 2 ||
+      incomplete.sends[0].includes("Chưa có phiếu 0")) throw Error("missing ticket data reported as zero");
   // A pending opening cannot turn into a verified no-model percentage.
   for (const [turns, expected] of [[0, "Chờ đối soát"], [1, null]] as const) {
     const daily = fixture("ok", {

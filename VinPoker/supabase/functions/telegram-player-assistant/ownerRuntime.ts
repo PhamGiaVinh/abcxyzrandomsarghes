@@ -288,6 +288,11 @@ export function createOwnerRuntime(
         rating.text,
         campaign.lines.join("\n"),
       ];
+      const bookingAlerts = job.bookingReview > 0
+        ? [bookingSupportLine(job.bookingSupport, job.bookingReview)] : [];
+      const undatedAlerts = hasBundles && bundles.undated > 0
+        ? ["Thiếu thời điểm xử lý · " + count(bundles.undated) +
+          " hành trình toàn CLB chưa phân bổ theo ngày"] : [];
       const summary = [
         ...heading, ...contactDetails, ...core, ...registrationDetails, contribution.text, serviceCounts,
         "",
@@ -315,16 +320,9 @@ export function createOwnerRuntime(
         "Dịch vụ",
         ...(hasRoomEvidence ? roomDetails : []),
         ...serviceWork,
-        ...(job.bookingReview > 0
-          ? [bookingSupportLine(job.bookingSupport, job.bookingReview)]
-          : []),
+        ...bookingAlerts,
         bundleWork,
-        ...(hasBundles && bundles.undated > 0
-          ? [
-            "Thiếu thời điểm xử lý · " + count(bundles.undated) +
-            " hành trình toàn CLB chưa phân bổ theo ngày",
-          ]
-          : []),
+        ...undatedAlerts,
         ...outcomes,
       ];
       // Each entry is self-contained so compact messages never separate
@@ -356,9 +354,9 @@ export function createOwnerRuntime(
       // Preserve financial amounts and operational alerts before per-source order counts.
       const brief = [...heading, ...core, sla, contribution.compact];
       const priority = [
-        ...complaints, uncertain, seating.join("\n"), flight,
-        ...serviceWork, bundleWork, reminders, backlog, unitCosts?.compact ?? "", registrationDetails.join("\n"),
-        serviceCounts, ...contactDetails, ...outcomes,
+        ...complaints, uncertain, seats.compact || seats.text, flight,
+        ...serviceWork, ...bookingAlerts, bundleWork, reminders, ...undatedAlerts, backlog, unitCosts?.compact ?? "", registrationDetails.join("\n"),
+        serviceCounts, ...contactDetails, ...outcomes, seats.subset,
       ];
       const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup), brief, priority, unitCosts);
       const actions = [];
@@ -1013,7 +1011,7 @@ function seatSummary(
   orders: number,
   botSeats?: Record<string, number>,
 ) {
-  const missing = { text: "Ghế của nhóm thu đủ · Chưa có dữ liệu", count: 0, review: 0, botPaid: null, groups: [] as { text: string; group: string }[][] };
+  const missing = { compact: "", subset: "", text: "Ghế của nhóm thu đủ · Chưa có dữ liệu", count: 0, review: 0, botPaid: null, groups: [] as { text: string; group: string }[][] };
   if (!row) return missing;
   const { seated, waiting, review, closed, refunded, botPaid } = row;
   if (
@@ -1049,12 +1047,13 @@ function seatSummary(
     [...source("seated","Có ghế",seated), ...source("history","Từng xếp ghế",history)],
     [...source("refunded","Đã hoàn",refunded), ...source("closed","Đã đóng/hủy",closed)],
   ].filter(row => row.length);
-  return { count: waiting, review, groups, botPaid, text: "Trong đó qua bot: " + botPaid +
-    "\nKhi lập báo cáo, trong " + paid + " lượt thu đủ · Có ghế " + seated +
-    " · Chờ ghế " +
-    waiting +
-    " · Cần kiểm tra " + review + " · Đã hoàn " + refunded + " · Đã đóng/hủy " +
-    closed + (paid > 0
+  const statuses = " · Có ghế " + seated + " · Chờ ghế " + waiting +
+    " · Cần kiểm tra " + review + " · Đã hoàn " + refunded + " · Đã đóng/hủy " + closed;
+  return { count: waiting, review, groups, botPaid, subset: subset.trim(),
+    compact: "Ghế lúc báo cáo · Lượt tạo trong ngày thu đủ trước 06:00, chưa trừ hoàn tiền " +
+      paid + statuses,
+    text: "Trong đó qua bot: " + botPaid +
+    "\nKhi lập báo cáo, trong " + paid + " lượt thu đủ" + statuses + (paid > 0
       ? "\nTrong nhóm thu đủ · Có ghế " + percentage(seated, paid) +
         " · Chờ ghế " + percentage(waiting, paid)
       : "") + (paid > 0 && Number.isSafeInteger(row.historyVerified) &&
