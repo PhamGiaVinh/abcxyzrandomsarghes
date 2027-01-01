@@ -58,7 +58,7 @@ function FnbCounterInner() {
     );
   }
   if (!isOperator) {
-    return <div className="container mx-auto max-w-5xl px-4 py-6"><Card><CardContent className="py-6 text-sm text-muted-foreground">Khu vực quầy F&amp;B chỉ dành cho nhân viên F&amp;B.</CardContent></Card></div>;
+    return <div className="container mx-auto max-w-5xl px-4 py-6"><Card><CardContent className="py-6 text-sm text-muted-foreground">{t("fnbDesk.counterOnly")}</CardContent></Card></div>;
   }
   if (clubs.length === 0) {
     return <div className="container mx-auto max-w-5xl px-4 py-6"><Card><CardContent className="py-6 text-sm text-muted-foreground">{t("fnbVenue.empty")}</CardContent></Card></div>;
@@ -99,11 +99,11 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
   const journal=useFnbCreateIntent(actorId,activeClub,async(intent,order,resumed)=>{
     clearOwnDraft(intent.requestId);
     await invalidate();if(!current.current)return;
-    if(intent.operation==='comp')toast.success(resumed?'Đã đối chiếu đơn COMP. Hãy xem trạng thái hiện tại; không ghi COMP lần nữa.':'Đã ghi COMP — kho đã trừ.');
-    else if(resumed)toast.success('Đã đối chiếu đơn. Mở Chờ thanh toán để tải trạng thái và số tiền hiện tại trước khi thu.');
+    if(intent.operation==='comp')toast.success(resumed?t("fnbDesk.compFound"):t("fnbDesk.compSaved"));
+    else if(resumed)toast.success(t("fnbDesk.found"));
   },intent=>{
     clearOwnDraft(intent.requestId);
-    toast.success('Đã hủy yêu cầu chưa ghi. Yêu cầu đến muộn không thể tạo đơn.');
+    toast.success(t("fnbDesk.stopped"));
   });
   const creating=journal.busy,comping=journal.busy;
   const payload=(o:NewOrder,operation:'order'|'comp'):FnbCreatePayload=>({source:'counter',table:o.table_label,customer:o.customer_name,note:o.note,
@@ -115,7 +115,7 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
     submittedRequest.current=o.client_request_id;
     const result=await journal.submit('order',o.client_request_id,payload(o,'order'));
     if(!result||!current.current||result.resumed||result.order.status!=='pending')return;
-    if(result.order.subtotal_vnd!==o.subtotal_vnd){toast.error('Giá tại máy chủ đã thay đổi. Mở Chờ thanh toán để tải lại đơn trước khi thu.');return;}
+    if(result.order.subtotal_vnd!==o.subtotal_vnd){toast.error(t("fnbDesk.price"));return;}
     setPayOrder({
       id: result.order.id,
       table_label: o.table_label,
@@ -138,7 +138,7 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
         toast.error(mapFnbError(outcome.kind === "rejected" ? outcome.code : "FNB_MUTATION_UNKNOWN"));
         return;
       }
-      toast.success(outcome.idempotent ? "Đơn này đã thu tiền trước đó." : "Đã thu tiền — đơn xuống bếp.");
+      toast.success(outcome.idempotent ? t("fnbDesk.alreadyPaid") : t("fnbDesk.paid"));
       setPayOpen(false); setPayOrder(null);
     } catch {
       if (current.current) toast.error(mapFnbError("FNB_MUTATION_UNKNOWN"));
@@ -175,7 +175,7 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
         toast.error(mapFnbError(outcome.kind === "rejected" ? outcome.code : "FNB_MUTATION_UNKNOWN"));
         return;
       }
-      toast.success(outcome.idempotent ? "Đơn đã được huỷ trước đó." : "Đã huỷ đơn.");
+      toast.success(outcome.idempotent ? t("fnbDesk.alreadyVoided") : t("fnbDesk.voided"));
     } catch {
       if (current.current) toast.error(mapFnbError("FNB_MUTATION_UNKNOWN"));
     } finally {
@@ -200,14 +200,14 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
         </div>
       )}
       {(journal.pending||journal.message)&&<Card role="alert" className="p-4 space-y-2 text-sm">
-        <p>{journal.message??'Yêu cầu tạo đơn chưa được xác minh. Không tạo mã mới.'}</p>
-        {journal.pending&&<><p>Mã {journal.pending.operation==='comp'?'COMP':'đơn'}: {journal.pending.requestId}</p>
+        <p>{journal.message??t("fnbDesk.unknown")}</p>
+        {journal.pending&&<><p>{t(journal.pending.operation === "comp" ? "fnbDesk.compId" : "fnbDesk.orderId")}: {journal.pending.requestId}</p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" disabled={journal.busy||journal.blocked} onClick={()=>void journal.recover()}>Đối chiếu đơn</Button>
-            <Button variant="outline" disabled={journal.busy||journal.blocked||journal.readOnlyRecovery} onClick={()=>void journal.retry()}>Gửi lại cùng mã đơn</Button>
-            <Button variant="outline" disabled={journal.busy||journal.blocked||journal.readOnlyRecovery} onClick={()=>void journal.cancel()}>Hủy yêu cầu chưa ghi</Button>
+            <Button variant="outline" disabled={journal.busy||journal.blocked} onClick={()=>void journal.recover()}>{t("fnbDesk.check")}</Button>
+            <Button variant="outline" disabled={journal.busy||journal.blocked||journal.readOnlyRecovery} onClick={()=>void journal.retry()}>{t("fnbDesk.retry")}</Button>
+            <Button variant="outline" disabled={journal.busy||journal.blocked||journal.readOnlyRecovery} onClick={()=>void journal.cancel()}>{t("fnbDesk.stop")}</Button>
           </div></>}
-        {journal.pending&&<p className="text-xs text-muted-foreground">Hủy chỉ ngăn yêu cầu chưa ghi. Nếu đơn đã được ghi, hệ thống sẽ đối chiếu đơn đó, không hoàn tác hoặc tự thu tiền.</p>}
+        {journal.pending&&<p className="text-xs text-muted-foreground">{t("fnbDesk.stopHint")}</p>}
       </Card>}
 
       <Tabs defaultValue="new" className="w-full">
@@ -263,10 +263,10 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
         <Dialog open={compOpen} onOpenChange={setCompOpen}>
           <DialogContent className="bg-card border-border text-foreground max-w-sm">
             <DialogHeader>
-              <DialogTitle>Comp / Miễn phí</DialogTitle>
+              <DialogTitle>{t("fnbDesk.comp")}</DialogTitle>
             </DialogHeader>
             <DialogDescription className="text-sm text-muted-foreground">
-              Xác nhận miễn phí đơn này — tiền không thu, nhưng nguyên liệu vẫn trừ kho và COGS được ghi nhận.
+              {t("fnbDesk.compHint")}
             </DialogDescription>
             {compOrder && (
               <div className="text-xs text-muted-foreground bg-muted/30 rounded p-2 leading-relaxed">
@@ -274,16 +274,16 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
               </div>
             )}
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">Lý do (tuỳ chọn)</Label>
+              <Label className="text-xs text-muted-foreground">{t("fnbDesk.reason")}</Label>
               <Input value={compReason} onChange={(e) => setCompReason(e.target.value)}
-                placeholder="vd: Khách VIP, Sự kiện…"
+                placeholder={t("fnbDesk.example")}
                 className="bg-card border-border text-foreground" />
             </div>
             <DialogFooter className="gap-2">
-              <Button variant="outline" className="border-border" onClick={() => setCompOpen(false)}>Huỷ bỏ</Button>
+              <Button variant="outline" className="border-border" onClick={() => setCompOpen(false)}>{t("fnbDesk.back")}</Button>
               <Button disabled={comping} onClick={doComp}>
                 {comping && <Loader2 className="w-4 h-4 animate-spin mr-1" />}
-                Xác nhận COMP
+                {t("fnbDesk.confirm")}
               </Button>
             </DialogFooter>
           </DialogContent>
