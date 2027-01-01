@@ -548,7 +548,13 @@ export async function httpFixture(
           WHERE r.batch='${batch}' ORDER BY l.chat`).trim().split(/\r?\n/);
         if(states.join()!=="81|suppressed|f|t|0|t,82|accepted|t|t|701|t,83|unknown|t|t|0|t,84|failed|t|t|0|t,85|sending|t|f|0|t") throw Error("private campaign receipt mismatch");
       }
+      const history=sql(`SELECT string_agg(c.revision::text || ':' || c.enabled::text,',' ORDER BY c.revision)
+        FROM public.assistant_private_recipients r JOIN public.assistant_marketing_choices c ON c.binding=r.binding
+        WHERE r.batch='${batch}' AND r.binding='93000000-0000-4000-8000-000000000001'
+          AND r.revision=1 AND r.state='suppressed' AND r.authorized_at IS NULL`).trim();
+      if(history!=="1:true,2:false,3:true") throw Error("consent history or original audience changed");
       sql(String.raw`\i tests/assistant/private-day.pg17.sql`);
+      console.log("PASS withdrawal after claim, stale opt-in rejected, consent revision 3 cannot revive revision 1 after restart");
       console.log("PASS suppressed peer excluded, one accepted account and one direct response in Owner day");
       console.log("PASS opt-out, accepted, provider timeout, refusal, lost authorization response and no resend after restart");
       return;

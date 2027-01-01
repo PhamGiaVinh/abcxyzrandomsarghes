@@ -82,7 +82,7 @@ try {
       if (!res.ok || job.chat !== 81 || !job.attempt) {
         throw Error("first claim");
       }
-      const choice = await original(
+      const change = (expected: number, enabled: boolean) => original(
         origin + "/rpc/assistant_marketing_choice",
         {
           method: "POST",
@@ -93,14 +93,26 @@ try {
           body: JSON.stringify({
             p_club: clubId,
             p_binding: "93000000-0000-4000-8000-000000000001",
-            p_expected: 1,
-            p_enabled: false,
+            p_expected: expected,
+            p_enabled: enabled,
           }),
         },
       );
+      const choice = await change(1, false);
       const state = await choice.json();
       if (!choice.ok || state.enabled !== false || state.revision !== 2) {
         throw Error("withdrawal");
+      }
+      // The old audience was approved at revision 1. A fresh opt-in only
+      // applies to future campaigns, even before this job is authorized.
+      const stale = await change(1, true);
+      if (stale.status !== 409 || (await stale.json()).code !== "PT409") {
+        throw Error("stale marketing choice");
+      }
+      const renewed = await change(2, true);
+      const current = await renewed.json();
+      if (!renewed.ok || current.enabled !== true || current.revision !== 3) {
+        throw Error("new consent");
       }
       withdrawn = true;
     }

@@ -1,5 +1,6 @@
 \i supabase/pending-migrations/20270129000011_assistant_identity.sql
 \i supabase/pending-migrations/20270129000084_assistant_marketing_choices.sql
+\i supabase/pending-migrations/20270130000089_assistant_marketing_conflict.sql
 \i supabase/pending-migrations/20270129000111_assistant_private_recipients.sql
 \i supabase/pending-migrations/20270129000086_assistant_private_schedule.sql
 \i supabase/pending-migrations/20270129000126_assistant_private_authorize.sql
@@ -50,6 +51,12 @@ BEGIN
  PERFORM public.assistant_marketing_choice(a,y,0,true);
  PERFORM set_config('request.jwt.claim.sub',u::text,true);
  PERFORM public.assistant_marketing_choice(a,x,0,true);
+ -- Reject retryable conflicts before starting PostgREST.
+ BEGIN
+   PERFORM public.assistant_marketing_choice(a,x,0,false);
+   RAISE EXCEPTION 'accepted stale marketing choice';
+ EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL;
+ END;
  preview:=public.assistant_private_preview(a,rev,411);
  PERFORM set_config('request.jwt.claim.sub',v::text,true);
  IF public.assistant_private_approve_reaction(a,(preview->>'batch')::uuid)
