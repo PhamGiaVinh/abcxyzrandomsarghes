@@ -12,7 +12,7 @@ const h=vi.hoisted(()=>({
   registrations:[] as Record<string,unknown>[],tourReply:null as null|Promise<unknown>,
   closeReply:null as null|{data:unknown;error:unknown},
   archivedAt:null as string|null,compress:vi.fn(),upload:vi.fn(),
-  mutationFilters:vi.fn(),messageReply:null as null|{data:unknown;error:unknown},
+  mutationFilters:vi.fn(),messageReply:null as null|{data:unknown;error:unknown}|Promise<{data:unknown;error:null}>,
   receipt:vi.fn(),history:vi.fn(), personal:false, receptionist:true,chatMissing:false,rpc:vi.fn(),
 }));
 vi.mock('@/hooks/useBookingSeen',async importOriginal=>({
@@ -140,6 +140,32 @@ describe('booking retry identity',()=>{
     expect(JSON.stringify(sessionStorage)).not.toContain('Private request');
     return input;
   }
+  it.each(['send','receipt'] as const)('releases a stalled booking %s without losing its identity or resending',async stage=>{
+    const stalled=new Promise<{data:unknown;error:null}>(()=>{});
+    h.messageReply=stage==='send'?stalled:null;
+    if(stage==='receipt')h.receipt.mockReturnValueOnce(stalled);
+    render(<BookingChat/>);
+    const field=await screen.findByPlaceholderText('bookingChat.typeMsg');
+    fireEvent.change(field,{target:{value:'Private request'}});
+    vi.useFakeTimers();
+    try {
+      fireEvent.keyDown(field,{key:'Enter'});
+      await act(async()=>{
+        await vi.waitFor(()=>expect(inserts()).toHaveLength(1));
+        await vi.advanceTimersByTimeAsync(20001);
+      });
+      expect(screen.getByText('bookingRetry.failed')).toBeTruthy();
+      expect(field).toHaveValue('Private request');
+      expect(JSON.stringify(sessionStorage)).not.toContain('Private request');
+      h.receipt.mockReturnValue({data:{...inserts()[0],created_at:new Date().toISOString()}});
+      fireEvent.click(screen.getByText('bookingRetry.check'));
+    } finally {
+      vi.useRealTimers();
+    }
+    await waitFor(()=>expect(field).toHaveValue(''));
+    expect(inserts()).toHaveLength(1);
+    expect(sessionStorage.length).toBe(0);
+  });
   it('checks the exact receipt after remount, rejecting a different actor',async()=>{
     const view=render(<BookingChat/>);await submit();view.unmount();
     const retry=render(<BookingChat/>);
