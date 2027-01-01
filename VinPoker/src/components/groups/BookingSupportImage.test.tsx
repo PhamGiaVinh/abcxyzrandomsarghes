@@ -13,7 +13,7 @@ const path=id(5)+"/booking/"+props.chat+"/"+id(6)+".png";
 const open=()=>fireEvent.click(screen.getByText("supportImage.open"));
 
 beforeEach(()=>{
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   h.lookup.mockResolvedValue({data:path});
   h.rpc.mockReturnValue({abortSignal:h.lookup});
   h.from.mockReturnValue({download:h.download});
@@ -66,7 +66,7 @@ it("removes a displayed image on revocation without retrying or changing the cla
   expect(h.revoke).toHaveBeenCalledOnce();
   expect(screen.queryByRole("img")).toBeNull();
   expect(screen.getByRole("alert")).toBeVisible();
-  expect(h.rpc).toHaveBeenCalledTimes(2);
+  expect(h.rpc).toHaveBeenCalledTimes(3);
   expect(h.download).toHaveBeenCalledOnce();
 });
 it("refuses a file with the wrong type and allows explicit retry",async()=>{
@@ -75,7 +75,7 @@ it("refuses a file with the wrong type and allows explicit retry",async()=>{
   open();await screen.findByRole("alert");
   fireEvent.click(screen.getByText("chatInbox.retry"));
   await screen.findByRole("img");
-  expect(h.lookup).toHaveBeenCalledTimes(2);
+  expect(h.lookup).toHaveBeenCalledTimes(3);
 });
 
 it("revokes the blob and notifies the queue on a denied image read receipt",async()=>{
@@ -101,4 +101,52 @@ it("revokes the blob and notifies the queue on a denied image read receipt",asyn
   expect(onDenied).toHaveBeenCalledOnce();
   expect(screen.queryByRole('img')).toBeNull();
   expect(h.revoke).toHaveBeenCalledOnce();
+});
+
+it.each(["revoked","replaced","offline"])("does not reveal a file when access changes during download: %s",async mode=>{
+  const onDenied=vi.fn();
+  let finish!:(v:unknown)=>void;
+  h.download.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));
+  render(<BookingSupportImage {...props} onDenied={onDenied}/>);
+  await act(async()=>{open()});
+  expect(h.download).toHaveBeenCalledOnce();
+  h.lookup.mockResolvedValueOnce(mode==="revoked"?{status:403,error:{code:"42501"}}:
+    mode==="replaced"?{data:path.replace(id(6),id(8))}:{status:0,error:{message:"offline"}});
+  await act(async()=>finish({data:new Blob(["late"],{type:"image/png"})}));
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(screen.getByRole("alert")).toBeVisible();
+  expect(h.rpc.mock.calls.map(([name])=>name)).toEqual(["booking_support_image_v1","booking_support_image_v1"]);
+  expect(h.download).toHaveBeenCalledOnce();
+  expect(onDenied).toHaveBeenCalledTimes(mode==="revoked"?1:0);
+  expect(h.revoke).not.toHaveBeenCalled();
+});
+
+it("ignores a late authorization after the user closes the preview",async()=>{
+  let finish!:(v:unknown)=>void;
+  const onDenied=vi.fn();
+  h.lookup.mockResolvedValueOnce({data:path}).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));
+  render(<BookingSupportImage {...props} onDenied={onDenied}/>);
+  await act(async()=>{open()});
+  expect(h.lookup).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("img")).toBeNull();
+  fireEvent(window,new Event("offline"));
+  await act(async()=>finish({status:403,error:{code:"42501"}}));
+  expect(onDenied).not.toHaveBeenCalled();
+  expect(screen.queryByRole("img")).toBeNull();
+});
+
+
+it("uses the current queue handler without downloading again on parent refresh",async()=>{
+  vi.useFakeTimers();
+  const first=vi.fn(),latest=vi.fn();
+  const view=render(<BookingSupportImage {...props} onDenied={first}/>);
+  await act(async()=>{open();await vi.advanceTimersByTimeAsync(5)});
+  expect(screen.getByRole("img")).toBeVisible();
+  view.rerender(<BookingSupportImage {...props} onDenied={latest}/>);
+  h.lookup.mockResolvedValueOnce({status:403,error:{code:"42501"}});
+  await act(()=>vi.advanceTimersByTimeAsync(10000));
+  expect(first).not.toHaveBeenCalled();
+  expect(latest).toHaveBeenCalledOnce();
+  expect(h.download).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("img")).toBeNull();
 });

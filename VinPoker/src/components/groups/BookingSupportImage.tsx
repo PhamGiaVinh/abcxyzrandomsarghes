@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ImageIcon, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -49,6 +49,8 @@ function AuthorizedImage({actor, club, chat, message, incoming, onDenied}: Scope
   const [image, setImage] = useState<{url:string; ids:string[]}>();
   const [failed, setFailed] = useState(false);
   const container = useRef<HTMLDivElement>(null);
+  const denied = useRef(onDenied);
+  useLayoutEffect(() => { denied.current = onDenied; }, [onDenied]);
   const [decoded, setDecoded] = useState(false);
   useBookingSeen(container,actor,club,decoded && incoming && image ? chat : undefined,image?.ids ?? [],()=>{
     setImage(undefined);setDecoded(false);setFailed(true);
@@ -77,17 +79,24 @@ function AuthorizedImage({actor, club, chat, message, incoming, onDenied}: Scope
       setFailed(true);
     };
     let initialPath: string | undefined;
+    const authorizedPath = async () => {
+      if (signal.aborted || !navigator.onLine || document.visibilityState !== "visible") return;
+      const {data, error, status} = await supabase.rpc("booking_support_image_v1" as never, {
+        p_actor:actor, p_club:club, p_chat:chat, p_message:message,
+      } as never).abortSignal(signal);
+      if (signal.aborted) return;
+      if (status === 403 || error?.code === "42501") {
+        fail();
+        denied.current?.();
+        return;
+      }
+      if (error || typeof data !== "string" || !navigator.onLine || document.visibilityState !== "visible") return;
+      return privateChatAttachmentPath(privateChatAttachmentReference(data), {kind:"booking", id:chat});
+    };
     const verify = async () => {
       deadline = window.setTimeout(fail, 10000);
       try {
-        if (!navigator.onLine || document.visibilityState !== "visible") return fail();
-        const {data, error, status} = await supabase.rpc("booking_support_image_v1" as never, {
-          p_actor:actor, p_club:club, p_chat:chat, p_message:message,
-        } as never).abortSignal(signal);
-        if (signal.aborted) return;
-        if (status===403 || error?.code==="42501") {fail();onDenied?.();return}
-        if (error || typeof data !== "string") return fail();
-        const path = privateChatAttachmentPath(privateChatAttachmentReference(data),{kind:"booking",id:chat});
+        const path = await authorizedPath();
         if (!path || (initialPath && initialPath !== path)) return fail();
         if (!url) {
           initialPath = path;
@@ -96,6 +105,8 @@ function AuthorizedImage({actor, club, chat, message, incoming, onDenied}: Scope
           if (signal.aborted) return;
           if (file.error || !file.data || !file.data.size || file.data.size > 10485760 ||
               !["image/jpeg","image/png"].includes(file.data.type)) return fail();
+          // A claim or access grant can change while Storage streams the image.
+          if (await authorizedPath() !== path || signal.aborted) return fail();
           url = URL.createObjectURL(file.data);
           setImage({url, ids:[message]});
         }
