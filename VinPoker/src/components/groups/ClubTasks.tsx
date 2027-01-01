@@ -208,7 +208,9 @@ function ScopedTasks({renderChat,club,booking,bookingCode,origin,composerRef,boo
   // Chat stays mounted while the board loads. Only the current board can
   // supply assignment labels, never an old roster or a second lookup.
   const controls=error==="offline" ? <p role="status" className="py-2 text-sm text-muted-foreground">{label("offline")}</p>
-    : error ? <Button variant="outline" onClick={()=>void read()}>{label('retry')}</Button>
+    : error ? <Button className="h-auto min-h-11 max-w-full whitespace-normal" variant="outline" onClick={()=>void read()}>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{label('title')} · <span>{label('retry')}</span></span>
+      </Button>
     : !data||(booking||origin)&&!data.people.length ? null
     : <fieldset disabled={busy} className="min-w-0 space-y-3">
     {status&&<p role="status" className="text-sm">{label(status)}</p>}
