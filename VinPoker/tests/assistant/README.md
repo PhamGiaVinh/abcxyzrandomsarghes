@@ -5353,3 +5353,11 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Hai ca mới thất bại trước sửa. 26/26 OwnerSupportDayWork và 25 ca liên quan được chọn trong OwnerSupportDay đạt với RPC mô phỏng, gồm từ chối xác nhận, thử lại cùng dữ liệu khi mất phản hồi, phân biệt nhóm và chỉ đọc trên bản tin. TypeScript tsconfig.assistant-owner.json đạt.
 - Vite build riêng OwnerSupportDay và CSS trong bộ nhớ. Chromium cục bộ ở 390/820/1440 px với dữ liệu giả. Chọn nhóm xe tiếng Nhật phức tạp gồm hai phiếu, kiểm tra trường chứng từ trống, nhập dữ liệu TEST, đọc và hủy xác nhận. Không tràn ngang.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-f864ae32d.sha256. Không tạo DB TEST hay dist mới. Chưa UAT T001–T500, chưa kiểm trên thiết bị thực, chưa phát hành production.
+
+## VP-AI-07 · 39a2468af93f8853171e96ae8f802e1546e669b9 · 02/01/2027 · Khoản ngoài lương của giải trong ngày
+
+- CRITICAL chờ duyệt. Trình tự cần UI tương thích trước migration 20270130000107_assistant_outside_cost_groups.sql vì UI cũ kiểm tra nghiêm cấu trúc JSON. Cờ VITE_ASSISTANT_WAGE_REVIEW chỉ bật cho thử cục bộ. Rollback khôi phục RPC cũ trước khi lùi UI. Không đổi Edge hoặc cơ chế bỏ phiếu.
+- Server phân loại các phiếu đã trả mà chủ CLB xác nhận ngoài lương, giữ khoản điều chỉnh có dấu, khớp tổng với cùng bản sổ và phân bổ lương. Khi bị giữ tổng, không xuất nhóm. Web đối chiếu mã, loại, số tiền và quyết định trước hiển thị. Không gán F&B ngày vào giải, không coi thiếu thu khác bằng 0, chưa công bố biên cả giải.
+- --archived-owner-margin với PG17 và PostgREST14 cục bộ, Telegram mô phỏng. Lương 60.000 + khoản ngoài lương (60.000 − 1.000) + marketing 12.000 = 131.000 ₫. Kiểm tra quyết định trùng, đồng thời, nguồn đổi, tiền đã nằm trong lương, chi chưa trả, chi chung và giữ biên nhận sau rollback. --archived-off đạt trước và sau 264 migration TEST, 70 bảng AI khóa. Hai DB TEST đã dừng, nén NTFS và xác minh SHA-256.
+- 2 kiểm tra thứ tự và hash SQL, 28 ca tour base review sau khi sửa, TypeScript và Vite riêng OwnerSupportDay đạt. Chromium tại 390/820/1440 px với RPC giả lập độc lập, 30.000 + (30.000 − 1.000) + 12.000 = 71.000 ₫, truy đến mã chứng từ điều chỉnh.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-39a2468af.sha256. Chưa UAT T001–T500, chưa phát hành production. Cần quyết định nguồn thu khác có mã giải và rà soát chi liên ngày.
