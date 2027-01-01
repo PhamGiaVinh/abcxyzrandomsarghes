@@ -2799,13 +2799,13 @@ it.each(["off","ok","absent","event","mispriced","duplicate","foreign","review",
     }
   }finally{vi.unstubAllEnvs();}
 });
-it.each(["match","pending","foreign","denied","empty","split","refresh","unpaid","orphan","net","changed","delta","owner","stale","lost","mismatch","revoked","wrong-receipt","instant","subtotal","invalid-total","duplicate-cost","no-costs"])("tour base review · %s",async mode=>{
+it.each(["match","pending","foreign","denied","empty","split","refresh","unpaid","orphan","net","changed","delta","owner","stale","lost","mismatch","revoked","wrong-receipt","instant","subtotal","invalid-total","duplicate-cost","no-costs","wrong-category","missing-outside","double-outside","wrong-outside","legacy-cost"])("tour base review · %s",async mode=>{
   render(panel());
   const tour=crypto.randomUUID();
   rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
   load();
   fireEvent.click(await screen.findByText(/1 lượt qua bot/));
-  const decide=["owner","stale","lost","mismatch","revoked","wrong-receipt","instant","subtotal","invalid-total","duplicate-cost","no-costs"].includes(mode);
+  const decide=["owner","stale","lost","mismatch","revoked","wrong-receipt","instant","subtotal","invalid-total","duplicate-cost","no-costs","wrong-category","missing-outside","double-outside","wrong-outside","legacy-cost"].includes(mode);
   if(decide)vi.stubEnv("VITE_ASSISTANT_WAGE_REVIEW","true");
   const item={assignment:crypto.randomUUID(),session:crypto.randomUUID(),tour,us:1800000000,amount:30000};
   const other={...item,tour:id,assignment:crypto.randomUUID(),session:crypto.randomUUID()};
@@ -2863,13 +2863,17 @@ it.each(["match","pending","foreign","denied","empty","split","refresh","unpaid"
       const before=rpc.mock.calls.length;
       fireEvent.click(panel.getByText("Ngoài lương"));
       fireEvent.click(panel.getByText("Quay lại"));
-      const included=mode!=="subtotal";
+      const included=!["subtotal","wrong-category","missing-outside","double-outside","wrong-outside","legacy-cost"].includes(mode);
+      const bucket={category:mode==="wrong-category"?"marketing":row.category,
+        amount:mode==="wrong-outside"?"30001":"30000",receipts:[row.id]};
+      const outsideGroups=mode==="legacy-cost"?undefined:included||mode==="missing-outside"?[]:
+        mode==="double-outside"?[bucket,bucket]:[bucket];
       fireEvent.click(panel.getByText(included?"Đã nằm trong lương":"Ngoài lương"));
       expect(rpc.mock.calls.length).toBe(before);
       const decision={expense:mode==="wrong-receipt"?id:row.id,at:data.generatedAt,version:1,inSalary:included};
       if(mode==="lost")rpc.mockRejectedValueOnce(new Error("lost"));
       else rpc.mockResolvedValueOnce(mode==="stale"?{status:409}:mode==="revoked"?{status:403}:
-        {data:{...snapshot,decisions:[decision],costs:{...costs,pending:0,holds:[],
+        {data:{...snapshot,decisions:[decision],outsideGroups,costs:{...costs,pending:0,holds:[],
           inside:included?"30000":null,outside:!included||mode==="duplicate-cost"?"30000":null,
           subtotal:mode==="invalid-total"?"70001":included?"70000":"100000"}}});
       fireEvent.click(panel.getByText("Xác nhận và lưu"));
@@ -2878,9 +2882,14 @@ it.each(["match","pending","foreign","denied","empty","split","refresh","unpaid"
       }));
       if(mode==="revoked")await waitFor(()=>expect(screen.queryByRole("region",{name:"Quyết định của chủ CLB"})).toBeNull());
       else if(mode==="stale")await panel.findByText(/Nguồn hoặc quyết định/);
-      else if(mode==="owner"||mode==="subtotal"){
+      else if(mode==="owner"||mode==="subtotal"||mode==="legacy-cost"){
         await panel.findByText(included?/Đã nằm trong lương · Lần 1/:/Ngoài lương · Lần 1/);
         panel.getByText("Chi phí đã đối chiếu · "+(included?"70.000":"100.000")+" ₫");
+        if(mode==="subtotal"){
+          const group=panel.getByText("Bổ sung lương · 1 chứng từ · 30.000 ₫");
+          fireEvent.click(group);
+          within(group.closest("details")!).getByText("30.000 ₫ · "+row.id);
+        }else expect(panel.queryByText(/chứng từ · 30.000 ₫/)).toBeNull();
       }
       else await panel.findByText(/Chưa xác minh được kết quả/);
       expect(rpc.mock.calls.length).toBe(before+1);

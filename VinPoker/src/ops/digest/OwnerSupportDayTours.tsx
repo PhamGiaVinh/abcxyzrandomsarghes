@@ -759,7 +759,11 @@ const reviewedCosts=z.object({
   holds:z.array(z.enum(["decisions","adjustments","overhead","hours","wages","partTime","amounts"])),
 }).strict();
 
+const outsideCosts=z.array(z.object({
+  category,amount:costAmount.unwrap(),receipts:z.array(z.string().uuid()).min(1),
+}).strict());
 const wageDecision = z.object({
+  outsideGroups:outsideCosts.optional(),
   costs:reviewedCosts.optional(),
   basis:z.string().regex(/^[0-9a-f]{64}$/),journal:expenses,pay:basePay,
   decisions:z.array(z.object({
@@ -769,7 +773,8 @@ const wageDecision = z.object({
 }).strict();
 
 // Validate the server's partition against the exact receipts being displayed.
-function checkReviewedCosts({costs,journal,pay,decisions}:z.infer<typeof wageDecision>){
+function checkReviewedCosts({costs,journal,pay,decisions,outsideGroups}:z.infer<typeof wageDecision>){
+  if(outsideGroups && costs?.subtotal==null)throw Error("unverified cost groups");
   if(!costs)return; // 098 still supports decisions after rolling back 099.
   const choices=new Map(decisions.map(d=>[d.expense,d.inSalary]));
   const paid=journal.rows.filter(r=>r.paid);
@@ -781,6 +786,23 @@ function checkReviewedCosts({costs,journal,pay,decisions}:z.infer<typeof wageDec
     costs.outside!==sum(paid.filter(r=>choices.get(r.id)===false).map(r=>r.amount))||
     costs.pending!==pending||costs.unpaid!==journal.rows.length-paid.length)throw Error("cost sources");
   if(costs.subtotal===null)return;
+  if(outsideGroups){
+    const remaining=new Map(paid.filter(row=>choices.get(row.id)===false).map(row=>[row.id,row]));
+    const seen=new Set<ExpenseCategory>();
+    for(const group of outsideGroups){
+      if(seen.has(group.category))throw Error("repeated cost category");
+      seen.add(group.category);
+      let total=0n;
+      for(const id of group.receipts){
+        const row=remaining.get(id);
+        if(!row || row.category!==group.category)throw Error("cost receipt");
+        remaining.delete(id);
+        total+=BigInt(row.amount);
+      }
+      if(total.toString()!==group.amount)throw Error("category subtotal");
+    }
+    if(remaining.size)throw Error("missing outside cost");
+  }
   const wages=BigInt(costs.base??0)+BigInt(costs.partTime??0);
   const inside=BigInt(costs.inside??0),outside=BigInt(costs.outside??0);
   if(costs.holds.length||pending||pay.pending||journal.ptOverlaps?.length||journal.ptMonths?.length||
@@ -789,7 +811,10 @@ function checkReviewedCosts({costs,journal,pay,decisions}:z.infer<typeof wageDec
     BigInt(costs.subtotal)!==wages+outside)throw Error("cost subtotal");
 }
 
-function TourCostSummary({costs:c}: {costs:z.infer<typeof reviewedCosts>}){
+function TourCostSummary({costs:c,groups,rows}: {
+  costs:z.infer<typeof reviewedCosts>;groups?:z.infer<typeof outsideCosts>;rows:ExpenseRows;
+}){
+  const byId=new Map(rows.map(row=>[row.id,row]));
   const vnd=(n:string)=>BigInt(n).toLocaleString("vi-VN")+" ₫";
   return <section aria-label="Chi phí theo quyết định" className="space-y-1 border-y border-white/15 py-3">
     <p className="font-medium">Chi phí của giải trong ngày · Tạm tính</p>
@@ -797,6 +822,21 @@ function TourCostSummary({costs:c}: {costs:z.infer<typeof reviewedCosts>}){
     <p>Phiếu bán thời gian · {c.partTime===null?"Chưa có phiếu đủ căn cứ":vnd(c.partTime)}</p>
     {c.inside!==null&&<p>Trong lương, không cộng lại · {vnd(c.inside)}</p>}
     {c.outside!==null&&<p>Đã xác nhận ngoài lương · {vnd(c.outside)}</p>}
+    {groups && groups.length>0 && <section aria-label="Chứng từ ngoài lương" className="space-y-1">
+      <p>Chi ngoài lương theo loại · Đã gồm trong tổng</p>
+      {groups.map(group=><details key={group.category}>
+        <summary className="cursor-pointer py-3">{EXPENSE_CATEGORY_LABELS[group.category]} · {group.receipts.length} chứng từ · {vnd(group.amount)}</summary>
+        <ul className="space-y-2 [overflow-wrap:anywhere]">
+          {group.receipts.map(id=>{
+            const row=byId.get(id)!;
+            return <li key={id}>
+              <p>{row.amount.toLocaleString("vi-VN")} ₫ · {id}</p>
+              {row.adjusts && <p>Điều chỉnh cho {row.adjusts}</p>}
+            </li>;
+          })}
+        </ul>
+      </details>)}
+    </section>}
     {c.unpaid>0&&<p>Loại khỏi phép tính · {c.unpaid} phiếu chưa trả</p>}
     {c.pending>0&&<p className="text-amber-200">Còn {c.pending} phiếu đã trả cần quyết định</p>}
     {c.holds.filter(h=>h!=="decisions").map(h=><p key={h} className="text-amber-200">{costHolds[h]}</p>)}
@@ -859,7 +899,7 @@ function WageDecisionPanel({journal,pay,zone,onDenied}:WageReview & Pick<Scope,"
       </button>
       {state==="failed"&&<p role="alert">Chưa xác minh được kết quả. Đọc lại quyết định trước khi thử lại.</p>}
     </>}
-    {ready?.costs&&<TourCostSummary costs={ready.costs}/>}
+    {ready?.costs&&<TourCostSummary costs={ready.costs} groups={ready.outsideGroups} rows={paid}/>}
     {ready&&paid.map(row=>{
       const previous=ready.decisions.find(d=>d.expense===row.id);
       const label=(included:boolean)=>included?"Đã nằm trong lương":"Ngoài lương";

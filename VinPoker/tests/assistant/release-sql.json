@@ -267,6 +267,7 @@
   "20270130000104_assistant_journey_older.sql": "09f9aab391fbf50d312d515495754c76686c6db86f332d32122acc99c20968f2",
   "20270130000105_assistant_verified_sources.sql": "4615a1251356a7ad5278d1f952215f4b965da12b4d6c3106ef358895e6ce560b",
   "20270130000106_assistant_daily_food_counts.sql": "e28f976a7d7c59a5d3a63b1eaae04b176ecd379b37ade9fc6f87f4af8b51cd8b",
+  "20270130000107_assistant_outside_cost_groups.sql": "91fee1f982dbbccf460333f84f32d367c1c6161e744c9a14b802f2cb6ec1502f",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -372,5 +373,6 @@
   "ROLLBACK_20270130000103_assistant_food_support.sql": "19e9a8613998a91cabb0e995580fc595ffe48ccb68aed06a7ee873ae303ed217",
   "ROLLBACK_20270130000104_assistant_journey_older.sql": "44abbd4614789b1d8ba36cb096111fa115ad78e81464f6eaaa41bd5044082ae9",
   "ROLLBACK_20270130000105_assistant_verified_sources.sql": "5fb2a61ffa9337c03c0254d679aa9345670d4bbfc569ee424060660ede6bbcc2",
-  "ROLLBACK_20270130000106_assistant_daily_food_counts.sql": "2e2b92b06b386a60bfd870c070a051c5b8ade876fd5958cd47480b3beefee35a"
+  "ROLLBACK_20270130000106_assistant_daily_food_counts.sql": "2e2b92b06b386a60bfd870c070a051c5b8ade876fd5958cd47480b3beefee35a",
+  "ROLLBACK_20270130000107_assistant_outside_cost_groups.sql": "f9b7cbf932210bd1bfb28d9d1dd9b6b92926a0781b68ac2d5bf7cccd07594ae8"
 }
