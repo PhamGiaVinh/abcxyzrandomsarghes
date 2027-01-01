@@ -378,10 +378,18 @@ function receiptAmount(value: unknown) {
     ? BigInt(value).toLocaleString("en-US") + " VND"
     : null;
 }
+function waitingReceipt(r: Record<string, unknown>) {
+  return r.registration === "pending" && r.payment === "paid_waiting_seat" &&
+      r.refund == null && r.seat === "waiting" && r.collection === "matched" &&
+      r.remaining === "0" ? receiptAmount(r.received) : null;
+}
+
 export function ticketPayment(locale: Locale, value: unknown) {
   const status = ticketText(locale, value);
   if (!value || typeof value !== "object") return status;
   const r = value as Record<string, unknown>;
+  const waiting = waitingReceipt(r);
+  if (waiting) return receiptLabels[locale][0] + " " + waiting + "\n" + status;
   if (r.registration !== "confirmed" || r.payment !== "confirmed" || r.refund != null) return status;
   const amount = receiptAmount(r.received);
   if (r.collection === "matched" && amount && r.remaining == null) {
@@ -470,10 +478,7 @@ export function ticketText(locale: Locale, value: unknown, refundOnly = false) {
       )
     ) return c[10];
     if (r.payment === "paid_waiting_seat") {
-      return r.seat === "waiting" && r.collection === "matched" &&
-          r.remaining === "0" && receiptAmount(r.received)
-        ? c[2]
-        : c[10];
+      return waitingReceipt(r) ? c[2] : c[10];
     }
     if (r.payment === "partial") {
       if (r.collection == null) return c[3];

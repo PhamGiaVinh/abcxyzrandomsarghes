@@ -36,7 +36,7 @@ for (const [index, locale] of ["vi","en","zh-CN","ko","ja","th"].entries()) {
       can_connect_to_business:false,has_main_web_app:false}});
     const now = 1800000000, chat = {id:81,type:"private"}, from = {id:81,is_bot:false,language_code:locale};
     const ref = index % 2 ? "REENTRY-12345678" : "VINREG12345678";
-    let live = true, linked = true, reads = 0, metrics = 0, update = 0;
+    let live = true, linked = true, waiting = true, reads = 0, metrics = 0, update = 0;
     const replies: {text:string;reply_markup?:{inline_keyboard:{text:string;callback_data:string}[][]}}[] = [];
     bot.api.config.use((_prev,method,payload) => {
       if (method === "answerCallbackQuery") return Promise.resolve({ok:true,result:true}) as never;
@@ -56,10 +56,10 @@ for (const [index, locale] of ["vi","en","zh-CN","ko","ja","th"].entries()) {
       if (!path.endsWith("assistant_ticket") || b.p_reference!==ref || b.p_chat!==81 ||
         b.p_club!=="A" || b.p_bot!==12 || b.p_sent!==now) throw Error("unexpected operation");
       reads++;
-      return Promise.resolve(Response.json(!linked ? null : reads===1 ?
+      return Promise.resolve(Response.json(!linked ? null : waiting ?
         {registration:"pending",payment:"paid_waiting_seat",collection:"matched",received:"1000000",remaining:"0",seat:"waiting"} :
         {registration:"confirmed",payment:"confirmed",collection:"matched",received:"1000000",remaining:null,
-          seat:"current",tableNumber:13,seatNumber:reads+2}));
+          seat:"current",tableNumber:13,seatNumber:reads-1}));
     });
     const send=async (data:object)=>{
       const res=await handle(new Request("http://localhost",{method:"POST",
@@ -73,14 +73,24 @@ for (const [index, locale] of ["vi","en","zh-CN","ko","ja","th"].entries()) {
     if (!buttons || buttons.length!==2 || buttons.some(b=>b.callback_data.length>64 || b.text.includes(ref))) throw Error("missing actions");
     const tap=(i:number,patch:object={})=>send({callback_query:{id:"check",from,
       message:{...parent(0),...patch},data:buttons[i].callback_data}});
+    const question = ["Đã thanh toán chưa?", "Have I paid?", "我付款了吗？", "결제가 완료됐나요?",
+      "支払いは完了していますか？", "ชำระเงินแล้วหรือยัง"][index];
+    await tap(1);
+    await send({message:{...message,text:question + " " + ref}});
+    await send({message:{...message,text:question,reply_to_message:parent(0)}});
+    if (replies[0].text.includes("VND") || replies.length !== 4 || Number(metrics) !== 4 ||
+      !replies[1].text.endsWith("\n" + replies[0].text) ||
+      replies[1].text.split("1,000,000 VND").length !== 2 ||
+      replies[2].text !== replies[1].text || replies[3].text !== replies[1].text) throw Error("paid waiting amount");
+    waiting = false;
     await tap(0);
     await tap(1);
-    await send({message:{...message,text:personalSeats[index],reply_to_message:parent(2)}});
-    if (!replies[1].text.includes("13") || !replies[1].text.includes("4") || replies[1].text.includes("VND") ||
-      !replies[2].text.includes("1,000,000 VND") || !replies[2].text.includes("5") ||
-      !replies[3].text.includes("6") || replies[3].text.includes("VND") || metrics!==4) throw Error("stale result");
+    await send({message:{...message,text:personalSeats[index],reply_to_message:parent(5)}});
+    if (!replies[4].text.includes("13") || !replies[4].text.includes("4") || replies[4].text.includes("VND") ||
+      !replies[5].text.includes("1,000,000 VND") || !replies[5].text.includes("5") ||
+      !replies[6].text.includes("6") || replies[6].text.includes("VND") || metrics!==7) throw Error("stale result");
     await tap(0,{date:now-121});
-    if (replies.length!==5 || /13|VND|VINREG|REENTRY/.test(replies[4].text) || reads!==4) throw Error("old action");
+    if (Number(replies.length)!==8 || /13|VND|VINREG|REENTRY/.test(replies[7].text) || reads!==7) throw Error("old action");
     for (const patch of [{has_protected_content:false},{chat:{...chat,id:82}},{from:{...bot.botInfo,id:13}},
       {forward_origin:{type:"user"}},{reply_markup:{inline_keyboard:[[buttons[0],buttons[0]]]}}]) await tap(0,patch);
     live=false;
@@ -88,8 +98,8 @@ for (const [index, locale] of ["vi","en","zh-CN","ko","ja","th"].entries()) {
     live=true;
     linked=false;
     await tap(0);
-    if (Number(reads)!==5 || Number(replies.length)!==6 || replies[5].reply_markup ||
-      /13|VND/.test(replies[5].text) || metrics!==4) throw Error("scope or receipt");
+    if (Number(reads)!==8 || Number(replies.length)!==9 || replies[8].reply_markup ||
+      /13|VND/.test(replies[8].text) || metrics!==7) throw Error("scope or receipt");
   });
 }
 
@@ -467,12 +477,15 @@ Deno.test("T184 waiting requires settled Cashier evidence in every locale", () =
   for (const locale of ["vi", "en", "zh-CN", "ja", "ko", "th"] as const) {
     const review = ticketText(locale, { ...waiting, collection: "review" });
     if (ticketText(locale, waiting) === review) throw Error("valid receipt rejected");
+    if (!ticketPayment(locale, { ...waiting, received: "9007199254740993" })
+      .includes("9,007,199,254,740,993 VND")) throw Error("rounded amount " + locale);
     for (const patch of [
       { remaining: "600000" }, { remaining: null }, { remaining: 0 },
       { received: "0" }, { received: undefined }, { received: "-1" },
       { collection: undefined }, { seat: "current" },
     ]) {
-      if (ticketText(locale, { ...waiting, ...patch }) !== review) {
+      if (ticketText(locale, { ...waiting, ...patch }) !== review ||
+          ticketPayment(locale, { ...waiting, ...patch }) !== review) {
         throw Error("unverified full payment " + locale);
       }
     }
