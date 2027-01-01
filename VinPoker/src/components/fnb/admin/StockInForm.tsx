@@ -1,3 +1,4 @@
+import { OrderWaste } from "./OrderWaste";
 import {observeTrackerContextRead} from "@/lib/tournament/observeTrackerContextRead";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -14,13 +15,15 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Loader2, PackagePlus } from "lucide-react";
+import { readStockOrder } from "./readStockOrder";
 
 const REASON_VI: Record<string, string> = {
-  stock_in: "Nhập kho", sale: "Bán", cancel_return: "Hoàn (huỷ)", stocktake_adjust: "Kiểm kho", manual: "Thủ công",
+  stock_in: "Nhập kho", sale: "Xuất món", cancel_return: "Hoàn (huỷ)", stocktake_adjust: "Kiểm kho", manual: "Thủ công",
 };
 
 type Movement = {
   id: string; ingredient_id: string; delta: number; reason: string;
+  ref_type?: string | null; ref_id?: string | null;
   unit_cost: number | null; balance_after: number | null; created_at: string;
 };
 
@@ -41,6 +44,9 @@ function ScopedStockInForm({actorId,clubId}:{actorId:string;clubId:string}) {
   const [qtyPurchase, setQtyPurchase] = useState("");
   const [unitCost, setUnitCost] = useState("");
   const [movements, setMovements] = useState<Movement[] | null>(null);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("");
+  const [match, setMatch] = useState<{id: string; reference: string | null; isComp: boolean} | null>(null);
 
   const [historyClub,setHistoryClub]=useState<string|null>(null),[historyErrorClub,setHistoryErrorClub]=useState<string|null>(null),[historyAttempt,setHistoryAttempt]=useState(0);
   const loadMovements=()=>{setHistoryClub(null);setHistoryAttempt(value=>value+1);};
@@ -49,7 +55,11 @@ function ScopedStockInForm({actorId,clubId}:{actorId:string;clubId:string}) {
     void (async()=>{
       try{
         if(!clubId)throw new Error('stock_history_club_missing');
-        const {data:rows,error}=await observeTrackerContextRead<{data:unknown;error:unknown}>((supabase as any).from('fnb_stock_movements').select('*').eq('club_id',clubId).order('created_at',{ascending:false}).limit(12).abortSignal(controller.signal));
+        const order = filter ? await readStockOrder(clubId, filter, controller.signal) : null;
+        const {data:rows,error} = filter
+          ? {data: order?.rows ?? [], error: null}
+          : await observeTrackerContextRead(supabase.from("fnb_stock_movements").select("*")
+              .eq("club_id", clubId).order("created_at", {ascending:false}).limit(12).abortSignal(controller.signal));
         if(!active)return;
         if(error||!Array.isArray(rows))throw new Error('stock_history_unverified');
         const ids=new Set<string>();
@@ -60,15 +70,16 @@ function ScopedStockInForm({actorId,clubId}:{actorId:string;clubId:string}) {
             ||typeof row.delta!=='number'||!Number.isFinite(row.delta)||row.balance_after!==null&&(typeof row.balance_after!=='number'||!Number.isFinite(row.balance_after)))throw new Error('stock_history_row_invalid');
           ids.add(row.id);
         }
+        setMatch(order ? {id: order.id, reference: order.reference, isComp: order.isComp} : null);
         setMovements(rows as Movement[]);setHistoryClub(clubId);
       }catch{controller.abort();if(active)setHistoryErrorClub(clubId);}
       finally{controller.abort();}
     })();
     return()=>{active=false;controller.abort();};
-  },[clubId,historyAttempt]);
+  },[clubId,historyAttempt,filter]);
 
   const intent=useFnbStockInIntent(actorId,clubId,async(_request,receipt)=>{
-    setQtyPurchase("");setUnitCost("");loadMovements();
+    setQtyPurchase("");setUnitCost("");setFilter("");setSearch("");loadMovements();
     toast.success(`Đã xác minh nhập kho. Tồn sau giao dịch: ${receipt.balanceAfter.toLocaleString("vi-VN")}`);
     await qc.invalidateQueries({queryKey:["fnb","menu",clubId]});
   });
@@ -144,12 +155,44 @@ function ScopedStockInForm({actorId,clubId}:{actorId:string;clubId:string}) {
         </Button>
       </div>
 
-      <div>
-        <div className="mb-2 text-xs font-semibold text-muted-foreground">Lịch sử kho gần đây</div>
+      <div className="min-w-0 space-y-2">
+        <form className="space-y-2" onSubmit={event => {
+          event.preventDefault();
+          if (!search.trim()) return;
+          setFilter(search.trim());
+          loadMovements();
+        }}>
+          <Label htmlFor="stock-order">Mã đơn hoặc mã chuyển khoản F&amp;B</Label>
+          <div className="flex flex-wrap gap-2">
+            <Input id="stock-order" className="min-w-0 flex-1 basis-48" value={search} maxLength={64}
+              autoComplete="off" placeholder="Nhập mã đầy đủ" onChange={event => {
+                setSearch(event.target.value);
+                if (filter) { setFilter(""); loadMovements(); }
+              }} />
+            <Button type="submit" variant="outline" disabled={!search.trim()}>Tra cứu kho</Button>
+            {filter && <Button type="button" variant="ghost" onClick={() => {
+              setFilter(""); setSearch(""); loadMovements();
+            }}>Xem gần đây</Button>}
+          </div>
+        </form>
+        <div className="break-all text-xs font-semibold text-muted-foreground">
+          {filter ? "Lịch sử kho theo đơn" : "Lịch sử kho gần đây"}
+        </div>
+        {filter && historyClub===clubId && match && (
+          <p className="break-all font-mono text-xs">{match.reference && match.reference + " · "}{match.id}</p>
+        )}
+        {filter && historyClub===clubId && match && !match.isComp && (
+          <OrderWaste key={match.id} clubId={clubId} orderId={match.id} ingredientName={id => {
+            const ingredient = data?.ingredients.find(i => i.id === id);
+            return ingredient ? ingredient.name + " (" + ingredient.stock_unit + ")" : id;
+          }} />
+        )}
         {historyErrorClub===clubId ? (
           <div role="alert" className="space-y-3"><p>Không tải được lịch sử kho. Dữ liệu chưa được xác minh.</p><Button variant="outline" onClick={loadMovements}>Thử tải lại lịch sử kho</Button></div>
         ) : historyClub!==clubId||movements === null ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Đang tải…</div>
+        ) : filter && !match ? (
+          <p role="status" className="text-sm">Không tìm thấy một đơn duy nhất. Kiểm tra mã và CLB.</p>
         ) : movements.length === 0 ? (
           <div className="rounded-lg border border-border bg-muted/20 py-6 text-center text-sm text-muted-foreground">Chưa có chuyển động kho.</div>
         ) : (
@@ -166,8 +209,20 @@ function ScopedStockInForm({actorId,clubId}:{actorId:string;clubId:string}) {
               <TableBody>
                 {movements.map((m) => (
                   <TableRow key={m.id}>
-                    <TableCell className="font-medium">{ingName(m.ingredient_id)}</TableCell>
-                    <TableCell className="text-muted-foreground text-xs">{REASON_VI[m.reason] ?? m.reason}</TableCell>
+                    <TableCell className="font-medium">
+                      {ingName(m.ingredient_id)}
+                      {!filter && m.ref_type === "order" && m.ref_id && (
+                        <button type="button" className="block max-w-52 break-all text-left font-mono text-xs text-primary underline"
+                          onClick={() => { setSearch(m.ref_id!); setFilter(m.ref_id!); loadMovements(); }}>
+                          {m.ref_id}
+                        </button>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground text-xs">
+                      {m.reason === "sale" && match
+                        ? (match.isComp ? "Tặng (COMP)" : "Bán")
+                        : REASON_VI[m.reason] ?? m.reason}
+                    </TableCell>
                     <TableCell className={`text-right font-mono ${m.delta >= 0 ? "text-success" : "text-destructive"}`}>
                       {m.delta >= 0 ? "+" : ""}{m.delta}
                     </TableCell>
