@@ -1,6 +1,6 @@
 import { createServerWebhook } from "./serverWebhook.ts";
 import { Bot } from "grammy";
-import { registrationTime } from "./registration.ts";
+import { clubTime as registrationTime } from "./clubTime.ts";
 
 Deno.test("registration clock distinguishes repeated local times and falls back to explicit UTC", () => {
   const first = Date.parse("2026-11-01T05:30:00Z");

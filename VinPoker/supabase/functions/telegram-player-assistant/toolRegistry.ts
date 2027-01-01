@@ -56,6 +56,7 @@ declare("authorize_staff_reply", 1, "read", "staff", "chat", "claim", "key attem
 declare("finish_reply finish_feedback_reply finish_staff_reply", 1, "execute", "worker", "receipt", "claim", "key attempt", "reply.receipt");
 declare("reserve_model settle_model", 1, "execute", "worker", "receipt", "budget", "id", "model.usage");
 
+declare("service_zone", 1, "read", "player", "chat", "linked", "", "journey.timezone", "private");
 declare("ticket", 1, "read", "player", "chat", "linked", "reference", "registration.lookup", "private");
 declare("quote_ticket fnb_status", 1, "read", "player", "chat", "linked", "quote", "order.lookup", "private");
 declare("lookup_accepted", 1, "execute", "player", "chat", "linked", "update message kind", "lookup.receipt");

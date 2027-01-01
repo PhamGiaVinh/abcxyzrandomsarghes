@@ -60,7 +60,9 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     if (p.text) text = p.text;
     return Promise.resolve({ ok: true, result: true }) as never;
   });
+  let zone = "Asia/Ho_Chi_Minh";
   const handle = createServerWebhook({
+    serviceZone: async () => zone,
     bot,
     secret: "fixture",
     clubId: "A",
@@ -139,6 +141,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   enabled = true;
   await send({ message: { ...message, chat: { ...chat, type: "group" } } });
   await send({ message });
+  if (!text.includes("GMT+07:00")) throw Error("missing local menu time");
   await click(2);
   if (!text.includes("Chọn ít nhất") || calls.join()!=="options") throw Error("empty selection guidance");
   await click(0);
@@ -152,6 +155,11 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   if (!text.includes("3 VND") || !text.includes(id)) throw Error("preview");
   await click(0, { ...from, id: 82 });
   const quote = text;
+  if (quote.split("GMT+07:00").length !== 4) throw Error("room, ride or expiry in wrong zone");
+  zone = "Asia/Tokyo";
+  await click(0, from, quote);
+  if (calls.includes("confirm") || text !== "/journey " + id) throw Error("changed zone");
+  zone = "Asia/Ho_Chi_Minh";
   await click(0, from, quote.replace("3 VND", "4 VND"));
   await click(1, from, quote.replace("3 VND", "4 VND"));
   if (calls.includes("cancel") || text !== "/journey " + id) throw Error("changed cancellation");
@@ -169,7 +177,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   await click(0);
   if (String(text) !== "/journey " + id) throw Error("recovery");
   const past = calls.join();
-  if (past !== "options,quote,quote,status,status,status,status,confirm,status,confirm,status") throw Error("unexpected pre-recovery writes");
+  if (past !== "options,quote,quote,status,status,status,status,status,confirm,status,confirm,status") throw Error("unexpected pre-recovery writes");
   await send({ message: { ...message, text: "/journey" } });
   if (!text || text.includes(id) || calls.join() !== past) throw Error("missing ID");
   scope = "bundle";
@@ -222,7 +230,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     ["vi", "Xe đón lúc mấy giờ?"], ["en", "Is my room booked?"], ["zh-CN", "几点接我？"],
     ["ja", "部屋は予約できましたか？"], ["ko", "픽업은 몇 시인가요?"], ["th", "จองห้องแล้วหรือยัง"],
   ].entries()) {
-    if (!text.includes("/journey " + id)) throw Error("lost follow-up reference");
+    if (!text.includes("/journey " + id) || text.split("GMT+07:00").length !== 3) throw Error("lost follow-up reference or zone");
     await follow(locale, question, 500 + 2 * i);
     if (calls.at(-1) !== "status" || calls.length !== startFollowup + i + 1 ||
         !text.includes(orders[0].id) || !text.includes(orders[1].id) ||

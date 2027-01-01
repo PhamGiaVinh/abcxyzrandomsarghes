@@ -1,3 +1,4 @@
+import { clubTime } from "./clubTime.ts";
 import { cancellationLabel } from "./serviceCancellation.ts";
 import { language } from "./publicKnowledge.ts";
 const words = {
@@ -60,10 +61,9 @@ export type QuotedOrder = {
   slots: { id: string; start: number; price: number }[];
 };
 
-export function time(t: number) {
+export function time(t: number, zone?: string) {
   if (!Number.isFinite(t) || t <= 0 || t > 253402300799) throw Error("date");
-  return new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ") +
-    " UTC";
+  return clubTime(t * 1000, zone, "minute");
 }
 
 export function validOrderSlots(order: QuotedOrder, seen: Set<string>) {
@@ -115,7 +115,7 @@ const soldOut = {
   "zh-CN": "已满。请用 /book 仅重新选择此项服务。",
 };
 
-export function receipt(value: unknown, id: string, code: string) {
+export function receipt(value: unknown, id: string, code: string, zone?: string) {
   const c = words[language(code)], v = value as Record<string, unknown>;
   if (!v || v.id !== id) return [c[5]];
   if ((v.status === "CANCELLED" || v.status === "EXPIRED") &&
@@ -165,7 +165,7 @@ export function receipt(value: unknown, id: string, code: string) {
     if (o.cancellation === "CANCELLED") released += o.price;
     lines.push(
       o.label + " · " + (o.reason === "SOLD_OUT" ? soldOut[language(code)] : change ?? c[o.status === "CONFIRMED" ? 2 : 3]) + "\n" +
-        o.id + "\n" + o.slots.map((s: { start: number }) => time(s.start)).join(" · ") +
+        o.id + "\n" + o.slots.map((s: { start: number }) => time(s.start, zone)).join(" · ") +
         (o.status === "CONFIRMED" && o.cancellation !== "CANCELLED"
           ? "\n" + (o.kind === "room" ? "🏨 " : "🚐 ") + o.price.toLocaleString("en-US") + " VND"
           : "") +

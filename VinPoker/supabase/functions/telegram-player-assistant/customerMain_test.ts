@@ -84,6 +84,61 @@ Deno.test("worker pauses are independent and reversible on restart", async () =>
   }
 });
 
+Deno.test("recent service times follow the linked club, not a prior response or worker clock", async () => {
+  const original = globalThis.fetch;
+  const replies: string[] = [], calls: string[] = [];
+  const id = crypto.randomUUID();
+  let zone: string | undefined;
+  try {
+    globalThis.fetch = async (url, init) => {
+      const op = String(url).split("assistant_").pop()!;
+      const args = JSON.parse(String((init as RequestInit).body));
+      calls.push(op);
+      if (args.p_club !== club || args.p_bot !== 12 || args.p_chat !== 81) throw Error("binding");
+      if (op === "direct_begin") return Response.json(crypto.randomUUID());
+      if (op === "direct_end") return Response.json(true);
+      if (op === "service_zone") {
+        if (zone === "offline") throw Error("offline");
+        return zone ? Response.json(zone) : new Response(null, { status: 404 });
+      }
+      if (op === "journey_recent") return Response.json([{ id, start: 1893456000, bundle: false }]);
+      throw Error("unexpected operation");
+    };
+    for (const paused of [false, true]) {
+      const bot = fixture();
+      bot.api.config.use((_prev, method, payload) => {
+        if (method !== "sendMessage") throw Error(method);
+        replies.push(JSON.stringify(payload));
+        return Promise.resolve({ok:true,result:true}) as never;
+      });
+      const env: Record<string,string> = { ...settings, VP_CUSTOMER_JOURNEY_ENABLED: "true",
+        VP_AI_PAUSED_TOOLS: paused ? "service_zone" : "" };
+      const app = await customerService(k => env[k], () => bot);
+      if (!app) throw Error("not started");
+      for (const [value, expected] of [
+        ["Asia/Ho_Chi_Minh", "2030-01-01 07:00 GMT+07:00"],
+        ["America/New_York", "2029-12-31 19:00 GMT-05:00"],
+        ["offline", ""], ["", ""], ["Bad/Zone", ""],
+      ]) {
+        zone = value;
+        calls.length = 0;
+        const seq = replies.length + 1;
+        const res = await app.handle(new Request("https://fixture.invalid/telegram/customer", {
+          method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": "fixture" },
+          body: JSON.stringify({update_id:seq,message:{message_id:seq,date:Math.floor(Date.now()/1000),
+            chat:{id:81,type:"private"},from:{id:81,is_bot:false},text:"/journeys"}}),
+        }));
+        const stamp = paused || !expected ? "2030-01-01 00:00 UTC" : expected;
+        if (!res.ok || replies.length !== seq || !replies.at(-1)?.includes(stamp) ||
+          calls.join() !== (paused ? "direct_begin,journey_recent,direct_end" :
+            "direct_begin,service_zone,journey_recent,direct_end")) throw Error("service clock " + calls);
+      }
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 Deno.test("customer startup defaults off and rejects shared or mismatched bot IDs", async () => {
   if (await customerService(() => undefined, fixture)) throw Error("started");
   for (const id of ["15", "16"]) {

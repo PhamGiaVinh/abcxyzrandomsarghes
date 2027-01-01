@@ -8,7 +8,7 @@ const quote = crypto.randomUUID();
 
 Deno.test("only declared customer tools can confirm orders, managerial approval stays on the web", () => {
   const tools = botTools();
-  if (tools.length !== 66 || tools.filter(t => t.channel === "owner").length !== 5) {
+  if (tools.length !== 67 || tools.filter(t => t.channel === "owner").length !== 5) {
     throw Error("review changed bot surface");
   }
   for (const tool of tools) {

@@ -1019,7 +1019,7 @@ export async function httpFixture(
       if (saved.result.status !== "PARTIALLY_CONFIRMED" || saved.result.confirmed_total !== 1001 ||
           saved.result.orders.length !== 2 || !saved.result.orders.every(o =>
             receipt.includes(o.id) && o.slots.every(slot =>
-              receipt.includes(new Date(slot.start * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC")
+              receipt.includes(new Date((slot.start + 7 * 3600) * 1000).toISOString().slice(0, 16).replace("T", " ") + " GMT+07:00")
             )) ||
           stock.filter(i=>i.club_id===club && i.capacity===3 && i.reserved===3).length !== 3)
         throw Error("partial reconciliation");

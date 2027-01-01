@@ -38,6 +38,7 @@ for (const mode of ["arrival", "withdraw", "cancel"]) {
         bot,
         clubId: "A",
         secret: "fixture",
+        serviceZone: async () => "Asia/Ho_Chi_Minh",
         journeyEnabled: () => active,
       }, (path, init) => {
         const p = JSON.parse(String(init.body));
@@ -92,6 +93,7 @@ for (const mode of ["arrival", "withdraw", "cancel"]) {
         if (active || methods.length || writes) throw Error("late preview");
         return;
       }
+      if (mode !== "withdraw" && !JSON.stringify(prompt).includes("GMT+07:00")) throw Error("wrong service time");
       if (!prompt || methods.join() !== "sendMessage") {
         throw Error("missing consent");
       }

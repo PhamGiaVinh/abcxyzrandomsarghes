@@ -1,3 +1,4 @@
+import { clubTime, type ServiceZone } from "./clubTime.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
 const copy = {
@@ -60,6 +61,7 @@ export function bindServiceCancellation(
   club: string,
   enabled: () => boolean,
   request: (path: string, init: RequestInit) => Promise<Response>,
+  serviceZone?: ServiceZone,
 ) {
   async function read(
     chat: number,
@@ -67,6 +69,7 @@ export function bindServiceCancellation(
     sent: number,
     submit: boolean,
     code: string,
+    zone?: string,
   ) {
     if (!enabled() || !uuid.test(id)) return null;
     try {
@@ -102,7 +105,7 @@ export function bindServiceCancellation(
         text: [
           title,
           (v.kind === "room" ? "🏨 " : "🚐 ") + v.label + " × " + v.units,
-          new Date(v.start * 1000).toISOString(),
+          clubTime(v.start * 1000, zone, "iso"),
           v.price.toLocaleString("en-US") + " VND",
           id,
           "/journey " + v.journey,
@@ -120,9 +123,10 @@ export function bindServiceCancellation(
       m.from.is_bot !== false || m.forward_origin
     ) return;
     const code = m.from.language_code || "vi", c = copy[language(code)];
+    const zone = !rest.length && uuid.test(id) ? await serviceZone?.(m.chat.id) : undefined;
     const offer = rest.length
       ? null
-      : await read(m.chat.id, id, m.date, false, code);
+      : await read(m.chat.id, id, m.date, false, code, zone);
     if (!enabled()) return;
     await ctx.reply(offer?.text ?? c[4], {
       protect_content: true,
@@ -149,11 +153,12 @@ export function bindServiceCancellation(
       )
     ) return;
     const code = q.from.language_code || "vi";
-    const offer = await read(m.chat.id, id, m.date, false, code);
+    const zone = await serviceZone?.(m.chat.id);
+    const offer = await read(m.chat.id, id, m.date, false, code, zone);
     if (!enabled()) return;
     const outcome = offer?.preview
       ? (offer.text === m.text
-        ? await read(m.chat.id, id, m.date, true, code)
+        ? await read(m.chat.id, id, m.date, true, code, zone)
         : null)
       : offer;
     if (!enabled()) return;

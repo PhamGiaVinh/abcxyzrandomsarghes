@@ -148,16 +148,16 @@ try {
       native("native_baseline");
       console.log("PASS native Tournament, Cashier, Floor, Dealer Swing, F&B, reentry access and intent conflicts before assistant migrations");
       const all = [...selected, ...next];
-      const finalChanges=all.slice(-18);
-      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql,20270130000085_assistant_food_order_counts.sql,20270130000086_assistant_flight_payout.sql,20270130000087_assistant_shift_basis.sql,20270130000088_assistant_day_base_pay.sql,20270130000089_assistant_marketing_conflict.sql,20270130000090_assistant_sla_conflict.sql,20270130000091_assistant_correction_receipt.sql,20270130000092_assistant_bot_entries.sql,20270130000093_assistant_period_orders.sql,20270130000094_assistant_registration_zone.sql") throw Error("Unexpected final migrations");
-      const rest=all.at(-19);
+      const finalChanges=all.slice(-19);
+      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql,20270130000085_assistant_food_order_counts.sql,20270130000086_assistant_flight_payout.sql,20270130000087_assistant_shift_basis.sql,20270130000088_assistant_day_base_pay.sql,20270130000089_assistant_marketing_conflict.sql,20270130000090_assistant_sla_conflict.sql,20270130000091_assistant_correction_receipt.sql,20270130000092_assistant_bot_entries.sql,20270130000093_assistant_period_orders.sql,20270130000094_assistant_registration_zone.sql,20270130000095_assistant_service_zone.sql") throw Error("Unexpected final migrations");
+      const rest=all.at(-20);
       if(rest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
-      sql(all.slice(0,-19).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
+      sql(all.slice(0,-20).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
       const reader=()=>sql("SELECT pg_get_functiondef('public.assistant_shift_review_state(uuid,date)'::regprocedure)",db);
       const priorReader=reader();
       sql("\\i supabase/pending-migrations/"+rest,db);
       // Git on Windows can check out the baseline SQL with CRLF.
-      const journeyDefinitions=()=>sql("SELECT replace(pg_get_functiondef(oid),chr(13)||chr(10),chr(10)),proacl,proowner FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('assistant_register_options','assistant_register_quote','assistant_reentry_options','assistant_reentry_quote','assistant_owner_period','assistant_claim_with_registrations','assistant_correct_support_day','assistant_tour_table_hours','assistant_owner_food_revenue','assistant_claim_before_food_margin','assistant_journey_recent','assistant_journey_confirm_item','assistant_request_journey_help','assistant_tour_expenses','assistant_digest_payroll_sources','assistant_snapshot_service_usage','assistant_claim_before_seat_counts') ORDER BY proname",db);
+      const journeyDefinitions=()=>sql("SELECT replace(pg_get_functiondef(oid),chr(13)||chr(10),chr(10)),proacl,proowner FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('assistant_service_zone','assistant_register_options','assistant_register_quote','assistant_reentry_options','assistant_reentry_quote','assistant_owner_period','assistant_claim_with_registrations','assistant_correct_support_day','assistant_tour_table_hours','assistant_owner_food_revenue','assistant_claim_before_food_margin','assistant_journey_recent','assistant_journey_confirm_item','assistant_request_journey_help','assistant_tour_expenses','assistant_digest_payroll_sources','assistant_snapshot_service_usage','assistant_claim_before_seat_counts') ORDER BY proname",db);
       const priorJourney=journeyDefinitions();
       for(const file of finalChanges) sql("\\i supabase/pending-migrations/"+file,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
@@ -213,8 +213,8 @@ try {
       if (!ownerTiming && !reminderMode && !ownerMargin && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
-      const finalChanges=next.splice(-18);
-      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql,20270130000085_assistant_food_order_counts.sql,20270130000086_assistant_flight_payout.sql,20270130000087_assistant_shift_basis.sql,20270130000088_assistant_day_base_pay.sql,20270130000089_assistant_marketing_conflict.sql,20270130000090_assistant_sla_conflict.sql,20270130000091_assistant_correction_receipt.sql,20270130000092_assistant_bot_entries.sql,20270130000093_assistant_period_orders.sql,20270130000094_assistant_registration_zone.sql") throw Error("Unexpected final migrations");
+      const finalChanges=next.splice(-19);
+      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql,20270130000085_assistant_food_order_counts.sql,20270130000086_assistant_flight_payout.sql,20270130000087_assistant_shift_basis.sql,20270130000088_assistant_day_base_pay.sql,20270130000089_assistant_marketing_conflict.sql,20270130000090_assistant_sla_conflict.sql,20270130000091_assistant_correction_receipt.sql,20270130000092_assistant_bot_entries.sql,20270130000093_assistant_period_orders.sql,20270130000094_assistant_registration_zone.sql,20270130000095_assistant_service_zone.sql") throw Error("Unexpected final migrations");
       const shiftRest=next.pop();
       if(shiftRest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
       const dailyZone=next.pop();
@@ -987,11 +987,22 @@ SET fixture.bot='isolated';
     sql("INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES('92000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000001',12,81,now()-interval '1 minute');");
     const { httpFixture } = await import("./http-fixture.mjs");
     sql("\\i supabase/pending-migrations/20270130000083_assistant_journey_recent.sql");
+    sql(String.raw`ALTER TABLE public.club_settings ADD COLUMN timezone text;
+INSERT INTO public.club_settings(club_id,timezone) VALUES
+ ('92000000-0000-4000-8000-000000000001','Asia/Ho_Chi_Minh'),
+ ('92000000-0000-4000-8000-000000000002','Asia/Tokyo')
+ ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;
+\i supabase/pending-migrations/20270130000095_assistant_service_zone.sql`);
     await httpFixture({root,password,port,sql,journey:true});
     sql(`BEGIN;
       DO $$ DECLARE c uuid:='92000000-0000-4000-8000-000000000001';
         sent bigint:=floor(extract(epoch FROM now())); a uuid; items jsonb;
       BEGIN
+        IF public.assistant_service_zone(c,12,81) IS DISTINCT FROM to_jsonb('Asia/Ho_Chi_Minh'::text)
+          OR public.assistant_service_zone('92000000-0000-4000-8000-000000000002',12,81) IS NOT NULL
+          OR public.assistant_service_zone(c,13,81) IS NOT NULL
+          OR public.assistant_service_zone(c,12,83) IS NOT NULL
+        THEN RAISE EXCEPTION 'service timezone scope'; END IF;
         items:=public.assistant_journey_recent(c,12,81,sent);
         IF coalesce(jsonb_array_length(items),0) NOT BETWEEN 1 AND 5 OR EXISTS (
           SELECT FROM jsonb_array_elements(items) x WHERE NOT EXISTS (
@@ -1004,13 +1015,18 @@ SET fixture.bot='isolated';
         THEN RAISE EXCEPTION 'recent scope'; END IF;
         UPDATE public.assistant_links SET revoked_at=now() WHERE club_id=c AND chat=81 AND bot=12
           AND revoked_at IS NULL RETURNING actor INTO a;
-        IF public.assistant_journey_recent(c,12,81,sent) IS NOT NULL THEN RAISE EXCEPTION 'revoked'; END IF;
+        IF public.assistant_service_zone(c,12,81) IS NOT NULL
+          OR public.assistant_journey_recent(c,12,81,sent) IS NOT NULL THEN RAISE EXCEPTION 'revoked'; END IF;
         INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES(c,a,12,81,now()-interval '2 seconds');
         IF public.assistant_journey_recent(c,12,81,sent) IS DISTINCT FROM '[]'::jsonb
           OR public.assistant_journey_recent(c,12,81,sent-10) IS NOT NULL THEN RAISE EXCEPTION 'relink'; END IF;
       END $$;
       ROLLBACK;`);
     sql("\\i supabase/pending-migrations/ROLLBACK_20270130000083_assistant_journey_recent.sql");
+    sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000095_assistant_service_zone.sql`);
+    if (sql("SELECT to_regprocedure('public.assistant_service_zone(uuid,bigint,bigint)') IS NULL").trim() !== "t")
+      throw Error("service time rollback");
+    console.log("PASS club-local room, ride, arrival and expiry, current binding and timezone rollback");
     console.log("PASS recent journey scope, stale request, revoke, fresh link and rollback");
   } else if (["--recovery","--recovery-http"].includes(process.argv[2])) {
     loadJourney();

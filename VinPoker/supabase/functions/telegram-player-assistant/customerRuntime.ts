@@ -28,6 +28,20 @@ export function createCustomerRuntime(
   bindDirectTurn(config.bot, config.clubId, enabled, request);
   const handle = createServerWebhook({
     ...config,
+    async serviceZone(chat) {
+      if (!enabled() || config.journeyEnabled?.() !== true || pausedTools?.has("service_zone")) return;
+      try {
+        const response = await request("/rest/v1/rpc/assistant_service_zone", {
+          method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ p_club: config.clubId, p_bot: config.bot.botInfo.id, p_chat: chat }),
+        });
+        const zone = response.ok ? await response.json() : null;
+        return typeof zone === "string" && zone.trim() ? zone.trim() : undefined;
+      } catch {
+        // Keep explicit UTC when the optional reader is unavailable.
+        return;
+      }
+    },
     feedbackEnabled: enabled,
     campaignTrackingEnabled: active(privateCampaignsEnabled),
     modelEnabled: () => enabled() === true && (config.modelEnabled?.() ?? true),

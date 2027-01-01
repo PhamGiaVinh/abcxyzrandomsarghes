@@ -1,3 +1,4 @@
+import { clubTime, type ServiceZone } from "./clubTime.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
 
@@ -92,6 +93,7 @@ export function bindArrival(
   club: string,
   enabled: () => boolean,
   request: (path: string, init: RequestInit) => Promise<Response>,
+  serviceZone?: ServiceZone,
 ) {
   async function rpc(op: string, chat: number, args: object) {
     if (!enabled()) return null;
@@ -138,6 +140,7 @@ export function bindArrival(
     const valid = uuid.test(id) &&
       /^(?=[A-Z0-9]{0,1}[A-Z])[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(flight) &&
       validDate(eta) && !rest.length;
+    const zone = valid ? await serviceZone?.(m.chat.id) : undefined;
     const v = valid
       ? await rpc("preview", m.chat.id, {
         p_ride: id,
@@ -165,7 +168,7 @@ export function bindArrival(
     const late = Date.parse(eta) >= Date.parse(v.pickup);
     const text = [
       "✈ " + flight + " · " + eta,
-      "🚐 " + v.route + " · " + new Date(v.pickup).toISOString(),
+      "🚐 " + v.route + " · " + clubTime(Date.parse(v.pickup), zone, "iso"),
       id,
       ...(late ? [c[3]] : []),
     ].join("\n");

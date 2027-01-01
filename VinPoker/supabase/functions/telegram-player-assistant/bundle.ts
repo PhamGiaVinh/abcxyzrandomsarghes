@@ -1,3 +1,4 @@
+import { clubTime, type ServiceZone } from "./clubTime.ts";
 import type { LookupRecorder } from "./webhook.ts";
 import { foodStatus, isFoodReceipt } from "./menu.ts";
 import { cashierLookup, ticketText } from "./ticket.ts";
@@ -145,7 +146,7 @@ function allowed(v: Offer, f: Flags) {
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
 const name = (s: string) =>
   typeof s === "string" && s.trim() && s.length <= 200 && !/[\r\n]/.test(s);
-export function summary(v: Offer, code: string) {
+export function summary(v: Offer, code: string, zone?: string) {
   const locale = language(code), w = words[locale], s = v.services;
   const ids = s.orders.flatMap((o) => o.slots.map((x) => x.id));
   if (!ids.every((id) => uuid.test(id)) || ids.length > 32) {
@@ -154,7 +155,7 @@ export function summary(v: Offer, code: string) {
   const base = preview(
     { ...s, id: v.id, expires: v.expires },
     ids,
-    copy[locale],
+    copy[locale], zone,
   );
   const lines = [base.text.split("\nΣ ")[0]];
   let total = BigInt(s.total);
@@ -168,7 +169,7 @@ export function summary(v: Offer, code: string) {
     lines.push(
       (r.reentry ? "Re-entry" : w[6]) + " · " + r.name + " · " +
         BigInt(r.total).toLocaleString("en-US") + " VND",
-      new Date(r.start * 1000).toISOString(),
+      clubTime(r.start * 1000, zone, "iso"),
     );
     total += BigInt(r.total);
   }
@@ -202,7 +203,7 @@ export function summary(v: Offer, code: string) {
   lines.push(
     "Σ " + total.toLocaleString("en-US") + " VND",
     copy[locale][2],
-    "⏳ " + v.expires,
+    "⏳ " + (zone ? clubTime(Date.parse(v.expires), zone, "iso") : v.expires),
     "/bundle " + v.id,
   );
   const text = lines.join("\n");
@@ -263,6 +264,7 @@ function verifyOutcome(v: Offer, result: Outcome) {
 async function resultText(
   v: Offer, result: Outcome, code: string, flags: Flags,
   read: (op: "fnb_status" | "quote_ticket", args: object) => Promise<unknown>,
+  zone?: string,
 ) {
   const w = words[language(code)];
   if (result?.id !== v.id) throw Error("id");
@@ -270,7 +272,7 @@ async function resultText(
   if (result.status === "CANCELLED") return receipt(result, v.id, code)[0];
   if (result.status === "EXPIRED") return w[5];
   const [partial, unconfirmed] = partialReceipt[language(code)];
-  const services = receipt(result.services, v.id, code);
+  const services = receipt(result.services, v.id, code, zone);
   if (services.length < 2 && result.services?.status !== "EXPIRED") {
     throw Error("services");
   }
@@ -332,6 +334,7 @@ export function bindBundle(
   flags: Flags,
   request: (path: string, init: RequestInit) => Promise<Response>,
   recordLookup?: LookupRecorder,
+  serviceZone?: ServiceZone,
 ) {
   async function rpc(op: string, chat: number, args: object) {
     if (!available(flags)) throw Error("disabled");
@@ -413,6 +416,7 @@ export function bindBundle(
     code: string,
   ) {
     if (!menu(code).choices.includes(kind)) return;
+    const zone = await serviceZone?.(chat);
     const offer = await rpc("select", chat, { p_kind: kind, p_sent: sent });
     if (!available(flags) || !menu(code).choices.includes(kind)) return;
     if (offer === null) {
@@ -425,7 +429,7 @@ export function bindBundle(
       Boolean(offer.registration) !== (kind !== "food") ||
       Boolean(offer.registration?.reentry) !== kind.startsWith("reentry")
     ) throw Error("selection");
-    return { text: summary(offer, code), button: "bundle:" + offer.id };
+    return { text: summary(offer, code, zone), button: "bundle:" + offer.id };
   }
   function keyboard(button: string, code: string) {
     const w = words[language(code)];
@@ -452,13 +456,14 @@ export function bindBundle(
     let receiptOffer: Offer | undefined;
     try {
       if (!extra.length && uuid.test(arg)) {
+        const zone = await serviceZone?.(m.chat.id);
         const state = await rpc("status", m.chat.id, { p_journey: arg });
         if (!state || state.preview?.id !== arg) throw Error();
         if (!allowed(state.preview, flags)) return;
         text = state.result
           ? await resultText(state.preview, state.result, code, flags,
-            (op, args) => rpc(op, m.chat.id, args))
-          : summary(state.preview, code);
+            (op, args) => rpc(op, m.chat.id, args), zone)
+          : summary(state.preview, code, zone);
         if (!allowed(state.preview, flags)) return;
         if (!state.result) {
           button = "bundle:" + arg;
@@ -539,18 +544,19 @@ export function bindBundle(
     let text;
     let offer: Offer | undefined;
     try {
+      const zone = await serviceZone?.(m.chat.id);
       const state = await rpc("status", m.chat.id, args);
       if (state?.preview?.id !== id) throw Error();
       offer = state.preview;
       if (!offer || !allowed(offer, flags)) return;
-      if (!state.result && summary(state.preview, code) !== m.text) {
+      if (!state.result && summary(state.preview, code, zone) !== m.text) {
         throw Error();
       }
       const outcome = state.result ??
         await rpc(cancel ? "cancel" : "confirm", m.chat.id, args);
       if (!allowed(offer, flags)) return;
       text = await resultText(offer, outcome, code, flags,
-        (op, args) => rpc(op, m.chat.id, args));
+        (op, args) => rpc(op, m.chat.id, args), zone);
       if (!allowed(offer, flags)) return;
     } catch {
       if (!available(flags) || (offer && !allowed(offer, flags))) return;

@@ -42,6 +42,7 @@ export function createServerWebhook(
       foodOrdersEnabled?: () => boolean;
       bundleEnabled?: () => boolean;
       journeyEnabled?: () => boolean;
+      serviceZone?: import("./clubTime.ts").ServiceZone;
     },
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
@@ -95,13 +96,13 @@ export function createServerWebhook(
     config.bot,
     config.clubId,
     config.journeyEnabled ?? (() => false),
-    request,
+    request, config.serviceZone,
   );
   bindArrival(
     config.bot,
     config.clubId,
     config.journeyEnabled ?? (() => false),
-    request,
+    request, config.serviceZone,
   );
   bindJourneyHelp(
     config.bot,
@@ -109,13 +110,13 @@ export function createServerWebhook(
     config.journeyEnabled ?? (() => false),
     request,
   );
-  bindBundle(config.bot, config.clubId, config, request, recordLookup);
+  bindBundle(config.bot, config.clubId, config, request, recordLookup, config.serviceZone);
   bindBooking(
     config.bot,
     config.clubId,
     config.journeyEnabled ?? (() => false),
     request,
-    config.bundleEnabled, recordLookup,
+    config.bundleEnabled, recordLookup, config.serviceZone,
   );
   return createCustomerWebhook({
     ...config,

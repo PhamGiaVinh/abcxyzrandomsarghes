@@ -1,3 +1,4 @@
+import type { ServiceZone } from "./clubTime.ts";
 import type { LookupRecorder } from "./webhook.ts";
 import { serviceReply } from "./ticket.ts";
 import { helpLink } from "./journeyHelp.ts";
@@ -101,18 +102,19 @@ const recentCopy = {
 };
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const money = (n: number) => Number.isSafeInteger(n) && n >= 0;
-function line(kind: string, label: string, start: number, price: number) {
+function line(kind: string, label: string, start: number, price: number, zone?: string) {
   if (
     !["room", "ride"].includes(kind) || typeof label !== "string" ||
     !label.trim() || label.length > 120 || /[\n\r]/.test(label) || !money(price)
   ) throw Error("item");
-  return (kind === "room" ? "🏨 " : "🚐 ") + label + " · " + time(start) +
+  return (kind === "room" ? "🏨 " : "🚐 ") + label + " · " + time(start, zone) +
     " · " + price.toLocaleString("en-US") + " VND";
 }
 export function preview(
   v: Record<string, unknown>,
   selected: string[],
   c: string[],
+  zone?: string,
 ) {
   if (
     !v || typeof v.id !== "string" || !uuid.test(v.id) ||
@@ -133,7 +135,7 @@ export function preview(
     if (!validOrderSlots(order, seen)) throw Error("slots");
     for (const slot of order.slots) {
       if (!pending.delete(slot.id)) throw Error("selection");
-      lines.push(line(order.kind, order.label, slot.start, slot.price));
+      lines.push(line(order.kind, order.label, slot.start, slot.price, zone));
     }
     total += order.price;
   }
@@ -145,7 +147,7 @@ export function preview(
       ...lines,
       "Σ " + total.toLocaleString("en-US") + " VND",
       c[2],
-      c[5] + " " + time(Date.parse(v.expires) / 1000),
+      c[5] + " " + time(Date.parse(v.expires) / 1000, zone),
       "/journey " + v.id,
     ].join("\n"),
     reply_markup: {
@@ -156,10 +158,10 @@ export function preview(
     },
   };
 }
-function restorePreview(state: Record<string, unknown>, labels: string[]) {
+function restorePreview(state: Record<string, unknown>, labels: string[], zone?: string) {
   if (!Array.isArray(state.orders)) throw Error("missing orders");
   const slots = state.orders.flatMap(order => order.slots.map((slot: { id: string }) => slot.id));
-  const offer = preview(state, slots, labels);
+  const offer = preview(state, slots, labels, zone);
   if (offer.text.length > 4096) throw Error("quote too long");
   return offer;
 }
@@ -171,6 +173,7 @@ export function bindBooking(
   request: (path: string, init: RequestInit) => Promise<Response>,
   bundleEnabled = () => false,
   recordLookup?: LookupRecorder,
+  serviceZone?: ServiceZone,
 ) {
   async function rpc(op: string, chat: number, args: Record<string, unknown>) {
     if (!enabled()) throw Error("disabled");
@@ -200,8 +203,9 @@ export function bindBooking(
       !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0
     ) return;
     const code = m.from.language_code || "vi";
+    if (recent && (id !== undefined || !Number.isSafeInteger(m.date))) return;
+    const zone = recent || (uuid.test(id) && !rest.length) ? await serviceZone?.(m.chat.id) : undefined;
     if (recent) {
-      if (id !== undefined || !Number.isSafeInteger(m.date)) return;
       const locale = language(code);
       const labels = recentCopy[locale];
       let rows: { text: string; copy_text: { text: string } }[][] | undefined;
@@ -215,7 +219,7 @@ export function bindBooking(
           seen.add(item.id);
           const prefix = item.bundle && bundleEnabled() ? "/bundle " : "/journey ";
           return [{
-            text: recentType[locale][item.bundle ? 1 : 0] + " · " + time(item.start) + " · " + item.id.slice(0, 8),
+            text: recentType[locale][item.bundle ? 1 : 0] + " · " + time(item.start, zone) + " · " + item.id.slice(0, 8),
             copy_text: { text: prefix + item.id },
           }];
         });
@@ -250,7 +254,7 @@ export function bindBooking(
       if (value.scope === "standalone") {
         let offer;
         try {
-          offer = restorePreview(value, copy[language(code)]);
+          offer = restorePreview(value, copy[language(code)], zone);
         } catch {
           value = null;
         }
@@ -260,7 +264,7 @@ export function bindBooking(
         }
       }
     }
-    const lines = receipt(value, id, code);
+    const lines = receipt(value, id, code, zone);
     if (!id) lines[0] += "\n/journeys";
     const hasOrders = lines.length > 1;
     // A reply to any page must be able to re-read this journey. Keep the total
@@ -291,6 +295,7 @@ export function bindBooking(
     const locale = language(m.from.language_code || "vi"), c = copy[locale];
     let rows;
     try {
+      const zone = await serviceZone?.(m.chat.id);
       const list = await rpc("options", m.chat.id, { p_sent: m.date });
       if (!Array.isArray(list) || list.length > 16) {
         throw Error("menu");
@@ -298,7 +303,7 @@ export function bindBooking(
       rows = list.map((s, i) => {
         if (!uuid.test(s.id)) throw Error("id");
         return [{
-          text: "○ " + (i + 1) + " " + line(s.kind, s.label, s.start, s.price),
+          text: "○ " + (i + 1) + " " + line(s.kind, s.label, s.start, s.price, zone),
           callback_data: "jb_add:" + s.id,
         }];
       });
@@ -359,12 +364,13 @@ export function bindBooking(
       }
       let offer;
       try {
+        const zone = await serviceZone?.(m.chat.id);
         const quote = await rpc("quote", m.chat.id, {
           p_sent: m.date,
           p_request: m.message_id,
           p_slots: slots,
         });
-        if (quote !== null) offer = preview(quote, slots, c);
+        if (quote !== null) offer = preview(quote, slots, c, zone);
       } catch {
         if (enabled()) await ctx.reply(c[4], { protect_content: true, disable_notification: true });
         return;
@@ -384,6 +390,7 @@ export function bindBooking(
     if ((!cancel && !q.data.startsWith("jb_ok:")) || !uuid.test(id)) return;
     const args = { p_journey: id };
     // Never echo a journey identifier if the server could not verify this chat's quote.
+    const zone = await serviceZone?.(m.chat.id);
     const state = await rpc("status", m.chat.id, args).catch(() => null);
     if (!enabled()) return;
     if (state?.id !== id) {
@@ -401,7 +408,7 @@ export function bindBooking(
           return;
         }
         if (state.scope !== undefined && state.scope !== "standalone") throw Error("scope");
-        if (restorePreview(state, c).text !== m.text) throw Error("changed quote");
+        if (restorePreview(state, c, zone).text !== m.text) throw Error("changed quote");
         try {
           result = await rpc(cancel ? "cancel" : "confirm", m.chat.id, args);
         } catch {
@@ -432,7 +439,7 @@ export function bindBooking(
       await ctx.reply("/bundle " + id, { protect_content: true });
       return;
     }
-    const lines = receipt(result, id, q.from.language_code || "vi");
+    const lines = receipt(result, id, q.from.language_code || "vi", zone);
     if (
       !result || result.id !== id || lines.join("\n").length > 3900 ||
       lines.length === 1 && !["EXPIRED", "CANCELLED"].includes(result.status)

@@ -85,10 +85,12 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     if (p.reply_markup) markup = p.reply_markup;
     return Promise.resolve({ ok: true, result: p.text ? { message_id: 37, chat: { type: "private", id: recipient } } : true }) as never;
   });
+  let zone = "Asia/Ho_Chi_Minh";
   const handle = createServerWebhook({
     bot,
     clubId: "a",
     secret: "fixture",
+    serviceZone: async () => zone,
     lookupMetricsEnabled: () => tracking,
     ticketEnabled: () => tickets,
     journeyEnabled: () => true,
@@ -233,7 +235,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
   }
   await send({ callback_query: pick });
   if (
-    selections[1] !== date || writes || !text.includes("41,500 VND") ||
+    selections[1] !== date || writes || !text.includes("GMT+07:00") || !text.includes("41,500 VND") ||
     markup.inline_keyboard[0][0].callback_data !== "bundle:" + id ||
     markup.inline_keyboard[1][0].callback_data !== "bun_no:" + id
   ) throw Error("separate consent");
@@ -257,6 +259,10 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
       reply_markup: markup,
     },
   };
+  zone = "Asia/Tokyo";
+  await send({ callback_query: cb });
+  if (writes || !text.includes("/bundle " + id)) throw Error("stale club clock");
+  zone = "Asia/Ho_Chi_Minh";
   await send({
     callback_query: { ...cb, message: { ...cb.message, text: "changed" } },
   });
@@ -378,7 +384,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     text = "";
     await send({ message: { ...message, from: { ...from, language_code }, text: "/bundle " + id } });
     if (!text.startsWith(heading) || !text.includes(registration) ||
-      !text.includes("/arrival " + ride.id) || !text.includes("80,000 VND") ||
+      !text.includes("/arrival " + ride.id) || !text.includes("GMT+07:00") || !text.includes("80,000 VND") ||
       !text.includes("/triphelp " + id) || !text.includes("/tripkeep " + id) ||
       text.includes("/ticket") || text.includes("100,000") || Number(writes) !== 1) {
       throw Error("unclear partial receipt " + language_code);

@@ -19,7 +19,7 @@ const bot = new Bot("fixture", {
   },
 });
 const alerts: boolean[] = [];
-let rows: { callback_data: string; copy_text?: { text: string } }[][] = [];
+let rows: { text?: string; callback_data: string; copy_text?: { text: string } }[][] = [];
 let text = "", active = true, stopAfterAck = false, lateEdits = 0;
 bot.api.config.use((_prev, method, payload) => {
   const p = JSON.parse(JSON.stringify(payload));
@@ -136,7 +136,7 @@ if (Deno.args[0]?.startsWith("--eta-")) {
 if (Deno.args[0] === "--recent") {
   await send(40, {message:{...message,message_id:40,text:"/journeys"}});
   const command = rows.flat().find(b => b.copy_text?.text === "/journey " + Deno.args[1]);
-  if (!command?.copy_text) throw Error("missing journey command");
+  if (!command?.copy_text || !command.text?.includes("GMT+07:00")) throw Error("missing local journey command");
   await send(41, {message:{...message,message_id:41,text:command.copy_text.text}});
   const original = text;
   for (const [i, [language_code, question]] of [
@@ -361,7 +361,7 @@ if (Deno.args[0] === "--partial-quote") {
   }
   const buttons = [click(0), click(1)];
   for (const button of buttons) button.callback_query.message.message_id = 31;
-  if (!text.includes("1,081 VND")) throw Error("partial quote");
+  if (!text.includes("1,081 VND") || text.split("GMT+07:00").length !== 5) throw Error("partial quote");
   console.log(JSON.stringify(buttons));
   Deno.exit(0);
 }
@@ -440,7 +440,7 @@ await send(18, {
   message: { ...message, message_id: 17, text: arrival + eta },
 });
 if (
-  !text.includes("VN123") || !text.includes("Airport") ||
+  !text.includes("VN123") || !text.includes("Airport") || !text.includes("GMT+07:00") ||
   !text.includes("liên hệ CLB")
 ) throw Error("arrival preview");
 const consent = click(0);
