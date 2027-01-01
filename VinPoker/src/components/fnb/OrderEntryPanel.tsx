@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useFnbMenu } from "@/hooks/useFnbMenu";
+import { useTranslation } from "react-i18next";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useFnbMenu, type FnbMenuItem } from "@/hooks/useFnbMenu";
 import { useFnbLinkTargets } from "@/hooks/useFnbLinkTargets";
 import { formatVND } from "@/lib/format";
 import { FEATURES } from "@/lib/featureFlags";
@@ -8,10 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Gift, Loader2, Plus, Minus, Receipt } from "lucide-react";
+import { Search, ShoppingBag, Gift, Loader2, Plus, Minus, Receipt } from "lucide-react";
 
 // A2 picker sentinels — Radix Select needs a non-empty item value, so "walk-in" / "no player" get
 // their own tokens rather than "" (which Select reserves internally in some versions).
+const menuText = (value: string) => value.trim().toLowerCase().normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").normalize("NFC");
 const WALKIN = "__walkin__";
 const NO_PLAYER = "__none__";
 
@@ -36,11 +39,16 @@ export type NewOrder = {
  * `resetKey` ONLY after a successful create → the cart clears + a fresh crid is minted for the next
  * order. A failed create keeps the same crid (the retry is idempotent on fnb_orders UNIQUE).
  */
-export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubmitComp }: {
+export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubmitComp, onInvalidateComp }: {
   clubId: string; submitting: boolean; resetKey: number;
   onSubmit: (o: NewOrder) => void;
+  onInvalidateComp?: () => void;
   onSubmitComp?: (o: NewOrder) => void;
 }) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const { data, isLoading, isError: menuError, refetch: reloadMenu } = useFnbMenu(clubId);
   const cats = data?.categories ?? [];
   const items = useMemo(() => (data?.items ?? []).filter((m) => m.is_active), [data]);
@@ -65,7 +73,7 @@ export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubm
   const unresolvedTables = linkTargets?.unavailable_table_count ?? 0;
 
   const [activeCat, setActiveCat] = useState<string>("all");
-  const [cart, setCart] = useState<Record<string, number>>({});
+  const [cart, setCart] = useState<Record<string, { id: string; name: string; price_vnd: number; qty: number }>>({});
   const [table, setTable] = useState("");
   const [customer, setCustomer] = useState("");
   const [tablePick, setTablePick] = useState<string>(WALKIN);
@@ -75,6 +83,7 @@ export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubm
   // parent bumps resetKey after a successful create → clear cart + mint a new idempotency key.
   useEffect(() => {
     if (resetKey === 0) return;
+    setQuery(""); setActiveCat("all");
     setCart({}); setTable(""); setCustomer(""); crid.current = crypto.randomUUID();
     setTablePick(WALKIN); setPlayerPick(NO_PLAYER);
   }, [resetKey]);
@@ -87,14 +96,34 @@ export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubm
     if (p?.table_id) setTablePick(p.table_id);
   };
 
-  const add = (id: string) => setCart((c) => ({ ...c, [id]: (c[id] ?? 0) + 1 }));
-  const dec = (id: string) => setCart((c) => {
-    const n = (c[id] ?? 0) - 1; const x = { ...c }; if (n <= 0) delete x[id]; else x[id] = n; return x;
+  // Keep what the operator saw. A refetch must never silently drop or reprice a line.
+  const active = new Map(items.map(m => [m.id, m]));
+  const lines = Object.values(cart);
+  const changes = lines.filter(line => {
+    const latest = active.get(line.id);
+    return !latest || latest.name !== line.name || latest.price_vnd !== line.price_vnd;
   });
-
-  const lines = useMemo(() => items.filter((m) => cart[m.id]), [items, cart]);
-  const subtotal = lines.reduce((s, m) => s + m.price_vnd * cart[m.id], 0);
-  const shown = activeCat === "all" ? items : items.filter((m) => m.category_id === activeCat);
+  const stale = new Set(changes.map(line => line.id));
+  const add = ({id, name, price_vnd}: FnbMenuItem) => {
+    if (submitting || stale.has(id)) return;
+    setCart(c => ({ ...c, [id]: { id, name, price_vnd, qty: (c[id]?.qty ?? 0) + 1 } }));
+  };
+  const remove = (id: string, all = false) => setCart(c => {
+    if (!c[id] || submitting) return c;
+    const next = { ...c };
+    if (all || c[id].qty === 1) delete next[id];
+    else next[id] = { ...c[id], qty: c[id].qty - 1 };
+    return next;
+  });
+  const accept = ({id, name, price_vnd}: FnbMenuItem) => {
+    setCart(c => c[id] && !submitting ? { ...c, [id]: { ...c[id], name, price_vnd } } : c);
+  };
+  const subtotal = lines.reduce((s, m) => s + m.price_vnd * m.qty, 0);
+  const totalLabel = changes.length ? t("fnbCart.review") : formatVND(subtotal);
+  const term = menuText(query);
+  const shown = items.filter(m => (activeCat === "all" || m.category_id === activeCat) &&
+    (!term || menuText(m.name).includes(term)));
+  const count = lines.reduce((n, item) => n + item.qty, 0);
 
   const hasRealTable = FEATURES.fnbTableLink && tablePick !== WALKIN;
   const hasRealPlayer = FEATURES.fnbTableLink && playerPick !== NO_PLAYER;
@@ -109,112 +138,135 @@ export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubm
     note: null,
     client_request_id: crid.current,
     items: lines.map((m) => ({
-      menu_item_id: m.id, qty: cart[m.id], name_snapshot: m.name, unit_price_snapshot: m.price_vnd,
+      menu_item_id: m.id, qty: m.qty, name_snapshot: m.name, unit_price_snapshot: m.price_vnd,
     })),
     subtotal_vnd: subtotal,
     table_ref: hasRealTable ? tablePick : null,
     player_ref: hasRealPlayer ? selectedPlayer?.player_id ?? null : null,
   });
 
-  const submit = () => { if (lines.length === 0 || submitting || invalidSelectedLink || isLoading || menuError || !data) return; onSubmit(buildOrder()); };
-  const submitComp = () => { if (lines.length === 0 || submitting || invalidSelectedLink || isLoading || menuError || !data) return; onSubmitComp?.(buildOrder()); };
+  const needsReview = changes.length > 0 || isLoading || menuError || !data || invalidSelectedLink;
+  const blocked = !lines.length || submitting || needsReview;
+  useLayoutEffect(() => {
+    if (needsReview) onInvalidateComp?.();
+  }, [needsReview, onInvalidateComp]);
+
+  const submit = () => { if (blocked) return; onSubmit(buildOrder()); };
+  const submitComp = () => { if (blocked) return; onSubmitComp?.(buildOrder()); };
 
   if (isLoading) {
-    return <Card className="p-5"><div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Đang tải thực đơn…</div></Card>;
+    return <Card className="p-5"><div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> {t("fnbCart.loading")}</div></Card>;
   }
   if (menuError || !data) {
-    return <Card role="alert" className="space-y-3 p-5"><p>Không tải được thực đơn. Chưa thể xác minh món và giá để tạo đơn.</p><Button variant="outline" onClick={()=>void reloadMenu()}>Thử tải lại thực đơn</Button></Card>;
+    return <Card role="alert" className="space-y-3 p-5"><p>{t("fnbCart.menuError")}</p><Button variant="outline" onClick={()=>void reloadMenu()}>{t("fnbCart.menuRetry")}</Button></Card>;
   }
-  if (items.length === 0) {
-    return <Card className="p-5 text-sm text-muted-foreground">Chưa có món nào đang bán. Thêm món ở tab Quản trị → Thực đơn.</Card>;
+  if (!items.length && !lines.length) {
+    return <Card className="p-5 text-sm text-muted-foreground">{t("fnbCart.empty")}</Card>;
   }
 
   return (
-    <div className="grid gap-4 md:grid-cols-[1fr_320px]">
-      <Card className="p-4 space-y-3">
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <Card className="min-w-0 space-y-3 p-3 sm:p-4">
+        <label className="flex min-h-11 items-center gap-2 rounded-xl border bg-background px-3 focus-within:ring-2 focus-within:ring-primary">
+          <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <input type="search" ref={search} value={query} onChange={e => setQuery(e.target.value)}
+            placeholder={t("fnbCart.search")} aria-label={t("fnbCart.search")} autoComplete="off"
+            className="min-w-0 flex-1 scroll-mt-24 bg-transparent text-base outline-none" />
+        </label>
         <div className="flex flex-wrap gap-1.5">
-          <button onClick={() => setActiveCat("all")}
-            className={`text-xs px-3 py-1.5 rounded-lg border ${activeCat === "all" ? "bg-primary/10 border-primary/40 text-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}>
-            Tất cả
-          </button>
-          {cats.filter((c) => c.is_active).map((c) => (
-            <button key={c.id} onClick={() => setActiveCat(c.id)}
-              className={`text-xs px-3 py-1.5 rounded-lg border ${activeCat === c.id ? "bg-primary/10 border-primary/40 text-foreground" : "border-border text-muted-foreground hover:text-foreground"}`}>
+          {[{ id: "all", name: t("common.all") }, ...cats.filter(c => c.is_active)].map(c => (
+            <button key={c.id} type="button" onClick={() => setActiveCat(c.id)} aria-pressed={activeCat === c.id}
+              className="min-h-11 max-w-full rounded-xl border px-3 py-1.5 text-sm [overflow-wrap:anywhere] aria-pressed:bg-[#841226] aria-pressed:text-white">
               {c.name}
             </button>
           ))}
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {shown.map((m) => (
-            <button key={m.id} onClick={() => add(m.id)}
-              className="text-left rounded-lg border border-border bg-card hover:border-primary/40 p-3 transition-colors">
-              <div className="text-sm font-medium leading-tight">{m.name}</div>
-              <div className="text-xs text-muted-foreground mt-1 font-mono">{formatVND(m.price_vnd)}</div>
+        {!shown.length && <p role="status" className="py-3 text-sm text-muted-foreground">{t("fnbCart.noMatch")}</p>}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {shown.map(m => (
+            <button key={m.id} type="button" disabled={submitting || stale.has(m.id)} onClick={() => add(m)}
+              className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border bg-background/60 p-3 text-left transition-colors hover:border-primary/50 motion-reduce:transition-none">
+              <span className="text-sm font-medium leading-snug [overflow-wrap:anywhere]">{m.name}</span>
+              <span className="flex w-full flex-wrap items-center justify-between gap-1 text-sm font-medium tabular-nums">
+                <span className="max-w-full [overflow-wrap:anywhere]">{formatVND(m.price_vnd)}</span>
+                {cart[m.id] ? <span className="rounded-lg bg-[#841226] px-2 py-0.5 text-xs text-white">× {cart[m.id].qty}</span>
+                  : <Plus aria-hidden className="size-4 text-primary" />}
+              </span>
             </button>
           ))}
         </div>
+        {count > 0 && <Button type="button" onClick={() => heading.current?.focus()}
+          className="sticky bottom-4 z-10 h-auto min-h-12 w-full flex-wrap justify-between gap-2 whitespace-normal shadow-lg lg:hidden">
+          <span className="flex items-center gap-2"><ShoppingBag aria-hidden className="size-4" />{t("fnbCart.jump", { count })}</span>
+          <span className="tabular-nums">{totalLabel}</span>
+        </Button>}
       </Card>
 
-      <Card className="p-4 flex flex-col">
-        <div className="text-sm font-semibold mb-2">Đơn hàng</div>
+      <Card className="flex min-w-0 flex-col p-4 [overflow-wrap:anywhere]">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 tabIndex={-1} ref={heading} className="scroll-mt-24 font-semibold">{t("fnbCart.order")}</h3>
+          <Button variant="ghost" type="button" className="min-h-11 lg:hidden" onClick={() => search.current?.focus()}>
+            {t("fnbCart.more")}
+          </Button>
+        </div>
         {FEATURES.fnbTableLink && (linksError ? (
           <div role="alert" className="mb-3 text-sm text-destructive">
-            Không xác minh được danh sách bàn/người chơi. Khách lẻ không gắn bàn vẫn có thể tạo đơn.
-            <Button variant="outline" size="sm" className="mt-2" onClick={() => void reloadLinks()}>Thử tải lại bàn/người chơi</Button>
+            {t("fnbCart.linkError")}
+            <Button variant="outline" size="sm" className="mt-2 h-auto min-h-11 max-w-full whitespace-normal" onClick={() => void reloadLinks()}>{t("fnbCart.linkRetry")}</Button>
           </div>
         ) : linksUnavailable ? (
-          <div role="status" className="mb-3 text-sm text-muted-foreground">Đang tải bàn/người chơi…</div>
+          <div role="status" className="mb-3 text-sm text-muted-foreground">{t("fnbCart.linksLoading")}</div>
         ) : invalidSelectedLink ? (
-          <div role="alert" className="mb-3 text-sm text-destructive">Bàn/người chơi đã chọn không còn trong danh sách. Hãy chọn lại trước khi tạo đơn.</div>
+          <div role="alert" className="mb-3 text-sm text-destructive">{t("fnbCart.linkChanged")}</div>
         ) : null)}
         {FEATURES.fnbTableLink && !linksUnavailable && unresolvedLocations > 0 && (
           <div role="alert" className="mb-3 text-sm text-destructive">
-            Không xác định duy nhất bàn/ghế của {unresolvedLocations} hàng người chơi. Các hàng này chưa thể gắn tự động; hãy xác minh tại Floor. Vẫn có thể chọn bàn hoặc nhập khách lẻ.
+            {t("fnbCart.seats", { count: unresolvedLocations })}
           </div>
         )}
         {FEATURES.fnbTableLink && !linksUnavailable && unresolvedTables > 0 && (
           <div role="alert" className="mb-3 text-sm text-destructive">
-            Có {unresolvedTables} bàn chưa xác minh được phiên hoạt động. Hãy kiểm tra tại Floor trước khi gắn đơn vào các bàn này.
+            {t("fnbCart.tables", { count: unresolvedTables })}
           </div>
         )}
         <div className="grid grid-cols-2 gap-2 mb-3">
           <div>
-            <Label className="text-xs text-muted-foreground">Bàn</Label>
+            <Label className="text-xs text-muted-foreground">{t("fnbWorkspace.table")}</Label>
             {FEATURES.fnbTableLink ? (
               <>
                 <Select value={tablePick} onValueChange={value => { setTablePick(value); setPlayerPick(NO_PLAYER); }} disabled={linksUnavailable}>
-                  <SelectTrigger className="bg-card border-border text-foreground h-8 text-xs">
+                  <SelectTrigger aria-label={t("fnbWorkspace.table")} className="bg-card border-border text-foreground min-h-11 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="bg-card border-border text-foreground">
-                    <SelectItem value={WALKIN}>Khách lẻ / gõ tay</SelectItem>
+                    <SelectItem value={WALKIN}>{t("fnbCart.walkin")}</SelectItem>
                     {tables.map((t) => (
                       <SelectItem key={t.id} value={t.id}>{t.table_name}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
                 {tablePick === WALKIN && (
-                  <Input value={table} onChange={(e) => setTable(e.target.value)} placeholder="vd: Bàn 3"
-                    className="bg-card border-border text-foreground h-8 mt-1" />
+                  <Input value={table} onChange={(e) => setTable(e.target.value)} aria-label={t("fnbWorkspace.table")} placeholder={t("fnbWorkspace.table") + " 3"}
+                    className="bg-card border-border text-foreground min-h-11 mt-1" />
                 )}
               </>
             ) : (
-              <Input value={table} onChange={(e) => setTable(e.target.value)} placeholder="vd: Bàn 3"
-                className="bg-card border-border text-foreground h-8" />
+              <Input value={table} onChange={(e) => setTable(e.target.value)} aria-label={t("fnbWorkspace.table")} placeholder={t("fnbWorkspace.table") + " 3"}
+                className="bg-card border-border text-foreground min-h-11" />
             )}
           </div>
-          <div><Label className="text-xs text-muted-foreground">Khách</Label>
-            <Input value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="(tuỳ chọn)"
-              className="bg-card border-border text-foreground h-8" /></div>
+          <div><Label className="text-xs text-muted-foreground">{t("fnbCart.guest")}</Label>
+            <Input value={customer} onChange={(e) => setCustomer(e.target.value)} aria-label={t("fnbCart.guest")} placeholder={t("fnbCart.optional")}
+              className="bg-card border-border text-foreground min-h-11" /></div>
           {FEATURES.fnbTableLink && (players.length > 0 || hasRealPlayer) && (
             <div className="col-span-2">
-              <Label className="text-xs text-muted-foreground">Người chơi (đang ngồi)</Label>
+              <Label className="text-xs text-muted-foreground">{t("fnbCart.player")}</Label>
               <Select value={playerPick} onValueChange={pickPlayer} disabled={linksUnavailable}>
-                <SelectTrigger className="bg-card border-border text-foreground h-8 text-xs">
+                <SelectTrigger aria-label={t("fnbCart.player")} className="bg-card border-border text-foreground min-h-11 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="bg-card border-border text-foreground">
-                  <SelectItem value={NO_PLAYER}>— Không chọn —</SelectItem>
+                  <SelectItem value={NO_PLAYER}>— {t("fnbCart.noPlayer")} —</SelectItem>
                   {playerLocations.map(({player: p, key}) => (
                     <SelectItem key={key} value={key}>
                       {p.name}{p.table_name ? ` · ${p.table_name}${p.seat_number ? ` #${p.seat_number}` : ""}` : ""}
@@ -227,30 +279,48 @@ export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubm
         </div>
         <div className="flex-1 space-y-2 min-h-[60px]">
           {lines.length === 0 ? (
-            <div className="text-xs text-muted-foreground py-6 text-center">Bấm món bên trái để thêm.</div>
-          ) : lines.map((m) => (
-            <div key={m.id} className="flex items-center gap-2">
-              <div className="flex-1 min-w-0">
-                <div className="text-sm truncate">{m.name}</div>
-                <div className="text-[11px] text-muted-foreground font-mono">{formatVND(m.price_vnd)}</div>
+            <div className="text-xs text-muted-foreground py-6 text-center">{t("fnbCart.add")}</div>
+          ) : lines.map((m) => {
+            const latest = active.get(m.id);
+            if (stale.has(m.id)) return (
+              <div key={m.id} role="alert" className="space-y-2 rounded-xl border border-primary/60 bg-primary/5 p-3 text-sm">
+                <p className="font-semibold">{m.qty} × {m.name} · {formatVND(m.price_vnd)}</p>
+                <p>{latest ? <>{t("fnbCart.changed")} · {latest.name} · {formatVND(latest.price_vnd)}</> : t("fnbCart.unavailable")}</p>
+                <div className="flex flex-wrap gap-2">
+                  {latest && <Button type="button" disabled={submitting} className="min-h-11 h-auto whitespace-normal" onClick={() => accept(latest)}>
+                    {t("fnbCart.update")}
+                  </Button>}
+                  <Button type="button" variant="outline" disabled={submitting} className="min-h-11 h-auto whitespace-normal" onClick={() => remove(m.id, true)}>
+                    {t("fnbCart.remove")}
+                  </Button>
+                </div>
               </div>
-              <div className="flex items-center gap-1">
-                <Button size="icon" variant="outline" className="h-6 w-6 border-border" onClick={() => dec(m.id)}><Minus className="w-3 h-3" /></Button>
-                <span className="w-5 text-center text-sm font-mono">{cart[m.id]}</span>
-                <Button size="icon" variant="outline" className="h-6 w-6 border-border" onClick={() => add(m.id)}><Plus className="w-3 h-3" /></Button>
+            );
+            if (!latest) return null;
+            return (
+              <div key={m.id} className="flex flex-wrap items-center gap-2 border-t py-2">
+                <div className="min-w-0 flex-1 basis-28">
+                  <div className="text-sm font-medium">{m.name}</div>
+                  <div className="text-sm text-muted-foreground tabular-nums">{formatVND(m.price_vnd)}</div>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Button size="icon" variant="outline" type="button" aria-label={t("fnbCart.minus", { name: m.name })} className="size-11" disabled={submitting} onClick={() => remove(m.id)}><Minus className="w-3 h-3" /></Button>
+                  <span className="min-w-6 text-center font-semibold tabular-nums">{m.qty}</span>
+                  <Button size="icon" variant="outline" type="button" aria-label={t("fnbCart.plus", { name: m.name })} className="size-11" disabled={submitting} onClick={() => add(latest)}><Plus className="w-3 h-3" /></Button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
         <div className="border-t border-border mt-3 pt-3 space-y-2">
-          <div className="flex justify-between text-sm"><span className="text-muted-foreground">Tổng cộng</span><span className="font-mono font-semibold">{formatVND(subtotal)}</span></div>
-          <Button className="w-full bg-success hover:bg-success/90 text-success-foreground" disabled={lines.length === 0 || submitting || invalidSelectedLink} onClick={submit}>
+          <div className="flex flex-wrap justify-between gap-2 text-sm"><span className="text-muted-foreground">{t("fnbCart.total")}</span><span className="font-mono font-semibold">{totalLabel}</span></div>
+          <Button className="h-auto min-h-12 w-full whitespace-normal" disabled={blocked} onClick={submit}>
             {submitting ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Receipt className="w-4 h-4 mr-1" />}
-            Tạo đơn &amp; thu tiền
+            {t("fnbCart.create")}
           </Button>
           {FEATURES.fnbComp && onSubmitComp && (
-            <Button variant="outline" className="w-full border-border text-muted-foreground hover:text-foreground" disabled={lines.length === 0 || submitting || invalidSelectedLink} onClick={submitComp}>
-              <Gift className="w-4 h-4 mr-1" /> Comp / Miễn phí
+            <Button variant="outline" className="h-auto min-h-11 w-full whitespace-normal border-border text-muted-foreground hover:text-foreground" disabled={blocked} onClick={submitComp}>
+              <Gift className="w-4 h-4 mr-1" /> {t("fnbCart.comp")}
             </Button>
           )}
         </div>

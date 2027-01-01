@@ -332,3 +332,16 @@ it('retains selected child through a pending retry and same-tour metadata recove
  expect(screen.getByRole('button',{name:'confirmed-seat-change'})).toBeInTheDocument();
  expect(screen.getByRole('button',{name:'Làm mới'})).toBeEnabled();
 });
+
+it("restores a tracker tournament only after the current club list returns",async()=>{
+  const changed=vi.fn();
+  render(<TournamentLivePanel {...props} mode="tracker" requestedTrackerId="b" onSelectedTournamentChange={changed}/>);
+  await waitFor(()=>expect(changed).toHaveBeenCalledWith("b"));
+});
+it("ignores an out-of-scope tracker return link",async()=>{
+  const changed=vi.fn();
+  render(<TournamentLivePanel {...props} mode="tracker" requestedTrackerId="absent" onSelectedTournamentChange={changed}/>);
+  await screen.findAllByText("Tour a");
+  expect(db.callbacks.has("tournament_entries")).toBe(false);
+  expect(changed).not.toHaveBeenCalledWith("absent");
+});
