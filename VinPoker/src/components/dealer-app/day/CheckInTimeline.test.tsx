@@ -44,3 +44,14 @@ it("uses elapsed time across midnight", () => {
 it("does not round up partial minutes", () => {
   expect(timeline("2026-12-30T01:00:59Z")).toContain("Muộn dưới 1 phút");
 });
+
+it("shows the assignment arrival once and retains the actual checkout without an empty table", () => {
+  const shift = {
+    scheduledStartAt: "2026-12-30T01:00:00Z", checkedInAt: "2026-12-30T01:10:00Z",
+    checkedOutAt: "2026-12-30T08:15:00Z", status: "closed",
+  } as DealerShiftView;
+  const {container} = render(<I18nextProvider i18n={i18n}><CheckInTimeline shift={shift} /></I18nextProvider>);
+  expect(container.textContent?.match(/08:10/g)).toHaveLength(1);
+  expect(container).toHaveTextContent("15:15");
+  expect(container).not.toHaveTextContent("Bàn");
+});

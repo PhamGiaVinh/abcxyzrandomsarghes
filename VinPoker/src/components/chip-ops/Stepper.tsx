@@ -8,7 +8,7 @@ export function Stepper({ steps, current }: { steps: string[]; current: number }
         const done = i < current;
         const active = i === current;
         return (
-          <div key={i} className={i < steps.length - 1 ? "flex flex-1 items-center" : "flex items-center"}>
+          <div aria-current={active ? "step" : undefined} key={i} className={i < steps.length - 1 ? "flex flex-1 items-center" : "flex items-center"}>
             <div className="flex items-center gap-2">
               <div
                 className={`grid h-8 w-8 shrink-0 place-items-center rounded-full border font-display text-sm font-bold ${
@@ -21,9 +21,9 @@ export function Stepper({ steps, current }: { steps: string[]; current: number }
               >
                 {done ? <Check className="h-4 w-4" /> : i + 1}
               </div>
-              <span className={`hidden text-sm sm:inline ${active ? "font-medium text-foreground" : "text-muted-foreground"}`}>{s}</span>
+              <span className={`text-xs [overflow-wrap:anywhere] sm:text-sm ${active ? "inline" : "sr-only sm:not-sr-only"} ${active ? "font-medium text-foreground" : "text-muted-foreground"}`}>{s}</span>
             </div>
-            {i < steps.length - 1 && <div className={`mx-3 h-px flex-1 ${done ? "bg-primary" : "bg-border"}`} />}
+            {i < steps.length - 1 && <div className={`mx-1 sm:mx-3 h-px flex-1 ${done ? "bg-primary" : "bg-border"}`} />}
           </div>
         );
       })}

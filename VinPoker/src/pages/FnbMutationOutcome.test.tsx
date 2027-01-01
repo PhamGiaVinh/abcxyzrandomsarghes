@@ -168,6 +168,68 @@ describe('F&B order mutations require an explicit matching server outcome',()=>{
    });
   }
  }
+ it('explains COMP before submission and never records a language switch', async () => {
+  const {default: i18n} = await import('@/i18n');
+  const previous = i18n.language;
+  const page = render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><FnbCounter/></QueryClientProvider></MemoryRouter>);
+  try {
+   fireEvent.click(screen.getByRole('button', {name: 'Comp cart 0'}));
+   for (const [lang, stock, confirm] of [
+    ['en', 'deducted from inventory', 'Confirm COMP'],
+    ['zh-CN', '扣减原料库存', '确认赠单'],
+    ['ja', '在庫から差し引かれ', 'サービス注文を確定'],
+    ['ko', '재고에서 차감', '무료 제공 확인'],
+    ['th', 'ตัดวัตถุดิบจากสต็อก', 'ยืนยัน COMP'],
+    ['vi', 'trừ kho', 'Xác nhận COMP'],
+   ]) {
+    await act(async () => { await i18n.changeLanguage(lang); });
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent(stock);
+    expect(within(dialog).getByRole('button', {name: confirm})).toBeEnabled();
+    expect(h.rpc).not.toHaveBeenCalled();
+   }
+  } finally {
+   page.unmount();
+   await i18n.changeLanguage(previous);
+  }
+ });
+ it('keeps the original request across six languages without creating or charging again', async () => {
+  const {default: i18n} = await import('@/i18n');
+  const previous = i18n.language;
+  const id = '30000000-0000-4000-8000-000000000001';
+  h.rpc.mockImplementation((name: string) => Promise.resolve(name === 'fnb_create_order'
+   ? {data: null, error: {message: '503'}}
+   : {data: {actor_id: h.actor, club_id: h.club, request_id: id, status: 'not_found'}, error: null}));
+  const page = render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><FnbCounter/></QueryClientProvider></MemoryRouter>);
+  try {
+   fireEvent.click(screen.getByRole('button', {name: 'Create cart 0'}));
+   await waitFor(() => expect(screen.getByRole('button', {name: 'Đối chiếu đơn'})).toBeEnabled());
+   fireEvent.click(screen.getByRole('button', {name: 'Đối chiếu đơn'}));
+   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Chưa tìm thấy'));
+   const count = h.rpc.mock.calls.length;
+   for (const [lang, warning, retry] of [
+    ['en', 'Receipt not found', 'Retry with same ID'],
+    ['zh-CN', '未找到回执', '使用原编号重试'],
+    ['ja', '受付記録が見つかりません', '同じIDで再送'],
+    ['ko', '접수 기록을 찾을 수 없습니다', '같은 ID로 재시도'],
+    ['th', 'ไม่พบหลักฐานการรับคำขอ', 'ลองอีกครั้งด้วยรหัสเดิม'],
+    ['vi', 'Chưa tìm thấy', 'Gửi lại cùng mã đơn'],
+   ]) {
+    await act(async () => { await i18n.changeLanguage(lang); });
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(warning);
+    expect(alert).toHaveTextContent(id);
+    expect(within(alert).getByRole('button', {name: retry})).toBeEnabled();
+    expect(screen.getByRole('button', {name: 'Create cart 0'})).toBeDisabled();
+    expect(h.rpc).toHaveBeenCalledTimes(count);
+   }
+   expect(h.rpc.mock.calls.filter(([name]) => name === 'fnb_create_order')).toHaveLength(1);
+   expect(h.rpc.mock.calls.some(([name]) => name === 'fnb_mark_paid')).toBe(false);
+  } finally {
+   page.unmount();
+   await i18n.changeLanguage(previous);
+  }
+ });
  for(const committed of [false,true]){
   it(`counter intent cancel ${committed?'recovers committed order without undo':'requires a verified fence before enabling a new cart'}`,async()=>{
    let original:Record<string,unknown>={};

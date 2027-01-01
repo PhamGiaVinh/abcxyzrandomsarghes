@@ -13,7 +13,7 @@ export function ScheduleArrival({ scheduledStartAt, checkedInAt }: Props) {
   const minutes = Math.floor(elapsed / 60_000);
   return (
     <span>
-      {t("dealer.checkin.arrival", "Check-in theo lịch")} <b>{formatHm(checkedInAt)}</b>
+      {t("dealer.checkin.arrival", "Check-in theo lịch")} <time className="font-bold" dateTime={checkedInAt}>{formatHm(checkedInAt)}</time>
       {elapsed > 0 && (
         <span className="block font-semibold text-amber-500">
           {minutes === 0

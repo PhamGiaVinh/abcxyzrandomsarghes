@@ -1,9 +1,10 @@
 import { playerLoginUrlForOpsTarget } from "@/ops/auth/opsSharedSessionNavigation";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import { RefreshCw, UtensilsCrossed } from "lucide-react";
 import { FEATURES } from "@/lib/featureFlags";
 import { TvChrome } from "@/components/tv/TvChrome";
-import { useFnbClubs } from "@/hooks/useFnbClubs";
+import { useFnbVenue } from "@/hooks/useFnbVenue";
+import { useTranslation } from "react-i18next";
 import { FnbClubReadError } from "@/components/fnb/FnbClubReadError";
 import { Button } from "@/components/ui/button";
 import { useFnbKitchen } from "@/hooks/useFnbKitchen";
@@ -18,25 +19,23 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
  * FIFO; tapping done ships lines and the order drops off when fully shipped (via realtime).
  */
 export default function FnbKitchenDisplay() {
-  const { loading, user, clubs, error: clubError, reload: reloadClubs } = useFnbClubs({ revalidateOnReturn: true });
-  const [params, setParams] = useSearchParams();
-  const clubId = params.get("club");
-  const activeClub = clubId === null ? clubs?.[0]?.id : clubs?.find(club => club.id === clubId)?.id;
-  const setClubId = (club: string) => setParams({ club }, { replace: true });
+  const { t } = useTranslation();
+  const { loading, user, clubs, activeClub, setClubId, invalid, requestedClub, access, error: clubError, reload: reloadClubs } = useFnbVenue("kitchen");
   const { data: orders, isLoading: ordersLoading, isError: ordersError, refetch } = useFnbKitchen(activeClub);
   const { data: linkTargets } = useFnbLinkTargets(activeClub); // resolve real table names for guest orders (no-op unless fnbTableLink/guest on)
   const tableName = (ref: string | null | undefined) => (ref ? linkTargets?.tables.find((t) => t.id === ref)?.table_name ?? null : null);
 
   // Gate AFTER hooks (rules-of-hooks); FEATURES are module constants so the branch is stable.
   if (!FEATURES.fnbModule || !FEATURES.fnbKitchen) return <Navigate to="/" replace />;
+  if (access.error) return <TvChrome><FnbClubReadError message={t("fnbVenue.error")} onRetry={() => window.location.reload()} /></TvChrome>;
   if (clubError) return <TvChrome><FnbClubReadError message={clubError} onRetry={reloadClubs} /></TvChrome>;
 
   if (!loading && !user && !clubs?.length) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
-        <h1 className="text-xl font-semibold">Màn hình bếp</h1>
+        <h1 className="text-xl font-semibold">{t("fnbKitchen.display")}</h1>
         <Button asChild className="min-h-11">
-          <a href={playerLoginUrlForOpsTarget("/ops/fnb/kitchen")}>Đăng nhập để xem đơn</a>
+          <a href={playerLoginUrlForOpsTarget("/ops/fnb/kitchen" + (requestedClub ? "?club=" + encodeURIComponent(requestedClub) : ""))}>{t("fnbKitchen.login")}</a>
         </Button>
       </main>
     );
@@ -50,7 +49,7 @@ export default function FnbKitchenDisplay() {
         <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-[2vmin]">
           <div className="flex min-w-0 items-center gap-2 sm:gap-[1.4vmin]">
             <UtensilsCrossed className="h-5 w-5 shrink-0 text-primary sm:h-[3vmin] sm:w-[3vmin]" />
-            <h1 className="text-lg font-bold leading-tight text-foreground sm:text-[max(1.125rem,3.2vmin)]">Bếp · Đơn đã thu</h1>
+            <h1 className="text-lg font-bold leading-tight text-foreground sm:text-[max(1.125rem,3.2vmin)]">{t("fnbKitchen.title")}</h1>
             <span className="rounded-full bg-primary/15 px-2 py-1 text-xs font-semibold tabular-nums text-primary sm:px-[1.4vmin] sm:py-[0.4vmin] sm:text-[max(0.75rem,1.8vmin)]">
               {loading || ordersLoading || ordersError ? "—" : tickets.length}
             </span>
@@ -58,7 +57,7 @@ export default function FnbKitchenDisplay() {
           {clubs && (clubs.length > 1 || (clubs.length === 1 && !activeClub)) ? (
             <Select value={activeClub ?? ""} onValueChange={setClubId}>
               <SelectTrigger className="min-h-11 w-full border-border bg-card text-sm text-foreground sm:w-[28vmin] sm:text-[max(0.875rem,1.8vmin)]">
-                <SelectValue />
+                <SelectValue placeholder={t("fnbVenue.choose")} />
               </SelectTrigger>
               <SelectContent>
                 {clubs.map((c) => <SelectItem key={c.id} value={c.id}>{c.name ?? c.id}</SelectItem>)}
@@ -71,22 +70,22 @@ export default function FnbKitchenDisplay() {
 
         {loading || (ordersLoading && tickets.length === 0) ? (
           <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground sm:text-[max(0.875rem,2.4vmin)]">
-            <RefreshCw className="mr-[1vmin] h-[2.4vmin] w-[2.4vmin] animate-spin" /> Đang tải…
+            <RefreshCw className="mr-[1vmin] h-[2.4vmin] w-[2.4vmin] animate-spin" /> {t("fnbKitchen.loading")}
           </div>
         ) : !activeClub ? (
           <div className="flex flex-1 items-center justify-center text-center text-sm text-muted-foreground sm:text-[max(0.875rem,2.4vmin)]">
-            {clubs?.length ? "CLB đã chọn không khả dụng. Hãy chọn lại CLB." : "Bạn chưa được gán vào câu lạc bộ F&B nào."}
+            {clubs?.length ? t(invalid ? "fnbVenue.unavailable" : "fnbVenue.choose") : t("fnbKitchen.unassigned")}
           </div>
         ) : ordersError ? (
           <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-[1.5vmin] text-center">
-            <p className="text-sm text-destructive sm:text-[max(0.875rem,2.4vmin)]">Không tải được danh sách đơn bếp. Chưa thể xác minh trạng thái đơn; hãy tải lại trước khi đánh dấu hoàn tất.</p>
-            <Button variant="outline" onClick={() => { void refetch(); }}>Thử tải lại đơn</Button>
+            <p className="text-sm text-destructive sm:text-[max(0.875rem,2.4vmin)]">{t("fnbKitchen.error")}</p>
+            <Button variant="outline" onClick={() => { void refetch(); }}>{t("fnbKitchen.retry")}</Button>
           </div>
         ) : tickets.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-[1.5vmin] text-muted-foreground">
             <UtensilsCrossed className="h-12 w-12 opacity-30 sm:h-[8vmin] sm:w-[8vmin]" />
-            <div className="text-lg font-semibold sm:text-[max(1.125rem,3vmin)]">Chưa có đơn nào</div>
-            <div className="text-sm sm:text-[max(0.875rem,1.8vmin)]">Đơn sẽ tự hiện khi quầy thu tiền.</div>
+            <div className="text-lg font-semibold sm:text-[max(1.125rem,3vmin)]">{t("fnbKitchen.empty")}</div>
+            <div className="text-sm sm:text-[max(0.875rem,1.8vmin)]">{t("fnbKitchen.emptyHint")}</div>
           </div>
         ) : (
           <div className="grid flex-1 auto-rows-min grid-cols-1 gap-3 overflow-y-auto sm:grid-cols-2 sm:gap-[1.6vmin] lg:grid-cols-3 xl:grid-cols-4">

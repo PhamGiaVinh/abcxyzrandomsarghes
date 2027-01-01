@@ -10,6 +10,13 @@ const db = supabase as unknown as { rpc: (fn: string, args: Record<string, unkno
 export type AvailabilityKind = "preferred" | "available";
 export type LeaveKind = "leave" | "unavailable";
 
+function confirmedRequest(data: unknown, outcome: string, kind: string) {
+  const receipt = data as { request_id?: unknown; outcome?: string; kind?: string } | null;
+  return receipt?.outcome === outcome && receipt.kind === kind &&
+    typeof receipt.request_id === "string" &&
+    /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(receipt.request_id);
+}
+
 /**
  * Dealer self-service availability / leave wishes on the planner layer
  * (dealer_availability_requests via SECURITY-DEFINER RPCs). MOCK = success toast
@@ -41,13 +48,13 @@ export function useDealerAvailability() {
       // The RPC can return a soft-failure outcome with error=null (no row written) — surface it
       // instead of a false "success" toast (e.g. not_found = dealer has no club).
       const outcome = (data as { outcome?: string } | null)?.outcome;
-      if (outcome && outcome !== "submitted") {
+      if (!confirmedRequest(data, "submitted", v.kind)) {
         toast.error(
           outcome === "not_found"
             ? t("dealer.toast.noClub", "Hồ sơ dealer chưa gắn câu lạc bộ — liên hệ quản lý.")
             : t("dealer.toast.failed", "Thao tác không thành công. Vui lòng thử lại."),
         );
-        throw new Error(`dealer_submit_availability outcome=${outcome}`);
+        throw new Error("Unconfirmed shift request");
       }
       toast.success(t("dealer.toast.availabilitySaved", "Đã lưu lịch rảnh."));
       await qc.invalidateQueries({ queryKey: dealerKeys.all });
@@ -72,13 +79,13 @@ export function useDealerAvailability() {
         throw error;
       }
       const outcome = (data as { outcome?: string } | null)?.outcome;
-      if (outcome && outcome !== "requested") {
+      if (!confirmedRequest(data, "requested", v.kind ?? "leave")) {
         toast.error(
           outcome === "not_found"
             ? t("dealer.toast.noClub", "Hồ sơ dealer chưa gắn câu lạc bộ — liên hệ quản lý.")
             : t("dealer.toast.failed", "Thao tác không thành công. Vui lòng thử lại."),
         );
-        throw new Error(`dealer_request_leave_or_swap outcome=${outcome}`);
+        throw new Error("Unconfirmed shift request");
       }
       toast.success(t("dealer.toast.leaveRequested", "Đã gửi yêu cầu nghỉ."));
       await qc.invalidateQueries({ queryKey: dealerKeys.all });

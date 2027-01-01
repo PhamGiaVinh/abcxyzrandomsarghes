@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext";
 import { useOpsCapabilities } from "@/ops/auth/OpsCapabilityProvider";
 import {
@@ -14,6 +14,7 @@ import TourRevenuePanel from "./TourRevenuePanel";
 import { startLiveReportRefresh } from "@/lib/liveReportRefresh";
 
 export default function OpsFinanceWorkspace() {
+  const rakeHeading = useRef<HTMLHeadingElement>(null);
   const client = useSupabaseClient();
   const capabilities = useOpsCapabilities();
   const { selectedClubId } = useOpsWorkspace();
@@ -26,6 +27,7 @@ export default function OpsFinanceWorkspace() {
   const [range, setRange] = useState(currentMonthFinanceRange);
   const [state, setState] = useState<{
     clubId: string | null;
+    updatedAt?: number;
     loading: boolean;
     summary: FinanceSummaryRead | null;
     blockedReason: string | null;
@@ -39,12 +41,12 @@ export default function OpsFinanceWorkspace() {
     let active = true;
     const load = async () => {
       const currentRange = currentMonthFinanceRange();
-      setState(previous=>({ clubId, loading: true, summary: previous.clubId===clubId?previous.summary:null, blockedReason: null }));
+      setState(previous=>({ clubId, loading: true, updatedAt:previous.clubId===clubId?previous.updatedAt:undefined, summary: previous.clubId===clubId?previous.summary:null, blockedReason: null }));
       try {
         const summary = await loadFinanceSummary(client, clubId, currentRange);
         if (active) {
           setRange(currentRange);
-          setState({ clubId, loading: false, summary, blockedReason: null });
+          setState({ clubId, loading: false, updatedAt:Date.now(), summary, blockedReason: null });
         }
       } catch (error: unknown) {
         if (active) setState({ clubId, loading: false, summary: null, blockedReason: safeErrorCode(error) });
@@ -61,6 +63,13 @@ export default function OpsFinanceWorkspace() {
 
   return (<>
     <FinanceWorkspaceView
+      // Month-to-now advances every poll. Reset the UI only on a new club or month.
+      key={JSON.stringify([clubId, range.from])}
+      onShowRake={() => {
+        rakeHeading.current?.focus({ preventScroll: true });
+        rakeHeading.current?.scrollIntoView?.({ block: "start" });
+      }}
+      updatedAt={state.updatedAt}
       clubName={clubName}
       range={range}
       summary={!capabilities.loading && !capabilities.scopeError && clubId && state.clubId === clubId ? state.summary : null}
@@ -68,9 +77,9 @@ export default function OpsFinanceWorkspace() {
       blockedReason={capabilities.scopeError ?? (capabilities.loading ? null : !clubId ? "FINANCE_CLUB_SCOPE_REQUIRED" : state.clubId === clubId ? state.blockedReason : null)}
       onRefresh={() => setRevision((value) => value + 1)}
     />
-    {clubId && !capabilities.loading && !capabilities.scopeError && <TourRevenuePanel key={clubId} clubId={clubId} />}
+    {clubId && !capabilities.loading && !capabilities.scopeError && <TourRevenuePanel headingRef={rakeHeading} key={clubId} clubId={clubId} />}
     {clubId && !capabilities.loading && !capabilities.scopeError && state.clubId === clubId && state.summary
-      && OPS_CASHIER_MUTATIONS_ENABLED && <CashierCashflowPanel key={`${clubId}:${range.from}:${range.to}`} clubId={clubId} range={range} />}
+      && OPS_CASHIER_MUTATIONS_ENABLED && <CashierCashflowPanel rolling clubId={clubId} range={range} />}
   </>);
 }
 

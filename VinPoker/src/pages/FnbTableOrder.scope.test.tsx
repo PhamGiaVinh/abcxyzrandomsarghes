@@ -185,3 +185,78 @@ it.each(['unverified',undefined])('does not fall back to cached bank instruction
  expect(screen.queryByText('TEST-CACHED-ACCOUNT')).toBeNull();expect(screen.queryByRole('button',{name:'Gọi lại'})).toBeNull();
  expect(localStorage.getItem('fnb.guest.intent.v1.TEST-A')).not.toBeNull();expect(create).not.toHaveBeenCalled();
 });
+
+it('keeps an expired transfer distinct from paid across language changes without replacing the receipt', async () => {
+ const {default:i18n}=await import('@/i18n');
+ const previous=i18n.language;
+ const receipt={status:'ok',order_id:'10000000-0000-4000-8000-000000000003',idempotent:true,subtotal_vnd:10000,payment_method:'bank_transfer',reference_code:'TEST350',bank:{bank_name:'LOCAL TEST NOT A BANK',bank_bin:null,account_number:'TEST-NON-BANK',account_holder:'NO REAL ACCOUNT',qr_code_url:null},expires_at:'2026-10-21T12:30:00Z'};
+ const saved=JSON.stringify({...intent,paymentMethod:'bank_transfer',resolved:true,receipt});
+ localStorage.setItem('fnb.guest.intent.v1.TEST-A',saved);
+ status.mockReturnValue({data:{order:{order_status:'expired'},bank:null,bank_source:'unverified'}});
+ const page=render(<MemoryRouter initialEntries={['/fnb/order?t=TEST-A']}><FnbTableOrder/></MemoryRouter>);
+ try {
+  for(const [lang,title,warning] of [
+   ['vi','Đơn đã hết hạn','không chuyển tiền lần nữa'],
+   ['en','Order expired','do not pay again'],
+   ['zh-CN','订单已过期','请勿重复付款'],
+   ['ja','注文の有効期限切れ','再度支払わず'],
+   ['ko','주문 만료','다시 결제하지 말고'],
+   ['th','รายการหมดอายุ','อย่าชำระเงินซ้ำ'],
+  ]){
+   await act(async()=>{await i18n.changeLanguage(lang);});
+   expect(screen.getByText(title)).toBeVisible();
+   expect(screen.getByText(new RegExp(warning))).toBeVisible();
+   expect(screen.queryByText(/sẽ được xác nhận trong ít phút/)).toBeNull();
+   expect(screen.queryByRole('img')).toBeNull();
+   expect(localStorage.getItem('fnb.guest.intent.v1.TEST-A')).toBe(saved);
+  }
+  expect(create).not.toHaveBeenCalled();
+  expect(abandon).not.toHaveBeenCalled();
+ } finally {
+  page.unmount();
+  await i18n.changeLanguage(previous);
+ }
+});
+
+it('retains cart, guest input and payment choice when switching languages',async()=>{
+ const {default:i18n}=await import('@/i18n');
+ const previous=i18n.language;
+ prepareReview();
+ try {
+  fireEvent.change(screen.getByLabelText('Tên của bạn (tuỳ chọn)'),{target:{value:'TEST guest'}});
+  fireEvent.change(screen.getByLabelText(/Ghi chú/),{target:{value:'TEST note'}});
+  await act(async()=>{await i18n.changeLanguage('en');});
+  expect(screen.getByLabelText('Your name (optional)')).toHaveValue('TEST guest');
+  expect(screen.getByLabelText(/Note/)).toHaveValue('TEST note');
+  expect(screen.getByRole('button',{name:'Order and pay cash'})).toBeEnabled();
+  fireEvent.click(screen.getByRole('button',{name:'Back to menu'}));
+  expect(screen.getByRole('button',{name:/Review order \(1\)/})).toBeVisible();
+  expect(screen.getByRole('button',{name:'Remove one TEST coffee'})).toBeEnabled();
+  expect(create).not.toHaveBeenCalled();
+ } finally {
+  cleanup();
+  await i18n.changeLanguage(previous);
+ }
+});
+
+it('translates a missing receipt without resending or closing it',async()=>{
+ const {default:i18n}=await import('@/i18n');
+ const previous=i18n.language;
+ const saved=JSON.stringify(intent);
+ localStorage.setItem('fnb.guest.intent.v1.TEST-A',saved);
+ read.mockResolvedValue({kind:'missing'});
+ const page=render(<MemoryRouter initialEntries={['/fnb/order?t=TEST-A']}><FnbTableOrder/></MemoryRouter>);
+ try {
+  await screen.findByRole('button',{name:'Gửi lại đúng đơn đã lưu'});
+  await act(async()=>{await i18n.changeLanguage('en');});
+  expect(screen.getByRole('alert')).toHaveTextContent('No receipt found');
+  expect(screen.getByRole('button',{name:'Resend saved order'})).toBeEnabled();
+  expect(localStorage.getItem('fnb.guest.intent.v1.TEST-A')).toBe(saved);
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(create).not.toHaveBeenCalled();
+  expect(abandon).not.toHaveBeenCalled();
+ } finally {
+  page.unmount();
+  await i18n.changeLanguage(previous);
+ }
+});

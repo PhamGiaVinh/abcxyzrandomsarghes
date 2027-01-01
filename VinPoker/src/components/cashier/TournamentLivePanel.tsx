@@ -106,10 +106,11 @@ const MODE_TABS: Record<string, string[]> = {
   floor: ["table_map", "players", "queue", "prizes", "blinds", "tv_displays", "td_ai"],
 };
 
-export default function TournamentLivePanel({ clubIds, clubs, mode = "full", onSelectedTournamentChange }: { clubIds: string[]; clubs: { id: string; name: string }[]; mode?: "full" | "tracker" | "floor"; onSelectedTournamentChange?: (id: string | null) => void }) {
+export default function TournamentLivePanel({ clubIds, clubs, mode = "full", requestedTrackerId, onSelectedTournamentChange }: { clubIds: string[]; clubs: { id: string; name: string }[]; mode?: "full" | "tracker" | "floor"; requestedTrackerId?: string | null; onSelectedTournamentChange?: (id: string | null) => void }) {
   const { t } = useTranslation();
   const { user, session } = useAuth();
   const [tournaments, setTournaments] = useState<LiveTournament[] | null>(null);
+  const returnTo = useRef(mode === "tracker" ? requestedTrackerId : null);
   const [selectedTournamentId, setSelectedTournamentId] = useState<string | null>(null);
   useEffect(() => { onSelectedTournamentChange?.(selectedTournamentId); }, [onSelectedTournamentChange, selectedTournamentId]);
   const [selectedTournament, setSelectedTournament] = useState<LiveTournament | null>(null);
@@ -164,6 +165,12 @@ export default function TournamentLivePanel({ clubIds, clubs, mode = "full", onS
     }
     setListError(null);
     setTournaments(data as unknown as LiveTournament[]);
+    // A return link is only a hint. Never start a channel for an unverified tournament.
+    const requested = returnTo.current;
+    returnTo.current = null;
+    if (mode === "tracker" && requested && data.some(row => row.id === requested)) {
+      setSelectedTournamentId(requested);
+    }
     } catch (failure) {
       if (!current()) return;
       const message = failure instanceof Error ? failure.message
@@ -472,7 +479,7 @@ export default function TournamentLivePanel({ clubIds, clubs, mode = "full", onS
                 tournamentId={selectedTournament.id}
               />
             ) },
-            { value: "hand_history", icon: History, label: t("tournamentLive.handHistory.title"), render: () => <HandHistoryPanel tournamentId={selectedTournament.id} /> },
+            { value: "hand_history", icon: History, label: t(mode === "tracker" ? "trackerSwitch.current" : "tournamentLive.handHistory.title"), render: () => <HandHistoryPanel tournamentId={selectedTournament.id} /> },
             { value: "leaderboard", icon: Trophy, label: t("tournamentLive.leaderboard.title"), render: () => <LeaderboardPanel tournamentId={selectedTournament.id} refreshTrigger={refreshTrigger} /> },
             { value: "players", icon: Users, label: "Người chơi", render: () => <PlayersGroupedPanel tournament={selectedTournament} refreshTrigger={refreshTrigger} onTournamentChanged={() => { void loadTournaments(); }} /> },
             { value: "blinds", icon: List, label: t("tournamentLive.tabs.blinds"), render: () => <BlindEditorPanel tournamentId={selectedTournament.id} tournamentStatus={selectedTournament.status} /> },

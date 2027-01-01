@@ -1,3 +1,4 @@
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 /**
  * hooks/useDealerSwing.ts  — REALTIME FIX
  *
@@ -937,22 +938,35 @@ export function useSpecialDates(clubIds: string[]) {
 }
 
 export function useAuditLogs(clubIds: string[], limit = 20) {
-  const [data, setData] = useState<any[] | null>(null);
-
-  useEffect(() => {
-    if (!clubIds.length) { setData([]); return; }
-    (async () => {
-      const { data: d } = await supabase
+  const { user, session, loading, authError } = useAuth();
+  const enabled = !!user && !loading && !authError && clubIds.length > 0;
+  const query = useQuery({
+    queryKey: ["dealer-swing-activity", user?.id, sessionReadEpoch(session), clubIds, limit],
+    enabled,
+    retry: false,
+    gcTime: 0,
+    placeholderData: undefined,
+    queryFn: async ({ signal }) => {
+      const { data: rows, error } = await supabase
         .from("audit_logs")
-        .select("id, action, entity_type, payload, created_at")
+        .select<string>("id, action, created_at, dealer_name:payload->>dealer_name, table_name:payload->>table_name")
         .in("club_id", clubIds)
+        .in("action", ["assign", "mass_assign", "checkout_dealer", "table_closed", "telegram_failed", "tournament_break"])
         .order("created_at", { ascending: false })
-        .limit(limit);
-      setData(d ?? []);
-    })();
-  }, [clubIds.join(","), limit]);
-
-  return data;
+        .limit(limit)
+        .abortSignal(signal)
+        .returns<Array<{ id: string; action: string; created_at: string; dealer_name: string | null; table_name: string | null }>>();
+      if (error || !rows) throw new Error("activity_unavailable");
+      return rows.map(({id, action, created_at, dealer_name, table_name}) => ({
+        id, action, created_at, payload: { dealer_name, table_name },
+      }));
+    },
+  });
+  const unavailable = !enabled || query.isError || query.isPaused;
+  return {
+    logs: unavailable ? [] : query.data ?? [],
+    status: loading || (enabled && query.isLoading) ? "loading" : unavailable ? "unavailable" : "ready",
+  };
 }
 
 export function useAvailableTables(clubIds: string[]) {

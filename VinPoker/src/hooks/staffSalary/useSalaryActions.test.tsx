@@ -1,5 +1,5 @@
 import {act,cleanup,renderHook} from '@testing-library/react';
-import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import {onlineManager,QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import type {PropsWithChildren} from 'react';
 const f=vi.hoisted(()=>({rpc:vi.fn(),success:vi.fn(),error:vi.fn(),auth:{user:{id:'owner'},session:{access_token:'TEST_SALARY_A'},loading:false,isClubOwner:true}}));
@@ -90,4 +90,88 @@ it('re-reads an already paid FT run after an unknown payment outcome and a remou
  await act(async()=>{await second.result.current.markPaid.mutateAsync(runId);});
  expect(f.rpc.mock.calls.map(c=>c[0])).toEqual(['get_staff_salary_report','mark_staff_salary_paid','get_staff_salary_report','mark_staff_salary_paid']);
  expect(writes).toBe(1);expect(f.success).toHaveBeenCalledTimes(1);
+});
+
+it('does not send a payment after the workspace unmounts during verification',async()=>{
+  let finish!:(v:unknown)=>void;
+  f.rpc.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}))
+    .mockResolvedValueOnce({data:receipts.markPaid,error:null});
+  const view=mount();
+  let result!:Promise<unknown>;
+  await act(async()=>{result=view.result.current.markPaid.mutateAsync(runId).catch(e=>e);});
+  expect(f.rpc.mock.calls.map(c=>c[0])).toEqual(['get_staff_salary_report']);
+  view.unmount();
+  finish({data:saved,error:null});
+  expect(await result).toBeInstanceOf(Error);
+  expect(f.rpc.mock.calls.map(c=>c[0])).toEqual(['get_staff_salary_report']);
+  expect(f.success).not.toHaveBeenCalled();
+  expect(f.error).not.toHaveBeenCalled();
+});
+
+it('does not replay a monthly review requested while offline after connectivity returns',async()=>{
+  f.rpc.mockResolvedValue({data:receipts.approve,error:null});
+  const view=mount();
+  let result!:Promise<unknown>;
+  onlineManager.setOnline(false);
+  try {
+    await act(async()=>{result=view.result.current.approve.mutateAsync().catch(e=>e);});
+  } finally {
+    await act(async()=>{onlineManager.setOnline(true);});
+  }
+  expect(await result).toBeInstanceOf(Error);
+  expect(f.rpc).not.toHaveBeenCalled();
+  expect(f.success).not.toHaveBeenCalled();
+});
+
+it('rechecks connectivity after payment verification',async()=>{
+  let finish!:(v:unknown)=>void;
+  f.rpc.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}))
+    .mockResolvedValueOnce({data:receipts.markPaid,error:null});
+  const view=mount();
+  let result!:Promise<unknown>;
+  await act(async()=>{result=view.result.current.markPaid.mutateAsync(runId).catch(e=>e);});
+  onlineManager.setOnline(false);
+  try {
+    await act(async()=>{finish({data:saved,error:null});await result;});
+  } finally {
+    onlineManager.setOnline(true);
+  }
+  expect(await result).toBeInstanceOf(Error);
+  expect(f.rpc.mock.calls.map(c=>c[0])).toEqual(['get_staff_salary_report']);
+});
+
+it.each(names)('declines an offline %s even if the network returns in the same tick',async name=>{
+  f.rpc.mockResolvedValue({data:receipts[name],error:null});
+  const view=mount();
+  let result!:Promise<unknown>;
+  await act(async()=>{
+    onlineManager.setOnline(false);
+    try {
+      const action=view.result.current;
+      const request = name === "markPaid" ? action.markPaid.mutateAsync(runId)
+        : name === "reject" ? action.reject.mutateAsync("TEST reason")
+        : name === "submit" ? action.submit.mutateAsync(undefined)
+        : action[name].mutateAsync();
+      result=request.catch(e=>e);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+    await result;
+  });
+  expect(await result).toBeInstanceOf(Error);
+  expect(f.rpc).not.toHaveBeenCalled();
+});
+
+it('warns once when the payment button is pressed offline without queuing a request',async()=>{
+  const view=mount();
+  await act(async()=>{
+    onlineManager.setOnline(false);
+    try {
+      view.result.current.markPaid.mutate(runId);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+  expect(f.error).toHaveBeenCalledTimes(1);
+  expect(f.rpc).not.toHaveBeenCalled();
 });

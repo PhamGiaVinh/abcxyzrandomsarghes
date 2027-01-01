@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -5,7 +6,6 @@ import { FEATURES } from "@/lib/featureFlags";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MockNotice } from "@/components/accounting-control/shared/Notices";
-import { MOCK_OVERVIEW } from "@/components/accounting-control/mock/mockData";
 import { OverviewTab } from "@/components/accounting-control/tabs/OverviewTab";
 import { LiveOverviewTab } from "@/components/accounting-control/live/LiveOverviewTab";
 import { DailyCloseTab } from "@/components/accounting-control/tabs/DailyCloseTab";
@@ -34,18 +34,9 @@ export type AccountingTabId =
   | "alerts"
   | "monthly";
 
-const TAB_DEFS: { id: AccountingTabId; label: string }[] = [
-  { id: "overview", label: "Tổng quan" },
-  { id: "close", label: "Chốt sổ" },
-  { id: "event-pnl", label: "Event P&L" },
-  { id: "series-pnl", label: "Series P&L" },
-  { id: "cash", label: "Tiền & Bank" },
-  { id: "payout", label: "Phải trả giải" },
-  { id: "fnb", label: "F&B" },
-  { id: "payroll", label: "Lương & chi phí" },
-  { id: "staking", label: "Ký quỹ staking" },
-  { id: "alerts", label: `Cảnh báo (${MOCK_OVERVIEW.openAlerts})` },
-  { id: "monthly", label: "Báo cáo tháng" },
+const TABS: AccountingTabId[] = [
+  "overview", "close", "event-pnl", "series-pnl", "cash", "payout",
+  "fnb", "payroll", "staking", "alerts", "monthly",
 ];
 
 /**
@@ -54,6 +45,7 @@ const TAB_DEFS: { id: AccountingTabId; label: string }[] = [
  * Các tab đọc số thật theo cờ riêng; các tab thiết kế dùng dữ liệu mẫu.
  */
 const AccountingControl = () => {
+  const { t } = useTranslation();
   const { isAdmin, isClubAdmin, isClubOwner } = useAuth();
   const [tab, setTab] = useState<AccountingTabId>("overview");
 
@@ -64,7 +56,9 @@ const AccountingControl = () => {
   if (!FEATURES.accountingControl && !isAdmin) return <Navigate to="/club/admin" replace />;
 
   const goTo = (id: string) => setTab(id as AccountingTabId);
+  const liveFnb = FEATURES.accountingControlLiveFnb && FEATURES.fnbFinance;
   const liveTab = (tab === "overview" && FEATURES.accountingControlLiveOverview)
+    || (tab === "fnb" && liveFnb)
     || (tab === "payroll" && FEATURES.accountingControlLivePayroll)
     || (tab === "payout" && FEATURES.accountingControlLivePayout);
 
@@ -72,28 +66,27 @@ const AccountingControl = () => {
     <div className="space-y-4">
       <header className="vb-masthead vb-work space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-display text-2xl text-primary">Tài chính &amp; Đối soát</h1>
+          <h1 className="font-display text-2xl text-primary">{t("financeWorkspace.title")}</h1>
           <Badge variant="outline" className="text-[10px] border-amber-500/40 text-amber-400">
-            {liveTab ? "ĐỌC SỐ LIỆU CLB" : "DỮ LIỆU MẪU"}
+            {t(liveTab ? "accountingControl.clubData" : "accountingControl.sample")}
           </Badge>
         </div>
         <p className="text-[12px] text-muted-foreground">
-          Kế toán quản trị cho chủ CLB — không phải kế toán thuế/pháp lý. Module vận hành giữ
-          nghiệp vụ; trang này chỉ tổng hợp tiền, đối soát và cảnh báo.
+          {t("accountingControl.purpose")}
         </p>
       </header>
 
       <MockNotice partialLive={liveTab} />
-      <Link to="/club/admin/finance" className="inline-block text-sm text-primary underline underline-offset-2">
-        Mở tổng hợp tài chính CLB
-      </Link>
+      {!(tab === "overview" && liveTab) && <Link to="/club/admin/finance" className="inline-block text-sm text-primary underline underline-offset-2">
+        {t("accountingControl.link")}
+      </Link>}
 
       <Tabs value={tab} onValueChange={goTo} className="w-full">
         <div className="overflow-x-auto -mx-3 px-3 md:mx-0 md:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <TabsList className="inline-flex w-max justify-start h-auto flex-nowrap gap-1 p-1">
-            {TAB_DEFS.map((t) => (
-              <TabsTrigger key={t.id} value={t.id} className="whitespace-nowrap text-xs px-3 py-1.5">
-                {t.label}
+            {TABS.map((id) => (
+              <TabsTrigger key={id} value={id} className="whitespace-nowrap text-xs px-3 py-1.5">
+                {t(`accountingControl.${id}`)}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -122,7 +115,7 @@ const AccountingControl = () => {
           {FEATURES.accountingControlLivePayout ? <LivePayoutTab /> : <PayoutLiabilityTab />}
         </TabsContent>
         <TabsContent value="fnb" className="mt-4">
-          <FnbFinanceTab />
+          <FnbFinanceTab live={liveFnb} />
         </TabsContent>
         <TabsContent value="payroll" className="mt-4">
           {FEATURES.accountingControlLivePayroll ? <LivePayrollTab /> : <PayrollCostTab />}

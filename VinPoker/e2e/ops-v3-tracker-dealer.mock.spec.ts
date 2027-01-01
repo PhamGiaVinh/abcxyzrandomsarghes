@@ -1,6 +1,10 @@
 import { installOperationalDocument } from "./helpers/opsOperationalDocument";
 import { expect, test, type Page } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vinpoker.lang", "vi"));
+});
+
 const clubId = "10000000-0000-4000-8000-000000000003";
 const tournamentId = "20000000-0000-4000-8000-000000000003";
 const tableId = "30000000-0000-4000-8000-000000000003";
