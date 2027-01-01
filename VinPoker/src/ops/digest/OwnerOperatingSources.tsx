@@ -132,10 +132,19 @@ function DailyBotReceipts({source,daily,payoutRows,zone,asOf}:{zone:string;asOf:
   }
   const byTour=new Map<string,typeof matched>();
   const payouts=new Map(payoutRows?.map(x=>[x.tour,x]));
+  const links=z.record(id,z.object({event:id,final:id}).strict()).safeParse(daily.flightFinals??{});
+  const finals=new Map<string,string>();
+  if(links.success) for(const [flight,link] of Object.entries(links.data)){
+    const target=payouts.get(link.final);
+    if(groups?.has(flight) && flight!==link.final && !payouts.has(flight) &&
+      target && target.basis!=="ordinary" && target.event===link.event) finals.set(flight,link.final);
+  }
+  // Several flights can share one final. Show its liability only once.
   if(payoutRows && !conflict) for(const row of matched){
-    const group=byTour.get(row.tour);
+    const key=finals.get(row.tour)??row.tour;
+    const group=byTour.get(key);
     if(group) group.push(row);
-    else byTour.set(row.tour,[row]);
+    else byTour.set(key,[row]);
   }
   const total=(key:"rake"|"service",rows=matched)=>rows.reduce((sum,x)=>sum+BigInt(x.fees[key]),BigInt(0)).toLocaleString("vi-VN")+" ₫";
   return <section aria-label="Đối chiếu đăng ký bot tạo trong ngày" className="my-3 space-y-1 border-l-2 border-emerald-300/40 pl-3">
@@ -154,12 +163,28 @@ function DailyBotReceipts({source,daily,payoutRows,zone,asOf}:{zone:string;asOf:
           {Array.from(byTour,([tour,rows])=>{
             const p=payouts.get(tour);
             return <li key={tour} className="border-t border-white/10 py-2">
-              <p>Mã giải · {tour}</p>
+              {rows.some(x=>x.tour!==tour) ? <>
+                {Array.from(new Set(rows.map(x=>x.tour))).map(key=><p key={key}>
+                  {key===tour?"Đăng ký trực tiếp":"Vòng loại"} · {key}</p>)}
+                <p>Chung kết · {tour}</p>
+                <p>Cùng sự kiện. Đăng ký vòng loại chưa xác nhận khách vào chung kết hoặc nhận thưởng.</p>
+              </> : <p>Mã giải · {tour}</p>}
               <p>{rows.length} đăng ký · Rake {total("rake",rows)} · Dịch vụ {total("service",rows)}</p>
               {!p ? <p className="text-amber-200">Chưa có chứng từ payout cùng mã giải</p> : <>
                 <p>Thưởng còn phải trả · {vnd(p.due)}</p>
                 {p.basis==="ordinary" ? <p>Mã chia thưởng · {p.run}</p> :
-                  p.basis==="individual" ? <p>Chỉ gồm thưởng cá nhân đã chốt · Sự kiện {p.event}</p> : <>
+                  p.basis==="individual" ? <>
+                    <p>Chỉ gồm thưởng cá nhân đã chốt · Sự kiện {p.event}</p>
+                    <details>
+                      <summary className="cursor-pointer py-3">Xem {p.awards.length} biên nhận thưởng</summary>
+                      <ul>{p.awards.map(a=><li key={a.receipt} className="border-t border-white/10 py-2">
+                        <p>{vnd(a.amount)} · <time dateTime={a.at}>{new Date(a.at).toLocaleString("vi-VN",{timeZone:zone,hourCycle:"h23"})}</time> ({zone})</p>
+                        <p>Biên nhận · {a.receipt}</p>
+                        <p>{a.payment?"Đã chi · "+a.payment:a.amount?"Chưa chi":"Không phát sinh chi"}</p>
+                      </li>)}</ul>
+                    </details>
+                  </> : <>
+                    <p>Sự kiện · {p.event}</p>
                     <p>Bù quỹ toàn sự kiện · {vnd(p.overlay)}</p>
                     <p>Khoản bù chưa phân bổ cho bot. Chốt lúc <time dateTime={p.closed}>{new Date(p.closed).toLocaleString("vi-VN",{timeZone:zone,hourCycle:"h23"})}</time> ({zone}) · Biên nhận {p.receipt}</p>
                   </>}

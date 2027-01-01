@@ -136,6 +136,7 @@ export const registrationSchema = z.object({
   created: ids,
   bot: ids,
   botTours: z.unknown().optional(),
+  flightFinals: z.unknown().optional(),
   seatCheck: z.unknown().optional(),
   reentries: ids,
   paid: ids,

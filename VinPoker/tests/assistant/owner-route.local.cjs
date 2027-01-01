@@ -785,44 +785,74 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await status.click();
       console.log("PASS generated V2 with simulated RPC",width,scenario);
     }
-    if (local?.prizeRun) {
+    if (local?.prizeRun || local?.multiProof) {
       const trigger=page.getByText("Xem đăng ký, chấm công và F&B",{exact:true});
       const scope=trigger.locator("xpath=ancestor::details[1]");
       await scope.locator("summary").first().click();
       await scope.getByText("Kiểm tra các nguồn cùng phiên bản",{exact:true}).click();
       const linked=scope.getByRole("region",{name:"Phí và nghĩa vụ theo mã giải"});
-      await linked.getByText("Mã chia thưởng · "+local.prizeRun,{exact:true}).waitFor();
+      const multi=local.multiProof;
+      const final=multi && revision===2;
+      if(!multi) await linked.getByText("Mã chia thưởng · "+local.prizeRun,{exact:true}).waitFor();
+      else if(final){
+        await linked.getByText("Sự kiện · "+multi.event,{exact:true}).waitFor();
+        await linked.getByText("Bù quỹ toàn sự kiện · 50.000 ₫",{exact:true}).waitFor();
+        assert.ok((await linked.innerText()).includes(multi.global));
+        assert.ok(!(await linked.textContent()).includes(multi.individual));
+      }else{
+        await linked.getByText("Xem 1 biên nhận thưởng",{exact:true}).click();
+        await linked.getByText("Biên nhận · "+multi.individual,{exact:true}).waitFor();
+        await linked.getByText("Chưa chi",{exact:true}).waitFor();
+        assert.ok((await linked.innerText()).includes(multi.event));
+        assert.ok(!(await linked.textContent()).includes(multi.global));
+      }
       const [,initial,reentry]=local.feeReceipts;
       assert.equal(initial.tour,reentry.tour);
-      await linked.getByText("Mã giải · "+reentry.tour,{exact:true}).waitFor();
+      await linked.getByText((multi?"Vòng loại · ":"Mã giải · ")+reentry.tour,{exact:true}).waitFor();
+      if(multi){
+        assert.notEqual(multi.final,reentry.tour);
+        await linked.getByText("Chung kết · "+multi.final,{exact:true}).waitFor();
+        assert.deepEqual(responses[0].data.registrations.flightFinals,{[reentry.tour]:{event:multi.event,final:multi.final}});
+      }
       await linked.getByText("2 đăng ký · Rake 24.000 ₫ · Dịch vụ 10.000 ₫",{exact:true}).waitFor();
-      await linked.getByText("Thưởng còn phải trả · 400.000 ₫",{exact:true}).waitFor();
-      assert.equal(await linked.locator("li").count(),1);
-      await scope.getByText("Còn phải trả · 3.300.000 ₫",{exact:true}).waitFor();
+      const due=!multi?400000:final?750000:250000;
+      const total=!multi?3300000:final?3400000:2900000;
+      await linked.getByText("Thưởng còn phải trả · "+due.toLocaleString("vi-VN")+" ₫",{exact:true}).waitFor();
+      assert.equal(await linked.locator(":scope > ul > li").count(),1);
+      await scope.getByText("Còn phải trả · "+total.toLocaleString("vi-VN")+" ₫",{exact:true}).waitFor();
       const args={p_club_id:club,p_business_date:reportDay,p_revision:revision};
       const read=()=>local.read("assistant_owner_payout_sources",args);
       const reply=await read();
       assert.equal(reply.status,200);
       assert.equal(reply.data.artifact,artifactReads[0].data.artifact_id);
-      assert.equal(reply.data.total,3300000);
-      const same=reply.data.rows.filter(r=>r.due===400000);
-      assert.equal(same.length,2);
-      assert.deepEqual(same.find(r=>r.tour===reentry.tour),{tour:reentry.tour,basis:"ordinary",run:local.prizeRun,due:400000});
-      assert.ok(!(await linked.innerText()).includes(same.find(r=>r.tour!==reentry.tour).run));
+      assert.equal(reply.data.total,total);
+      const same=reply.data.rows.filter(r=>r.due===due);
+      assert.equal(same.length,!multi?2:final?4:1);
+      const row=same.find(r=>r.tour===(multi?.final??reentry.tour));
+      if(!multi) assert.deepEqual(row,{tour:reentry.tour,basis:"ordinary",run:local.prizeRun,due});
+      else {
+        assert.equal(row.event,multi.event);
+        assert.equal(row.basis,final?"global":"individual");
+        assert.equal(final?row.receipt:row.awards[0].receipt,final?multi.global:multi.individual);
+      }
+      for(const other of same.filter(r=>r.tour!==row.tour))
+        assert.ok(!(await linked.innerText()).includes(other.run??other.receipt));
       assert.deepEqual(await read(),reply);
       assert.equal((await local.read("assistant_owner_payout_sources",args,true)).status,403);
       assert.equal(await linked.evaluate(el=>el.scrollWidth>el.clientWidth),false);
       const at=await linked.getByText(/^Nghĩa vụ ghi nhận lúc/).locator("time").getAttribute("datetime");
       assert.equal(Date.parse(at),Date.parse(responses[0].data.generatedAt));
+      await page.getByText("Đăng nhập thành công!",{exact:true}).waitFor({state:"hidden"});
       await linked.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
       for(const line of await linked.locator("p").all()){
+        await line.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
         assert.ok(await line.evaluate(el=>{
           const r=el.getBoundingClientRect();
           return [r.top+2,r.bottom-2].every(y=>el.contains(document.elementFromPoint(r.left+r.width/2,y)));
         }),"prize evidence obscured");
       }
-      await linked.screenshot({path:join(out,"matched-prize-"+width+".png")});
-      console.log("PASS frozen same-tour payout, equal prior amount excluded, replay and foreign denial",width);
+      await linked.screenshot({path:join(out,(multi?"multi-"+revision+"-":"matched-prize-")+width+".png")});
+      console.log("PASS frozen same-tour payout, replay and foreign denial",row.basis,revision,width);
       return;
     }
     if (local?.supportOnly) {
@@ -1859,11 +1889,11 @@ async function checkRoute(directory, local) {
       }
       return;
     }
-    if(local?.archivedOwner && (local.prizeRun || process.env.VINPOKER_TEST_SHORTCUTS==="finance")) {
+    if(local?.archivedOwner && (local.prizeRun || local.multiProof || process.env.VINPOKER_TEST_SHORTCUTS==="finance")) {
       assert.equal(process.env.VINPOKER_PG_DIGEST_V2,"1");
-      for(const width of [390,820,1440]) await run(browser,width,root,{
-        ...local,day:local.supportDay,revision:1,supportOnly:true,
-        destination:path+"?club="+club+"&date="+local.supportDay+"&supportRevision=1#support-day"});
+      for(const revision of local.multiProof?[1,2]:[1]) for(const width of [390,820,1440]) await run(browser,width,root,{
+        ...local,day:local.supportDay,revision,supportOnly:true,
+        destination:path+"?club="+club+"&date="+local.supportDay+"&supportRevision="+revision+"#support-day"});
       return;
     }
     if(local?.archivedOwner && process.env.VINPOKER_PT_OVERLAP==="1") {

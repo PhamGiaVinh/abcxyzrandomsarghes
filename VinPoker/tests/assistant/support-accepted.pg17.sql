@@ -41,8 +41,16 @@ BEGIN
    reg uuid; stamp timestamptz; price jsonb; closed jsonb; final_report jsonb; expense uuid;
  BEGIN
    INSERT INTO auth.users(id) VALUES(guest),(manual),(newcomer);
-   INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,live_status)
-     VALUES(tour,a,'TEST prior fee receipts',hi-interval '5 hours',100000,'playing');
+   IF current_setting('vinpoker.test_prize',true)='multi' THEN
+     WITH ev AS (
+       INSERT INTO public.tournament_events(id,club_id,name) VALUES(gen_random_uuid(),a,'TEST individual') RETURNING id
+     )
+     INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,live_status,event_id,phase,flight_label)
+       SELECT tour,a,'TEST prior fee receipts',hi-interval '5 hours',100000,'playing',ev.id,'flight','TEST A' FROM ev;
+   ELSE
+     INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,live_status)
+       VALUES(tour,a,'TEST prior fee receipts',hi-interval '5 hours',100000,'playing');
+   END IF;
    INSERT INTO public.assistant_links(id,club_id,actor,bot,chat,created_at,confirmed_at,revoked_at)
      VALUES(link,a,guest,721,967,hi-interval '27 hours',hi-interval '26 hours',hi-interval '1 hour'),
        (extra_link,a,newcomer,721,968,hi-interval '9 hours',hi-interval '8 hours',hi-interval '1 hour');
@@ -170,6 +178,7 @@ BEGIN
    IF (SELECT count(*) FROM public.get_club_expenses(a,hi-interval '24 hours',hi+interval '1 second') s,
        LATERAL jsonb_array_elements(s->'rows'))<>9 THEN RAISE EXCEPTION 'expense setup'; END IF;
    RESET ROLE;
+   IF current_setting('vinpoker.test_prize',true)='multi' THEN PERFORM pg_temp.seed_individual_prize(tour); END IF;
    -- Synthetic historical payments only. The saved sum differs from the display rate.
    DECLARE tbl uuid; sess uuid:=gen_random_uuid(); dealer uuid:=gen_random_uuid();
      att uuid:=gen_random_uuid(); t0 timestamptz:=hi-interval '4 hours'; t1 timestamptz:=hi-interval '3 hours';

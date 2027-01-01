@@ -167,7 +167,37 @@ it.each(["negative","missing","wrong","denied"])("loads morning effort only from
   } else if(mode==="denied") await screen.findByText(/Quyền xem báo cáo đã thay đổi/);
   else await morning.findByText(mode==="missing"?"Chưa có số đo của bản tin này.":"Chưa xác minh được số đo.");
 });
-it.each(["match","partial","ordinary","individual","absent","wrongArtifact","missingReceipt","unpaid","otherTour","missingMap","manual","noFinance","review","otherDay"])(
+it("groups two verified flights under one final without repeating the event liability",async()=>{
+  const event=crypto.randomUUID(),final=crypto.randomUUID(),receipt=crypto.randomUUID();
+  const rows=[1,2].map(()=>({id:crypto.randomUUID(),tour:crypto.randomUUID(),entries:[],
+    fees:{rake:12000,service:5000,receipts:[crypto.randomUUID()]}}));
+  const bot=rows.map(r=>r.id);
+  render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,registrations:1,
+    outstandingPayoutAmount:750000,attendance:0,entries:0,staffCount:0,rakeAmount:24000,fnbAmount:null,
+    snapshot:{...digest.snapshot!,revision:1,asOf:data.generatedAt,serviceFee:10000}}}/>);
+  rpc.mockResolvedValueOnce({data:{...data,crmSource,registrations:{...data.registrations,bot,created:bot,
+    botTours:Object.fromEntries(rows.map(r=>[r.id,r.tour])),
+    flightFinals:Object.fromEntries(rows.map(r=>[r.tour,{event,final}])),
+    paid:bot,reentries:[],movements:rows.flatMap(r=>r.fees.receipts)}}});
+  load();
+  const open=await screen.findByText("Xem đăng ký, chấm công và F&B");
+  rpc.mockResolvedValueOnce({data:{artifact:digest.digestId,guests:[rows],food:null,staff:[],
+    finance:rows.map(r=>({tour:r.tour,buys:1,waiting:0,refunds:0,unavailable:0,rake:12000,service:5000,
+      originReview:0,bot:{ids:[r.id],rake:12000,service:5000}}))}});
+  fireEvent.click(open);
+  await screen.findByText("Phí của nhóm đã khớp · Rake 24.000 ₫ · Dịch vụ 10.000 ₫");
+  rpc.mockResolvedValueOnce({data:{artifact:digest.digestId,total:750000,rows:[
+    {basis:"global",tour:final,event,receipt,closed:data.start,overlay:50000,due:750000}]}});
+  fireEvent.click(screen.getByText("Xem payout theo giải"));
+  const linked=within(await screen.findByRole("region",{name:"Phí và nghĩa vụ theo mã giải"}));
+  for(const row of rows) linked.getByText("Vòng loại · "+row.tour);
+  linked.getByText("Chung kết · "+final);
+  linked.getByText("Thưởng còn phải trả · 750.000 ₫");
+  linked.getByText("Bù quỹ toàn sự kiện · 50.000 ₫");
+  expect(linked.getAllByRole("listitem")).toHaveLength(1);
+});
+
+it.each(["match","partial","ordinary","individual","absent","wrongArtifact","flight","wrongEvent","wrongFinal","missingReceipt","unpaid","otherTour","missingMap","manual","noFinance","review","otherDay"])(
   "reconciles daily bot registrations and Cashier receipts · %s",async mode=>{
     const tour=crypto.randomUUID(),other=crypto.randomUUID(),extra=crypto.randomUUID();
     const row=()=>({id:crypto.randomUUID(),tour,entries:[],fees:{rake:12000,service:5000,receipts:[crypto.randomUUID()]}});
@@ -178,6 +208,7 @@ it.each(["match","partial","ordinary","individual","absent","wrongArtifact","mis
       attendance:0,entries:0,staffCount:0,rakeAmount:48000,fnbAmount:null,
       snapshot:{...digest.snapshot!,revision:1,asOf:data.generatedAt,serviceFee:20000}}} />);
     rpc.mockResolvedValueOnce({data:{...data,crmSource,registrations:{...data.registrations,bot,created:[...bot,manual.id],
+      flightFinals:["flight","wrongEvent","wrongFinal"].includes(mode)?{[tour]:{event:mode==="wrongEvent"?extra:id,final:mode==="wrongFinal"?extra:other}}:undefined,
       botTours:mode==="missingMap"?undefined:Object.fromEntries(bot.map(k=>[k,k===extra||mode==="otherDay"||mode==="otherTour"&&k===again.id?other:tour])),
       paid:mode==="unpaid"?[first.id]:bot,reentries:[again.id],
       movements:[...first.fees.receipts.slice(0,mode==="missingReceipt"?1:2),...again.fees.receipts,...manual.fees.receipts]}}});
@@ -189,17 +220,19 @@ it.each(["match","partial","ordinary","individual","absent","wrongArtifact","mis
         originReview:mode==="review"?1:0,bot:mode==="review"?null:{ids,rake:ids.length*12000,service:ids.length*5000}}]}});
     fireEvent.click(open);
     const check=within(await screen.findByRole("region",{name:"Đối chiếu đăng ký bot tạo trong ngày"}));
-    const proof=crypto.randomUUID(),event=crypto.randomUUID();
+    const flight=["flight","wrongEvent","wrongFinal"].includes(mode);
+    const proof=crypto.randomUUID(),event=flight?id:crypto.randomUUID(),paidAward=crypto.randomUUID(),payment=crypto.randomUUID();
     const linked="Phí và nghĩa vụ theo mã giải";
     expect(check.queryByRole("region",{name:linked})).toBeNull();
     rpc.mockResolvedValueOnce({data:{artifact:mode==="wrongArtifact"?other:digest.digestId,total:750000,rows:[
       mode==="ordinary"?{basis:"ordinary",tour,run:proof,due:750000}:
-      mode==="individual"?{basis:"individual",tour,event,due:750000,awards:[{receipt:proof,at:data.start,amount:750000,payment:null}]}:
-      {basis:"global",tour:mode==="absent"?other:tour,event,receipt:proof,closed:data.start,overlay:50000,due:750000}
+      mode==="individual"?{basis:"individual",tour,event,due:750000,awards:[{receipt:proof,at:data.start,amount:750000,payment:null},
+        {receipt:paidAward,at:data.start,amount:180000,payment}]}:
+      {basis:"global",tour:mode==="absent"||flight?other:tour,event,receipt:proof,closed:data.start,overlay:50000,due:750000}
     ]}});
     fireEvent.click(screen.getByText("Xem payout theo giải"));
     await screen.findByText(mode==="wrongArtifact"?"Chưa xác minh được nguồn payout của bản này.":"Còn phải trả · 750.000 ₫");
-    if(["match","partial","ordinary","individual","absent","wrongArtifact"].includes(mode)){
+    if(flight||["match","partial","ordinary","individual","absent","wrongArtifact"].includes(mode)){
       if(mode==="wrongArtifact")expect(check.queryByRole("region",{name:linked})).toBeNull();
       else {
         const section=check.getByRole("region",{name:linked});
@@ -210,15 +243,34 @@ it.each(["match","partial","ordinary","individual","absent","wrongArtifact","mis
         expect(section.textContent).toContain(tour);
         expect(section.textContent).not.toContain(extra);
         expect(section.textContent).toContain("2 đăng ký · Rake 24.000 ₫ · Dịch vụ 10.000 ₫");
-        if(mode==="absent"){
+        if(mode==="flight"){
+          expect(section.textContent).toContain("Vòng loại · "+tour);
+          expect(section.textContent).toContain("Chung kết · "+other);
+          expect(section.textContent).toContain(proof);
+          expect(section.textContent).toContain("Bù quỹ toàn sự kiện · 50.000 ₫");
+        }else if(mode==="wrongFinal"||mode==="wrongEvent"){
+          expect(section.textContent).not.toContain(proof);
+          expect(section.textContent).not.toContain("750.000");
+        }else if(mode==="absent"){
           expect(section.textContent).toContain("Chưa có chứng từ payout cùng mã giải");
           expect(section.textContent).not.toContain("750.000");
           expect(section.textContent).not.toContain(proof);
         }else{
           expect(section.textContent).toContain("750.000 ₫");
           expect(section.textContent).toContain(mode==="individual"?event:proof);
-          if(mode==="individual")expect(section.textContent).toContain("Chỉ gồm thưởng cá nhân đã chốt");
+          if(mode==="individual"){
+            expect(section.textContent).toContain("Chỉ gồm thưởng cá nhân đã chốt");
+            const details=within(section).getByText("Xem 2 biên nhận thưởng").closest("details")!;
+            const awards=within(details).getAllByRole("listitem",{hidden:true});
+            expect(awards).toHaveLength(2);
+            expect(awards[0].textContent).toContain(proof);
+            expect(awards[0].textContent).toContain("Chưa chi");
+            expect(awards[1].textContent).toContain(paidAward);
+            expect(awards[1].textContent).toContain("180.000 ₫");
+            expect(awards[1].textContent).toContain(payment);
+          }
           if(mode==="match"||mode==="partial"){
+            expect(section.textContent).toContain("Sự kiện · "+event);
             expect(section.textContent).toContain("Bù quỹ toàn sự kiện · 50.000 ₫");
             expect(section.textContent).toContain("06:00:00");
             expect(section.textContent).toContain("Asia/Ho_Chi_Minh");
