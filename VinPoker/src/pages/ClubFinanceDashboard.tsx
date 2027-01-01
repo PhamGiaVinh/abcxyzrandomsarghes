@@ -522,8 +522,8 @@ const ClubFinanceDashboard = () => {
               {summary.perPeriod.length > 0 && exportButton("periods")}
             </div>
             <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
+              <Table className="max-sm:block">
+                <TableHeader className="max-sm:sr-only">
                   <TableRow>
                     {showClubBreakdown && <TableHead>{t("financeFilters.club")}</TableHead>}
                     <TableHead>{t("financeDetails.period")}</TableHead>
@@ -532,17 +532,23 @@ const ClubFinanceDashboard = () => {
                     <TableHead className="text-right">{t("financeDetails.state")}</TableHead>
                   </TableRow>
                 </TableHeader>
-                <TableBody>
+                <TableBody className="max-sm:block">
                   {summary.perPeriod.length === 0 ? (
                     <TableRow><TableCell colSpan={showClubBreakdown ? 5 : 4} className="text-center text-muted-foreground py-8">{t("financeDetails.noPeriods")}</TableCell></TableRow>
                   ) : summary.perPeriod.map((p) => (
-                    <TableRow key={p.id}>
-                      {showClubBreakdown && <TableCell className="text-xs">{p.clubName}</TableCell>}
-                      <TableCell className="text-sm font-medium">{p.periodKey}</TableCell>
-                      <TableCell className="text-right text-xs">{formatVND(p.gross)}</TableCell>
-                      <TableCell className="text-right text-xs font-bold text-primary">{formatVND(p.net)}</TableCell>
-                      <TableCell className="text-right">
-                        <Badge variant="secondary" className="text-[9px]" style={{ background: `${PAYROLL_STATUS_META[p.status].tone}22`, color: PAYROLL_STATUS_META[p.status].tone }}>
+                    <TableRow key={p.id} className="max-sm:grid max-sm:grid-cols-2 max-sm:gap-2 max-sm:p-4 max-sm:[overflow-wrap:anywhere] max-sm:[&>td]:p-0">
+                      {showClubBreakdown && <TableCell className="text-xs max-sm:font-semibold">{p.clubName}</TableCell>}
+                      <TableCell className="text-sm font-medium max-sm:col-start-1 max-sm:text-muted-foreground">{p.periodKey}</TableCell>
+                      <TableCell className="text-right text-xs max-sm:col-start-1 max-sm:text-left max-sm:text-sm">
+                        <span aria-hidden="true" className="block text-xs font-normal text-muted-foreground sm:hidden">{t("financeDetails.gross")}</span>
+                        {formatVND(p.gross)}
+                      </TableCell>
+                      <TableCell className="text-right text-xs font-bold text-primary max-sm:text-sm">
+                        <span aria-hidden="true" className="block text-xs font-normal text-muted-foreground sm:hidden">{t("financeDetails.net")}</span>
+                        {formatVND(p.net)}
+                      </TableCell>
+                      <TableCell className="text-right max-sm:col-start-2 max-sm:row-start-1">
+                        <Badge variant="secondary" className="text-[9px] max-sm:max-w-full max-sm:text-xs" style={{ background: `${PAYROLL_STATUS_META[p.status].tone}22`, color: PAYROLL_STATUS_META[p.status].tone }}>
                           {t("financeDetails." + p.status)}
                         </Badge>
                       </TableCell>
