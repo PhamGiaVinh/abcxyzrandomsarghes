@@ -2814,6 +2814,7 @@
     "create": "업무 만들기",
     "recipient": "담당자",
     "description": "내부 설명",
+    "pickDue": "날짜 및 시간 선택",
     "due": "기한",
     "priority": "우선순위",
     "normal": "보통",

@@ -2883,6 +2883,7 @@
     "create": "创建任务",
     "recipient": "负责人",
     "description": "内部说明",
+    "pickDue": "选择日期和时间",
     "due": "截止时间",
     "priority": "优先级",
     "normal": "普通",

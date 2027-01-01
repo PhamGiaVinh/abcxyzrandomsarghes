@@ -2868,6 +2868,7 @@
     "create": "タスク作成",
     "recipient": "担当者",
     "description": "社内用の説明",
+    "pickDue": "日時を選択",
     "due": "期限",
     "priority": "優先度",
     "normal": "通常",

@@ -1,5 +1,5 @@
 import {recipientLabels} from '@/lib/recipientLabels';
-import {Clock3,MessageSquare,Search} from 'lucide-react';
+import {CalendarClock,Clock3,MessageSquare,Search} from 'lucide-react';
 import {foldChatSearch} from '@/lib/chatSearch';
 import {useInboxReadLane} from "@/hooks/useInboxReadLane";
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
@@ -247,8 +247,17 @@ function readTaskDraft(form:HTMLFormElement){
   return {member,description,priority,due:due?new Date(due).toISOString():null};
 }
 
+function deadline(value:string,language?:string){
+  if(!Number.isFinite(Date.parse(value)))return '—';
+  return new Date(value).toLocaleString(language,{
+    weekday:'short',day:'numeric',month:'long',year:'numeric',
+    hour:'2-digit',minute:'2-digit',timeZoneName:'shortOffset'
+  });
+}
+
 function CreateTask({people,run,booking,bookingCode,origin,composerRef,bookingSource,clearSource,club,slot}:Controls&WorkspaceProps&{slot:TaskDraftSlot}){
   const formRef=useRef<HTMLFormElement>(null);
+  const [due,setDue]=useState('');
   // Restore only unsent fields after the board has revalidated assignment rights.
   useLayoutEffect(()=>{
     const form=formRef.current,draft=slot.draft;
@@ -261,6 +270,7 @@ function CreateTask({people,run,booking,bookingCode,origin,composerRef,bookingSo
       const control=form.elements.namedItem(name);
       if(control instanceof HTMLTextAreaElement||control instanceof HTMLSelectElement||control instanceof HTMLInputElement)control.value=draft[name];
     }
+    setDue(draft.due);
     const details=form.closest('details');
     if(details)details.open=true;
   },[slot,club,booking,origin?.room,origin?.seq]);
@@ -307,6 +317,7 @@ function CreateTask({people,run,booking,bookingCode,origin,composerRef,bookingSo
         p_booking:booking??null,p_reviewed:!!booking&&!!reviewed,p_due:draft.due
       },()=>{select(undefined);setReviewed(undefined)})){
         form.reset();
+        setDue('');
         clearSource?.();
         select(undefined);
         setReviewed(undefined);
@@ -329,7 +340,19 @@ function CreateTask({people,run,booking,bookingCode,origin,composerRef,bookingSo
         {peer===recipient.user&&<span className="block font-medium text-primary">{t('workChat.peer')}</span>}
       </p>}
       <textarea name="description" className={field} required maxLength={1000} placeholder={label('description')} aria-label={label('description')}/>
-      <label className="grid gap-1 text-sm">{label('due')}<input type="datetime-local" name="due" className={field}/></label>
+      <label className="grid min-w-0 gap-1 text-sm">{label('due')}
+        <span className="grid min-w-0">
+          <input type="datetime-local" name="due" aria-label={label('due')} lang={i18n?.language}
+            className={field+' peer col-start-1 row-start-1 min-h-11 w-full'} onChange={e=>setDue(e.currentTarget.value)}/>
+          <span className={'pointer-events-none relative col-start-1 row-start-1 m-px flex items-center gap-2 rounded-lg bg-background p-2 peer-invalid:hidden '+
+            (due?'peer-focus:invisible':'text-muted-foreground peer-focus:hidden')}>
+            <CalendarClock aria-hidden="true" className="size-4 shrink-0"/>
+            {due&&Number.isFinite(Date.parse(due))?<time dateTime={new Date(due).toISOString()}
+              aria-live="polite" className="[overflow-wrap:anywhere]">{deadline(due,i18n?.language)}</time>
+              :<span aria-hidden="true">{label('pickDue')}</span>}
+          </span>
+        </span>
+      </label>
       <select name="priority" className={field} aria-label={label('priority')}>{['normal','high','urgent'].map(p=><option key={p} value={p}>{label(p)}</option>)}</select>
       {booking&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" name="review" className="mt-1 size-5 shrink-0 accent-primary" checked={!!reviewed&&!!recipient} disabled={!recipient}
         onChange={e=>{
@@ -346,7 +369,7 @@ function CreateTask({people,run,booking,bookingCode,origin,composerRef,bookingSo
         <p>{recipient.name} · {label(recipient.dept)}</p>
         <p className="whitespace-pre-wrap">{reviewed.description}</p>
         <p className="text-muted-foreground">{label('priority')} · {label(reviewed.priority)}</p>
-        {reviewed.due&&<p>{label('due')} · <time dateTime={reviewed.due}>{new Date(reviewed.due).toLocaleString(i18n?.language,{dateStyle:'short',timeStyle:'long'})}</time></p>}
+        {reviewed.due&&<p>{label('due')} · <time dateTime={reviewed.due}>{deadline(reviewed.due,i18n?.language)}</time></p>}
       </section>}
       <Button type="submit" className="h-auto min-h-11 whitespace-normal" disabled={!recipient||!!booking&&!reviewed}>{label('assign')}</Button>
     </form>
@@ -503,7 +526,7 @@ function TaskRow({people,run,task,late,notes}:Controls&{task:Task;late:boolean;n
       {label(targets.length?'chooseReplacement':'noReplacement')}
     </p>}
     {task.due&&<time dateTime={task.due} className={'flex items-center gap-1.5 text-sm '+(late?'font-medium text-red-700 dark:text-red-300':'text-muted-foreground')}>
-      <Clock3 aria-hidden className="size-4 shrink-0"/>{label(late?'overdue':'due')} · {format(task.due)}
+      <Clock3 aria-hidden className="size-4 shrink-0"/>{label(late?'overdue':'due')} · {deadline(task.due,i18n?.language)}
     </time>}
     {task.state==='finished'&&proof&&<p className="rounded-lg bg-muted p-2 text-sm">{label('evidence')} · {proof}</p>}
     {next.includes('finish')&&<label className="grid min-w-0 gap-1 text-sm">
