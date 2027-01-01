@@ -38,6 +38,7 @@ BEGIN
    tour uuid:=gen_random_uuid(); guest uuid:=gen_random_uuid(); newcomer uuid:=gen_random_uuid(); extra_link uuid:=gen_random_uuid(); manual uuid:=gen_random_uuid();
    owner_a uuid:='91000000-0000-4000-8000-000000000001';
    link uuid:=gen_random_uuid(); till uuid:=gen_random_uuid(); first_entry uuid:=gen_random_uuid();
+   second_flight uuid; target_tour uuid;
    reg uuid; stamp timestamptz; price jsonb; closed jsonb; final_report jsonb; expense uuid;
  BEGIN
    INSERT INTO auth.users(id) VALUES(guest),(manual),(newcomer);
@@ -47,6 +48,10 @@ BEGIN
      )
      INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,live_status,event_id,phase,flight_label)
        SELECT tour,a,'TEST prior fee receipts',hi-interval '5 hours',100000,'playing',ev.id,'flight','TEST A' FROM ev;
+     second_flight:=gen_random_uuid();
+     INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,live_status,event_id,phase,flight_label)
+       SELECT second_flight,a,'TEST second flight',hi-interval '6 hours',100000,'playing',t.event_id,'flight','TEST B'
+       FROM public.tournaments t WHERE t.id=tour AND t.club_id=a;
    ELSE
      INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,live_status)
        VALUES(tour,a,'TEST prior fee receipts',hi-interval '5 hours',100000,'playing');
@@ -59,13 +64,14 @@ BEGIN
      closed_at,counted_cash,expected_cash,variance_cash)
      VALUES(till,a,0,owner_a,hi-interval '26 hours',owner_a,hi-interval '1 hour',468000,468000,0);
    FOR n IN 0..3 LOOP
+     target_tour:=CASE WHEN n=1 AND second_flight IS NOT NULL THEN second_flight ELSE tour END;
      reg:=gen_random_uuid();
      stamp:=hi-CASE WHEN n=0 THEN interval '25 hours' ELSE (7-n)*interval '1 hour' END;
      price:='{"buy_in":100000,"rake":12000,"service_fee":5000,"platform_fee":0,"total_pay":117000}';
      IF n=2 THEN price:=price||jsonb_build_object('reentry',true,'source_entry_id',first_entry); END IF;
      INSERT INTO public.tournament_registrations(id,tournament_id,club_id,player_id,buy_in,total_pay,
        reference_code,status,created_at,committed_at,confirmed_at,cashier_paid_at,price_snapshot,source_entry_id)
-     VALUES(reg,tour,a,CASE WHEN n=3 THEN manual WHEN n=1 THEN newcomer ELSE guest END,100000,117000,
+     VALUES(reg,target_tour,a,CASE WHEN n=3 THEN manual WHEN n=1 THEN newcomer ELSE guest END,100000,117000,
        'TESTFEE'||n,'confirmed',stamp,stamp,stamp+interval '2 minutes',stamp+interval '2 minutes',
        price,CASE WHEN n=2 THEN first_entry END);
      IF n=0 THEN
@@ -75,11 +81,11 @@ BEGIN
      IF n<>3 THEN
        INSERT INTO public.assistant_registration_quotes(binding,tournament_id,request_id,terms,
          expires_at,registration_id,confirmed_at)
-       VALUES(CASE WHEN n=1 THEN extra_link ELSE link END,tour,n+1,jsonb_build_object('price',price),stamp+interval '3 minutes',reg,stamp+interval '1 second');
+       VALUES(CASE WHEN n=1 THEN extra_link ELSE link END,target_tour,n+1,jsonb_build_object('price',price),stamp+interval '3 minutes',reg,stamp+interval '1 second');
      END IF;
      INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,shift_id,
        direction,method,purpose,amount,applied_amount,actor_id,idempotency_key,created_at)
-     VALUES(a,tour,reg,till,'in','cash','buyin',117000,117000,owner_a,'TESTFEE'||n,stamp+interval '2 minutes');
+     VALUES(a,target_tour,reg,till,'in','cash','buyin',117000,117000,owner_a,'TESTFEE'||n,stamp+interval '2 minutes');
    END LOOP;
    IF current_setting('vinpoker.test_prize',true)='on' THEN
      INSERT INTO public.tournament_entries(tournament_id,player_id,entry_no,status,registration_id,finished_place)
@@ -126,7 +132,9 @@ BEGIN
        VALUES(tour,a,waiting_player,100000,117000,'TESTWAIT','pending',stamp,stamp,stamp,price);
        snap:=public.assistant_digest_operating_projection(a,hi-interval '24 hours',hi);
        IF (snap#>'{sources,finance}' @> jsonb_build_array(jsonb_build_object('tour',tour,
-         'buys',5,'waiting',1,'rake',60000,'service',25000,'bot',NULL))) IS NOT TRUE
+         'buys',CASE WHEN second_flight IS NULL THEN 5 ELSE 4 END,'waiting',1,
+         'rake',CASE WHEN second_flight IS NULL THEN 60000 ELSE 48000 END,
+         'service',CASE WHEN second_flight IS NULL THEN 25000 ELSE 20000 END,'bot',NULL))) IS NOT TRUE
          OR snap#>>'{metrics,rake_paid_vnd,value}' IS DISTINCT FROM '48000'
        THEN RAISE EXCEPTION 'waiting seat included in matched cohort'; END IF;
        IF public.assistant_owner_tour_cohort(snap->'sources',snap->'metrics') IS DISTINCT FROM '{"review":true}'::jsonb
@@ -143,8 +151,11 @@ BEGIN
    final_report:=public.get_tour_revenue_buy_close_v1(tour);
    IF closed->>'status' IS DISTINCT FROM 'closed'
      OR final_report->>'registrationClosedAt' IS DISTINCT FROM closed->>'registrationClosedAt'
-     OR (final_report @> '{"status":"final","canExport":true,"snapshot":{"paidBuys":4,"uniquePlayers":3,
-       "rake":48000,"serviceFee":20000,"collected":468000,"unavailableBuys":0,"provisional":false}}') IS NOT TRUE
+     OR (final_report @> CASE WHEN second_flight IS NOT NULL THEN
+       '{"status":"final","canExport":true,"snapshot":{"paidBuys":3,"uniquePlayers":2,
+       "rake":36000,"serviceFee":15000,"collected":351000,"unavailableBuys":0,"provisional":false}}'::jsonb
+       ELSE '{"status":"final","canExport":true,"snapshot":{"paidBuys":4,"uniquePlayers":3,
+       "rake":48000,"serviceFee":20000,"collected":468000,"unavailableBuys":0,"provisional":false}}'::jsonb END) IS NOT TRUE
    THEN RAISE EXCEPTION 'all-channel fee snapshot mismatch'; END IF;
    IF public.close_tournament_buy_v1(tour) IS DISTINCT FROM (closed||'{"status":"already_closed"}'::jsonb)
      OR public.get_tour_revenue_buy_close_v1(tour) IS DISTINCT FROM final_report
@@ -288,7 +299,8 @@ BEGIN
  THEN RAISE EXCEPTION 'wrong prior support cohort'; END IF;
  DECLARE tour uuid; journal jsonb;
  BEGIN
-   SELECT value::uuid INTO STRICT tour FROM (SELECT DISTINCT value FROM jsonb_each_text(snap#>'{registrations,botTours}')) t;
+   SELECT value::uuid INTO STRICT tour FROM jsonb_each_text(snap#>'{registrations,botTours}')
+     WHERE key=snap#>>'{registrations,reentries,0}';
    IF has_function_privilege('anon','public.assistant_tour_expense_chain(uuid,date,integer,uuid,uuid)','EXECUTE')
      OR has_function_privilege('service_role','public.assistant_tour_expense_chain(uuid,date,integer,uuid,uuid)','EXECUTE')
    THEN RAISE EXCEPTION 'expense history grants'; END IF;

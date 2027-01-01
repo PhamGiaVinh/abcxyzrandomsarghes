@@ -807,12 +807,28 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         assert.ok(!(await linked.textContent()).includes(multi.global));
       }
       const [,initial,reentry]=local.feeReceipts;
-      assert.equal(initial.tour,reentry.tour);
+      if(multi) assert.notEqual(initial.tour,reentry.tour);
+      else assert.equal(initial.tour,reentry.tour);
       await linked.getByText((multi?"Vòng loại · ":"Mã giải · ")+reentry.tour,{exact:true}).waitFor();
       if(multi){
         assert.notEqual(multi.final,reentry.tour);
         await linked.getByText("Chung kết · "+multi.final,{exact:true}).waitFor();
-        assert.deepEqual(responses[0].data.registrations.flightFinals,{[reentry.tour]:{event:multi.event,final:multi.final}});
+        await linked.getByText("Vòng loại · "+initial.tour,{exact:true}).waitFor();
+        const regs=responses[0].data.registrations;
+        assert.deepEqual(regs.botTours,{[initial.order]:initial.tour,[reentry.order]:reentry.tour});
+        const target={event:multi.event,final:multi.final};
+        assert.deepEqual(regs.flightFinals,{[initial.tour]:target,[reentry.tour]:target});
+        const proof=scope.getByRole("region",{name:"Đối chiếu đăng ký bot tạo trong ngày"});
+        await proof.getByText("Xem chứng từ đã khớp và 0 đăng ký cần kiểm tra",{exact:true}).click();
+        for(const r of [initial,reentry]){
+          const source=proof.getByText("Chứng từ thu · "+r.payment,{exact:true}).locator("..");
+          await source.getByText("Giải · "+r.tour,{exact:true}).waitFor();
+          assert.ok((await source.innerText()).includes(r.order));
+        }
+        await proof.getByText("Xem chứng từ đã khớp và 0 đăng ký cần kiểm tra",{exact:true}).click();
+        await linked.locator(":scope > ul").evaluate(el=>el.scrollTop=0);
+        await linked.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+        await linked.screenshot({path:join(out,"flight-links-"+revision+"-"+width+".png")});
       }
       await linked.getByText("2 đăng ký · Rake 24.000 ₫ · Dịch vụ 10.000 ₫",{exact:true}).waitFor();
       const due=!multi?400000:final?750000:250000;
@@ -852,7 +868,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         }),"prize evidence obscured");
       }
       await linked.screenshot({path:join(out,(multi?"multi-"+revision+"-":"matched-prize-")+width+".png")});
-      console.log("PASS frozen same-tour payout, replay and foreign denial",row.basis,revision,width);
+      console.log(multi?"PASS two flights, distinct Cashier receipts, one final, replay and foreign denial":"PASS same-tour payout, replay and foreign denial",row.basis,revision,width);
       return;
     }
     if (local?.supportOnly) {

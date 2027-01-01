@@ -35,7 +35,9 @@ BEGIN
    day2_percent,min_cash_x,buy_in_vnd,rake_vnd,configured_by)
  VALUES(ev,a,tour,'SUM_STACKS',10,20,1,CASE WHEN multi THEN 100000 ELSE 150000 END,0,actor);
  INSERT INTO public.multi_day_qualification_locks_v1(event_id,request_id,actor_id,source_hash,selection_hash,
-   flight_ids,participation_count,receipt) VALUES(ev,gen_random_uuid(),actor,h,h,CASE WHEN multi THEN ARRAY[flight_id] ELSE '{}'::uuid[] END,1,'{}');
+   flight_ids,participation_count,receipt) VALUES(ev,gen_random_uuid(),actor,h,h,CASE WHEN multi THEN ARRAY(
+     SELECT t.id FROM public.tournaments t WHERE t.club_id=a AND t.phase='flight' AND t.event_id=ev ORDER BY t.id
+   ) ELSE '{}'::uuid[] END,1,'{}');
  INSERT INTO public.multi_day_final_participations_v1(id,event_id,final_tournament_id,player_id,policy,
    carried_stack,participation_floor_vnd,source_bags) VALUES(part,ev,tour,player,'SUM_STACKS',100000,150000,'[]');
  INSERT INTO public.multi_day_final_seatings_v1(participation_id,final_tournament_id,player_id,entry_id,
