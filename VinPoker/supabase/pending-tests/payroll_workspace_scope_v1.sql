@@ -67,6 +67,17 @@ CREATE FUNCTION public.get_dealer_payroll(p_club_id uuid,f date,t date) RETURNS 
 RETURN false OR public.is_club_admin(auth.uid(), p_club_id) OR public.is_club_cashier(auth.uid(), p_club_id);END;$$;
 CREATE FUNCTION public.get_shift_payroll_summary(p_club_id uuid,f date) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER AS $$BEGIN
 RETURN false OR public.is_club_admin(auth.uid(), p_club_id) OR public.is_club_cashier(auth.uid(), p_club_id);END;$$;
+-- Optional round trip in this disposable fixture only. Use psql -XqAt
+-- -v ON_ERROR_STOP=1 -v rollback_file=/absolute/new/fixture-only.sql.
+\if :{?rollback_file}
+CREATE TEMP TABLE prior_functions AS
+ SELECT oid, pg_get_functiondef(oid) AS ddl FROM pg_proc WHERE pronamespace='public'::regnamespace;
+CREATE TEMP TABLE prior_policies AS
+ SELECT * FROM pg_policies WHERE schemaname='public';
+\o :rollback_file
+\ir payroll_workspace_capture_rollback_v1.sql
+\o
+\endif
 \ir ../migrations/20270129000001_payroll_workspace_scope_v1.sql
 -- Disposable fixture only, no production data.
 INSERT INTO clubs VALUES ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000011'),
@@ -117,3 +128,19 @@ ASSERT NOT public.payroll_club_scope_v1(a,true);
 END;
 $actors$;
 SELECT 'fixture passed';
+\if :{?rollback_file}
+\i :rollback_file
+DO $roundtrip$
+BEGIN
+ IF to_regprocedure('public.payroll_club_scope_v1(uuid,boolean)') IS NOT NULL
+ OR EXISTS (SELECT FROM prior_functions WHERE pg_get_functiondef(oid) IS DISTINCT FROM ddl)
+ OR EXISTS ((SELECT * FROM prior_policies EXCEPT SELECT * FROM pg_policies WHERE schemaname='public')
+   UNION ALL (SELECT * FROM pg_policies WHERE schemaname='public' EXCEPT SELECT * FROM prior_policies))
+ OR EXISTS (SELECT FROM unnest(ARRAY['public.assert_payroll_actor(uuid)',
+   'public._assert_dealer_payroll_statement_actor(uuid)']) signature
+   WHERE has_function_privilege('anon',signature::regprocedure,'EXECUTE')
+      OR has_function_privilege('authenticated',signature::regprocedure,'EXECUTE'))
+ THEN RAISE EXCEPTION 'payroll_rollback_fixture_failed'; END IF;
+END $roundtrip$;
+SELECT 'rollback fixture passed';
+\endif
