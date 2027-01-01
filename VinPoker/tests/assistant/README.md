@@ -4730,3 +4730,9 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Đối chiếu sổ 500 mã tại bb9d50282. Kế thừa 40 kết quả PostgreSQL T351–T390 theo từng mã, trạng thái, tổng tiền, tồn và đơn. Không chạy lại giao dịch.
 - Đầu vào đo theo giây nguyên. Một mẫu duy nhất hoặc một phiếu với số mẫu lẻ không thể tiết kiệm lẻ nửa giây. Bản tin Telegram Owner yêu cầu đối soát nếu gặp mâu thuẫn này. Nhiều nhóm có tổng số mẫu lẻ vẫn có thể có trung vị lẻ nửa giây.
 - Deno ownerRuntime_test.ts tái hiện trước sửa, sau sửa đạt 77/77 với dữ liệu giả. D:/wt/vp-ai-deno-cache/continue-1230/evidence-2eed6d440.sha256 gồm hai log, SHA-256 D662AC3076E645E33EB01935B6F9F0FDA3A600134A643C2EDBC4D3691C986CF0. Chưa gửi Telegram thật, UAT hoặc phát hành.
+
+## VP-AI-07 · 046f20296 · 01/01/2027 · Chi phí trên bản tin rút gọn
+
+- Tính trên cùng nhóm Telegram, cộng lượt hỏi tiếp trước khi làm tròn. Khi đủ nguồn, giữ chung ba mức bình quân USD và tỷ lệ không gọi model. Nếu trạng thái chưa rõ thì báo chờ đối soát. Không thay số hội thoại thiếu bằng số yêu cầu. Ưu tiên công việc đang mở, hạn phản hồi, chờ ghế và đơn dịch vụ. Khi không đủ 4.096 ký tự cho cả nhóm chi phí, xem chi tiết qua liên kết cùng revision.
+- Deno tái hiện mất nhóm chi phí. Sau sửa đạt 77 ca ownerRuntime_test.ts và một ca bổ sung kiểm tra giới hạn ký tự. --topic-http trên PostgreSQL 17 và PostgREST cô lập với Telegram mô phỏng đạt 52 sự kiện, hai CLB, sáu ngôn ngữ và 12 mã yêu cầu. Bản tin gửi một lần cho CLB thử, sáu yêu cầu, ba đã giải quyết có xác nhận, ba còn mở. Đối chiếu chi phí, đọc lại và rollback cục bộ đạt.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-046f20296.sha256 gồm tám tệp, SHA-256 36FB2A73AA68D45904E53F7252FFA1CEFCF1DCB4AD191766E05885EB79F07C11. Log thành công rate-final, rate-coverage và rate-topic-20270101130123. Không đổi DB hay cờ. Chưa gửi thật, UAT hoặc phát hành.
