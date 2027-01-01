@@ -333,7 +333,7 @@ function ExpenseFamily({journal,row,prior,start,endExclusive,zone,onDenied}:Expe
       // Server returns ancestors before descendants. Shared ancestors appear only once.
       for(const x of r.rows){
         if(x.category!==row.category || Date.parse(x.at)>=Date.parse(endExclusive) ||
-          (Date.parse(x.at)>=Date.parse(start) && !matches(x,today.get(x.id))) ||
+          (Date.parse(x.at)>=Date.parse(start) ? !matches(x,today.get(x.id)) : today.has(x.id)) ||
           (x.adjusts ? !reached.has(x.adjusts) || (x.paid && !byId.get(x.adjusts)?.paid) : x.id!==r.root))
           throw Error("receipt");
         reached.add(x.id);

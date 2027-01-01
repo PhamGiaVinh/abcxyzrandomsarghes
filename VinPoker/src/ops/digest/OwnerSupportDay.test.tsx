@@ -1367,7 +1367,7 @@ it.each(["split","partial","ties","combined","both","different","missingRoot","u
   expect(screen.getByText("Đã trả · 90.000 ₫")).toBeTruthy();
 });
 
-it.each(["valid","wrong total","wrong root","missing correction","gap","duplicate","late","different tour","mixed","unpaid parent","stale","extra today","denied"])(
+it.each(["valid","wrong total","wrong root","missing correction","gap","duplicate","late","different tour","mixed","unpaid parent","stale","extra today","moved before day","same day sibling","denied"])(
   "reconciles the full expense family without changing the daily ledger · %s",async mode=>{
     render(panel());
     const tour=crypto.randomUUID(), root=crypto.randomUUID(), correction=crypto.randomUUID();
@@ -1378,7 +1378,9 @@ it.each(["valid","wrong total","wrong root","missing correction","gap","duplicat
     const sibling={...today,id:crypto.randomUUID(),at:prior,amount:-7000};
     const child={...sibling,id:crypto.randomUUID(),adjusts:sibling.id,amount:2000};
     const pending={...sibling,id:crypto.randomUUID(),paid:false,amount:1500};
-    const journal={...scope,asOf:data.generatedAt,paid:-3000,unpaid:0,ptPaid:null,ptReceipts:[],rows:[today]};
+    const inJournal=mode==="moved before day" || mode==="same day sibling";
+    const journal={...scope,asOf:data.generatedAt,paid:-3000,unpaid:inJournal?1500:0,ptPaid:null,ptReceipts:[],
+      rows:inJournal?[today,{...pending,at:data.start}]:[today]};
     rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}})
       .mockResolvedValueOnce({data:journal})
       .mockResolvedValueOnce({data:[{...scope,...original,adjusts:null,correction}]});
@@ -1394,16 +1396,16 @@ it.each(["valid","wrong total","wrong root","missing correction","gap","duplicat
     if(mode==="gap")child.adjusts=crypto.randomUUID();
     if(mode==="mixed")child.category="marketing";
     if(mode==="unpaid parent")sibling.paid=false;
-    if(mode==="extra today")pending.at=data.start;
+    if(mode==="extra today" || mode==="same day sibling")pending.at=data.start;
     if(mode==="stale")rows[3].amount=-4000;
     const family={...scope,asOf:data.generatedAt,root:mode==="wrong root"?id:root,correction,
       tour:mode==="different tour"?id:tour,rows,paid:mode==="wrong total"?"77001":mode==="stale"?"76000":"77000",unpaid:"1500"};
     rpc.mockResolvedValueOnce(mode==="denied"?{status:403}:{data:family});
     fireEvent.click(open);
     if(mode==="denied")return waitFor(()=>expect(screen.queryByText("Đã trả · -3.000 ₫")).toBeNull());
-    if(mode==="valid"){
+    if(mode==="valid" || mode==="same day sibling"){
       await screen.findByText("Đã trả sau điều chỉnh · 77.000 ₫");
-      screen.getByText("Chưa trả · 1.500 ₫");
+      expect(screen.getByRole("region",{name:"Điều chỉnh qua nhiều ngày"}).textContent).toContain("Chưa trả · 1.500 ₫");
       screen.getByText("Điều chỉnh · "+sibling.id);
       screen.getByText("Điều chỉnh · "+child.id);
       expect(rpc).toHaveBeenLastCalledWith("assistant_tour_expense_family",{p_club:"a",p_day:day,p_revision:1,p_tour:tour,p_correction:correction});
