@@ -396,19 +396,48 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await page.getByText("Tổng hợp CSKH theo kỳ",{exact:true}).click();
       await page.getByText("Xem kỳ đã chọn",{exact:true}).click();
       const block=page.getByRole("region",{name:"Đơn bot tạo trong kỳ"});
-      await block.getByText("5 đơn",{exact:true}).waitFor();
+      const live=local.orderIndex!==undefined;
+      await block.getByText(live?"6 đơn":"5 đơn",{exact:true}).waitFor();
       await block.getByText("Xem đơn theo ngày",{exact:true}).click();
       const links=block.getByRole("link");
-      assert.deepEqual(await links.allInnerTexts(),["01/07/2024 · Bản 1 · 3 đơn","02/07/2024 · Bản 1 · 2 đơn"]);
+      assert.deepEqual(await links.allInnerTexts(),[live?"01/07/2024 · Bản 2 · 4 đơn":"01/07/2024 · Bản 1 · 3 đơn","02/07/2024 · Bản 1 · 2 đơn"]);
       for(const [i,date] of ["2024-07-01","2024-07-02"].entries()){
-        assert.equal(await links.nth(i).getAttribute("href"),path+"?club="+club+"&date="+date+"&supportRevision=1&supportGroup=orders#support-day");
+        assert.equal(await links.nth(i).getAttribute("href"),path+"?club="+club+"&date="+date+"&supportRevision="+(live && i===0?2:1)+"&supportGroup=orders#support-day");
       }
-      await block.getByText("Đăng ký 2 · Phòng 1 · Xe 0 · F&B 0",{exact:true}).waitFor();
+      await block.getByText(live?"Đăng ký 3 · Phòng 1 · Xe 0 · F&B 0":"Đăng ký 2 · Phòng 1 · Xe 0 · F&B 0",{exact:true}).waitFor();
       await block.getByText("Đăng ký 0 · Phòng 0 · Xe 1 · F&B 1",{exact:true}).waitFor();
       assert.deepEqual(calls,[["assistant_owner_period",{p_club:club,p_day:"2024-07-02",p_period:"from:2024-07-01"}]]);
       assert.deepEqual(errors,[]);
       assert.ok(await block.evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth));
       await block.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+      if(live){
+        const i=local.orderIndex;
+        const targetDay=i===0?"2024-07-01":"2024-07-02";
+        const revision=i===0?2:1;
+        if(i===0) await block.screenshot({path:join(out,"period-corrected-"+width+".png")});
+        await links.nth(i).click();
+        const list=page.locator('details[open][data-morning="orders"]');
+        await list.locator("li").first().waitFor();
+        const order=n=>"83000000-0000-4000-8000-0000000000"+n;
+        const expected=i===0?[[11,12,13],[21]]:[[31],[41]];
+        assert.deepEqual(await list.locator("h4").allTextContents(),i===0?["Đăng ký · 3","Phòng · 1"]:["Xe · 1","F&B · 1"]);
+        for(const [index,ids] of expected.entries()){
+          assert.deepEqual(await list.locator("ul").nth(index).locator("li").allTextContents(),ids.map(order));
+        }
+        assert.deepEqual(calls.slice(1),[["assistant_support_version",{p_club:club,p_day:targetDay,p_revision:revision}]]);
+        const saved=responses[1].data;
+        assert.deepEqual([saved.day,saved.revision],[targetDay,revision]);
+        if(i===0){
+          assert.equal(saved.bookings.rooms[order(21)],3);
+          assert.deepEqual(saved.registrations.reentries,[order(12),order(13)]);
+        }else assert.deepEqual(saved.food.cancelled,[order(41)]);
+        assert.equal(logins,1);
+        assert.deepEqual(errors,[]);
+        assert.ok(await list.evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth));
+        await list.screenshot({path:join(out,"period-day-"+i+"-"+width+".png")});
+        console.log("PASS PostgREST period link to exact service IDs",targetDay,revision,width);
+        return;
+      }
       await block.screenshot({path:join(out,"period-orders-"+width+".png")});
       console.log("PASS five service orders on two pinned days and matching daily links",width);
       return;
@@ -2175,6 +2204,34 @@ async function checkRoute(directory, local) {
   );
   const browser = await chromium.launch({ headless: true });
   try {
+    if(local?.periodOrders){
+      const date="2024-07-02";
+      const queries=[
+        ["assistant_owner_period",{p_club:club,p_day:date,p_period:"from:2024-07-01"}],
+        ["assistant_support_version",{p_club:club,p_day:"2024-07-01",p_revision:2}],
+      ];
+      for(const [method,args] of queries){
+        assert.equal((await local.read(method,args,true)).status,403);
+        assert.equal((await local.read(method,{...args,p_club:club.slice(0,-1)+"2"},false)).status,403);
+      }
+      const other=club.slice(0,-1)+"2";
+      const ownPeriod=await local.read("assistant_owner_period",{...queries[0][1],p_club:other},true);
+      assert.equal(ownPeriod.status,200);
+      assert.equal(ownPeriod.data.club,other);
+      assert.deepEqual(ownPeriod.data.orderDays.map(d=>[d.registrations,d.rooms,d.rides,d.meals]),[[0,0,0,0],[0,0,0,0]]);
+      const ownDay=await local.read("assistant_support_version",{...queries[1][1],p_club:other,p_revision:1},true);
+      assert.equal(ownDay.status,200);
+      assert.deepEqual(ownDay.data.registrations.bot,[]);
+      const prior=await local.read("assistant_support_version",{...queries[1][1],p_revision:1},false);
+      assert.equal(prior.status,200);
+      assert.equal(prior.data.registrations.bot.length,2);
+      console.log("PASS non-owner and other club denied on both reads, original day remains at two entries");
+      for(const width of [390,820,1440]) for(const orderIndex of [0,1]){
+        await run(browser,width,root,{...local,orderIndex,day:date,revision:1,
+          destination:path+"?club="+club+"&date="+date+"&supportRevision=1#support-day"});
+      }
+      return;
+    }
     if(!local && process.env.VINPOKER_TEST_PERIOD_ORDERS){
       const report=JSON.parse(readFileSync(process.env.VINPOKER_TEST_PERIOD_ORDERS,"utf8"));
       assert.equal(report.club,club);

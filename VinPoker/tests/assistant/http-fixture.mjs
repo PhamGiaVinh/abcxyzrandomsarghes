@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, reentryBundle = false, journey = false, journeyRace, recoveryRows, bookingReport = false, food, mealFlow=false, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, foodLedger=false, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, agendaBrowser, crmBrowser, topicSwitch=false },
+  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, reentryBundle = false, journey = false, journeyRace, recoveryRows, bookingReport = false, food, mealFlow=false, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, foodLedger=false, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, agendaBrowser, crmBrowser, periodOrders=false, topicSwitch=false },
 ) {
   const realCron = ownerMode && (Boolean(cronDay) || (bookingReport && process.env.VP_TEST_OWNER_CRON === "1"));
   const secret = randomBytes(32).toString("hex");
@@ -47,7 +47,7 @@ export async function httpFixture(
   if (!archivedOwner && topicSwitch === "quality") sql(String.raw`\i supabase/pending-migrations/20270130000035_assistant_owner_recovery.sql
 \i supabase/pending-migrations/20270130000036_assistant_case_revision_order.sql`);
   if (ownerMode && !cronDay && !bookingReport && !shiftMode) console.log(sql(String.raw`\i tests/assistant/owner-authorize.pg17.sql`));
-  if (!archivedOwner && !staffFoodDir && !ownerMode && !crmBrowser) {
+  if (!archivedOwner && !staffFoodDir && !ownerMode && !crmBrowser && !periodOrders) {
     // Some single-service fixtures omit the inbox. Install just the empty
     // handoff relation for those fixtures. --http uses the full inbox and grants.
     if (sql("SELECT to_regclass('public.assistant_support_cases') IS NULL").trim()==="t") {
@@ -130,6 +130,23 @@ export async function httpFixture(
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     if (!ready) throw Error("PostgREST not ready or anonymous grant mismatch");
+    if(periodOrders){
+      const {default:checkRoute}=await import("./owner-route.local.cjs");
+      const before=()=>sql("SELECT jsonb_agg(report ORDER BY club_id,business_day,revision) FROM public.assistant_owner_support_days");
+      const frozen=before();
+      await checkRoute(process.env.VINPOKER_OWNER_BUILD,{periodOrders:true,read:async(method,payload,denied)=>{
+        if(!["assistant_owner_period","assistant_support_version"].includes(method)) throw Error("Unexpected period method");
+        const response=await fetch("http://127.0.0.1:56484/rpc/"+method,{
+          method:"POST",redirect:"error",signal:AbortSignal.timeout(10000),
+          headers:{"Content-Type":"application/json",Authorization:"Bearer "+(denied?sign("authenticated","91000000-0000-4000-8000-000000000002"):player)},
+          body:JSON.stringify(payload),
+        });
+        return {status:response.status,data:await response.json()};
+      }});
+      if(before()!==frozen) throw Error("Report changed after period reads");
+      console.log("PASS period and daily snapshots unchanged after navigation");
+      return;
+    }
     if (crmBrowser) {
       const {crmTest}=await import("./crm-browser.mjs");
       return await crmTest({root,sql,dir:crmBrowser,asUser:id=>sign("authenticated",id)});

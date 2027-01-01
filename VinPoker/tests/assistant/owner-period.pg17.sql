@@ -107,6 +107,28 @@ BEGIN
        THEN '{"created":["83000000-0000-4000-8000-000000000041"]}'::jsonb
        WHEN NEW.business_day='2024-07-04' THEN '{"created":[null]}'::jsonb
        ELSE '{"created":[]}'::jsonb END);
+   IF NEW.club_id='92000000-0000-4000-8000-000000000002' THEN
+     NEW.report:=NEW.report||'{"registrations":{"bot":[],"created":[],"paid":[],"movements":[],"players":[],"reentries":[]},
+       "bookings":{"rooms":{},"rides":[],"review":[],"journeys":{}},
+       "food":{"created":[],"paid":[],"shipped":[],"cancelled":[]}}'::jsonb;
+     RETURN NEW;
+   END IF;
+   -- Complete the day-level receipt contract, including a later correction.
+   IF NEW.business_day='2024-07-01' AND NEW.revision=2 THEN
+     NEW.report:=jsonb_set(NEW.report,'{registrations,bot}',
+       (NEW.report#>'{registrations,bot}')||'["83000000-0000-4000-8000-000000000013"]'::jsonb);
+   END IF;
+   NEW.report:=jsonb_set(NEW.report,'{registrations}',NEW.report->'registrations'||jsonb_build_object(
+     'created',NEW.report#>'{registrations,bot}', 'paid','[]'::jsonb, 'movements','[]'::jsonb,
+     'players',CASE WHEN NEW.business_day='2024-07-01' THEN '["83000000-0000-4000-8000-000000000011"]'::jsonb ELSE '[]'::jsonb END,
+     'reentries',CASE WHEN NEW.business_day='2024-07-01' THEN (NEW.report#>'{registrations,bot}')-0 ELSE '[]'::jsonb END));
+   NEW.report:=jsonb_set(NEW.report,'{bookings}',NEW.report->'bookings'||jsonb_build_object(
+     'review','[]'::jsonb,'journeys',jsonb_build_object(CASE WHEN NEW.business_day='2024-07-01'
+       THEN '83000000-0000-4000-8000-000000000021' ELSE '83000000-0000-4000-8000-000000000031' END,
+       '83000000-0000-4000-8000-000000000051')));
+   NEW.report:=jsonb_set(NEW.report,'{food}',NEW.report->'food'||jsonb_build_object(
+     'paid','[]'::jsonb,'shipped','[]'::jsonb,'cancelled',CASE WHEN NEW.business_day='2024-07-02'
+       THEN NEW.report#>'{food,created}' ELSE '[]'::jsonb END));
  END IF;
  RETURN NEW;
 END $$;
@@ -308,6 +330,30 @@ BEGIN
 END $$;
 SELECT 'PASS period scope, missing days, repeated account, month boundary, latest revision and timezone drift';
 SELECT 'TEST_ORDERS='||current_setting('fixture.period_orders');
+\if :{?period_http}
+-- The shared FAQ fixture starts with one owner for both clubs.
+UPDATE public.clubs SET owner_id='91000000-0000-4000-8000-000000000002'
+ WHERE id='92000000-0000-4000-8000-000000000002';
+INSERT INTO public.club_settings(club_id,timezone) VALUES
+ ('92000000-0000-4000-8000-000000000002','Asia/Ho_Chi_Minh')
+ ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;
+SET ROLE authenticated;
+SET request.jwt.claim.sub='91000000-0000-4000-8000-000000000002';
+DO $$ BEGIN
+ FOR i IN 1..2 LOOP
+   PERFORM public.assistant_owner_support('92000000-0000-4000-8000-000000000002',date '2024-06-30'+i);
+ END LOOP;
+END $$;
+SET request.jwt.claim.sub='91000000-0000-4000-8000-000000000001';
+DO $$ BEGIN
+ PERFORM public.assistant_correct_support_day('92000000-0000-4000-8000-000000000001','2024-07-01',1,gen_random_uuid(),'source_fix');
+END $$;
+RESET ROLE;
+CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
+   nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
+$$;
+\else
 \i supabase/pending-migrations/ROLLBACK_20270130000093_assistant_period_orders.sql
 DO $$ BEGIN
  IF to_regprocedure('public.assistant_period_before_orders(uuid,date,text)') IS NOT NULL
@@ -323,3 +369,4 @@ SELECT 'PASS service counts on pinned revisions, duplicates across days, missing
 \i supabase/pending-migrations/ROLLBACK_20270130000060_assistant_followup_effort.sql
 \i supabase/pending-migrations/ROLLBACK_20270130000055_assistant_owner_food_revenue.sql
 \i supabase/pending-migrations/ROLLBACK_20270130000020_assistant_period_served.sql
+\endif

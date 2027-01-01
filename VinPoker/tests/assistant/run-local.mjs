@@ -1372,12 +1372,18 @@ END $$;
     console.log(sql(String.raw`\i tests/assistant/cost.pg17.sql`));
   } else if (process.argv[2] === "--returns") {
     console.log(sql(String.raw`\i tests/assistant/returns.pg17.sql`));
-  } else if (process.argv[2] === "--owner-period") {
-    const lines=sql("\\i tests/assistant/owner-period.pg17.sql").split(/\r?\n/);
+  } else if (["--owner-period","--owner-period-http"].includes(process.argv[2])) {
+    const web=process.argv[2]==="--owner-period-http";
+    if(web && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
+    const lines=sql((web?"\\set period_http 1\n":"")+"\\i tests/assistant/owner-period.pg17.sql").split(/\r?\n/);
     const results=lines.filter(line=>line.startsWith("TEST_ORDERS="));
     if(results.length!==1) throw Error("Expected one period fixture");
     writeFileSync(join(dir,"period-orders.json"),JSON.stringify(JSON.parse(results[0].slice(12))),{flag:"wx"});
     console.log(lines.filter(line=>line.startsWith("PASS")).join("\n"));
+    if(web){
+      const {httpFixture}=await import("./http-fixture.mjs");
+      await httpFixture({root,password,port,sql,periodOrders:true});
+    }
   } else if (process.argv[2] === "--owner") {
     const output = sql(String.raw`\set current_handoff 1
 \i tests/assistant/owner.pg17.sql
