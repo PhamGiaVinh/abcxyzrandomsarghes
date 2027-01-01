@@ -13,8 +13,38 @@ import {ShiftReconciliationPanel} from './ShiftReconciliationPanel';
 const club='20000000-0000-4000-8000-000000000001',other='20000000-0000-4000-8000-000000000002';
 const open={id:'30000000-0000-4000-8000-000000000001',club_id:club,status:'open',opened_at:'2026-10-25T08:00:00Z',opening_float_vnd:1000};
 const view=(clubId=club)=><QueryClientProvider client={new QueryClient()}><ShiftReconciliationPanel clubId={clubId} canClose/></QueryClientProvider>;
-function withOpen(){h.shifts.data={open,recent:[open]};h.report.data={shift:open,sales_vnd:5000,refunds_vnd:0,expected_cash_vnd:5000,expected_drawer_vnd:6000,comp_count:0,orders:[]};}
+function withOpen(){h.shifts.data={open,recent:[open]};h.report.data={shift:open,sales_vnd:5000,refunds_vnd:0,expected_cash_vnd:5000,expected_drawer_vnd:6000,comp_count:0,orders:[]};h.report.refetch.mockImplementation(async()=>({data:h.report.data,isError:false}));}
 describe('F&B shift mutation recovery, not transport-success',()=>{
+ it.each(['sale','refund','closed','read error'])('stops before sending a close after a concurrent %s',async kind=>{
+  withOpen();
+  const data={...(h.report.data as Record<string,unknown>)};
+  if(kind==='sale')Object.assign(data,{sales_vnd:6000,expected_cash_vnd:6000,expected_drawer_vnd:7000});
+  if(kind==='refund')Object.assign(data,{refunds_vnd:1000,expected_cash_vnd:4000,expected_drawer_vnd:5000});
+  if(kind==='closed')data.shift={...open,status:'closed'};
+  h.report.refetch.mockResolvedValue({data,isError:kind==='read error'});
+  render(view());
+  fireEvent.change(screen.getByLabelText('Tiền mặt đã đếm'),{target:{value:'6000'}});
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Chốt ca'}));});
+  expect(h.report.refetch).toHaveBeenCalledTimes(1);
+  expect(h.rpc).not.toHaveBeenCalled();
+  expect(h.error).toHaveBeenCalled();
+  expect(screen.getByLabelText('Tiền mặt đã đếm')).toHaveValue('6000');
+ });
+ it('waits for the fresh report, ignores double click and does not close after leaving',async()=>{
+  withOpen();
+  let finish!:(value:unknown)=>void;
+  h.report.refetch.mockReturnValue(new Promise(resolve=>{finish=resolve;}));
+  const page=render(view());
+  const input=screen.getByLabelText('Tiền mặt đã đếm');
+  fireEvent.change(input,{target:{value:'6000'}});
+  const button=screen.getByRole('button',{name:'Chốt ca'});
+  fireEvent.click(button);fireEvent.click(button);
+  expect(button).toBeDisabled();expect(input).toBeDisabled();
+  expect(h.report.refetch).toHaveBeenCalledTimes(1);
+  page.unmount();
+  await act(async()=>{finish({data:h.report.data,isError:false});});
+  expect(h.rpc).not.toHaveBeenCalled();
+ });
  beforeEach(()=>{
   localStorage.clear();vi.stubEnv('VITE_SUPABASE_URL','http://127.0.0.1:54329');
   Object.defineProperty(navigator,'locks',{configurable:true,value:{request:vi.fn(async (_name:string,work:()=>unknown)=>work())}});
