@@ -1499,6 +1499,37 @@ Deno.test("oversize summary preserves the complete brief and scoped link", () =>
   }
 });
 
+Deno.test("partial cohorts never display complete occupancy or an empty wait list", () => {
+  for (const [paid, waiting, filled, left] of [
+    [3000, 1, ">99,9%", "<0,1%"], [3000, 0, "100%", "0%"],
+    [3000, 3000, "0%", "100%"], [2000, 1, ">99,9%", "0,1%"],
+    [1999, 1, "99,9%", "0,1%"], [Number.MAX_SAFE_INTEGER, 1, ">99,9%", "<0,1%"],
+  ] as const) {
+    const row = { seated: paid - waiting, waiting, review: 0, closed: 0, refunded: 0, botPaid: paid };
+    const text = seatLine(row, paid, paid, paid, row);
+    if (!text.includes("Có ghế " + filled + " · Chờ ghế " + left) ||
+      !text.includes("Chờ ghế " + waiting + " (" + left + ")")) throw Error("seat share " + paid);
+    if (!returnLines({"7": {eligible:paid, returned:waiting}})[1].endsWith(" · " + left))
+      throw Error("return share " + paid);
+  }
+});
+
+Deno.test("nonzero model averages below display precision stay distinct from free calls", async () => {
+  for (const [micros, expected] of [["0","0,000000"],["1","<0,000001"],["3","0,000001"]]) {
+    const { runtime, sends, enable } = fixture("ok", {
+      verifiedCases:3,resolved:3,queue:{intakeTotal:6,intakeVerified:3,intakeStaff:0,
+        intakeOpen:3,intakeUnknown:0,staffRequests:0,conversations:{count:3,turns:0},
+        intakeUsage:{cases:6,verified:3,without:5,pending:0,verifiedPending:0,micros,verifiedMicros:micros}},
+    });
+    enable();
+    await runtime.dispatch();
+    for(const label of ["Mỗi yêu cầu: ","Mỗi yêu cầu AI đã xác nhận: ",
+      "Bình quân trên 3 hội thoại Telegram có yêu cầu trong ngày: "]) {
+      if(!sends[0].includes(label + expected + " USD")) throw Error(label + micros);
+    }
+  }
+});
+
 Deno.test("request costs isolate the verified subset and never count unknown usage as no model", async () => {
   const usage = {cases:6,verified:3,without:4,pending:0,verifiedPending:0,micros:"13",verifiedMicros:"10"};
   const send = async (intakeUsage: Record<string,unknown>) => {

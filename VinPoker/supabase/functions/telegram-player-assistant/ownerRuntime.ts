@@ -128,7 +128,7 @@ export function createOwnerRuntime(
           a.reserved > a.capacity) return "—";
         if (!a.capacity) return "Không có quỹ";
         if (a.percent !== Math.round(1000 * a.reserved / a.capacity) / 10) return "—";
-        return a.reserved + "/" + a.capacity + " đêm (" + a.percent.toLocaleString("vi-VN") + "%)";
+        return a.reserved + "/" + a.capacity + " đêm (" + percentage(a.reserved, a.capacity) + ")";
       };
       const withinOrders = (n: number) =>
         Number.isSafeInteger(job.orders) && Number.isSafeInteger(n) &&
@@ -536,10 +536,7 @@ function campaignSummary(campaign?: Record<string, number>, matched?: Record<str
       lines.push(
         "Phản hồi trực tiếp trước 06:00 · " + campaign.responded + "/" +
           campaign.accounts + " · " +
-          (campaign.responded / campaign.accounts).toLocaleString("vi-VN", {
-            style: "percent",
-            maximumFractionDigits: 1,
-          }),
+          percentage(campaign.responded, campaign.accounts),
       );
       if (matched && campaign.responded > 0 &&
         [orders,reentries,matched.accounts,matched.orders,matched.reentries].every(valid) &&
@@ -548,7 +545,7 @@ function campaignSummary(campaign?: Record<string, number>, matched?: Record<str
         matched.reentries <= Math.min(matched.orders,reentries) &&
         matched.orders - matched.reentries <= orders - reentries) {
         lines.push("Đăng ký sau phản hồi trong ngày gửi · " + matched.accounts + "/" + campaign.responded +
-          " tài khoản · " + (matched.accounts/campaign.responded).toLocaleString("vi-VN",{style:"percent",maximumFractionDigits:1}) +
+          " tài khoản · " + percentage(matched.accounts, campaign.responded) +
           " · " + matched.orders + " lượt, gồm " + matched.reentries + " đăng ký lại");
       }
     }
@@ -571,9 +568,7 @@ export function returnLines(
       ) return prefix + "Chưa có dữ liệu";
       if (!row.eligible) return prefix + "Chưa có khách đủ kỳ";
       return prefix + row.returned + "/" + row.eligible + " khách · " +
-        (100 * row.returned / row.eligible).toLocaleString("vi-VN", {
-          maximumFractionDigits: 1,
-        }) + "%";
+        percentage(row.returned, row.eligible);
     }),
   ];
 }
@@ -695,7 +690,9 @@ function intakeCostLine(total: number, verified: number, usage?: {
     if (!count) return "Không áp dụng";
     if (value === null) return "Chờ đối soát";
     const n = BigInt(count);
-    const digits = ((BigInt(value) + n / 2n) / n).toString().padStart(7, "0");
+    const rounded = (BigInt(value) + n / 2n) / n;
+    if (!rounded && value !== "0") return "<0,000001" + unit;
+    const digits = rounded.toString().padStart(7, "0");
     return digits.slice(0, -6) + "," + digits.slice(-6) + unit;
   };
   const extra: string[] = [];
@@ -989,9 +986,12 @@ export function usageLine(
 }
 
 function percentage(part: number, total: number) {
-  return (part / total).toLocaleString("vi-VN", {
-    style: "percent", maximumFractionDigits: 1,
-  });
+  // Reserve 0% and 100% for exact outcomes, even for very large cohorts.
+  const n = BigInt(total);
+  const tenths = (BigInt(part) * 1000n + n / 2n) / n;
+  if (tenths === 0n && part > 0) return "<0,1%";
+  if (tenths === 1000n && part < total) return ">99,9%";
+  return (Number(tenths) / 10).toLocaleString("vi-VN") + "%";
 }
 
 function flightReviewLine(row?: { pending: number; bot: number }) {
@@ -1123,9 +1123,7 @@ export function resolutionLine(
   const outside = ratedMatch && samples !== undefined && samples > rated &&
     ratingSummary(daily?.csat, samples).button ? samples - rated : 0;
   const share = (count: number) => sent
-    ? count + " (" + (count / sent).toLocaleString("vi-VN", {
-      style: "percent", maximumFractionDigits: 1,
-    }) + ")"
+    ? count + " (" + percentage(count, sent) + ")"
     : String(count);
   return cases + "\nLời mời phản hồi trong ngày: " + sent +
     (votesMatch ? " · Trả lời trước 06:00: " + share(decisions) +
@@ -1271,10 +1269,7 @@ function followupLines(day: string, cohorts: unknown): string[] {
       !Number.isSafeInteger(row.responded) || row.responded < 0 ||
       row.responded > row.accounts || typeof row.complete !== "boolean"
     ) return invalid;
-    const percent = (row.responded / row.accounts).toLocaleString("vi-VN", {
-      style: "percent",
-      maximumFractionDigits: 1,
-    });
+    const percent = percentage(row.responded, row.accounts);
     lines.push(
       row.day + " · " + row.responded + "/" + row.accounts + " · " + percent +
         (row.complete ? " · Đủ 7 ngày" : " · Đang theo dõi"),
