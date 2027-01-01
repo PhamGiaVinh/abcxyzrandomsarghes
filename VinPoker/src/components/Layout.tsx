@@ -1,3 +1,5 @@
+import { useReceptionNavigation } from '@/components/reception/useReceptionNavigation';
+import { useClubMediaNavigation } from '@/components/club-media/useClubMediaNavigation';
 import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -75,7 +77,9 @@ const desktopTabsData = tabsData.filter((t) => !DESKTOP_HIDDEN_ROUTES.has(t.to))
 export const Layout = () => {
   const [qrOpen, setQrOpen] = useState(false);
   const { t } = useTranslation();
-  const { user, isAdmin, isClubAdmin, isClubOwner, isAccountant, isCashier, isStaffOps, isMedia, isFloor, isTracker, isDealer, isChipMaster, isMarketing, isFnb, isFnbCashier, isFnbKitchen, isFnbServer, signOut } = useAuth();
+  const { user, session, isAdmin, isClubAdmin, isClubOwner, isAccountant, isCashier, isStaffOps, isMedia, isFloor, isTracker, isDealer, isChipMaster, isMarketing, isFnb, isFnbCashier, isFnbKitchen, isFnbServer, signOut } = useAuth();
+  const hasReceptionNavigation = useReceptionNavigation(user?.id ?? null, session);
+  const hasClubMediaNavigation=useClubMediaNavigation(user?.id??null,session);
   const userMetadata = user?.user_metadata as Record<string, unknown> | undefined;
   const userDisplayName =
     typeof userMetadata?.display_name === "string"
@@ -92,10 +96,11 @@ export const Layout = () => {
   const isViewerFocusRoute = (FEATURES.liveViewerRPTShell && /^\/live\/[^/]+\/?$/.test(location.pathname))
     || /^\/clock\/[^/]+\/?$/.test(location.pathname);
   const isFloorFocusRoute = /^\/floor(?:\/|$)/.test(location.pathname);
-  const isFinanceFocusRoute = /^\/(?:finance|cashier|accountant|club\/admin\/finance)\/?$/.test(location.pathname);
+  const isFinanceFocusRoute = /^\/(?:finance|cashier|accountant|reception|club\/admin\/finance)\/?$/.test(location.pathname);
+  const isMediaFocusRoute = /^\/media\/?$/.test(location.pathname);
   const isDirectChatRoute = /^\/dm\/[^/]+\/?$/.test(location.pathname);
-  const isInlineRegistrationRoute = isDirectChatRoute || /^\/dealer-swing\/?$/.test(location.pathname);
   const isTournamentDetailRoute = /^\/tournament\/[^/]+\/?$/.test(location.pathname);
+  const isInlineRegistrationRoute = isTournamentDetailRoute || isDirectChatRoute || /^\/dealer-swing\/?$/.test(location.pathname);
 
   if (!showShell) return <Outlet />;
 
@@ -136,7 +141,7 @@ export const Layout = () => {
                     </DropdownMenuItem>
                   );
                 })}
-                {(isMedia || isFloor || isAdmin) && (
+                {(isMedia || isFloor || isAdmin || hasClubMediaNavigation) && (
                   <DropdownMenuItem
                     onClick={() => nav("/media")}
                     className={cn("gap-2.5 cursor-pointer", location.pathname === "/media" && "text-primary")}
@@ -243,7 +248,7 @@ export const Layout = () => {
             {/* Operator entry (mobile + desktop) — role-aware menu (TD + cashier + dealer).
                 Each destination guards itself; this is a UI entry only. A pure dealer
                 (no operator role) sees this menu with ONLY the Dealer App item. */}
-            {(isCashier || isFloor || isTracker || isAdmin || isClubAdmin || isClubOwner || isDealer || isAccountant || (FEATURES.chipOps && isChipMaster) || (FEATURES.marketingModule && isMarketing) || (FEATURES.fnbModule && isFnb) || (FEATURES.fnbDemo && (isClubOwner || isAdmin))) && (
+            {(hasReceptionNavigation || isCashier || isFloor || isTracker || isAdmin || isClubAdmin || isClubOwner || isDealer || isAccountant || (FEATURES.chipOps && isChipMaster) || (FEATURES.marketingModule && isMarketing) || (FEATURES.fnbModule && isFnb) || (FEATURES.fnbDemo && (isClubOwner || isAdmin))) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
@@ -258,6 +263,11 @@ export const Layout = () => {
                 <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-52 overflow-y-auto overscroll-contain">
                   <DropdownMenuLabel>{t("layout.operations")}</DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  {hasReceptionNavigation && (
+                    <DropdownMenuItem onClick={() => nav("/reception")} className="gap-2.5 cursor-pointer">
+                      <ClipboardList className="w-4 h-4" />Lễ tân
+                    </DropdownMenuItem>
+                  )}
                   {canShowOwnerDailyDigestMenu({
                     isAdmin,
                     isClubAdmin,
@@ -373,7 +383,7 @@ export const Layout = () => {
                   Still reachable via Super Admin / direct URL. */}
               {/* Floor sees the MEDIA nav only to reach the photo-upload tab; CMS tabs stay
                   media/admin-only (gated inside MediaCenter), and writes are RLS-gated server-side. */}
-              {(isMedia || isFloor || isAdmin) && (
+              {(isMedia || isFloor || isAdmin || hasClubMediaNavigation) && (
                 <NavLink to="/media" className="px-2.5 py-1.5 rounded-lg border border-[hsl(var(--ds-preassign)_/_0.4)] text-[hsl(var(--ds-preassign))] text-[11px] font-bold tracking-wider hover:bg-[hsl(var(--ds-preassign)_/_0.15)]">
                   MEDIA
                 </NavLink>
@@ -429,17 +439,18 @@ export const Layout = () => {
             ? "mx-auto min-w-0 w-full max-w-[1600px] flex-1 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 sm:px-4 sm:py-4 animate-fade-in"
             : isFinanceFocusRoute
               ? "mx-auto min-w-0 w-full max-w-[1200px] flex-1 px-4 py-4 sm:px-6 sm:py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
-              : "flex-1 mx-auto w-full max-w-[1400px] px-4 md:px-6 py-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8 animate-fade-in"}
+              : /* A transformed main traps fixed tournament controls behind the mobile nav. */
+                "flex-1 mx-auto w-full max-w-[1400px] px-4 md:px-6 py-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8" + (isTournamentDetailRoute ? "" : " animate-fade-in")}
       >
-        {isInlineRegistrationRoute && <RegisteredBadge placement="inline" />}
+        {isInlineRegistrationRoute && <RegisteredBadge placement="inline" showTournamentName={isTournamentDetailRoute} />}
         <ErrorBoundary>
           <Outlet />
         </ErrorBoundary>
       </main>
       <DuplicateNameGuard />
-      {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && !isDirectChatRoute && !isTournamentDetailRoute && !/^\/tracker\/hand-input\/?$/.test(location.pathname) && <InstallPWAButton />}
+      {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && !isMediaFocusRoute && !isDirectChatRoute && !isTournamentDetailRoute && !/^\/tracker\/hand-input\/?$/.test(location.pathname) && <InstallPWAButton />}
 
-      {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && (
+      {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && !isMediaFocusRoute && (
       <nav className="vb-dock fixed bottom-0 inset-x-0 z-40 border-t border-border/60 bg-background/95 backdrop-blur-xl md:hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         {!isInlineRegistrationRoute && <RegisteredBadge />}
         <div className="mx-auto grid h-[68px] max-w-3xl grid-cols-5 items-stretch">

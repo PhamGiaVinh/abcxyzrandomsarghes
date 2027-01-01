@@ -18,6 +18,7 @@ export type FnbShiftReportOrder = {
 };
 export type FnbShiftReport = {
   shift: FnbShiftRow;
+  bank_paid_vnd?: number;
   sales_vnd: number; refunds_vnd: number; expected_cash_vnd: number; expected_drawer_vnd: number;
   comp_count: number; orders: FnbShiftReportOrder[];
 };

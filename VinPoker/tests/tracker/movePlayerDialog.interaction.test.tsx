@@ -73,11 +73,23 @@ describe("move dialog exact-session read model", () => {
       return query;
     });
   });
+  it("keeps the direct destination and stepper in sync before confirmation", async () => {
+    render(<MovePlayerDialog {...dialogProps()} />);
+    const picker = await screen.findByRole("combobox", { name: "Chọn bàn đích" });
+    expect(picker).toHaveValue("table-1");
+    fireEvent.change(picker, { target: { value: "table-2" } });
+    expect(picker).toHaveValue("table-2");
+    expect(screen.getByText(/Canonical B2/, { selector: "div" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Bàn trước" }));
+    expect(picker).toHaveValue("table-1");
+    expect(fixture.move).not.toHaveBeenCalled();
+    expect(fixture.legacyMove).not.toHaveBeenCalled();
+  });
   it("replays a legacy journal through v4, never reinterpreting it as deferred v5", async () => {
     fixture.move.mockResolvedValueOnce({ ok: false, error: "Failed to fetch" });
     const props = dialogProps();
     const first = render(<MovePlayerDialog {...props} />);
-    await screen.findByText(/Canonical B1/);
+    await screen.findByText(/Canonical B1/, { selector: "div" });
     fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
     fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
@@ -102,7 +114,7 @@ describe("move dialog exact-session read model", () => {
     fixture.legacyMove.mockImplementation(async (intent) => ({ ok: true, data: moveAck(intent.requestId) }));
     const view = render(<MovePlayerDialog {...dialogProps()} />);
     try {
-      await screen.findByText(/Canonical B1/);
+      await screen.findByText(/Canonical B1/, { selector: "div" });
       fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
       fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
       fireEvent.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
@@ -122,7 +134,7 @@ describe("move dialog exact-session read model", () => {
     const props = dialogProps();
     const view = render(<MovePlayerDialog {...props} />);
     try {
-      await screen.findByText(/Canonical B1/);
+      await screen.findByText(/Canonical B1/, { selector: "div" });
       fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
       fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
       fireEvent.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
@@ -151,7 +163,7 @@ describe("move dialog exact-session read model", () => {
     const props = dialogProps();
     const view = render(<MovePlayerDialog {...props} />);
     try {
-      await screen.findByText(/Canonical B1/);
+      await screen.findByText(/Canonical B1/, { selector: "div" });
       fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
       fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
       fireEvent.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
@@ -167,7 +179,7 @@ describe("move dialog exact-session read model", () => {
     const props = dialogProps();
     const view = render(<MovePlayerDialog {...props} />);
     try {
-      await screen.findByText(/Canonical B1/);
+      await screen.findByText(/Canonical B1/, { selector: "div" });
       fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
       fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
       fireEvent.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
@@ -186,7 +198,7 @@ describe("move dialog exact-session read model", () => {
     fixture.move.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
     const view = render(<MovePlayerDialog {...dialogProps()} />);
     try {
-      await screen.findByText(/Canonical B1/);
+      await screen.findByText(/Canonical B1/, { selector: "div" });
       fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
       fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
       const confirm = screen.getByRole("button", { name: "Xác nhận chuyển" });
@@ -206,7 +218,7 @@ describe("move dialog exact-session read model", () => {
     fixture.move.mockResolvedValueOnce({ ok: false, error: "Failed to fetch" });
     const props = dialogProps();
     const firstView = render(<MovePlayerDialog {...props} />);
-    await screen.findByText(/Canonical B1/);
+    await screen.findByText(/Canonical B1/, { selector: "div" });
     fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
     fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
@@ -229,7 +241,7 @@ describe("move dialog exact-session read model", () => {
     fixture.move.mockResolvedValueOnce({ ok: false, error: "Failed to fetch" });
     const props = dialogProps();
     const first = render(<MovePlayerDialog {...props} />);
-    await screen.findByText(/Canonical B1/);
+    await screen.findByText(/Canonical B1/, { selector: "div" });
     fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
     fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
@@ -260,7 +272,7 @@ describe("move dialog exact-session read model", () => {
     fixture.move.mockResolvedValueOnce({ ok: false, error: "Failed to fetch" });
     const props = dialogProps();
     const old = render(<MovePlayerDialog {...props} />);
-    await screen.findByText(/Canonical B1/);
+    await screen.findByText(/Canonical B1/, { selector: "div" });
     fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
     fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
@@ -279,7 +291,7 @@ describe("move dialog exact-session read model", () => {
     const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("storage unavailable"); });
     const view = render(<MovePlayerDialog {...dialogProps()} />);
     try {
-      await screen.findByText(/Canonical B1/);
+      await screen.findByText(/Canonical B1/, { selector: "div" });
       fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
       fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
       fireEvent.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
@@ -300,7 +312,7 @@ describe("move dialog exact-session read model", () => {
     fixture.move.mockResolvedValueOnce({ ok: false, error: "Failed to fetch" });
     const props = dialogProps();
     const old = render(<MovePlayerDialog {...props} />);
-    await screen.findByText(/Canonical B1/);
+    await screen.findByText(/Canonical B1/, { selector: "div" });
     fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
     fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
@@ -309,7 +321,7 @@ describe("move dialog exact-session read model", () => {
     fixture.actor = "owner-b";
     const fresh = render(<MovePlayerDialog {...props} actorId={fixture.actor} />);
     try {
-      await screen.findByText(/Canonical B1/);
+      await screen.findByText(/Canonical B1/, { selector: "div" });
       expect(screen.getByRole("button", { name: "Tiếp tục" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Xác nhận chuyển" })).not.toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -353,12 +365,12 @@ describe("move dialog exact-session read model", () => {
       .mockImplementationOnce(async (args: { requestId: string }) => ({ ok: true, data: moveAck(args.requestId) }));
     const view = render(<MovePlayerDialog {...dialogProps()} />);
     try {
-      await screen.findByText(/Canonical B1/);
+      await screen.findByText(/Canonical B1/, { selector: "div" });
       fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
       fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
       fireEvent.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
       await waitFor(() => expect(fixture.roster).toHaveBeenCalledTimes(2));
-      await screen.findByText(/Canonical B1/);
+      await screen.findByText(/Canonical B1/, { selector: "div" });
       expect(fixture.move).toHaveBeenCalledTimes(1);
       const first = fixture.move.mock.calls[0][0];
       fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
@@ -376,7 +388,7 @@ describe("move dialog exact-session read model", () => {
     })) });
     const view = render(<MovePlayerDialog {...dialogProps()} />);
     try {
-      await screen.findByText(/Canonical B1/);
+      await screen.findByText(/Canonical B1/, { selector: "div" });
       fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
       expect(screen.getByRole("button", { name: "Tiếp tục" })).toBeDisabled();
       expect(fixture.move).not.toHaveBeenCalled();
@@ -388,7 +400,7 @@ describe("move dialog exact-session read model", () => {
     const props = dialogProps();
     const view = render(<MovePlayerDialog {...props} />);
     try {
-      await screen.findByText(/Canonical B1/);
+      await screen.findByText(/Canonical B1/, { selector: "div" });
       fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
       fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
       fireEvent.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
@@ -406,7 +418,7 @@ describe("move dialog exact-session read model", () => {
     const props = dialogProps();
     const view = render(<MovePlayerDialog {...props} />);
     try {
-      await screen.findByText(/Canonical B1/);
+      await screen.findByText(/Canonical B1/, { selector: "div" });
       fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
       fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
       fireEvent.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
@@ -414,7 +426,7 @@ describe("move dialog exact-session read model", () => {
       const old = fixture.move.mock.calls[0][0];
       fixture.actor = "owner-b";
       view.rerender(<MovePlayerDialog {...props} actorId={fixture.actor} />);
-      await screen.findByText(/Canonical B1/);
+      await screen.findByText(/Canonical B1/, { selector: "div" });
       fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
       fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
       fireEvent.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
@@ -459,9 +471,9 @@ describe("move dialog exact-session read model", () => {
     const view = render(<MovePlayerDialog actorId={fixture.actor} open onOpenChange={vi.fn()} tournamentId="tour-1" entryId="entry-1"
       playerName="TEST Player" currentTournamentTableId="table-1" currentSeatNumber={1} onMoved={vi.fn()} />);
     try {
-      await screen.findByText(/Canonical B1/);
+      await screen.findByText(/Canonical B1/, { selector: "div" });
       fireEvent.click(screen.getByRole("button", { name: "Bàn kế" }));
-      expect(await screen.findByText(/Canonical B2/)).toBeInTheDocument();
+      expect(await screen.findByText(/Canonical B2/, { selector: "div" })).toBeInTheDocument();
       expect(screen.queryByText("Không có bàn active để chuyển tới.")).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Tiếp tục" })).not.toBeDisabled();
     } finally { view.unmount(); }

@@ -2,8 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("./TournamentBuyCloseControl", () => ({ TournamentBuyCloseControl: () => null }));
 
-const db = vi.hoisted(() => ({ rpc: vi.fn(), invoke: vi.fn(), error: vi.fn(), success:vi.fn(), actor: "owner" }));
-vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: db.actor ? { id: db.actor } : null }) }));
+const db = vi.hoisted(() => ({ rpc: vi.fn(), invoke: vi.fn(), error: vi.fn(), success:vi.fn(), actor: "owner", session:{access_token:'LOCAL_CLOCK_SESSION_A'} }));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: db.actor ? { id: db.actor } : null,session:db.session }) }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: db.rpc, functions: { invoke: db.invoke } } }));
 vi.mock("react-i18next", () => { const t = (key: string) => key; return { useTranslation: () => ({ t }) }; });
 vi.mock("sonner", () => ({ toast: { error: db.error, success: db.success } }));
@@ -13,8 +13,20 @@ const payload = (id: string, level: number) => ({ tournament_id: id, status: "li
   elapsed_seconds: 0, remaining_seconds: 600, control_revision: `revision-${id}-${level}`,
   current_level: { id: `level-${level}`, level_number: level, small_blind: 100, big_blind: 200,
     ante: 0, duration_minutes: 10, is_break: false }, next_level: null, is_break: false });
-beforeEach(() => { db.rpc.mockReset(); db.invoke.mockReset(); db.error.mockReset();db.success.mockReset(); db.actor = "owner"; });
+beforeEach(() => { db.rpc.mockReset(); db.invoke.mockReset(); db.error.mockReset();db.success.mockReset(); db.actor = "owner";db.session={access_token:'LOCAL_CLOCK_SESSION_A'}; });
 afterEach(()=>{cleanup();vi.useRealTimers();});
+it('replaces the read scope when credentials change for the same account and ignores an old expired snapshot',async()=>{
+ let old!:(value:unknown)=>void;db.rpc.mockImplementationOnce(()=>new Promise(resolve=>{old=resolve;})).mockResolvedValue({data:payload('a',7),error:null});
+ const {rerender}=render(<ClockPanel tournamentId="a"/>);await waitFor(()=>expect(db.rpc).toHaveBeenCalledTimes(1));db.session={access_token:'LOCAL_CLOCK_SESSION_B'};rerender(<ClockPanel tournamentId="a"/>);
+ await act(async()=>old({data:{...payload('a',2),is_running:true,remaining_seconds:0,next_level:payload('a',3).current_level},error:null}));
+ expect(db.invoke).not.toHaveBeenCalled();await screen.findByText(/tournamentLive.clock.level 7/);expect(screen.queryByText(/tournamentLive.clock.level 2/)).toBeNull();expect(db.rpc).toHaveBeenCalledTimes(2);
+});
+it('retires an in-flight clock mutation on same-account token replacement without success or a follow-up old-scope read',async()=>{
+ db.rpc.mockResolvedValue({data:payload('a',7),error:null});let old!:(value:unknown)=>void;db.invoke.mockImplementationOnce(()=>new Promise(resolve=>{old=resolve;}));
+ const {rerender}=render(<ClockPanel tournamentId="a"/>);fireEvent.click(await screen.findByRole('button',{name:'tournamentLive.clock.resume'}));await waitFor(()=>expect(db.invoke).toHaveBeenCalledTimes(1));
+ db.session.access_token='LOCAL_CLOCK_SESSION_B';rerender(<ClockPanel tournamentId="a"/>);await act(async()=>old({data:{status:'success',clock:payload('a',7)},error:null}));
+ expect(db.success).not.toHaveBeenCalled();expect(db.rpc).toHaveBeenCalledTimes(2);expect(db.invoke).toHaveBeenCalledTimes(1);
+});
 it('ends a hanging automatic mutation without retry and ignores its late success',async()=>{
  db.rpc.mockResolvedValue({data:{...payload('a',7),is_running:true,remaining_seconds:0,next_level:payload('a',8).current_level},error:null});
  let finish!:(value:unknown)=>void;db.invoke.mockReturnValue(new Promise(resolve=>{finish=resolve;}));

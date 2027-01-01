@@ -1,12 +1,13 @@
 import { MetricValue } from "@/components/ui/MetricValue";
 import type React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Banknote, CalendarDays, ClipboardList, Landmark, Plus, ReceiptText, WalletCards } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { useOperationalCapabilities } from "@/hooks/useOperationalCapabilities";
 import { FEATURES } from "@/lib/featureFlags";
 import { formatShortDate, formatVND } from "@/lib/format";
-import { financeBusinessToday } from "@/lib/financeSummaryRead";
+import { assertFinanceCalendarRange, financeBusinessToday } from "@/lib/financeSummaryRead";
 import { clubExpensesSource } from "@/lib/clubExpenses/dataSource";
 import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABELS, type ExpenseCategory, type ExpensePaymentSource, type ExpensePaymentStatus } from "@/lib/clubExpenses/types";
 import { useExpenseClubs } from "@/hooks/clubExpenses/useExpenseClubs";
@@ -19,6 +20,22 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { ExpenseRequestsPanel } from '@/components/club-expenses/ExpenseRequestsPanel';
+
+function reportBounds(params: URLSearchParams) {
+  const start = params.get("reportFrom"), end = params.get("reportTo");
+  if (start === null && end === null) return undefined;
+  if (!start || !end || !params.get("club") || params.has("month") ||
+    ["reportFrom", "reportTo", "club"].some(key => params.getAll(key).length !== 1)) return null;
+  try {
+    assertFinanceCalendarRange(start, end);
+    return {
+      from: new Date(start + "T00:00:00+07:00").toISOString(),
+      to: new Date(Date.parse(end + "T00:00:00+07:00") + 86400000).toISOString(),
+      start, end,
+    };
+  } catch { return null; }
+}
 
 function monthBounds(monthKey: string): { from: string; to: string } {
   const [year, month] = monthKey.split("-").map(Number);
@@ -40,32 +57,54 @@ function currentMonthKey(): string {
 const PAYMENT_SOURCE_LABELS: Record<ExpensePaymentSource, string> = { cash: 'Tiền mặt', bank: 'Chuyển khoản' };
 
 export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: boolean; scopedClubId?: string } = {}) {
-  const { loading: authLoading, isAdmin, isClubAdmin, isClubOwner, isCashier, isAccountant } = useAuth();
+  const { loading: authLoading, rolesLoading, isAdmin, isClubAdmin, isClubOwner, isCashier, isAccountant } = useAuth();
+  const access = useOperationalCapabilities();
   const [searchParams] = useSearchParams();
+  const linkedMonth=searchParams.get('month'),linkedMonthValid=linkedMonth===null||/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(linkedMonth);
+  const requestedClubId=scopedClubId??searchParams.get('club')??undefined;
   const source = clubExpensesSource();
   const preview = source === "mock";
   const mockPreview = preview && searchParams.get("preview") === "mock";
   // Accountant manages expenses (server authz via 20261236000000); owner/cashier unchanged.
-  const liveAllowed = isAdmin || isClubAdmin || isClubOwner || isCashier || isAccountant;
+  const liveAllowed = isAdmin || isClubAdmin || isClubOwner || isCashier || isAccountant
+    || access.hasFacet('can_cashier') || access.hasFacet('can_accountant');
   const previewAllowed = isAdmin || isClubOwner;
   const allowed = FEATURES.clubExpenses ? liveAllowed : previewAllowed || mockPreview;
   const [clubId, setClubId] = useState<string>("");
-  const [monthKey, setMonthKey] = useState(currentMonthKey);
-  const { from, to } = useMemo(() => monthBounds(monthKey), [monthKey]);
+  const initialMonth=linkedMonthValid&&linkedMonth!==null?linkedMonth:currentMonthKey();
+  const [monthSelection,setMonthSelection]=useState({link:linkedMonth,value:initialMonth});
+  const monthKey=monthSelection.link===linkedMonth?monthSelection.value:initialMonth;
+  const setMonthKey=(value:React.SetStateAction<string>)=>setMonthSelection(previous=>({link:linkedMonth,
+    value:typeof value==='function'?value(previous.link===linkedMonth?previous.value:initialMonth):value}));
+  const [requestsOpen,setRequestsOpen]=useState(false),[focusedExpense,setFocusedExpense]=useState<string|null>(null);
+  const ledgerRoot=useRef<HTMLDivElement|null>(null);
+  const period = embedded ? undefined : reportBounds(searchParams);
+  const requestMode=period===undefined&&FEATURES.clubExpenseRequestsV1&&!preview&&requestsOpen;
+  const { from, to } = period || monthBounds(monthKey);
   const clubsQuery = useExpenseClubs(source, allowed);
   const clubs = clubsQuery.isError ? [] : clubsQuery.data ?? [];
-  const activeClubId = scopedClubId === undefined
+  const activeClubId = period===null||!linkedMonthValid?null:requestedClubId === undefined
     ? (clubs.some(c=>c.id===clubId) ? clubId : clubs[0]?.id ?? null)
-    : clubs.find((club) => club.id === scopedClubId)?.id ?? null;
+    : clubs.find((club) => club.id === requestedClubId)?.id ?? null;
   const expensesQuery = useClubExpenses(source, activeClubId, from, to);
   const recordExpense = useRecordClubExpense(source, activeClubId, from, to);
 
   useEffect(() => {
     if (!clubId && clubs[0]?.id) setClubId(clubs[0].id);
   }, [clubId, clubs]);
+  useEffect(()=>{setFocusedExpense(null);},[activeClubId]);
+  useEffect(()=>{
+    if(requestMode||!focusedExpense||expensesQuery.isError)return;
+    const row=ledgerRoot.current?.querySelector<HTMLElement>(`[data-expense-id="${focusedExpense}"]`);
+    row?.scrollIntoView?.({block:'center'});row?.focus({preventScroll:true});
+  },[requestMode,focusedExpense,expensesQuery.data,expensesQuery.isError]);
 
-  if (authLoading || clubsQuery.isLoading) return <ExpensesSkeleton />;
+  if (authLoading || rolesLoading || clubsQuery.isLoading
+    || (!allowed && !embedded && FEATURES.clubExpenses && access.loading)) return <ExpensesSkeleton />;
   // Embedded (accountant workspace): the parent already gates access — never redirect.
+  if (!allowed && !embedded && FEATURES.clubExpenses && access.error) {
+    return <p role="alert" className="p-6">Chưa xác minh được quyền truy cập sổ chi phí. Vui lòng tải lại.</p>;
+  }
   if (!allowed && !embedded) return <Navigate to="/club/admin" replace />;
 
   const summary = expensesQuery.isError ? undefined : expensesQuery.data;
@@ -73,7 +112,7 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
   const activeClub = clubs.find((c) => c.id === activeClubId);
 
   return (
-    <div className={embedded ? "space-y-4" : "container mx-auto max-w-6xl px-4 py-6 space-y-4"}>
+    <div ref={ledgerRoot} className={embedded ? "space-y-4" : "container mx-auto max-w-6xl px-4 py-6 space-y-4"}>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -83,10 +122,17 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
             </Badge>
           </div>
           <p className="text-[12px] text-muted-foreground max-w-2xl">
-            Ghi chi phí vận hành thủ công của CLB. Ledger append-only: sửa sai bằng dòng điều chỉnh, không edit/xóa dòng cũ.
+            {period ? "Chi phí đã ghi nhận theo ngày phát sinh trong kỳ báo cáo." : "Ghi chi phí vận hành của CLB. Để sửa sai, hãy thêm dòng điều chỉnh và giữ nguyên dòng cũ."}
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {period===undefined&&FEATURES.clubExpenseRequestsV1&&!preview&&<Button variant="outline" aria-pressed={requestMode} onClick={()=>setRequestsOpen(v=>!v)}>
+            {requestMode?'Về sổ chi phí':'Đề nghị chi phí'}
+          </Button>}
+          {period && activeClubId && <Button variant="outline" asChild>
+            <Link to={`/club/admin/finance?${new URLSearchParams({club:activeClubId,from:period.start,to:period.end})}`}>Về báo cáo</Link>
+          </Button>}
+          {period===undefined&&!requestMode&&<>
           <Button variant="outline" size="sm" onClick={() => setMonthKey((m) => shiftMonth(m, -1))} aria-label="Tháng trước">
             <ArrowLeft className="w-4 h-4" />
           </Button>
@@ -96,6 +142,7 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
           <Button variant="outline" size="sm" onClick={() => setMonthKey((m) => shiftMonth(m, 1))} aria-label="Tháng sau">
             <ArrowRight className="w-4 h-4" />
           </Button>
+          </>}
         </div>
       </header>
 
@@ -109,10 +156,24 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
         <Card role="alert" className="p-4 border-destructive/40 text-sm">
           Không tải được danh sách CLB. <Button variant="outline" size="sm" onClick={()=>void clubsQuery.refetch()}>Thử lại</Button>
         </Card>
+      ) : period===null ? (
+        <Card role="alert" className="p-6 text-sm">Kỳ báo cáo không hợp lệ. Hãy mở lại sổ từ báo cáo của CLB.</Card>
+      ) : !linkedMonthValid ? (
+        <Card role="alert" className="p-6 text-sm">Tháng trong liên kết không hợp lệ. Hãy mở lại sổ từ báo cáo của CLB.</Card>
       ) : !activeClubId ? (
-        <Card className="p-6 border-border text-sm text-muted-foreground">Bạn chưa có CLB hoặc quyền thu ngân để ghi chi phí.</Card>
+        <Card className="p-6 border-border text-sm text-muted-foreground">{requestedClubId===undefined?'Bạn chưa có CLB hoặc quyền thu ngân để ghi chi phí.':'Không xác minh được CLB trong liên kết hoặc quyền truy cập hiện tại.'}</Card>
+      ) : requestMode ? (
+        <div className="space-y-3">
+          {requestedClubId===undefined&&clubs.length>1&&<Select value={activeClubId} onValueChange={setClubId}>
+            <SelectTrigger aria-label="CLB cho đề nghị" className="w-full sm:w-64"><SelectValue/></SelectTrigger>
+            <SelectContent>{clubs.map(club=><SelectItem key={club.id} value={club.id}>{club.name}</SelectItem>)}</SelectContent>
+          </Select>}
+          <ExpenseRequestsPanel clubId={activeClubId} clubName={activeClub?.name??'CLB đang chọn'} onOpenLedger={({expenseId,incurredAt})=>{
+            setMonthKey(financeBusinessToday(new Date(incurredAt)).slice(0,7));setFocusedExpense(expenseId);setRequestsOpen(false);
+          }}/>
+        </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className={period ? "space-y-3" : "grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_360px]"}>
           <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <MetricCard icon={ReceiptText} label="Tổng chi" value={summary?formatVND(summary.totalVnd):'Chưa xác minh'} />
@@ -120,14 +181,17 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
               <MetricCard icon={WalletCards} label="Chưa trả" value={summary?formatVND(summary.unpaidVnd):'Chưa xác minh'} />
               <MetricCard icon={ClipboardList} label="Số dòng" value={summary?`${rows.length}`:'Chưa xác minh'} />
             </div>
+            {focusedExpense&&summary&&!rows.some(row=>row.id===focusedExpense)&&<p role="status" className="text-sm">
+              Chưa quan sát được chứng từ trong sổ kỳ này. <Button variant="outline" size="sm" onClick={()=>void expensesQuery.refetch()}>Tải lại sổ</Button>
+            </p>}
 
             <Card className="p-4 border-border bg-card">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
                 <div>
-                  <h2 className="text-sm font-bold text-foreground">Chi tiết tháng</h2>
+                  <h2 className="text-sm font-bold text-foreground">{period ? period.start + " – " + period.end : "Chi tiết tháng"}</h2>
                   <p className="text-[12px] text-muted-foreground">{activeClub?.name ?? "Chưa chọn CLB"}</p>
                 </div>
-                {scopedClubId === undefined && clubs.length > 1 && (
+                {requestedClubId === undefined && clubs.length > 1 && (
                   <div className="w-full sm:w-64">
                     <Select value={activeClubId ?? ""} onValueChange={setClubId}>
                       <SelectTrigger className="bg-background border-border">
@@ -153,12 +217,13 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
                 </div>
               ) : rows.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-                  Chưa có chi phí trong tháng này.
+                  {period ? "Chưa có chi phí trong kỳ này." : "Chưa có chi phí trong tháng này."}
                 </div>
               ) : (
                 <div className="divide-y divide-border">
                   {rows.map((row) => (
-                    <div key={row.id} className="py-3 flex items-start gap-3">
+                    <div key={row.id} data-expense-id={row.id} tabIndex={focusedExpense===row.id?-1:undefined}
+                      className={`py-3 flex items-start gap-3 ${focusedExpense===row.id?'rounded-md ring-2 ring-primary':''}`}>
                       <span className="grid place-items-center w-10 h-10 rounded-xl bg-muted text-muted-foreground shrink-0">
                         <CalendarDays className="w-5 h-5" />
                       </span>
@@ -183,14 +248,14 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
             </Card>
           </div>
 
-          <ExpenseEntryForm
+          {!period && <ExpenseEntryForm
             key={`${source}:${activeClubId}:${monthKey}:${recordExpense.contextKey}`}
             disabled={!activeClubId||!summary||expensesQuery.isError}
             pending={recordExpense.isPending}
             preview={preview}
             initialInput={recordExpense.pendingInput}
             onSubmit={(input) => recordExpense.mutateAsync(input)}
-          />
+          />}
         </div>
       )}
     </div>

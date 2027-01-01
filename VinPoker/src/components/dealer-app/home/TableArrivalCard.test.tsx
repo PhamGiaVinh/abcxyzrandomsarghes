@@ -36,8 +36,11 @@ describe("dealer arrival acknowledgement", () => {
       return { data: [{ ...row, acknowledged_at: acknowledged ? "2026-10-30T05:00:00Z" : null }], error: null };
     });
     mount();
+    expect(await screen.findByText(/Bấm khi bạn đã đến bàn/)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: /Sẵn sàng/ }));
     expect(await screen.findByText("Đã xác nhận đến bàn")).toBeInTheDocument();
+    expect(screen.queryByText(/Bấm khi bạn đã đến bàn/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Sẵn sàng/ })).not.toBeInTheDocument();
     expect(state.rpc.mock.calls.every(([name]) => ["dealer_get_table_arrivals_v1", "dealer_ack_table_arrival_v1"].includes(name))).toBe(true);
   });
   it("disables the action while acknowledgement is in flight", async () => {
@@ -48,6 +51,17 @@ describe("dealer arrival acknowledgement", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Sẵn sàng/ }));
     expect(await screen.findByRole("button", { name: "Đang xác nhận…" })).toBeDisabled();
     await act(async () => resolve({ data: { ...row, acknowledged_at: "2026-10-30T05:00:00Z" }, error: null }));
+  });
+  it("clears a lost response warning when the server confirms this arrival even with another pending table", async () => {
+    const other = { ...row, assignment_id: "b", table_session_id: "session-b", table_name: "Bàn 5" };
+    state.rpc.mockResolvedValueOnce({ data: [row], error: null })
+      .mockRejectedValueOnce(new Error("connection reset"))
+      .mockResolvedValue({ data: [{ ...row, acknowledged_at: "2026-10-30T05:01:00Z" }, other], error: null });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: /Sẵn sàng/ }));
+    expect(await screen.findByText("Đã xác nhận đến bàn")).toBeVisible();
+    expect(screen.getByText("Bàn 5")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
   it("does not claim success after a stale-assignment rejection", async () => {
     state.rpc.mockImplementation(async (name: string) => name === "dealer_ack_table_arrival_v1"

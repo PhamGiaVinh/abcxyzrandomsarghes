@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   user: { id: "user-a" } as { id: string } | null,
   read: vi.fn(),
+  tours: vi.fn(),
   write: vi.fn(),
   signals: [] as AbortSignal[],
   subscriptions: new Map<string, boolean>(),
@@ -16,7 +17,10 @@ vi.mock("@/lib/notifySound", () => ({
   playInfoSound: vi.fn(), playAlertSound: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {
-  from: () => {
+  from: (table: string) => {
+    if (table === "tournaments") return { select: () => ({
+      in: (_key: string, ids: string[]) => ({ abortSignal: () => state.tours(ids) }),
+    }) };
     let count = false;
     let mutation = false;
     let userId = "";
@@ -55,6 +59,26 @@ function deferred<T>() {
 }
 
 describe('notification destinations match active routes',()=>{
+  it('opens the actual tournament route for a validated server receipt notice',()=>{
+    const data={kind:'registration_seat_receipt_ready_v1',club_id:'d1a10000-0000-4000-8000-000000000002',
+      tournament_id:'d1a10000-0000-4000-8000-000000000003',registration_id:'d1a10000-0000-4000-8000-000000000004',
+      entry_id:'d1a10000-0000-4000-8000-000000000005',receipt_id:'d1a10000-0000-4000-8000-000000000006',
+      event_id:'d1a10000-0000-4000-8000-000000000007'};
+    expect(routeForNotification({type:'system_announcement',data})).toBe('/tournament/'+data.tournament_id);
+    expect(routeForNotification({type:'system_announcement',data:{...data,tournament_id:'https://bad.example'}})).toBe('/');
+    expect(routeForNotification({type:'system_announcement',data:{...data,receipt_id:null}})).toBe('/');
+  });
+  it('opens only a validated daily-report destination from the dedicated announcement kind',()=>{
+    const data={kind:'owner_daily_digest_ready_v3',club_id:'d1a10000-0000-4000-8000-000000000002',business_date:'2026-09-01',
+      artifact_id:'d1a10000-0000-4000-8000-000000000011',event_id:'d1a10000-0000-4000-8000-000000000012',revision:1};
+    expect(routeForNotification({type:'system_announcement',data})).toBe('/club/admin/daily-digest?club='+data.club_id+'&date=2026-09-01');
+    for(const change of [{kind:'other'},{club_id:'https://bad.example'},{business_date:'2026-02-30'},{artifact_id:null},{revision:0}]){
+      expect(routeForNotification({type:'system_announcement',data:{...data,...change}})).toBe('/');
+    }
+    expect(routeForNotification({type:'system_announcement',data:{url:'https://bad.example'}})).toBe('/');
+    expect(()=>routeForNotification({type:'system_announcement',data:null})).not.toThrow();
+    expect(routeForNotification({type:'system_announcement',data:null})).toBe('/');
+  });
   for(const type of ['schedule_updated','club_schedule_updated','registration_confirmed','tournament_created'] as const){
     it(`${type} opens the current tournament list route`,()=>{
       expect(routeForNotification({type,data:{}})).toBe('/');
@@ -74,6 +98,7 @@ describe("notification read scope", () => {
   beforeEach(() => {
     state.user = { id: "user-a" };
     state.read.mockReset();
+    state.tours.mockReset();
     state.write.mockReset();
     state.write.mockResolvedValue({ error: null });
     state.listeners = [];
@@ -82,6 +107,57 @@ describe("notification read scope", () => {
     state.read.mockImplementation((userId: string, count: boolean) => count
       ? { count: 1, error: null }
       : { data: [{ id: `notification-${userId}`, user_id: userId, title: userId, is_read: false }], error: null });
+  });
+
+  const club = "d1a10000-0000-4000-8000-000000000002";
+  const tour = "d1a10000-0000-4000-8000-000000000003";
+  const other = "d1a10000-0000-4000-8000-000000000008";
+  const receipt = (id: string, tournament_id: string) => ({
+    id, user_id: "user-a", title: "Phiếu đăng ký giải đã được cấp", type: "system_announcement",
+    data: { kind: "registration_seat_receipt_ready_v1", club_id: club, tournament_id,
+      registration_id: "d1a10000-0000-4000-8000-000000000004", entry_id: "d1a10000-0000-4000-8000-000000000005",
+      receipt_id: "d1a10000-0000-4000-8000-000000000006", event_id: "d1a10000-0000-4000-8000-000000000007" },
+  });
+
+  it("labels validated receipts in one lookup only when visible and matches both tournament and club", async () => {
+    const rows = [receipt("1", tour), receipt("2", other), receipt("3", tour), receipt("4", "invalid")];
+    state.read.mockImplementation((_, count) => count ? { count: 4 } : { data: rows });
+    state.tours.mockResolvedValue({ data: [
+      { id: tour, club_id: club, name: "Sunday Open" },
+      { id: other, club_id: tour, name: "Wrong club" },
+    ] });
+    const view = renderHook((visible) => useNotifications(15, undefined, visible), { initialProps: false });
+    await waitFor(() => expect(view.result.current.items).toHaveLength(4));
+    expect(state.tours).not.toHaveBeenCalled();
+    view.rerender(true);
+    await waitFor(() => expect(view.result.current.items.map(n => n.tournamentName))
+      .toEqual(["Sunday Open", undefined, "Sunday Open", undefined]));
+    expect(state.tours).toHaveBeenCalledTimes(1);
+    expect(state.tours).toHaveBeenCalledWith([tour, other]);
+    expect(view.result.current.items[0].title).toBe(rows[0].title);
+  });
+
+  it("keeps the original receipt when the name lookup fails", async () => {
+    const row = receipt("1", tour);
+    state.read.mockImplementation((_, count) => count ? { count: 1 } : { data: [row] });
+    state.tours.mockRejectedValue(new Error("offline"));
+    const view = renderHook(() => useNotifications());
+    await waitFor(() => expect(state.tours).toHaveBeenCalledOnce());
+    expect(view.result.current.items).toEqual([row]);
+    expect(view.result.current.error).toBeFalsy();
+  });
+
+  it("discards a late tournament name after switching accounts", async () => {
+    const pending = deferred<unknown>();
+    state.read.mockImplementation((user, count) => count ? { count: 1 } : { data: [{ ...receipt("1", tour), user_id: user }] });
+    state.tours.mockReturnValueOnce(pending.promise).mockResolvedValue({ data: [] });
+    const view = renderHook(() => useNotifications());
+    await waitFor(() => expect(state.tours).toHaveBeenCalledOnce());
+    state.user = { id: "user-b" };
+    view.rerender();
+    await waitFor(() => expect(view.result.current.items[0]?.user_id).toBe("user-b"));
+    await act(async () => pending.resolve({ data: [{ id: tour, club_id: club, name: "Old" }] }));
+    expect(view.result.current.items[0].tournamentName).toBeUndefined();
   });
 
   it("rejects a late previous-account snapshot", async () => {
@@ -351,4 +427,11 @@ describe("notification read scope", () => {
   expect(hook.result.current.items).toEqual([]);expect(hook.result.current.unreadCount).toBe(0);
   expect(state.write).not.toHaveBeenCalled();
  });
+});
+
+it('routes reception reminders only to an explicit club',()=>{
+ const club_id='00000000-0000-4000-8000-000000000001';
+ const route=(id:string)=>routeForNotification({type:'system_announcement',data:{kind:'reception_shift_notice_v1',club_id:id}});
+ expect(route(club_id)).toBe('/reception?club='+club_id);
+ expect(route('https://bad.example')).toBe('/');
 });

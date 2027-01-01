@@ -44,3 +44,21 @@ it('does not fall back to owner-only success when accountant membership is unava
  f.auth={...f.auth,isAdmin:false};f.read.mockImplementation(table=>Promise.resolve({error:null,data:table==='club_accountants'?null:rows}));
  const v=mount();await waitFor(()=>expect(v.result.current.isError).toBe(true));expect(v.result.current.data).toBeUndefined();
 });
+it('uses owned/accountant memberships when a club owner has an ambient club_admin marker',async()=>{
+ f.auth={...f.auth,isAdmin:false,isClubAdmin:true};
+ f.read.mockImplementation((table,args)=>Promise.resolve({error:null,data:table==='club_accountants'?[{club_id:'accountant-b'}]:args?.owner_id?[{id:'owned',name:'Owned TEST'}]:args?.ids?[{id:'accountant-b',name:'Accountant TEST'}]:[{id:'foreign',name:'Other TEST',owner_id:'someone-else'}]}));
+ const h=mount();await waitFor(()=>expect(h.result.current.isSuccess).toBe(true));
+ expect(h.result.current.data).toEqual([{id:'accountant-b',name:'Accountant TEST',role:'accountant'},{id:'owned',name:'Owned TEST',role:'owner'}]);
+ expect(f.read).toHaveBeenCalledWith('clubs',{owner_id:'owner-a'});
+ expect(f.read).not.toHaveBeenCalledWith('clubs');
+});
+it('gives no salary clubs to an ambient club_admin marker without scoped membership',async()=>{
+ f.auth={...f.auth,isAdmin:false,isClubAdmin:true};
+ f.read.mockImplementation((_table,args)=>Promise.resolve({error:null,data:args?[]:[{id:'foreign',name:'Other TEST'}]}));
+ const h=mount();await waitFor(()=>expect(h.result.current.isSuccess).toBe(true));expect(h.result.current.data).toEqual([]);
+});
+it('retains global access only for explicit super admin, preserving actual owner labels',async()=>{
+ f.read.mockResolvedValue({data:[{id:'owned',name:'Owned TEST',owner_id:'owner-a'},{id:'other',name:'Other TEST',owner_id:'someone-else'}],error:null});
+ const h=mount();await waitFor(()=>expect(h.result.current.isSuccess).toBe(true));
+ expect(h.result.current.data).toEqual([{id:'owned',name:'Owned TEST',role:'owner'},{id:'other',name:'Other TEST',role:'admin'}]);
+});

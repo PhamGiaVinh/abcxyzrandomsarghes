@@ -2,8 +2,10 @@ import {fireEvent,render,screen} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 import type {ReactNode} from 'react';
-const h=vi.hoisted(()=>({user:{id:'test-actor'} as {id:string}|null,unread:{count:42,error:null as string|null}}));
+const h=vi.hoisted(()=>({user:{id:'test-actor'} as {id:string}|null,unread:{count:42,error:null as string|null},clubMedia:false}));
+vi.mock('@/components/club-media/useClubMediaNavigation',()=>({useClubMediaNavigation:()=>Boolean(h.user&&h.clubMedia)}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:h.user,signOut:vi.fn()})}));
+vi.mock('@/components/reception/useReceptionNavigation',()=>({useReceptionNavigation:()=>false}));
 vi.mock('@/hooks/useUnreadChats',()=>({useUnreadChats:()=>h.unread}));
 vi.mock('@/hooks/useAdminPendingCounts',()=>({useAdminPendingCounts:()=>({total:0})}));
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
@@ -19,7 +21,7 @@ vi.mock('@/components/LogoFanButton',()=>({LogoFanButton:()=>null}));
 vi.mock('@/components/RegisteredBadge',()=>({RegisteredBadge:({placement}:{placement?:string})=><span data-testid="registration-placement">{placement??'floating'}</span>}));
 import {Layout} from './Layout';
 describe('Layout unread availability',()=>{
- it.each(['/finance','/cashier','/accountant','/club/admin/finance'])('keeps finance content free of floating consumer controls on %s',route=>{
+ it.each(['/finance','/cashier','/accountant','/club/admin/finance','/reception','/media'])('keeps operator content free of floating consumer controls on %s',route=>{
   render(<MemoryRouter initialEntries={[route]}><Layout/></MemoryRouter>);
   expect(screen.queryByRole('button',{name:'Install test'})).toBeNull();
   expect(screen.queryByTestId('registration-placement')).toBeNull();
@@ -27,6 +29,9 @@ describe('Layout unread availability',()=>{
  it.each(['/tournament/test-tour','/tournament/test-tour/'])('keeps the install floater away from fixed tournament actions on %s',(route)=>{
   render(<MemoryRouter initialEntries={[route]}><Layout/></MemoryRouter>);
   expect(screen.queryByRole('button',{name:'Install test'})).toBeNull();
+  const badge=screen.getByTestId('registration-placement');
+  expect(badge).toHaveTextContent('inline');
+  expect(badge.closest('main')).not.toHaveClass('animate-fade-in');
  });
  it.each(['/','/club/test-club'])('retains the install entry point on %s',(route)=>{
   render(<MemoryRouter initialEntries={[route]}><Layout/></MemoryRouter>);
@@ -50,7 +55,10 @@ describe('Layout unread availability',()=>{
   expect(notice.closest('main')).not.toBeNull();
   expect(notice.closest('nav')).toBeNull();
  });
- beforeEach(()=>{h.user={id:'test-actor'};h.unread={count:42,error:null};});
+ beforeEach(()=>{h.user={id:'test-actor'};h.unread={count:42,error:null};h.clubMedia=false;});
+ it('offers verified club Media navigation without a global role and removes it on logout',()=>{
+  h.clubMedia=true;const view=render(<MemoryRouter><Layout/></MemoryRouter>);expect(screen.getByRole('link',{name:'MEDIA'})).toHaveAttribute('href','/media');h.user=null;view.rerender(<MemoryRouter><Layout/></MemoryRouter>);expect(screen.queryByRole('link',{name:'MEDIA'})).toBeNull();
+ });
  it('marks desktop and mobile unread as unverified instead of presenting a retained count as current',async()=>{
   h.unread.error='Không xác minh được số tin nhắn chưa đọc.';
   render(<MemoryRouter><Layout/></MemoryRouter>);

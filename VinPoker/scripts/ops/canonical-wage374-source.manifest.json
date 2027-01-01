@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "kind": "canonical-wage374-source-restoration",
+  "state": "PENDING_NOT_PROMOTED",
+  "productionApproved": false,
+  "productionApplied": false,
+  "identity": {
+    "version": "20270128000374",
+    "name": "wage_minute_attribution_v1",
+    "path": "VinPoker/supabase/pending-migrations/20270128000374_wage_minute_attribution_v1.sql",
+    "sha256": "9402f5d287cb1eff9b298c9bc95d10b784bbe2add91e4669ea0580f6c29810c7"
+  },
+  "restoredFrom": {
+    "gitHead": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+    "gitPath": "VinPoker/supabase/migrations/20270128000374_wage_minute_attribution_v1.sql",
+    "qualified64Manifest": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/v03-card-save-before-print/integration-freeze-742/manifest.json",
+    "qualification": "Exact existing canonical source identity restored, not a newly invented migration or edited historical SQL."
+  },
+  "scope": "Restore the absent canonical allocation module only. Default capture OFF; no payroll/payment writer change, recapture or source fact edit.",
+  "localAB": {
+    "database": "vinpoker_v09_forecast_20261209ab",
+    "port": 5589,
+    "existing374Receipt": "dealer_dynamic_canonical_inventory_v1",
+    "action": "Never apply or relabel canonical wage374 in this database. Only rollback probes may inspect its schema compatibility; final versioned qualification needs an isolated lineage with canonical identity."
+  },
+  "nullableLinkPatch": {
+    "path": "VinPoker/supabase/pending-migrations/20261208150538_finance_wage_null_cashier_link_read_v1.sql",
+    "requires": "Exact canonical374 parents plus nullable cashier_shift_id introduced by canonical417; absent on AB and original K04 clone. Do not invent/add the column or apply patch without the full dependency chain."
+  },
+  "remaining": [
+    "Full64+421+V04 exact source/dependency/version/apply qualification remains open.",
+    "Current restoration does not apply source or create a migration receipt on any database.",
+    "Production metadata/collision/preflight, independent review/promotion, recoverable backup, exact CRITICAL approval and final web/UAT remain required."
+  ]
+}

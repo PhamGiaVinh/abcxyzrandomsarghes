@@ -3,10 +3,12 @@ import {z} from 'zod';
 import { AnimatePresence, motion } from "framer-motion";
 import { BadgeCheck, Hourglass, Loader2, Ticket } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useAuth } from "@/hooks/useAuth";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {observeTrackerContextRead} from '@/lib/tournament/observeTrackerContextRead';
 import { SeatReceiptDialog } from "@/components/tournament/seat/SeatReceiptDialog";
+import { isPendingRegistrationRequest } from "./tournament/seat/buyinReceiptCore";
 import { fetchBuyinReceipt, toSeatReceiptData, type BuyinReceiptSnapshot } from "@/components/tournament/seat/buyinReceipt";
 
 type Registration = {
@@ -34,16 +36,27 @@ const PAYMENT_NOTICE_VI: Record<NonNullable<BuyinReceiptSnapshot['payment_state'
  * Mobile entry point for the same server-backed buy-in receipt used by staff.
  * The badge never generates a code or calculates payment/seat state locally.
  */
-export function RegisteredBadge({placement='floating'}:{placement?:'floating'|'inline'}) {
+export function RegisteredBadge({placement='floating', showTournamentName=false}:{placement?:'floating'|'inline'; showTournamentName?:boolean}) {
   const { user,loading,authError } = useAuth();
-  return user&&!loading&&!authError?<ActorRegisteredBadge key={user.id} actorId={user.id} placement={placement}/>:null;
+  return user&&!loading&&!authError?<ActorRegisteredBadge key={user.id} actorId={user.id} placement={placement} showTournamentName={showTournamentName}/>:null;
 }
 
 const registrationsSchema=z.array(z.object({id:z.string().min(1),status:z.enum(['pending','confirmed']),tournament_id:z.string().min(1)}));
 const tournamentsSchema=z.array(z.object({id:z.string().min(1),name:z.string().nullable(),status:z.string().min(1)}));
-function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'floating'|'inline'}){
-  const [registration, setRegistration] = useState<Registration | null>(null);
+type ActorBadgeProps = {actorId:string;placement:'floating'|'inline';showTournamentName:boolean};
+
+function ActorRegisteredBadge(props:ActorBadgeProps) {
+  const mobile = useIsMobile();
   const [open, setOpen] = useState(false);
+  // The md:hidden trigger has no desktop consumer. Keep its portal alive across rotation.
+  if (!mobile && !open) return null;
+  return <VisibleRegisteredBadge {...props} open={open} setOpen={setOpen} />;
+}
+
+function VisibleRegisteredBadge({actorId,placement,showTournamentName,open,setOpen}:ActorBadgeProps & {
+  open:boolean;setOpen:(open:boolean)=>void;
+}) {
+  const [registration, setRegistration] = useState<Registration | null>(null);
   const [receipt, setReceipt] = useState<BuyinReceiptSnapshot | null>(null);
   const [receiptLoading, setReceiptLoading] = useState(false);
   const [registrationError,setRegistrationError]=useState<string|null>(null);
@@ -133,9 +146,7 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
     : null;
   const paymentState = receipt?.payment_state ?? "unverified";
   const paid = paymentState === "confirmed" || paymentState === "paid_waiting_seat";
-  // A pending request can exist before the first movement. Keep payment unverified in the dialog.
-  const pendingRequest = receipt?.status === "pending" && receipt.payment_state === "unverified"
-    && receipt.received_amount === null && receipt.receipt_code === null && (receipt.total_pay ?? 0) > 0;
+  const pendingRequest = isPendingRegistrationRequest(receipt);
   const registrationLabel = receiptLoading ? "Đang xác minh đăng ký"
     : pendingRequest ? "Hàng chờ đăng ký" : PAYMENT_STATUS_VI[paymentState];
 
@@ -150,10 +161,11 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 8, scale: 0.9 }}
           transition={{ type: "spring", stiffness: 420, damping: 26 }}
-          className={`${placement==='inline'?'mb-3 inline-flex':'fixed bottom-[calc(72px+env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2'} items-center gap-1 rounded-full border border-primary/40 bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-lg shadow-primary/30 md:hidden`}
+          className={`${placement==='inline'?'mb-3 inline-flex max-w-full':'fixed bottom-[calc(72px+env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2'} items-center gap-1 rounded-full border border-primary/40 bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-lg shadow-primary/30 md:hidden`}
           aria-label="Xem phiếu đăng ký"
         >
           {paid ? <BadgeCheck className="h-3.5 w-3.5" /> : <Hourglass className="h-3.5 w-3.5" />} {registrationLabel}
+          {showTournamentName && <span className="break-all">· {registration.tournamentName}</span>}
         </motion.button>
       </AnimatePresence>
 

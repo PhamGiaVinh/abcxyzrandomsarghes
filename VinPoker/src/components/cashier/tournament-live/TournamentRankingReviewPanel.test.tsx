@@ -1,15 +1,16 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {rankingReviewKey} from '@/lib/tournamentRankingReview';
+import {finalizationKey} from '@/lib/tournamentResultsFinalization';
 import {computeCloseReport} from '@/lib/closeReport';
-const h=vi.hoisted(()=>({rpc:vi.fn(),actor:'fa862000-0000-4000-8000-000000000001',session:{access_token:'LOCAL_ONLY'},signals:[] as AbortSignal[],report:null as unknown}));
+const h=vi.hoisted(()=>({rpc:vi.fn(),actor:'fa862000-0000-4000-8000-000000000001',backend:'LOCAL862',session:{access_token:'LOCAL_ONLY'},signals:[] as AbortSignal[],report:null as unknown}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:h.rpc}}));
 vi.mock('@/hooks/useCloseReport',()=>({useCloseReport:()=>h.report}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:h.actor},session:h.session,loading:false})}));
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string,params?:{name?:string;reference?:string})=>params?.name?`${key}:${params.name}`:params?.reference?`${key}:${params.reference}`:key})}));
 vi.mock('@/integrations/supabase/SupabaseClientContext',()=>{
  const client={rpc:(name:string,args:unknown)=>{const p=Promise.resolve(h.rpc(name,args));return Object.assign(p,{abortSignal:(signal:AbortSignal)=>{h.signals.push(signal);return p;}});}};
- return{useSupabaseClient:()=>client,useSupabaseBackendScope:()=> 'LOCAL862'};
+ return{useSupabaseClient:()=>client,useSupabaseBackendScope:()=>h.backend};
 });
 import {TournamentRankingReviewPanel} from './TournamentRankingReviewPanel';
 import CloseReportDialog from './CloseReportDialog';
@@ -23,7 +24,7 @@ const blocked=vi.fn(),recorded=vi.fn();
 const props={tournamentId:tour,required:true,enabled:true,onBlockingChange:blocked,onRecorded:recorded};
 const key=()=>rankingReviewKey({backendScope:'LOCAL862',actorId:h.actor,tournamentId:tour});
 beforeEach(()=>{
- sessionStorage.clear();h.signals=[];h.actor=id(1);h.rpc.mockReset();blocked.mockReset();recorded.mockReset();current=initial();receipt=null;
+ sessionStorage.clear();h.signals=[];h.actor=id(1);h.backend='LOCAL862';h.rpc.mockReset();blocked.mockReset();recorded.mockReset();current=initial();receipt=null;
  h.rpc.mockImplementation(async(name:string,args:Record<string,unknown>)=>{
   if(name==='get_tournament_ranking_review_v1')return{data:current,error:null};
   if(name==='confirm_tournament_ranking_review_v1'){
@@ -38,6 +39,150 @@ beforeEach(()=>{
 });
 afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks();});
 const writes=()=>h.rpc.mock.calls.filter(([name])=>name==='confirm_tournament_ranking_review_v1');
+const finalCalls=()=>h.rpc.mock.calls.filter(([name])=>name==='finalize_tournament_results_v1');
+const finalKey=()=>finalizationKey({backendScope:h.backend,actorId:h.actor,tournamentId:tour});
+const finalProps={...props,required:false,finalizationRequired:true};
+it('lets Floor review and finalize rankings when financial report access is denied, without closing finances',async()=>{
+ installFinalizationReplies();current.review=null;
+ const close=vi.fn(),reload=vi.fn();
+ h.report={report:null,loading:false,error:'actor_not_allowed',alreadyClosed:false,reload,closeTournament:close,readiness:null};
+ render(<CloseReportDialog open onOpenChange={vi.fn()} tournamentId={tour} tournamentName="Floor TEST"/>);
+ fireEvent.click(await screen.findByRole('button',{name:'rankingReview.down:TEST 11'}));
+ fireEvent.click(screen.getByRole('button',{name:'rankingReview.confirm'}));
+ await screen.findByText('rankingReview.recorded');
+ expect(writes()).toHaveLength(1);expect(writes()[0][1]).toMatchObject({p_expected_actor_id:h.actor,
+  p_ordered_entry_ids:[id(10),id(12),id(11),id(13)]});
+ const finalize=await screen.findByRole('button',{name:'rankingFinalization.confirm'});
+ await waitFor(()=>expect(finalize).toBeEnabled());fireEvent.click(finalize);
+ await screen.findByText('rankingFinalization.recorded');expect(finalCalls()).toHaveLength(1);
+ expect(screen.getByRole('button',{name:'Tiếp tục'})).toBeDisabled();expect(close).not.toHaveBeenCalled();
+});
+it('keeps ranking writes unavailable when financial and ranking readers both deny access',async()=>{
+ const close=vi.fn();h.report={report:null,loading:false,error:'actor_not_allowed',alreadyClosed:false,
+  reload:vi.fn(),closeTournament:close,readiness:null};
+ h.rpc.mockResolvedValue({data:null,error:{code:'42501',message:'actor_not_allowed'}});
+ render(<CloseReportDialog open onOpenChange={vi.fn()} tournamentId={tour} tournamentName="Denied TEST"/>);
+ await screen.findByText('rankingReview.readError');
+ const confirm=screen.getByRole('button',{name:'rankingReview.confirm'});expect(confirm).toBeDisabled();fireEvent.click(confirm);
+ const finalize=screen.getByRole('button',{name:'rankingFinalization.confirm'});expect(finalize).toBeDisabled();fireEvent.click(finalize);
+ expect(screen.getByRole('button',{name:'Tiếp tục'})).toBeDisabled();expect(writes()).toHaveLength(0);
+ expect(finalCalls()).toHaveLength(0);expect(close).not.toHaveBeenCalled();
+});
+function installFinalizationReplies(){
+ const normal=h.rpc.getMockImplementation()!;let committed:Record<string,unknown>|null=null;
+ current.review={tournament_id:tour,source_hash:current.source.sourceHash,ordered_entry_ids:[id(10),id(12),id(11),id(13)],
+  actor_id:h.actor,request_id:id(60),created_at:'2026-12-10T00:00:00Z'};
+ h.rpc.mockImplementation(async(name,args)=>{
+  if(name==='finalize_tournament_results_v1'){
+   expect(sessionStorage.getItem(finalKey())).not.toBeNull();
+   const intent=args.p_intent as Record<string,string>,review=current.review as {request_id:string;ordered_entry_ids:string[]}|null;
+   committed??={ok:true,status:'finalized',actor_id:intent.actor_id,request_id:intent.request_id,
+    tournament_id:tour,club_id:id(70),source_hash:intent.expected_source_hash,review_request_id:review?.request_id??null,
+    ordered_entry_ids:review?.ordered_entry_ids??current.source.entries.map(e=>e.entryId)};
+   current={...current,source:{...current.source,hasOfficial:true}};return{data:committed,error:null};
+  }
+  if(name==='get_tournament_results_finalization_receipt_v1')return{data:{ok:true,outcome:committed?'recorded':'not_found',result:committed},error:null};
+  return normal(name,args);
+ });
+}
+it('recovers a lost finalization response after remount even when the server no longer requires it',async()=>{
+ installFinalizationReplies();const normal=h.rpc.getMockImplementation()!;
+ h.rpc.mockImplementation(async(name,args)=>{const reply=await normal(name,args);if(name==='finalize_tournament_results_v1')throw Error('lost finalization response');return reply;});
+ const first=render(<TournamentRankingReviewPanel {...finalProps}/>);
+ const finalize=await screen.findByRole('button',{name:'rankingFinalization.confirm'});await waitFor(()=>expect(finalize).toBeEnabled());fireEvent.click(finalize);
+ await screen.findByText('rankingFinalization.pending');await waitFor(()=>expect(blocked).toHaveBeenLastCalledWith(true));
+ expect(sessionStorage.getItem(finalKey())).not.toBeNull();first.unmount();
+ render(<TournamentRankingReviewPanel {...finalProps} finalizationRequired={false}/>);
+ fireEvent.click(await screen.findByRole('button',{name:'rankingReview.check'}));
+ await screen.findByText('rankingFinalization.recorded');expect(finalCalls()).toHaveLength(1);
+ expect(writes()).toHaveLength(0);expect(sessionStorage.getItem(finalKey())).toBeNull();expect(recorded).toHaveBeenCalledOnce();
+});
+it.each(['actor','backend','tournament'])('keeps the original finalization journal when %s changes before completion',async(changed)=>{
+ installFinalizationReplies();const normal=h.rpc.getMockImplementation()!;let finish!:(value:unknown)=>void;
+ h.rpc.mockImplementation((name,args)=>name==='finalize_tournament_results_v1'?new Promise(resolve=>{finish=resolve;}):normal(name,args));
+ const rendered=render(<TournamentRankingReviewPanel {...finalProps}/>),button=await screen.findByRole('button',{name:'rankingFinalization.confirm'});
+ await waitFor(()=>expect(button).toBeEnabled());fireEvent.click(button);
+ const originalKey=finalKey(),saved=JSON.parse(sessionStorage.getItem(originalKey)!);
+ if(changed==='actor')h.actor=id(90);if(changed==='backend')h.backend='OTHER_BACKEND';
+ rendered.rerender(<TournamentRankingReviewPanel {...finalProps} tournamentId={changed==='tournament'?id(91):tour}/>);
+ await act(async()=>finish({data:{ok:true,status:'finalized',actor_id:saved.actorId,request_id:saved.requestId,
+  tournament_id:saved.tournamentId,club_id:id(70),source_hash:saved.sourceHash,review_request_id:saved.reviewRequestId,
+  ordered_entry_ids:saved.orderedEntryIds},error:null}));
+ expect(sessionStorage.getItem(originalKey)).not.toBeNull();expect(recorded).not.toHaveBeenCalled();
+ expect(screen.queryByText('rankingFinalization.recorded')).toBeNull();expect(finalCalls()).toHaveLength(1);
+});
+it('does not submit finalization when its durable journal cannot be saved',async()=>{
+ installFinalizationReplies();render(<TournamentRankingReviewPanel {...finalProps}/>);
+ const button=await screen.findByRole('button',{name:'rankingFinalization.confirm'});await waitFor(()=>expect(button).toBeEnabled());
+ vi.spyOn(Storage.prototype,'setItem').mockImplementationOnce(()=>{throw Error('storage unavailable');});fireEvent.click(button);
+ await screen.findByText('rankingReview.storage');expect(finalCalls()).toHaveLength(0);expect(recorded).not.toHaveBeenCalled();
+});
+it('retains a mismatched finalization response until an exact receipt is read',async()=>{
+ installFinalizationReplies();const normal=h.rpc.getMockImplementation()!;
+ h.rpc.mockImplementation(async(name,args)=>{const reply=await normal(name,args);return name==='finalize_tournament_results_v1'
+  ?{data:{...reply.data,actor_id:id(99)},error:null}:reply;});
+ render(<TournamentRankingReviewPanel {...finalProps}/>);const button=await screen.findByRole('button',{name:'rankingFinalization.confirm'});
+ await waitFor(()=>expect(button).toBeEnabled());fireEvent.click(button);
+ await screen.findByText('rankingFinalization.pending');expect(sessionStorage.getItem(finalKey())).not.toBeNull();expect(recorded).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'rankingReview.check'}));await screen.findByText('rankingFinalization.recorded');
+ expect(finalCalls()).toHaveLength(1);expect(sessionStorage.getItem(finalKey())).toBeNull();expect(recorded).toHaveBeenCalledOnce();
+});
+it('finalizes non-simultaneous results without fabricating an approval request',async()=>{
+ installFinalizationReplies();current={...current,review:null,source:{...current.source,requiresReview:false,simultaneousHands:[],simultaneousGroups:[]}};
+ render(<TournamentRankingReviewPanel {...finalProps}/>);const button=await screen.findByRole('button',{name:'rankingFinalization.confirm'});
+ await waitFor(()=>expect(button).toBeEnabled());expect(screen.queryByRole('button',{name:'rankingReview.confirm'})).toBeNull();fireEvent.click(button);
+ await screen.findByText('rankingFinalization.recorded');expect(writes()).toHaveLength(0);expect(finalCalls()).toHaveLength(1);
+});
+it('clears only a definitively rejected finalization and reloads the changed source',async()=>{
+ installFinalizationReplies();const normal=h.rpc.getMockImplementation()!;
+ h.rpc.mockImplementation((name,args)=>{
+  if(name==='finalize_tournament_results_v1'){
+   current={...current,review:null,source:{...current.source,sourceHash:'b'.repeat(32)}};
+   return{data:null,error:{code:'P0001',message:'official_results_source_changed'}};
+  }return normal(name,args);
+ });
+ render(<TournamentRankingReviewPanel {...finalProps}/>);const button=await screen.findByRole('button',{name:'rankingFinalization.confirm'});
+ await waitFor(()=>expect(button).toBeEnabled());fireEvent.click(button);await screen.findByText('rankingReview.changed');
+ expect(sessionStorage.getItem(finalKey())).toBeNull();expect(screen.queryByText('rankingFinalization.recorded')).toBeNull();expect(finalCalls()).toHaveLength(1);
+});
+it('keeps real financial-close controls blocked until a lost finalization is reconciled',async()=>{
+ installFinalizationReplies();const normal=h.rpc.getMockImplementation()!,close=vi.fn().mockResolvedValue({ok:true,reconciled:true});
+ const state=(needed:boolean)=>({report:computeCloseReport({entries:[],payouts:[]}),loading:false,error:null,alreadyClosed:false,
+  reload:vi.fn(),closeTournament:close,readiness:{ok:true,ready:!needed,alreadyClosed:false,
+   blockers:needed?['official_results_finalization_required']:[]}});
+ h.report=state(true);
+ h.rpc.mockImplementation(async(name,args)=>{const reply=await normal(name,args);if(name==='finalize_tournament_results_v1')throw Error('lost result');return reply;});
+ const closeProps={open:true,onOpenChange:vi.fn(),tournamentId:tour,tournamentName:'RESULTS424 TEST'};
+ const rendered=render(<CloseReportDialog {...closeProps}/>),button=await screen.findByRole('button',{name:'rankingFinalization.confirm'});
+ await waitFor(()=>expect(button).toBeEnabled());fireEvent.click(button);await screen.findByText('rankingFinalization.pending');
+ h.report=state(false);rendered.rerender(<CloseReportDialog {...closeProps}/>);
+ expect(screen.getByRole('button',{name:'Tiếp tục'})).toBeDisabled();expect(close).not.toHaveBeenCalled();
+ const check=screen.getByRole('button',{name:'rankingReview.check'});await waitFor(()=>expect(check).toBeEnabled());fireEvent.click(check);
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Tiếp tục'})).toBeEnabled());
+ expect(finalCalls()).toHaveLength(1);expect(sessionStorage.getItem(finalKey())).toBeNull();expect(close).not.toHaveBeenCalled();
+});
+it('offers a separate official-results action after review without resubmitting approval',async()=>{
+ const normal=h.rpc.getMockImplementation()!,scope={backendScope:'LOCAL862',actorId:h.actor,tournamentId:tour};
+ current.review={tournament_id:tour,source_hash:current.source.sourceHash,ordered_entry_ids:[id(10),id(12),id(11),id(13)],
+  actor_id:h.actor,request_id:id(60),created_at:'2026-12-10T00:00:00Z'};
+ h.rpc.mockImplementation(async(name,args)=>{
+  if(name==='finalize_tournament_results_v1'){
+   expect(sessionStorage.getItem(finalizationKey(scope))).not.toBeNull();
+   const intent=args.p_intent as {actor_id:string;request_id:string;tournament_id:string;expected_source_hash:string};
+   current={...current,source:{...current.source,hasOfficial:true}};
+   return{data:{ok:true,status:'finalized',actor_id:intent.actor_id,request_id:intent.request_id,
+    tournament_id:tour,club_id:id(70),source_hash:intent.expected_source_hash,review_request_id:id(60),
+    ordered_entry_ids:[id(10),id(12),id(11),id(13)]},error:null};
+  }return normal(name,args);
+ });
+ render(<TournamentRankingReviewPanel {...{...props,required:false,finalizationRequired:true}}/>);
+ const finalize=await screen.findByRole('button',{name:'rankingFinalization.confirm'});
+ act(()=>{fireEvent.click(finalize);fireEvent.click(finalize);});
+ await screen.findByText('rankingFinalization.recorded');
+ expect(h.rpc.mock.calls.filter(([name])=>name==='finalize_tournament_results_v1')).toHaveLength(1);
+ expect(writes()).toHaveLength(0);expect(sessionStorage.getItem(finalizationKey(scope))).toBeNull();
+ expect(recorded).toHaveBeenCalledOnce();await waitFor(()=>expect(blocked).toHaveBeenLastCalledWith(false));
+});
 it('allows only group-slot swaps and sends one retained confirmation',async()=>{
  render(<TournamentRankingReviewPanel {...props}/>);await screen.findByText('1. TEST 10 · #1');
  expect(screen.queryByRole('button',{name:'rankingReview.down:TEST 10'})).toBeNull();

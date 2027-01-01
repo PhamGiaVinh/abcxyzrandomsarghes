@@ -15,6 +15,7 @@ import type { GameEventEnvelope } from '../pokerEngine/index.ts';
  * separately; this is the engine BUILD identity.
  */
 export const ENGINE_VERSION = 'ge-1.6';
+export const TOURNAMENT_ENGINE_VERSION = 'ge-1.7';
 
 /** online_poker_seats row. `stack` arrives as TEXT (chip string) from SQL. */
 export interface SeatRow {

@@ -1,13 +1,17 @@
 import { MetricValue } from "@/components/ui/MetricValue";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { formatVND } from "@/lib/format";
-import { exportToExcel } from "@/lib/exportExcel";
+import { createExcelWorkbook } from "@/lib/exportExcel";
 import { useClubFinanceSummary } from "@/hooks/useClubFinanceSummary";
+import { OwnerBankReceipt } from "@/components/fnb/OwnerBankReceipt";
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import {financeBusinessToday, financeReadErrorKey} from '@/lib/financeSummaryRead';
 import {startLiveReportRefresh} from '@/lib/liveReportRefresh';
+import {wageMonthRange} from '@/lib/wageMinuteRange';
+import AccountantWageAllocation from '@/components/accountant/AccountantWageAllocation';
 import {
   PAYROLL_STATUS_META, AGING_BUCKETS, margin, formatPct, formatVndShort,
   type PayrollStatusKey,
@@ -46,8 +50,19 @@ const tooltipStyle = {
 } as const;
 
 const ClubFinanceDashboard = () => {
+  const { user, session, isAdmin, isClubAdmin, isClubOwner, loading: authLoading, rolesLoading, authError, rolesError } = useAuth();
+  if (authLoading || rolesLoading) return <p role="status" className="p-6">Đang xác minh quyền CLB…</p>;
+  if (authError || rolesError) return <p role="alert" className="p-6">Chưa xác minh được quyền CLB. Vui lòng tải lại trang.</p>;
+  if (!(isClubAdmin || isClubOwner)) {
+    if (!user && !session) return <Navigate to="/auth?next=%2Fclub%2Fadmin%2Ffinance" replace />;
+    return <Navigate to="/" replace />;
+  }
+
+  return <AuthorizedFinanceDashboard isAdmin={isAdmin} isClubOwner={isClubOwner} />;
+};
+
+const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean; isClubOwner: boolean }) => {
   const { t } = useTranslation();
-  const { isAdmin, isClubAdmin, isClubOwner, loading: authLoading, rolesLoading, authError, rolesError } = useAuth();
   const [searchParams] = useSearchParams();
   const [from, setFrom] = useState(() => searchParams.get("from") ?? rangeStartISO(30));
   const [to, setTo] = useState(() => searchParams.get("to") ?? todayISO());
@@ -61,7 +76,12 @@ const ClubFinanceDashboard = () => {
     });
   },[relativeRange]);
 
-  const { loading, error, clubs, summary, reload } = useClubFinanceSummary({ from, to, clubFilter });
+  const { loading, error, clubs, summary, reload, readForExport } = useClubFinanceSummary({ from, to, clubFilter });
+  const expenseClubId=clubFilter!=='all'?clubFilter:clubs.length===1?clubs[0].id:null;
+  const wholeWageMonth = useMemo(() => {
+    if (!/^[1-9]\d{3}-(0[1-9]|1[0-2])-01$/.test(from)) return false;
+    return wageMonthRange(from + 'T00:00:00+07:00').to.slice(0, 10) === to;
+  }, [from, to]);
 
   const donut = useMemo(() => {
     if (!summary) return [];
@@ -80,65 +100,87 @@ const ClubFinanceDashboard = () => {
   );
   const costBarScale = Math.max(...costClubs.map((club) => Math.abs(club.cost)), 1);
 
-  // Visible to club_admin, super_admin, OR club owner (clubs.owner_id). After all hooks (rules-of-hooks).
-  if (authLoading || rolesLoading) return <p role="status" className="p-6">Đang xác minh quyền CLB…</p>;
-  if (authError || rolesError) return <p role="alert" className="p-6">Chưa xác minh được quyền CLB. Vui lòng tải lại trang.</p>;
-  if (!(isClubAdmin || isClubOwner)) {
-    return <Navigate to="/" replace />;
-  }
-
-  const exportXlsx = () => {
-    if (!summary || loading || error) return;
-    exportToExcel(
-      summary.perClub.map((c, i) => ({ ...c, _stt: i + 1 })),
-      [
-        { header: "STT", get: (r) => r._stt },
-        { header: "CÂU LẠC BỘ", get: (r) => r.name },
-        { header: "DOANH THU (₫)", get: (r) => r.revenue },
-        { header: "CHI PHÍ ĐÃ GHI NHẬN (₫)", get: (r) => r.cost },
-        { header: "CÒN LẠI SAU CHI PHÍ (₫)", get: (r) => r.net },
-      ],
-      `tai-chinh-clb_${from}_${to}`,
-      "TỔNG HỢP THEO CLB",
-    );
-    exportToExcel(
-      summary.perPeriod.map((p, i) => ({ ...p, _stt: i + 1 })),
-      [
-        { header: "STT", get: (r) => r._stt },
-        { header: "CLB", get: (r) => r.clubName },
-        { header: "KỲ", get: (r) => r.periodKey },
-        { header: "TỔNG LƯƠNG (₫)", get: (r) => r.gross },
-        { header: "LƯƠNG NET (₫)", get: (r) => r.net },
-        { header: "TRẠNG THÁI", get: (r) => PAYROLL_STATUS_META[r.status].label },
-      ],
-      `tai-chinh-clb-ky-luong_${from}_${to}`,
-      "THEO KỲ LƯƠNG DEALER",
-    );
-    if(summary.dealerLive) exportToExcel(
-      [{...summary.dealerLive,clubScope:clubFilter==='all'?'Tất cả CLB được quyền xem':clubs.find(c=>c.id===clubFilter)?.name??'CLB đã chọn'}],
-      [
-        {header:'PHẠM VI CLB',get:r=>r.clubScope},
-        {header:'CẬP NHẬT (UTC+7)',get:r=>new Date(r.asOf).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})},
-        {header:'PT CHƯA CHỐT · DEALER ĐANG HOẠT ĐỘNG (₫)',get:r=>r.ptActiveUnfinalizedBalance},
-        {header:'PT ĐÃ CHỐT CHƯA TRẢ (₫)',get:r=>r.ptFinalizedUnpaidBalance},
-        {header:'TỔNG PT DEALER CHƯA TRẢ (₫)',get:r=>r.ptTotalUnpaid},
-      ],
-      'tai-chinh-clb-luong-dealer-pt-hien-tai',
-      'PT DEALER HIỆN TẠI',
-    );
-    if(summary.dealerFtLive) exportToExcel(
-      [{...summary.dealerFtLive,clubScope:clubFilter==='all'?'Tất cả CLB được quyền xem':clubs.find(c=>c.id===clubFilter)?.name??'CLB đã chọn'}],
-      [
-        {header:'PHẠM VI CLB',get:r=>r.clubScope},
-        {header:'CẬP NHẬT (UTC+7)',get:r=>new Date(r.asOf).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})},
-        {header:'KỲ DỰ TÍNH',get:r=>r.period},
-        {header:'DEALER FT GROSS DỰ TÍNH (₫)',get:r=>r.gross},
-        {header:'DEALER FT NET DỰ TÍNH (₫)',get:r=>r.net},
-        {header:'CƠ SỞ DỰ TÍNH',get:()=> 'Ca đang mở theo giờ chuẩn; chỉ dealer chưa được ghi nhận trong kỳ'},
-      ],
-      'tai-chinh-clb-du-tinh-dealer-ft-hien-tai',
-      'DEALER FT DỰ TÍNH',
-    );
+  const { user, session } = useAuth();
+  const receiptClub = clubFilter === "all"
+    ? (clubs.length === 1 ? clubs[0] : undefined)
+    : clubs.find(club => club.id === clubFilter);
+  const exporting = useRef(false);
+  const exportXlsx = async () => {
+    if (!summary || loading || error || exporting.current) return;
+    exporting.current = true;
+    try {
+      const verified = await readForExport();
+      if (!verified || document.visibilityState === "hidden") return;
+      const { summary, clubs } = verified;
+      const clubScope = clubFilter==='all'?'Tất cả CLB được quyền xem':clubs.find(c=>c.id===clubFilter)?.name??'CLB đã chọn';
+      const fileScope = clubFilter === 'all' ? 'tat-ca-clb' :
+        clubScope.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd')
+          .replace(/[^a-z0-9]+/g, '-').slice(0, 36).replace(/^-+|-+$/g, '') || 'clb';
+      const batch = crypto.randomUUID().slice(-12);
+      const suffix = `${fileScope}_${batch}`;
+      const book = createExcelWorkbook(`tai-chinh-clb_${from}_${to}_${suffix}`);
+      book.addSheet(
+        summary.perClub.map((c, i) => ({ ...c, _stt: i + 1 })),
+        [
+          { header: "STT", get: (r) => r._stt },
+          { header: "CÂU LẠC BỘ", get: (r) => r.name },
+          { header: "DOANH THU (₫)", get: (r) => r.revenue },
+          { header: "CHI PHÍ ĐÃ GHI NHẬN (₫)", get: (r) => r.cost },
+          { header: "CÒN LẠI SAU CHI PHÍ (₫)", get: (r) => r.net },
+        ],
+        "TỔNG HỢP THEO CLB",
+      );
+      book.addSheet(
+        summary.perPeriod.map((p, i) => ({ ...p, _stt: i + 1 })),
+        [
+          { header: "STT", get: (r) => r._stt },
+          { header: "CLB", get: (r) => r.clubName },
+          { header: "KỲ", get: (r) => r.periodKey },
+          { header: "TỔNG LƯƠNG (₫)", get: (r) => r.gross },
+          { header: "LƯƠNG NET (₫)", get: (r) => r.net },
+          { header: "TRẠNG THÁI", get: (r) => PAYROLL_STATUS_META[r.status].label },
+        ],
+        "THEO KỲ LƯƠNG DEALER",
+      );
+      if(summary.dealerLive) book.addSheet(
+        [{...summary.dealerLive,clubScope}],
+        [
+          {header:'PHẠM VI CLB',get:r=>r.clubScope},
+          {header:'CẬP NHẬT (UTC+7)',get:r=>new Date(r.asOf).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})},
+          {header:'PT CHƯA CHỐT · DEALER ĐANG HOẠT ĐỘNG (₫)',get:r=>r.ptActiveUnfinalizedBalance},
+          {header:'PT ĐÃ CHỐT CHƯA TRẢ (₫)',get:r=>r.ptFinalizedUnpaidBalance},
+          {header:'TỔNG PT DEALER CHƯA TRẢ (₫)',get:r=>r.ptTotalUnpaid},
+        ],
+        'PT DEALER HIỆN TẠI',
+      );
+      if(summary.dealerFtLive) book.addSheet(
+        [{...summary.dealerFtLive,clubScope}],
+        [
+          {header:'PHẠM VI CLB',get:r=>r.clubScope},
+          {header:'CẬP NHẬT (UTC+7)',get:r=>new Date(r.asOf).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})},
+          {header:'KỲ DỰ TÍNH',get:r=>r.period},
+          {header:'DEALER FT GROSS DỰ TÍNH (₫)',get:r=>r.gross},
+          {header:'DEALER FT NET DỰ TÍNH (₫)',get:r=>r.net},
+          {header:'CƠ SỞ DỰ TÍNH',get:()=> 'Ca đang mở theo giờ chuẩn; chỉ dealer chưa được ghi nhận trong kỳ'},
+        ],
+        'DEALER FT DỰ TÍNH',
+      );
+      if (summary.fnbAvailable) book.addSheet(
+        [{ clubScope, from, to, revenue: summary.revenue.fnb, cogs: summary.cost.fnbCogs, comp: summary.cost.compCogs }],
+        [
+          { header: "PHẠM VI CLB", get: r => r.clubScope },
+          { header: "TỪ NGÀY (UTC+7)", get: r => r.from },
+          { header: "ĐẾN NGÀY (UTC+7)", get: r => r.to },
+          { header: "DOANH THU F&B (₫)", get: r => r.revenue },
+          { header: "GIÁ VỐN F&B (₫)", get: r => r.cogs },
+          { header: "GIÁ VỐN HÀNG TẶNG (₫)", get: r => r.comp },
+        ],
+        "F&B THEO KỲ",
+      );
+      book.save();
+    } finally {
+      exporting.current = false;
+    }
   };
 
   const r = summary?.revenue;
@@ -217,6 +259,23 @@ const ClubFinanceDashboard = () => {
           </div>
 
           {/* Net formula note */}
+          <Card role="region" aria-label="Chi phí vận hành đã ghi nhận" className="flex flex-wrap items-start justify-between gap-3 p-4">
+            <div className="space-y-1">
+              <h2 className="text-sm font-semibold">Chi phí vận hành đã ghi nhận</h2>
+              {summary.cost.clubExpenses===undefined?<p className="text-sm text-muted-foreground">Chưa có dữ liệu chi phí vận hành đã xác minh.</p>
+                :<p className="text-lg font-semibold tabular-nums">{formatVND(summary.cost.clubExpenses)}</p>}
+              <p className="text-xs text-muted-foreground">Theo ngày phát sinh trong kỳ báo cáo. Đề nghị chưa ghi chi chưa cộng vào số này.</p>
+            </div>
+            {expenseClubId&&!wholeWageMonth&&<Button variant="outline" asChild>
+              <Link to={`/club/admin/expenses?${new URLSearchParams({club:expenseClubId,reportFrom:from,reportTo:to})}`}>Xem đúng kỳ báo cáo</Link>
+            </Button>}
+            {expenseClubId&&<Button variant="outline" asChild><Link to={`/club/admin/expenses?${new URLSearchParams({club:expenseClubId,month:from.slice(0,7)})}`}>
+              Sổ chi phí tháng {from.slice(0,7)}
+            </Link></Button>}
+          </Card>
+
+          {expenseClubId && wholeWageMonth && <AccountantWageAllocation clubId={expenseClubId} from={from} />}
+
           <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
             <span className="text-foreground/80">Còn lại sau chi phí: tổng doanh thu trừ lương, giá vốn F&amp;B/COMP và chi phí CLB đã ghi nhận trên server.</span>
             <span>·</span>
@@ -307,6 +366,7 @@ const ClubFinanceDashboard = () => {
                 <Line label="• Online" value={formatVND(summary.revenue.rakeOnline)} sub />
                 <Line label="• Offline" value={formatVND(summary.revenue.rakeOffline)} sub />
                 <Line label="• Re-entry" value={formatVND(summary.revenue.rakeReentry)} sub />
+                {summary.revenue.rakeUnclassified!==undefined && summary.revenue.rakeUnclassified>0 && <Line label="• Chưa phân loại" value={formatVND(summary.revenue.rakeUnclassified)} sub />}
                 <div className="h-px bg-border/50 my-1" />
                 <Line label="Thực thu (đối chiếu)" value={formatVND(summary.revenue.rakeActual)} muted />
                 <Line
@@ -338,6 +398,10 @@ const ClubFinanceDashboard = () => {
                   )}
                   <div className="h-px bg-border/50 my-1" />
                   <Line label="Doanh thu trừ COGS bán hàng" value={formatVND(summary.revenue.fnb - summary.cost.fnbCogs)} strong tone={REV_COLORS.fnb} />
+                  {isClubOwner && user && session && receiptClub && (
+                    <OwnerBankReceipt clubId={receiptClub.id} actorId={user.id}
+                      epoch={sessionReadEpoch(session)} from={from} to={to} report={summary} />
+                  )}
                 </div>
               )}
             </div>
@@ -351,7 +415,7 @@ const ClubFinanceDashboard = () => {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <Card className="p-4 gradient-card border-primary/20">
               <div className="text-sm font-semibold mb-2">Doanh thu vs Chi phí đã ghi nhận</div>
-              <div className="h-[220px]">
+              <div className="h-[220px] overflow-clip">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={summary.trend} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />

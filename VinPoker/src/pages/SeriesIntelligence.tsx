@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { ArrowLeft, FileSpreadsheet, Info, ShieldCheck, ChevronDown, FileText, BarChart3, CalendarRange, Dice5, FileImage, ClipboardList } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -72,6 +73,7 @@ export default function SeriesIntelligence() {
   const [draft, setDraft] = useState<ScheduleEvent[] | null>(null);
   // Forecast → overlay feed (lifted like `draft`): TurnoutForecastPanel emits it; MonteCarloPanel offers it
   // as an OPT-IN center source (default stays group history). Only exists while the forecast flag is on.
+  const [showForecast, setShowForecast] = useState(true);
   const [forecastFeed, setForecastFeed] = useState<ForecastFeedWithFee | null>(null);
   // CTA "Xem rủi ro overlay với dự đoán này": bump the signal → the simulator switches source + we scroll to it.
   const [forecastSignal, setForecastSignal] = useState(0);
@@ -326,6 +328,19 @@ export default function SeriesIntelligence() {
         >
           {/* forecast FIRST (reading order = data flow: dự báo → rủi ro overlay → EV) */}
           {FEATURES.seriesTurnoutForecast && (
+            <label className="flex items-center gap-3 text-sm font-medium">
+              <Switch
+                aria-label="Dự báo lượt tham dự"
+                checked={showForecast}
+                onCheckedChange={(checked) => {
+                  setShowForecast(checked);
+                  if (!checked) setForecastFeed(null);
+                }}
+              />
+              Dự báo lượt tham dự
+            </label>
+          )}
+          {FEATURES.seriesTurnoutForecast && showForecast && (
             <TurnoutForecastPanel
               csvEvents={lib.activeEvents}
               onForecastFeed={setForecastFeed}
@@ -336,7 +351,7 @@ export default function SeriesIntelligence() {
             series={lib.series}
             overrideLabels={grouping.overrideLabels}
             audience="internal"
-            forecastFeed={FEATURES.seriesTurnoutForecast ? forecastFeed : undefined}
+            forecastFeed={FEATURES.seriesTurnoutForecast && showForecast ? forecastFeed : undefined}
             forecastSourceSignal={forecastSignal}
           />
           <FestivalEvPanel draft={draft} />

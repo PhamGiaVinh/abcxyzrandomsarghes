@@ -1,0 +1,90 @@
+name: Owner digest AI source boundary
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/owner-digest-ai.yml"
+      - "VinPoker/supabase/functions/owner-daily-digest-ai/**"
+      - "VinPoker/vitest.owner-digest-ai.config.ts"
+      - "VinPoker/deno.json"
+      - "VinPoker/deno.lock"
+      - "VinPoker/supabase/pending-migrations/20261206173000_owner_daily_digest_ai_v1.sql"
+      - "VinPoker/supabase/pending-migrations/20261207141000_owner_digest_signed_fnb_net_v1.sql"
+      - "VinPoker/supabase/pending-migrations/20261207160000_owner_digest_source_facts_v3.sql"
+      - "VinPoker/scripts/ops/tests/owner-digest-source-facts-v3.sql"
+      - "VinPoker/scripts/ops/owner-digest-source-facts-v3-compensation.sql"
+      - "VinPoker/scripts/ops/owner-digest-ai-compensation.sql"
+      - "VinPoker/supabase/pending-migrations/20261207190000_owner_digest_publication_v3.sql"
+      - "VinPoker/supabase/pending-migrations/20261207223000_owner_digest_due_runner_v3.sql"
+      - "VinPoker/scripts/ops/tests/owner-digest-publication-v3.sql"
+      - "VinPoker/scripts/ops/tests/owner-digest-due-runner-v3.sql"
+      - "VinPoker/scripts/ops/owner-digest-publication-v3-compensation.sql"
+      - "VinPoker/scripts/ops/owner-digest-cron-v3-install-inactive.sql"
+      - "VinPoker/scripts/ops/owner-digest-scheduler-v3-compensation.sql"
+      - "VinPoker/supabase/pending-migrations/20261208003000_owner_digest_inapp_delivery_v3.sql"
+      - "VinPoker/scripts/ops/tests/owner-digest-inapp-delivery-v3.sql"
+      - "VinPoker/scripts/ops/owner-digest-inapp-v3-install-inactive.sql"
+      - "VinPoker/scripts/ops/owner-digest-inapp-v3-compensation.sql"
+      - "VinPoker/supabase/pending-migrations/20261208010000_registration_receipt_notice_v1.sql"
+      - "VinPoker/scripts/ops/tests/registration-receipt-notice-v1.sql"
+      - "VinPoker/scripts/ops/registration-receipt-notice-install-inactive.sql"
+      - "VinPoker/scripts/ops/registration-receipt-notice-compensation.sql"
+      - "VinPoker/tsconfig.registration-notice.json"
+      - "VinPoker/src/components/admin/TournamentRegistrationsTab.tsx"
+      - "VinPoker/src/components/admin/TournamentRegistrationsTab.notice.test.tsx"
+      - "VinPoker/src/hooks/useNotifications.tsx"
+      - "VinPoker/src/hooks/useNotifications.test.tsx"
+      - "VinPoker/src/hooks/useFnbClubs.ts"
+      - "VinPoker/src/hooks/useFnbClubs.test.tsx"
+      - "VinPoker/tsconfig.fnb-scope.json"
+      - "VinPoker/src/pages/FnbKitchenDisplay.tsx"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  digest-ai-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: VinPoker/package-lock.json
+      - name: Install locked dependencies without lifecycle scripts
+        working-directory: VinPoker
+        run: npm ci --ignore-scripts
+      - name: Verify source-bound narrative and provider failures
+        working-directory: VinPoker
+        run: npx vitest run --config vitest.owner-digest-ai.config.ts --maxWorkers=1 --minWorkers=1
+      - name: Lint current AI core
+        working-directory: VinPoker
+        run: npx eslint supabase/functions/owner-daily-digest-ai/*.ts
+      - name: Verify server-owned receipt notice client boundary
+        working-directory: VinPoker
+        run: >-
+          npx vitest run src/components/admin/TournamentRegistrationsTab.notice.test.tsx
+          src/hooks/useNotifications.test.tsx src/components/NotificationBell.test.tsx
+          --maxWorkers=1 --minWorkers=1
+      - name: Type-check receipt notice consumers
+        working-directory: VinPoker
+        run: npx tsc -p tsconfig.registration-notice.json --pretty false
+      - name: Verify F&B scope retirement and read boundaries
+        working-directory: VinPoker
+        run: >-
+          npx vitest run src/hooks/useFnbClubs.test.tsx src/hooks/useFnbReadScope.test.tsx
+          src/hooks/useFnbQueuePayload.test.tsx src/pages/FnbQueueReadError.test.tsx
+          --maxWorkers=1 --minWorkers=1
+      - name: Type-check F&B scope reader
+        working-directory: VinPoker
+        run: npx tsc -p tsconfig.fnb-scope.json --pretty false
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.8.0
+      - name: Check native Edge entrypoint without remote imports
+        working-directory: VinPoker
+        run: >-
+          deno check --frozen --no-remote --config deno.json --lock deno.lock
+          supabase/functions/owner-daily-digest-ai/index.ts

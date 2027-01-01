@@ -16,6 +16,21 @@ export function isTourCashierBuildEnabled(value: unknown): boolean {
 }
 
 export const OPS_TOUR_CASHIER_ENABLED = isTourCashierBuildEnabled(import.meta.env.VITE_OPS_TOUR_CASHIER);
+export function isCashierManualBankEnabled(value:unknown=import.meta.env.VITE_OPS_CASHIER_MANUAL_BANK_V1):boolean{return value==='true';}
+export function isFinanceReceiptRealtimeEnabled(value:unknown=import.meta.env.VITE_FINANCE_RECEIPT_REALTIME_V1):boolean{return value==='true';}
+
+// New cash-expense write surface: explicit local preview opt-in plus existing
+// cashier mutation gates. The server's per-club source gate remains separate.
+export function isCashierCashExpensePreviewEnabled(
+  flag:unknown=import.meta.env.VITE_OPS_CASHIER_CASH_EXPENSES_V1,
+  mutations:unknown=import.meta.env.VITE_OPS_CASHIER_MUTATIONS,
+  environment:unknown=import.meta.env.VITE_FLOOR_UAT_ENV,
+):boolean{return flag==='preview'&&mutations==='preview'&&environment==='preview';}
+
+// Owner-gated rollout; absent/unapproved builds retain the existing Media surface.
+export function isClubMediaPublicationEnabled(value: unknown = import.meta.env.VITE_CLUB_MEDIA_PUBLICATION_V1): boolean {
+  return value === 'true';
+}
 
 /**
  * Floor Table Control V3 is dark unless the build supplies one exact approved
@@ -952,6 +967,10 @@ export const FEATURES = {
    * verified migration application and authenticated UAT.
    */
   floorFreeSitV1: true,
+  // CRITICAL attendance writer: activate only with its reviewed DB release.
+  playerCrmAttendanceV1: import.meta.env.VITE_PLAYER_CRM_ATTENDANCE_V1 === "true",
+  floorEntryArrivalV1: import.meta.env.VITE_FLOOR_ENTRY_ARRIVAL_V1 === "true",
+  floorPaidSeatReviewV1: import.meta.env.VITE_FLOOR_PAID_SEAT_REVIEW_V1 === "true",
   // New RPC/roster contract; stays dark until the reviewed DB + frontend release.
   floorFastBustV1: isFloorFastBustV1Enabled(),
   // Server-reserved Tracker destination seats apply only after the active hand
@@ -1438,6 +1457,7 @@ export const FEATURES = {
    * yet, so every F&B page redirects / shows a placeholder and nothing queries the absent fnb_*
    * tables. Flip each ONLY after the matching backend is applied in a controlled DB session + UAT.
    */
+  fnbSourceAttribution: import.meta.env.VITE_FNB_SOURCE_ATTRIBUTION_V1 === 'true',
   fnbModule: true,
   fnbCounter: true,
   fnbKitchen: true,
@@ -1670,6 +1690,7 @@ export const FEATURES = {
    * false to instantly re-hide the whole portal (source objects stay, just unused by the UI).
    */
   staffApp: true,
+  staffFtPayslips: import.meta.env.VITE_STAFF_FT_PAYSLIPS_V1 === "true",
   /**
    * staffSelfSalary — the "Lương của tôi" screen inside the /staff portal (READ-ONLY),
    * parallel to `dealerSelfSalary` for the dealer app. Gates both the bottom-nav "Lương"
@@ -1698,6 +1719,8 @@ export const FEATURES = {
    * 20261236000000); the entry page + accountant Sổ chi phí tab write to Supabase. Kill-switch: set false.
    */
   clubExpenses: true,
+  // Pending expense-request RPCs: local TEST opt-in until exact CRITICAL release approval.
+  clubExpenseRequestsV1: import.meta.env.DEV && import.meta.env.VITE_CLUB_EXPENSE_REQUESTS_V1 === 'true',
   /**
    * staffSalaryChot — the salary chốt/duyệt workspace (accountant computes + chốt the monthly
    * salary and submits it; the club owner approves/rejects; a run is marked paid only after
@@ -1707,6 +1730,8 @@ export const FEATURES = {
    * PR #844 was meant to ship but never merged). Kill-switch: set false to re-hide.
    */
   staffSalaryChot: true,
+  // New requests/approval UI only; approved supplement reads remain compatible when OFF.
+  staffSalaryAdjustments: import.meta.env.VITE_STAFF_SALARY_ADJUSTMENTS_V1 === "true",
   /**
    * accountantWorkspace — the full multi-tab "Kế toán" workspace at `/accountant` (Bảng
    * lương NV · Lương dealer · Nhân viên & lương · Sổ chi phí · F&B thu chi · Báo cáo).

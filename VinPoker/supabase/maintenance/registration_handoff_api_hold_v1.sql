@@ -1,0 +1,27 @@
+-- Controlled endpoint HOLD for registration handoff only. Not a schema/data rollback.
+-- Retains alternative intent subjects, original member work, event receipts and all financial facts.
+-- Requires exact reviewed source/catalog; no authority to apply to production.
+BEGIN;SET LOCAL search_path=pg_catalog,public;SET LOCAL lock_timeout='2s';SET LOCAL statement_timeout='30s';
+DO $guard$ DECLARE f record;p pg_proc;BEGIN
+ IF current_user<>'postgres' OR(SELECT count(*)FROM pg_proc WHERE (pronamespace='public'::regnamespace AND proname IN('create_registration_handoff_v1','transition_registration_handoff_v1','list_registration_handoffs_v1','get_registration_handoff_request_v1'))OR(pronamespace='private'::regnamespace AND proname='registration_handoff_actor_v1'))<>5
+ THEN RAISE EXCEPTION 'registration_handoff_hold_namespace_drift';END IF;
+ FOR f IN SELECT * FROM jsonb_to_recordset($expected$[{"signature":"private.registration_handoff_actor_v1(uuid,uuid)","md5":"76fc07232a898c9b54a902639e592abe","definer":false,"result":"uuid","arguments":"p_club_id uuid, p_buyin_intent_id uuid"},{"signature":"public.create_registration_handoff_v1(uuid,uuid,uuid,text,text,text)","md5":"1ff513025de06e95f88cd13af141af7a","definer":true,"result":"jsonb","arguments":"p_club_id uuid, p_buyin_intent_id uuid, p_request_id uuid, p_note text, p_priority text, p_target_shift text"},{"signature":"public.transition_registration_handoff_v1(uuid,uuid,uuid,uuid,integer,text)","md5":"b3c35f40fd5214ac70e196a760126883","definer":true,"result":"jsonb","arguments":"p_club_id uuid, p_buyin_intent_id uuid, p_task_id uuid, p_request_id uuid, p_expected_revision integer, p_action text"},{"signature":"public.list_registration_handoffs_v1(uuid,uuid,jsonb)","md5":"516d6cfce77ee0ebf9f93b7bd44957d0","definer":true,"result":"jsonb","arguments":"p_club_id uuid, p_buyin_intent_id uuid, p_cursor jsonb DEFAULT NULL::jsonb"},{"signature":"public.get_registration_handoff_request_v1(uuid,uuid,uuid)","md5":"dc9dc5cfb10c007750cf1ddebd0028ea","definer":true,"result":"jsonb","arguments":"p_club_id uuid, p_buyin_intent_id uuid, p_request_id uuid"}]$expected$::jsonb)AS x(signature text,md5 text,definer boolean,result text,arguments text)LOOP
+  SELECT * INTO p FROM pg_proc WHERE oid=to_regprocedure(f.signature);
+  IF NOT FOUND OR md5(p.prosrc)IS DISTINCT FROM f.md5 OR p.proowner<>'postgres'::regrole OR p.prosecdef IS DISTINCT FROM f.definer
+   OR p.provolatile<>'v' OR p.prokind<>'f' OR p.prorettype<>f.result::regtype OR p.proconfig IS DISTINCT FROM ARRAY['search_path=""']::text[]
+   OR pg_get_function_arguments(p.oid)IS DISTINCT FROM f.arguments
+  THEN RAISE EXCEPTION 'registration_handoff_hold_function_drift';END IF;
+ END LOOP;
+ IF(SELECT count(*)FROM pg_class WHERE oid IN('public.member_handoff_tasks'::regclass,'public.member_handoff_events'::regclass)AND relrowsecurity AND NOT relforcerowsecurity AND relowner='postgres'::regrole)<>2
+ OR EXISTS(SELECT 1 FROM unnest(ARRAY['anon','authenticated','service_role'])r(role)CROSS JOIN unnest(ARRAY['public.member_handoff_tasks','public.member_handoff_events'])t(name)WHERE has_table_privilege(r.role,t.name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+ OR(SELECT count(*)FROM pg_attribute WHERE attrelid='public.member_handoff_tasks'::regclass AND attname IN('member_id','buyin_intent_id')AND NOT attisdropped AND NOT attnotnull AND atttypid='uuid'::regtype)<>2
+ OR(SELECT jsonb_agg(jsonb_build_object('name',conname,'definition',pg_get_constraintdef(oid))ORDER BY conname)FROM pg_constraint WHERE conrelid='public.member_handoff_tasks'::regclass AND conname IN('member_handoff_registration_fkey','member_handoff_subject_check')AND convalidated AND NOT condeferrable)IS DISTINCT FROM $constraints$[{"name":"member_handoff_registration_fkey","definition":"FOREIGN KEY (buyin_intent_id) REFERENCES private.v04_intents_v1(id)"},{"name":"member_handoff_subject_check","definition":"CHECK ((num_nonnulls(member_id, buyin_intent_id) = 1))"}]$constraints$::jsonb
+ OR NOT EXISTS(SELECT 1 FROM pg_index WHERE indexrelid=to_regclass('public.member_handoff_registration_idx')AND indisvalid AND pg_get_indexdef(indexrelid)=$index$CREATE INDEX member_handoff_registration_idx ON public.member_handoff_tasks USING btree (club_id, buyin_intent_id, status, created_at DESC, id) WHERE (buyin_intent_id IS NOT NULL)$index$)
+ THEN RAISE EXCEPTION 'registration_handoff_hold_table_drift';END IF;
+END $guard$;
+REVOKE ALL ON FUNCTION private.registration_handoff_actor_v1(uuid,uuid),public.create_registration_handoff_v1(uuid,uuid,uuid,text,text,text),public.transition_registration_handoff_v1(uuid,uuid,uuid,uuid,integer,text),public.list_registration_handoffs_v1(uuid,uuid,jsonb),public.get_registration_handoff_request_v1(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+DO $post$ BEGIN
+ IF EXISTS(SELECT 1 FROM unnest(ARRAY['anon','authenticated','service_role'])r(role)CROSS JOIN unnest(ARRAY['private.registration_handoff_actor_v1(uuid,uuid)','public.create_registration_handoff_v1(uuid,uuid,uuid,text,text,text)','public.transition_registration_handoff_v1(uuid,uuid,uuid,uuid,integer,text)','public.list_registration_handoffs_v1(uuid,uuid,jsonb)','public.get_registration_handoff_request_v1(uuid,uuid,uuid)'])f(signature)WHERE has_function_privilege(r.role,f.signature,'EXECUTE'))
+ THEN RAISE EXCEPTION 'registration_handoff_hold_acl_failed';END IF;
+END $post$;
+COMMIT;

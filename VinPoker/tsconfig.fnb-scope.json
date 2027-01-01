@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom/vitest"]
+  },
+  "include": [
+    "src/vite-env.d.ts",
+    "src/hooks/useFnbClubs.ts",
+    "src/hooks/useFnbClubs.test.tsx",
+    "src/pages/FnbKitchenDisplay.tsx"
+  ]
+}

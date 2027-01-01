@@ -1,4 +1,8 @@
 \set ON_ERROR_STOP on
+\if :{?canonical_seating}
+\else
+\set canonical_seating off
+\endif
 
 INSERT INTO public.profiles(user_id,display_name) VALUES
   (:'player_id'::uuid,'Người chơi Edge TEST'),
@@ -43,6 +47,26 @@ ON CONFLICT (id) DO UPDATE SET
   system_actor_id=EXCLUDED.system_actor_id,
   auto_confirm_enabled=EXCLUDED.auto_confirm_enabled;
 
+\if :canonical_seating
+-- Current paid allocator requires a real canonical session. The original
+-- Floor RPC creates its own logical table and receipt; no seat is seeded.
+BEGIN;
+INSERT INTO public.game_tables
+  (id,club_id,table_name,table_type,status,table_number,operational_status)
+VALUES
+  ('a7000000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001',
+   'Cashier Edge TEST Table','tournament','inactive',1,'available');
+SELECT set_config('request.jwt.claim.sub',:'owner_id',true);
+SELECT set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',:'owner_id')::text,true);
+SET LOCAL ROLE authenticated;
+DO $floor$ DECLARE r jsonb;BEGIN
+ r:=public.floor_open_tournament_table_v3(
+  'a3000000-0000-4000-8000-000000000001','a7000000-0000-4000-8000-000000000001',
+  'manual','a9000000-0000-4000-8000-000000000001');
+ IF r->>'ok'IS DISTINCT FROM'true'THEN RAISE EXCEPTION 'current_cashier_fixture_floor_open_failed';END IF;
+END $floor$;
+COMMIT;
+\else
 INSERT INTO public.game_tables
   (id,club_id,table_name,table_type,status,table_number)
 VALUES
@@ -53,3 +77,4 @@ INSERT INTO public.tournament_tables
 VALUES
   ('a8000000-0000-4000-8000-000000000001','a3000000-0000-4000-8000-000000000001',
    'Cashier Edge TEST Table','a7000000-0000-4000-8000-000000000001',1,9,'active');
+\endif

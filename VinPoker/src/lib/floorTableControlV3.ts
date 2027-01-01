@@ -1,5 +1,6 @@
 import { FEATURES } from "@/lib/featureFlags";
 import { manualPlayerPayload, type ManualPlayerIntent } from "@/lib/floorManualPlayerIntent";
+import type { EntryArrivalIntent } from "@/lib/floorEntryArrivalIntent";
 
 /**
  * Browser contract for Floor Table Control V3.
@@ -45,7 +46,9 @@ export type FloorTableControlV3RpcName =
   | "floor_break_table_v4"
   | "floor_break_table_v5"
   | "floor_plan_break_table_v1"
-  | "floor_bust_player_v3"
+  | "floor_bust_player_v4"
+  | "get_floor_entry_arrival_v1"
+  | "resolve_floor_entry_arrival_v1"
   | "floor_free_sit_player_v1"
   | "floor_restore_busted_player_to_seat_v3"
   | "floor_restore_busted_player_to_seat_v4"
@@ -64,7 +67,9 @@ export type FloorTableControlV3RpcName =
 export type FloorTableControlV3Rpc = (
   name: FloorTableControlV3RpcName,
   args: Record<string, unknown>,
-) => Promise<{ data: unknown; error: unknown | null }>;
+) => Promise<{ data: unknown; error: unknown | null }> & {
+  abortSignal?: (signal: AbortSignal) => PromiseLike<{ data: unknown; error: unknown | null }>;
+};
 
 export type FloorTableControlV3Result<T> =
   | { ok: true; data: T }
@@ -750,19 +755,22 @@ function parseBreakPlan(value: unknown): FloorTableControlV3Result<FloorBreakPla
 
 export function createFloorTableControlV3Client(
   rpc: FloorTableControlV3Rpc,
-  options: { enabled?: boolean; redrawSeatLockEnabled?: boolean; deferredTrackerMoveEnabled?: boolean; fastBustEnabled?: boolean } = {},
+  options: { enabled?: boolean; redrawSeatLockEnabled?: boolean; deferredTrackerMoveEnabled?: boolean; fastBustEnabled?: boolean; entryArrivalEnabled?: boolean } = {},
 ) {
   const enabled = options.enabled ?? FEATURES.floorTableControlV3;
   const redrawSeatLockEnabled = options.redrawSeatLockEnabled ?? FEATURES.floorRedrawSeatLockV1;
   const fastBustEnabled = options.fastBustEnabled ?? FEATURES.floorFastBustV1;
   const deferredTrackerMoveEnabled = options.deferredTrackerMoveEnabled ?? FEATURES.floorDeferredTrackerMoveV1;
+  const entryArrivalEnabled = options.entryArrivalEnabled ?? FEATURES.floorEntryArrivalV1;
 
   const call = async (
     name: FloorTableControlV3RpcName,
     args: Record<string, unknown>,
+    signal?: AbortSignal,
   ): Promise<FloorTableControlV3Result<unknown>> => {
     if (!enabled) return { ok: false, error: "FLOOR_TABLE_CONTROL_V3_DISABLED" };
-    const response = await rpc(name, args);
+    const pending = rpc(name, args);
+    const response = await (signal && pending.abortSignal ? pending.abortSignal(signal) : pending);
     if (response.error) return { ok: false, error: errorMessage(response.error) };
     return { ok: true, data: response.data };
   };
@@ -780,6 +788,13 @@ export function createFloorTableControlV3Client(
     redrawSeatLockEnabled,
     fastBustEnabled,
     deferredTrackerMoveEnabled,
+
+    getEntryArrival: (tournamentId: string, entryId: string, signal?: AbortSignal) => entryArrivalEnabled
+      ? call("get_floor_entry_arrival_v1", { p_tournament_id: tournamentId, p_entry_id: entryId }, signal)
+      : Promise.resolve({ ok: false as const, error: "FLOOR_ENTRY_ARRIVAL_DISABLED" }),
+    resolveEntryArrival: (intent: EntryArrivalIntent, action: "confirm" | "read" | "cancel", signal?: AbortSignal) => entryArrivalEnabled
+      ? call("resolve_floor_entry_arrival_v1", { p_actor_id: intent.actorId, p_request_id: intent.requestId, p_intent: intent.payload, p_action: action }, signal)
+      : Promise.resolve({ ok: false as const, error: "FLOOR_ENTRY_ARRIVAL_DISABLED" }),
 
     // Keep the exact receipt envelope, including durable business rejections.
     addManualPlayer: (intent: ManualPlayerIntent) => call("floor_add_manual_player_v1", {
@@ -847,7 +862,7 @@ export function createFloorTableControlV3Client(
     },
 
     async getTournamentTableRoster(tournamentId: string): Promise<FloorTableControlV3Result<FloorTournamentTableRoster[]>> {
-      const response = fastBustEnabled
+      const response = fastBustEnabled || entryArrivalEnabled
         ? await call("get_floor_tournament_table_roster_v7", { p_tournament_id: tournamentId })
         : redrawSeatLockEnabled
         ? await callRedrawSeatLock("get_floor_tournament_table_roster_v6", { p_tournament_id: tournamentId })
@@ -1113,15 +1128,22 @@ export function createFloorTableControlV3Client(
       }
       return response;
     },
-    bustPlayer: (args: { entryId: string; expectedRevision: number; expectedControlEpoch: number; expectedChipCount: number; requestId: string; reason?: string }) =>
-      call("floor_bust_player_v3", {
+    bustPlayer: async (args: { entryId: string; tableSessionId: string; expectedRevision: number; expectedControlEpoch: number; expectedChipCount: number; requestId: string; reason?: string }): Promise<FloorTableControlV3Result<MutationResult>> => {
+      const response = mutationFromResponse(await call("floor_bust_player_v4", {
         p_entry_id: args.entryId,
+        p_expected_table_session_id: args.tableSessionId,
         p_expected_revision: args.expectedRevision,
         p_expected_control_epoch: args.expectedControlEpoch,
         p_expected_chip_count: args.expectedChipCount,
         p_request_id: args.requestId,
         p_reason: args.reason ?? "floor_bust",
-      }).then(mutationFromResponse),
+      }));
+      if (response.ok && (response.data.entry_id !== args.entryId
+        || response.data.table_session_id !== args.tableSessionId)) {
+        return { ok: false, error: "V3_BUST_RECEIPT_UNVERIFIED" };
+      }
+      return response;
+    },
 
     freeSitPlayer: (args: { entryId: string; expectedRevision: number; expectedControlEpoch: number; expectedChipCount: number; requestId: string; reason?: string }) =>
       call("floor_free_sit_player_v1", {

@@ -200,3 +200,17 @@ it('tracks a ten-minute structure break on the open Swing screen without refresh
   expect(calls.from).toHaveBeenCalledTimes(reads);
  }finally{ordinary.unmount();swing.unmount();vi.useRealTimers();}
 });
+it('refreshes the active Swing level after a break and stops polling on unmount',async()=>{
+ vi.useFakeTimers();
+ calls.rows=[{id:'tour',current_level:902}];
+ const active=renderHook(()=>useActiveTournaments('club-a','actor-a',verifiedSession,{watchStructure:true}),{wrapper:wrapper()});
+ await act(async()=>{await vi.advanceTimersByTimeAsync(5);});
+ expect(active.result.current.data).toEqual([{id:'tour',current_level:902}]);
+ calls.rows=[{id:'tour',current_level:903}];
+ await act(async()=>{await vi.advanceTimersByTimeAsync(10000);});
+ expect(active.result.current.data).toEqual([{id:'tour',current_level:903}]);
+ active.unmount();
+ const count=calls.from.mock.calls.length;
+ await act(async()=>{await vi.advanceTimersByTimeAsync(20000);});
+ expect(calls.from).toHaveBeenCalledTimes(count);
+});

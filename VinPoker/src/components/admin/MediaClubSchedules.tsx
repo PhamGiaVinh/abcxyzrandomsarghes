@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { FEATURES } from "@/lib/featureFlags";
 import { compressImage } from "@/lib/compressImage";
 import { useAuth } from "@/hooks/useAuth";
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import {readSeriesReorderJournal,recoverSeriesReorder,seriesReorderJournalKey,SeriesReorderError,submitSeriesReorder,type SeriesReorderRequest} from "@/lib/seriesReorder";
 
 interface ClubRow {
@@ -22,11 +23,20 @@ interface ClubRow {
 type SeriesImg = { id: string; club_id: string; image_url: string; caption: string | null; position: number };
 
 export const MediaClubSchedules = () => {
+  const { user, session } = useAuth();
+  return <MediaClubSchedulesSession key={`${user?.id ?? "anonymous"}:${sessionReadEpoch(session)}`} />;
+};
+
+const MediaClubSchedulesSession = () => {
   const { t } = useTranslation();
   const {user}=useAuth();
   const actorRef=useRef(user?.id);actorRef.current=user?.id;
   const scopeRef=useRef({actor:user?.id,epoch:0});
   if(scopeRef.current.actor!==user?.id)scopeRef.current={actor:user?.id,epoch:scopeRef.current.epoch+1};
+  const isCurrentScope = (actor: string | undefined, epoch: number) =>
+    actorRef.current === actor && scopeRef.current.epoch === epoch;
+  // Retire callbacks in the unmount commit, before another caller can continue.
+  useLayoutEffect(() => () => { scopeRef.current.epoch++; }, []);
   const reorderBusy=useRef(false);
   const [pendingReorder,setPendingReorder]=useState<SeriesReorderRequest|null>(null);
   const [reorderBlocked,setReorderBlocked]=useState(false);
@@ -73,7 +83,8 @@ export const MediaClubSchedules = () => {
   }, [user?.id]);
 
   const uploadSeries = async (clubId: string, files: FileList) => {
-    if(reorderBusy.current||pendingReorder||reorderBlocked)return;
+    const actor = user?.id, epoch = scopeRef.current.epoch;
+    if(!actor||reorderBusy.current||pendingReorder||reorderBlocked)return;
     setBusyId(clubId + "series");
     try {
       const existing = seriesByClub[clubId] ?? [];
@@ -82,12 +93,15 @@ export const MediaClubSchedules = () => {
       for (const raw of Array.from(files)) {
         if (!raw.type.startsWith("image/")) continue;
         const file = await compressImage(raw, { maxEdge: 1600, quality: 0.85 });
+        if (!isCurrentScope(actor, epoch)) return;
         const ext = file.type === "image/png" ? "png" : "jpg";
         const path = `series-schedules/${clubId}/${Date.now()}-${pos}.${ext}`;
         const { error: upErr } = await supabase.storage.from("app-assets").upload(path, file, { upsert: true, contentType: file.type });
+        if (!isCurrentScope(actor, epoch)) return;
         if (upErr) { toast.error(upErr.message); continue; }
         const { data: pub } = supabase.storage.from("app-assets").getPublicUrl(path);
         const { error } = await (supabase as any).from("club_series_images").insert({ club_id: clubId, image_url: pub.publicUrl, position: pos });
+        if (!isCurrentScope(actor, epoch)) return;
         if (error) { toast.error(error.message); continue; }
         published++;
         pos++;
@@ -97,9 +111,9 @@ export const MediaClubSchedules = () => {
       load();
     } catch {
       // A rejected write may have committed: do not retry or delete its object.
-      toast.error(t("admin.scheduleUpload.unknown"));
+      if (isCurrentScope(actor, epoch)) toast.error(t("admin.scheduleUpload.unknown"));
     } finally {
-      setBusyId(null);
+      if (isCurrentScope(actor, epoch)) setBusyId(null);
     }
   };
 
@@ -149,17 +163,21 @@ export const MediaClubSchedules = () => {
   };
 
   const upload = async (clubId: string, kind: "daily" | "weekly", file: File) => {
+    const actor = user?.id, epoch = scopeRef.current.epoch;
+    if (!actor) return;
     if (!file.type.startsWith("image/")) return toast.error("Phải là file ảnh");
     if (file.size > 8 * 1024 * 1024) return toast.error("Ảnh tối đa 8MB");
     setBusyId(clubId + kind);
     const ext = file.name.split(".").pop();
     const path = `schedules/${clubId}/${kind}-${Date.now()}.${ext}`;
     const { error: upErr } = await supabase.storage.from("app-assets").upload(path, file, { upsert: true });
+    if (!isCurrentScope(actor, epoch)) return;
     if (upErr) { setBusyId(null); return toast.error(upErr.message); }
     const { data: pub } = supabase.storage.from("app-assets").getPublicUrl(path);
     const col = kind === "daily" ? "daily_schedule_image_url" : "weekly_schedule_image_url";
     const payload: any = { [col]: pub.publicUrl };
     const { error } = await supabase.from("clubs").update(payload).eq("id", clubId);
+    if (!isCurrentScope(actor, epoch)) return;
     setBusyId(null);
     if (error) toast.error(error.message);
     else { toast.success("Đã cập nhật lịch"); load(); }

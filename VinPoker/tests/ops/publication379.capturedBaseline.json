@@ -1,0 +1,252 @@
+{
+  "kind": "OWNED_TEST_CAPTURED_PUBLICATION_BASELINE_NOT_PRODUCTION_MIGRATION",
+  "provenance": {
+    "definition": {
+      "path": "D:/tools/vinpoker-realtime-test/production-publication-definition.json",
+      "sha256": "248331160711fd66f66ca958f640f1e9525cb8a56b0de5678c3b22b60cd7659f"
+    },
+    "attributes": {
+      "path": "D:/tools/vinpoker-realtime-test/production-realtime-preflight.json",
+      "sha256": "649fede33f92336ee7271d7225ea57814b2bf9cc29fc703fdc44c2be1737c780"
+    },
+    "restoreScript": {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/prepare-full-native-profile-canonical64i.cjs",
+      "sha256": "38ce22dd81d834c018822958371a56c6f6df0cc7d7ec718422ac914b8d31a462"
+    },
+    "restoreExplicitlyOmitsPublications": true,
+    "sourceAkAlsoHasNoPublication": true,
+    "sourceAkFunctionHash": "77f18155001efd764fa922ba3385e322"
+  },
+  "name": "supabase_realtime",
+  "allTables": false,
+  "publish": [
+    "insert",
+    "update",
+    "delete",
+    "truncate"
+  ],
+  "viaPartitionRoot": false,
+  "localOwner": "postgres",
+  "managedOwnerParity": false,
+  "members": [
+    {
+      "schema": "public",
+      "table": "booking_chats",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "chat_group_invites",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "chat_group_members",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "chat_group_messages",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "chat_groups",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "chat_messages",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "dealer_assignments",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "dealer_attendance",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "direct_chats",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "direct_messages",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "feed_post_comments",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "feed_post_likes",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "feed_posts",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "feed_stories",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "fnb_order_items",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "fnb_orders",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "game_tables",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "hand_players",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "leaderboard_entries",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "notifications",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "online_poker_hand_seats",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "online_poker_hands",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "online_poker_seats",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "online_poker_tables",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "staking_deals",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "staking_purchases",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "staking_release_requests",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "stream_comments",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "tournament_chip_counts",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "tournament_hands",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    },
+    {
+      "schema": "public",
+      "table": "tournament_seats",
+      "allColumns": true,
+      "explicitColumns": null,
+      "rowFilter": null
+    }
+  ],
+  "productionChanged": false,
+  "qualification": false
+}

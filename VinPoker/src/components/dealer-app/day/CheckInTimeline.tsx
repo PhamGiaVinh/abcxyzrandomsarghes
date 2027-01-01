@@ -38,10 +38,10 @@ export function CheckInTimeline({ shift }: { shift: DealerShiftView }) {
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className={cn("grid gap-2", shift.tableName ? "grid-cols-3" : "grid-cols-2")}>
         <Info label={t("dealer.checkin.earliest", "Check-in mở")} value={formatHm(s.windowOpensAt)} accent="primary" />
         <Info label={t("dealer.checkin.shiftStart", "Bắt đầu ca")} value={formatHm(shift.scheduledStartAt)} accent="warning" />
-        <Info label={t("dealer.checkin.table", "Bàn")} value={shift.tableName ?? "—"} accent="gold" />
+        {shift.tableName && <Info label={t("dealer.checkin.table", "Bàn")} value={shift.tableName} accent="gold" />}
       </div>
       <div className="mt-3 text-sm tabular-nums">
         <ScheduleArrival scheduledStartAt={shift.scheduledStartAt} checkedInAt={shift.checkedInAt} />

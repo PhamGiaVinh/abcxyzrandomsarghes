@@ -4,6 +4,7 @@ const fixture = vi.hoisted(() => ({ error: {} as unknown, read:vi.fn() }));
 vi.mock('@/hooks/accountant/useFinanceSummaryRpcOnly', () => ({
   useFinanceSummaryRpcOnly: (...args:unknown[]) => {fixture.read(...args);return { isLoading: false, isError: true, error: fixture.error, data: undefined };},
 }));
+vi.mock('./AccountantWageAllocation',()=>({default:()=>null}));
 import { AccountantFinanceTab } from './AccountantFinanceTab';
 afterEach(()=>{cleanup();vi.useRealTimers();vi.clearAllMocks();});
 

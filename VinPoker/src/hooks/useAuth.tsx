@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import { linkUser, logoutUser } from "@/lib/onesignal";
+import { isOneSignalBlocked, linkUser, logoutUser } from "@/lib/onesignal";
 import { deriveIsChipMaster } from "@/lib/chipMaster";
 import { deriveIsMarketing } from "@/lib/marketer";
 import { deriveIsFnb } from "@/lib/fnbStaff";
@@ -187,7 +187,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         void fetchRoles(nextUserId, generation);
         if (sameUser) return; // Role recovery must not repeat push/profile side effects.
         setTimeout(() => {
-          if (disposed || roleGeneration.current !== generation) return;
+          if (disposed || roleGeneration.current !== generation || isOneSignalBlocked()) return;
           void linkUser(nextUserId);
           // Persist OneSignal external_id mapping (idempotent)
           supabase

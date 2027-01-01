@@ -88,6 +88,31 @@ export async function computeSwingDuration(
   };
 }
 
+/** Read-only forecasts/plans need a verified duration. Keep the executor's
+ * existing fallback unchanged, but never present a failed dynamic read as a
+ * known fixed duration. Both consumers still use the same computation/RPC. */
+export async function computeVerifiedSwingDuration(
+  admin: SupabaseAdmin,
+  clubId: string,
+  config: SwingDurationConfig,
+): Promise<SwingDurationResult> {
+  try {
+    if (!clubId || typeof config.auto_adjust_duration !== "boolean"
+      || !Number.isSafeInteger(config.swing_duration_minutes) || config.swing_duration_minutes <= 0) throw new Error();
+    const result = await computeSwingDuration({
+      rpc: async (name: string, args: Record<string, unknown>) => {
+        const response = await admin.rpc(name, args);
+        if (response.error || !Number.isSafeInteger(response.data) || response.data <= 0) throw new Error();
+        return response;
+      },
+    }, clubId, config);
+    if (!Number.isSafeInteger(result.durationMinutes) || result.durationMinutes <= 0) throw new Error();
+    return result;
+  } catch {
+    throw new Error("periodic_swing_duration_unverified");
+  }
+}
+
 // ─── computeNextSwingAt ───────────────────────────────────────────────────────
 
 /**

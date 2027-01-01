@@ -1,5 +1,5 @@
 /** Read-only refresh lifecycle. Callers own errors and fence results to their scope. */
-export function startLiveReportRefresh(read: () => Promise<void>, intervalMs = 5_000) {
+export function startLiveReportRefresh(read: () => Promise<void>, intervalMs = 5_000, subscribe?: (refresh: () => void) => () => void) {
   let active = true;
   let busy = false;
   let queued = false;
@@ -16,6 +16,7 @@ export function startLiveReportRefresh(read: () => Promise<void>, intervalMs = 5
   const refresh = () => {
     if (document.visibilityState !== 'hidden') void run();
   };
+  const unsubscribe = subscribe?.(refresh);
   void run();
   // Slow polling must leave a settled read visible until the next tick.
   // Explicit focus/online signals still coalesce through refresh().
@@ -25,6 +26,7 @@ export function startLiveReportRefresh(read: () => Promise<void>, intervalMs = 5
   document.addEventListener('visibilitychange', refresh);
   return () => {
     active = false;
+    unsubscribe?.();
     window.clearInterval(timer);
     window.removeEventListener('focus', refresh);
     window.removeEventListener('online', refresh);

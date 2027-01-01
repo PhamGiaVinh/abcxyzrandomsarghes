@@ -1,0 +1,11 @@
+# V06 — counter actions match the server cashier facet
+
+The actual actor-replacement browser journey exposed a misleading counter banner: a kitchen user was told it could create a counter order. The existing server `fnb_create_order` contract admits counter creation only for the owner/cashier facet; genuine actor tests already verify rejection for kitchen staff. This change narrows the client affordance without changing server authorization, prices, payment or inventory rules.
+
+The counter draft fieldset and submit state now require the current club's `can_fnb_cashier` capability, and the create callback rejects a missing capability. Pending-intent retry/cancellation writes are disabled under the same condition. Existing receipt-only recovery remains available, preserving the original request and history instead of creating a new key or assuming the old request failed. The warning explains the actual requirement.
+
+Regression: the non-cashier create test failed before correction. The final mutation suite also checks a pending cashier intent after capability loss: writes disabled, exact receipt read still enabled. Existing actor/club/credential retirement and positive mutation tests remain applicable. The focused TypeScript config includes the actual Counter component; required print CI includes the mutation suite. Build and genuine browser role checks must bind the final source.
+
+This is prepared in the existing critical integration Draft, with no production merge/DB/Edge/flag activation. Compensation is a source revert; no accepted financial or print history should be removed.
+
+Separate V06 dependency finding: canonical migration `20270128000304_fnb_cancel_snapshot_cost_v1.sql` already implements prospective paid-line ingredient snapshots, recipe serialization and partial-return handling. The FC local partial-cancel failure used the earlier cancel function `67dd05cdd7d8aeb7d475b2d2b412288a`; it is not evidence that the canonical source lacks that implementation. Preserve the FC failure and qualify the guarded source dependency chain on a new clone before inventing another snapshot/return system. Explicit start-of-preparation/waste policy remains a different open requirement and the owner's pending choice is not silently assumed.

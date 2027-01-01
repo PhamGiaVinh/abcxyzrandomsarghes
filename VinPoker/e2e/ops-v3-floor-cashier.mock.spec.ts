@@ -250,8 +250,15 @@ test("Floor submits two consecutive exact busts and opens the empty-table confir
   await page.addInitScript(() => {
     const fetchRequest = window.fetch.bind(window);
     window.fetch = async (input, init) => {
-      const response = await fetchRequest(input, init);
       const url = input instanceof Request ? input.url : String(input);
+      const instrumentation = window as Window & { holdFloorRosterEntry?: boolean };
+      if (instrumentation.holdFloorRosterEntry && url.includes("/rpc/get_floor_tournament_table_roster_v")) {
+        instrumentation.holdFloorRosterEntry = false;
+        const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+        headers.set("x-test-floor-roster-entry", "held");
+        init = { ...init, headers };
+      }
+      const response = await fetchRequest(input, init);
       if (url === "http://127.0.0.1:54321/rest/v1/rpc/floor_operator_bust_seat_v1") {
         const readBody = response.text.bind(response);
         response.text = async () => {
@@ -285,7 +292,18 @@ test("Floor submits two consecutive exact busts and opens the empty-table confir
     display_name: `Floor fixture player ${number}`, entry_no: 1, chip_count: 0,
     is_active: true, integrity_status: "valid" }));
   const submissions: unknown[] = [];
-  await page.route("http://127.0.0.1:54321/rest/v1/rpc/get_floor_tournament_table_roster_v*", route => {
+  let releaseEntryRead!: () => void;
+  const entryReadGate = new Promise<void>(resolve => { releaseEntryRead = resolve; });
+  let entryReadHeld = false;
+  let replacementReadSeen = false;
+  let firstPair = true;
+  await page.route("http://127.0.0.1:54321/rest/v1/rpc/get_floor_tournament_table_roster_v*", async route => {
+    if (route.request().headers()["x-test-floor-roster-entry"] === "held") {
+      entryReadHeld = true;
+      await entryReadGate;
+    } else if (entryReadHeld) {
+      replacementReadSeen = true;
+    }
     if (pair) {
       if (route.request().postDataJSON().p_tournament_id !== activeTour) return route.fulfill({ json: [] });
       const roster = JSON.parse(query(`${authSql}
@@ -337,7 +355,20 @@ test("Floor submits two consecutive exact busts and opens the empty-table confir
     activeTour = pair?.[0].tour ?? tournamentId;
     const activeSession = pair?.[0].session ?? tableSessionId;
     await page.goto(`/ops/floor/tournaments/${activeTour}/tables?club=${clubId}`);
-    await page.locator('[data-ops-action="floor.tables.open_roster"]').click();
+    const openRoster = page.locator('[data-ops-action="floor.tables.open_roster"]');
+    if (firstPair) {
+      firstPair = false;
+      await openRoster.evaluate(button => button.addEventListener("click", () => {
+        (window as Window & { holdFloorRosterEntry?: boolean }).holdFloorRosterEntry = true;
+      }, { once: true }));
+      await openRoster.click();
+      await expect.poll(() => entryReadHeld).toBe(true);
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await expect.poll(() => replacementReadSeen).toBe(true);
+      releaseEntryRead();
+    } else {
+      await openRoster.click();
+    }
     for (const number of [1, 2]) {
       const row = page.getByTestId(`floor-seat-row-${number}`);
       await expect(row).toContainText(`Floor fixture player ${number}`);

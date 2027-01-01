@@ -296,9 +296,15 @@ export function useTournamentTvDataCore(
     if (!enabled || !tournamentId || !hasUser) return;
     if (FEATURES.publicSpectatorRealtimeV2) {
       const coordinator = registerPublicTournamentRead(supabase, tournamentId, loadAll);
+      let hasSubscribed = false;
       const observation = observePublicTournament(supabase, tournamentId, event => {
         if (event.reason === "status") {
           setRealtimeStatus(event.online ? "online" : "offline");
+          if (event.online) {
+            // A rejoined TV must not wait for the hub's staggered metadata hint.
+            if (hasSubscribed) coordinator.request();
+            hasSubscribed = true;
+          }
           return;
         }
         if (event.reason === "changed" && event.components.includes("visibility")) {

@@ -2,6 +2,9 @@
 set -euo pipefail
 umask 077
 repo_root="$(pwd)"
+node --test "$repo_root/supabase/pending-tests/cashier-tour-edge-failure.test.mjs" \
+  "$repo_root/scripts/ops/prepare-registration-runtime-dependencies.test.mjs" \
+  "$repo_root/scripts/ops/prepare-results-runtime-dependencies.test.mjs"
 schema_dir="${SCHEMA_ARTIFACT_DIRECTORY:-}"
 schema_mode="${CASHIER_SCHEMA_MODE:-pre03}"
 realtime_mode="${LOCAL_OPERATIONS_REALTIME:-0}"
@@ -345,9 +348,11 @@ printf '%s\n' \
   'verify_jwt = true' >>supabase/config.toml
 if [[ "$operations_candidate_probe" == 1 ]]; then
   printf '%s\n' '[functions.tournament-historical-settlement]' 'verify_jwt = true' >>supabase/config.toml
+  printf '%s\n' '[functions.tournament-live-clock]' 'verify_jwt = true' >>supabase/config.toml
 fi
 if [[ "$prize_close_probe" == 1 ]]; then
-  printf '%s\n' '[functions.compute-payouts]' 'verify_jwt = true' >>supabase/config.toml
+  printf '%s\n' '[functions.compute-payouts]' 'verify_jwt = true' \
+    '[functions.tournament-live-update]' 'verify_jwt = true' >>supabase/config.toml
 fi
 printf '%s\n' \
   'SEPAY_RECONCILE_SECRET=cashier-edge-reconcile-test' \
@@ -604,13 +609,15 @@ if [[ "$schema_mode" == current ]]; then
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
     <"$test_root/private-dependencies.sql"
   # pg_dump ACL statements assume creation defaults do not add named grantees.
-  # The empty Supabase service may grant them by default to restore-created RPCs.
+  # The empty Supabase service may add named grants to restore-created objects.
   # Reset only the local dump creator defaults; the captured ACLs stay authoritative.
   docker exec "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres -c \
-    'SELECT pg_get_userbyid(defaclrole), defaclnamespace::regnamespace, defaclobjtype, defaclacl FROM pg_default_acl WHERE defaclobjtype = '\''f'\'';'
+    'SELECT pg_get_userbyid(defaclrole), defaclnamespace::regnamespace, defaclobjtype, defaclacl FROM pg_default_acl WHERE defaclobjtype IN ('\''f'\'','\''r'\'');'
   docker exec -i "$db_container" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -X -q -v ON_ERROR_STOP=1 -U supabase_admin -d postgres' <<'CREATOR_DEFAULTS'
 ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin REVOKE ALL ON TABLES FROM anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated, service_role;
 CREATOR_DEFAULTS
 fi
 set +e
@@ -689,11 +696,17 @@ END $$;
 REPORT_PREFLIGHT
   # Exact read-only contracts absent from the captured baseline. Their source
   # definition/dependency guards remain intact; no migration guard is rewritten.
-  for report_migration in 20270128000090_public_clock_projection_v1.sql 20270128000264_finance_summary_business_dates_v2.sql; do
-    docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
-      <"$repo_root/supabase/migrations/$report_migration"
-  done
-  echo "REPORT_SCHEMA_PROOF: exact90/264 plus pinned private clock readers; disposable current runtime only"
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
+    <"$repo_root/supabase/migrations/20270128000090_public_clock_projection_v1.sql"
+  finance_parent="$(docker exec "$db_container" psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres \
+    -c "SELECT md5(replace(pg_get_functiondef('public.get_club_finance_summary(timestamptz,timestamptz,uuid)'::regprocedure),chr(13),''))")"
+  case "$finance_parent" in
+    157eb1862f4e1e5115ad7b0832269931) finance_calendar='supabase/migrations/20270128000264_finance_summary_business_dates_v2.sql' ;;
+    a90e29499e6c36d8551a0df656358c79) finance_calendar='supabase/pending-migrations/20261210173509_finance_captured_calendar_source_v1.sql' ;;
+    *) echo 'Unsupported exact current financial parent; refusing calendar restore' >&2; exit 1 ;;
+  esac
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$repo_root/$finance_calendar"
+  echo "REPORT_SCHEMA_PROOF: exact90 plus $finance_calendar and pinned private clock readers; disposable current runtime only"
   # The retained baseline predates the existing session-label uniqueness fix.
   # Keep its canonical function-body precondition intact; otherwise a second
   # open on a closed physical table conflicts with the legacy empty label.
@@ -794,6 +807,16 @@ if (( refund_money_rc != 0 )); then
 fi
 echo "REFUND_PROOF: mode=$schema_mode; rollback-only waiting-seat/historical refund assertions passed"
 
+if [[ "$schema_mode" == current ]]; then
+  # Current Edge requires its real module. Original sources and guards are
+  # atomic and hash-bound; historical pre03 provenance remains untouched.
+  node "$repo_root/scripts/ops/prepare-registration-runtime-dependencies.mjs" "$test_root/registration-runtime-dependencies.sql"
+  { printf "SET vinpoker.isolated_current_registration='d23-original33';\n";
+    cat "$test_root/registration-runtime-dependencies.sql"; } |
+    docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+  echo 'REGISTRATION_SCHEMA_PROOF: original33 plus guarded paid-reentry/leaderboard corrections and exact mode queue; current Edge and canonical paid bodies/ACLs; gates OFF'
+fi
+
 # Load the real handlers only after outbound denial, then exercise them through
 # the real local Auth, API gateway, Edge runtime and captured production schema.
 rm -rf -- supabase/functions/edge-dependency-cache
@@ -804,8 +827,37 @@ if [[ "$schema_mode" == current ]]; then
   cp -R "$repo_root/supabase/functions/checkout-dealer" supabase/functions/checkout-dealer
   cp -R "$repo_root/supabase/functions/tournament-reentry" supabase/functions/tournament-reentry
   if [[ "$operations_candidate_probe" == 1 ]]; then
+    cp -R "$repo_root/supabase/functions/tournament-live-clock" supabase/functions/tournament-live-clock
+    cmp "$repo_root/supabase/functions/tournament-live-clock/index.ts" supabase/functions/tournament-live-clock/index.ts
+    cmp "$repo_root/supabase/functions/tournament-live-clock/controlPolicy.ts" supabase/functions/tournament-live-clock/controlPolicy.ts
     if [[ "$prize_close_probe" == 1 ]]; then
       cp -R "$repo_root/supabase/functions/compute-payouts" supabase/functions/compute-payouts
+      cp -R "$repo_root/supabase/functions/tournament-live-update" supabase/functions/tournament-live-update
+      # Match the existing historical Edge packaging: unchanged handler and
+      # pure local imports, remote SDK external and already warmed before isolation.
+      (
+        cd "$repo_root"
+        node --input-type=module - "$test_root/supabase/functions/tournament-live-update/index.ts" \
+          "$repo_root/output/operations-latency/dedicated-writer-edge-bundle-http.json" "$source_sha" <<'TRACKER_START_EDGE_BUNDLE'
+import {build} from 'esbuild';
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {dirname,resolve} from 'node:path';
+const handler='supabase/functions/tournament-live-update/index.ts',output=process.argv[2],receipt=process.argv[3];
+const hash=p=>createHash('sha256').update(readFileSync(p)).digest('hex'),original=hash(handler);
+assert.notEqual(resolve(handler),resolve(output));
+const result=await build({entryPoints:[handler],outfile:output,bundle:true,format:'esm',platform:'neutral',external:['https://*','npm:*'],metafile:true,logLevel:'silent'});
+const inputs=Object.keys(result.metafile.inputs).sort();
+assert.ok(inputs.includes(handler));assert.ok(inputs.every(p=>p===handler||p.startsWith('supabase/functions/_shared/')||p.startsWith('src/lib/')));
+const external=[...new Set(Object.values(result.metafile.inputs).flatMap(i=>i.imports.filter(x=>x.external).map(x=>x.path)))].sort();
+assert.deepEqual(external,['https://esm.sh/@supabase/supabase-js@2']);
+assert.ok(readFileSync('supabase/pending-tests/edge-dependency-cache/index.ts','utf8').includes('import "https://esm.sh/@supabase/supabase-js@2"'));
+assert.equal(hash(handler),original);mkdirSync(dirname(receipt),{recursive:true});
+writeFileSync(receipt,JSON.stringify({kind:'UNCHANGED_TRACKER_EDGE_CANONICAL_SOURCE_BUNDLE',sha:process.argv[4],handler,handlerSha256:original,originalSourceUnchanged:true,
+ inputs:inputs.map(path=>({path,sha256:hash(path)})),external,existingSdkWarmed:true,outputSha256:hash(output),qualification:false,productionChanged:false},null,2));
+TRACKER_START_EDGE_BUNDLE
+      )
     fi
     cp -R "$repo_root/supabase/functions/tournament-historical-settlement" supabase/functions/tournament-historical-settlement
     # Local CLI may mount functions without src. Bundle the unchanged handler
@@ -831,6 +883,26 @@ fi
 api_url="$(jq -er '.API_URL' "$test_root/isolated-status.json")"
 anon_key="$(jq -er '.ANON_KEY' "$test_root/isolated-status.json")"
 service_key="$(jq -er '.SERVICE_ROLE_KEY' "$test_root/isolated-status.json")"
+if [[ "$prize_close_probe" == 1 ]]; then
+  # A gateway OPTIONS response need not load the handler. A valid local anon
+  # JWT must reach this unchanged handler's Auth rejection, without business intent.
+  tracker_edge_load_status="$(curl --silent --show-error --max-time 15 --request POST \
+    --header "apikey: $anon_key" --header "Authorization: Bearer $anon_key" \
+    --header 'Content-Type: application/json' --data '{}' \
+    --output "$test_root/tracker-edge-load-private.json" --write-out '%{http_code}' \
+    "$api_url/functions/v1/tournament-live-update")"
+  node --input-type=module - "$test_root/tracker-edge-load-private.json" "$tracker_edge_load_status" \
+    "$repo_root/output/operations-latency/dedicated-writer-edge-load-http.json" "$source_sha" <<'TRACKER_START_EDGE_LOAD'
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const raw=readFileSync(process.argv[2],'utf8'),status=Number(process.argv[3]);let body=null;try{body=JSON.parse(raw);}catch{/* Keep opaque gateway bodies private. */}
+const passed=status===401&&body&&typeof body==='object'&&Object.keys(body).length===1&&body.error==='Unauthorized';
+writeFileSync(process.argv[4],JSON.stringify({kind:'TRACKER_EDGE_MODULE_ANONYMOUS_AUTH_REJECTION',sha:process.argv[5],phase:passed?'passed':'failed',method:'POST',authKind:'local-anon-key-not-user',httpStatus:status,
+ bodySha256:createHash('sha256').update(raw).digest('hex'),handlerAuthBoundaryObserved:!!passed,qualification:false,productionChanged:false},null,2));
+assert.equal(status,401,'unchanged Tracker Edge must load and reject anonymous Auth');assert.equal(!!passed,true,'anonymous rejection must come from the unchanged Tracker handler');
+TRACKER_START_EDGE_LOAD
+fi
 player_email='cashier-edge-player@test.invalid'
 player_password='CashierEdgeTest-2026!'
 owner_email='cashier-edge-owner@test.invalid'
@@ -850,8 +922,10 @@ create_auth_user() {
 player_id="$(create_auth_user "$player_email" "$player_password")"
 owner_id="$(create_auth_user "$owner_email" "$owner_password")"
 
+canonical_seating=off
+if [[ "$schema_mode" == current ]]; then canonical_seating=on; fi
 docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
-  -v player_id="$player_id" -v owner_id="$owner_id" \
+  -v canonical_seating="$canonical_seating" -v player_id="$player_id" -v owner_id="$owner_id" \
   <"$repo_root/supabase/pending-tests/cashier_tour_edge_fixture.sql" \
   >"$test_root/edge-fixture.log" 2>&1
 
@@ -895,6 +969,8 @@ STAFF_FIXTURE
   staff_fixture="$(jq -c --arg email "$staff_email" --arg password "$staff_password" '.+[{email:$email,password:$password}]' <<<"$staff_fixture")"
 done
 printf '%s' "$staff_fixture" >"$test_root/staff-private.json"
+printf '[]' >"$test_root/dedicated-roles-private.json"
+printf '{}' >"$test_root/prize-cashier-private.json"
 checkin_fixture_enabled=''
 if [[ "$schema_mode" == current ]]; then
   other_owner_id="$(create_auth_user 'other-owner-latency@test.invalid' 'OtherOwnerLatencyFixture-2026!')"
@@ -1000,6 +1076,26 @@ SELECT jsonb_build_object('clubId','a2000000-0000-4000-8000-000000000001','shift
  'otherAttendanceId',(SELECT id FROM public.dealer_attendance WHERE dealer_id='ad400000-0000-4000-8000-000000000003' AND status='checked_in'));
 COMMIT;
 DEALER_FIXTURE
+  if [[ "$operations_candidate_probe" == 1 && "$diagnostic_scope" == none ]]; then
+    dedicated_roles='[]'
+    for dedicated_role in floor tracker foreign_tracker; do
+      dedicated_email="cashier-dedicated-$dedicated_role@test.invalid"
+      dedicated_id="$(create_auth_user "$dedicated_email" "$staff_password")"
+      [[ "$dedicated_id" =~ ^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[a-f0-9]{12}$ ]]
+      dedicated_club='a2000000-0000-4000-8000-000000000001'
+      dedicated_grantor="$owner_id"
+      if [[ "$dedicated_role" == foreign_tracker ]]; then
+        dedicated_club='ad200000-0000-4000-8000-000000000002'
+        dedicated_grantor="$other_owner_id"
+      fi
+      dedicated_roles="$(jq -c --arg role "$dedicated_role" --arg userId "$dedicated_id" --arg clubId "$dedicated_club" --arg grantor "$dedicated_grantor" --arg email "$dedicated_email" --arg password "$staff_password" '.+[{role:$role,userId:$userId,clubId:$clubId,grantor:$grantor,email:$email,password:$password}]' <<<"$dedicated_roles")"
+    done
+    printf '%s' "$dedicated_roles" >"$test_root/dedicated-roles-private.json"
+    docker exec -i "$db_container" psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d postgres \
+      -v actors="$(jq -c 'map({role,userId,clubId,grantor})' "$test_root/dedicated-roles-private.json")" -v setup=1 \
+      <"$repo_root/supabase/pending-tests/cashier_dedicated_role_fixture.sql" \
+      >"$test_root/dedicated-role-preflight.json"
+  fi
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'CLOCK_FIXTURE'
 -- A separate empty TEST tournament: no modification to Cashier or Floor fixtures.
 INSERT INTO public.tournaments(id,club_id,name,status,live_status,start_time,buy_in,rake_amount,service_fee_amount,current_level)
@@ -1029,8 +1125,21 @@ else
   printf '{}' >"$test_root/dealer-fixture.json"
 fi
 
+# Inspect the actual disposable catalog immediately before the failing HTTP
+# request. This never creates a compatibility RPC or changes the nine-contract
+# prerequisite check, captured baseline, caller authority or expected outcome.
+registration_edge_contracts="$(docker exec "$db_container" psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres -c \
+  "BEGIN READ ONLY; SELECT json_build_object(
+   'router_service_rpc',to_regprocedure('public.cashier_route_app_registration_v2(uuid,uuid,boolean)') IS NOT NULL,
+   'bank_router_service_rpc',to_regprocedure('public.cashier_route_verified_intent_bank_v2(uuid,boolean)') IS NOT NULL,
+   'quote_rpc',to_regprocedure('public.cashier_create_buyin_intent_v2(uuid,uuid)') IS NOT NULL,
+   'original_service_rpc',to_regprocedure('public.cashier_create_app_registration_v1(uuid,uuid)') IS NOT NULL,
+   'v04_settings',to_regclass('private.v04_settings_v1') IS NOT NULL,
+   'v04_intents',to_regclass('private.v04_intents_v1') IS NOT NULL); ROLLBACK;")"
+echo "REGISTRATION_EDGE_DEPENDENCIES: $registration_edge_contracts"
 registration_json="$(docker run --rm --network "$network" \
   --volume "$repo_root/supabase/pending-tests/cashier-tour-edge-register.mjs:/tests/register.mjs:ro" \
+  --volume "$repo_root/supabase/pending-tests/cashier-tour-edge-failure.mjs:/tests/cashier-tour-edge-failure.mjs:ro" \
   --env API_BASE="http://$gateway_container:8000" \
   --env ANON_KEY="$anon_key" \
   --env PLAYER_EMAIL="$player_email" \
@@ -1088,6 +1197,27 @@ if [[ "$(jq -r '.ok' <<<"$first_reconcile")" != true ||
   docker exec "$db_container" psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres -c \
     "SELECT jsonb_build_object('registration_status',(SELECT status FROM public.tournament_registrations WHERE id='$registration_id'::uuid),'movements',(SELECT count(*) FROM public.cashier_buyin_movements WHERE registration_id='$registration_id'::uuid),'receipts',(SELECT count(*) FROM public.seat_draw_receipts WHERE registration_id='$registration_id'::uuid),'bank_rows',(SELECT count(*) FROM public.bank_transactions WHERE provider_txn_id='cashier-edge-bank-1'));" >&2
   exit 1
+fi
+
+if [[ "$schema_mode" == current ]]; then
+  # The real receipt outbox is default-off. Deliver only the isolated TEST
+  # club through the original worker, retaining the existing one-notice check.
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'RECEIPT_NOTICE_WORKER'
+BEGIN;
+DO $worker$ DECLARE r jsonb;BEGIN
+ IF current_database()<>'postgres' OR NOT EXISTS(SELECT 1 FROM public.clubs WHERE id='a2000000-0000-4000-8000-000000000001'AND name='Cashier Edge TEST')
+ OR (SELECT count(*)FROM private.registration_notice_outbox_v1)<>1
+ OR EXISTS(SELECT 1 FROM private.registration_notice_settings_v1 WHERE enabled)
+ THEN RAISE EXCEPTION 'isolated_receipt_notice_fixture_drift';END IF;
+ UPDATE private.registration_notice_settings_v1 SET enabled=true WHERE club_id='a2000000-0000-4000-8000-000000000001';
+ r:=private.deliver_registration_receipt_notices_v1();
+ IF r->>'created'IS DISTINCT FROM'1'OR r->>'failed'IS DISTINCT FROM'0'THEN RAISE EXCEPTION 'isolated_receipt_notice_not_created';END IF;
+ r:=private.deliver_registration_receipt_notices_v1();
+ IF r->>'processed'IS DISTINCT FROM'0' THEN RAISE EXCEPTION 'isolated_receipt_notice_replay';END IF;
+ UPDATE private.registration_notice_settings_v1 SET enabled=false WHERE club_id='a2000000-0000-4000-8000-000000000001';
+END $worker$;
+COMMIT;
+RECEIPT_NOTICE_WORKER
 fi
 
 edge_state="$(docker exec "$db_container" psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres -c \
@@ -1155,34 +1285,8 @@ mkdir -p "$repo_root/output/operations-latency"
 # crypto stubs, published host ports or external network access are needed.
 current_schema_prepared=0
 install_current_paid_schema() {
-  # Canonical schema installation is independent of payment/refund fixture rows.
-  # Keep the exact current allocator and its original dependency guards.
-  # The public-only capture contains the allocator's helper functions but omits
-  # this private blocker queue. Restore only its exact source DDL/RLS/index,
-  # not unrelated mode writers. Read-only production catalog confirms ten columns.
-  node --input-type=module - "$repo_root" "$test_root/paid-private-dependencies.sql" <<'PAID_PRIVATE_SOURCE'
-import assert from 'node:assert/strict';
-import {readFileSync,writeFileSync} from 'node:fs';
-import {createHash} from 'node:crypto';
-const source=readFileSync(process.argv[2]+'/supabase/migrations/20270128000013_floor_mode_request_safe_boundary_v1.sql','utf8').replaceAll('\r','');
-const start=source.indexOf('CREATE TABLE floor_private.table_mode_requests_v1 ('),end=source.indexOf('CREATE FUNCTION floor_private.resolve_table_mode_request_v1(');
-assert.ok(start>=0&&end>start);
-const ddl=source.slice(start,end).trim();
-assert.equal(createHash('sha256').update(ddl).digest('hex'),'ec5161591e98e6a71a4ee3cbca17e534cf02b2b56e24709604cd6a74a7aa8fda');
-writeFileSync(process.argv[3],`BEGIN;\nDO $$ BEGIN IF to_regclass('floor_private.table_mode_requests_v1') IS NOT NULL THEN RAISE EXCEPTION 'isolated_paid_mode_queue_collision';END IF;END $$;\n${ddl}\nCOMMIT;\n`,{mode:0o600});
-PAID_PRIVATE_SOURCE
-  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
-    <"$test_root/paid-private-dependencies.sql"
-  for paid_migration in \
-    20270128000113_cashier_canonical_paid_seating_v1.sql \
-    20270128000114_cashier_canonical_reentry_seating_v1.sql \
-    20270128000115_cashier_server_priced_reentry_v1.sql \
-    20270128000117_cashier_correction_alert_seating_fence_v1.sql \
-    20270128000139_cashier_paid_stack_projection_v1.sql \
-    20270128000233_cashier_reentry_closed_registration_guard_v1.sql; do
-    docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
-      <"$repo_root/supabase/migrations/$paid_migration"
-  done
+  # Original27 was installed before registration and its first paid receipt.
+  # Recheck all six exact current bodies and caller ACLs; never replay113.
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'PAID_SEATING_PREFLIGHT'
 DO $$ BEGIN
  IF (SELECT md5(replace(prosrc,chr(13),'')) FROM pg_proc WHERE oid='public.confirm_registration_and_assign_seat(uuid,uuid,text)'::regprocedure)<>'f1f8edbbeb1da8b2d883f6322eafdbfd'
@@ -1368,8 +1472,12 @@ docker run --rm "${container_args[@]}" --network "container:$app_container" \
   --volume "$repo_root:/app:ro" --workdir /app \
   --volume "$repo_root/output/operations-latency:/latency" \
   --volume "$test_root/staff-private.json:/fixtures/staff-private.json:ro" \
+  --volume "$test_root/prize-cashier-private.json:/fixtures/prize-cashier-private.json:ro" \
+  --volume "$test_root/dedicated-roles-private.json:/fixtures/dedicated-roles-private.json:ro" \
   --volume "$test_root/dealer-fixture.json:/fixtures/dealer-fixture.json:ro" \
   --env LOCAL_OPERATIONS_STAFF_FILE=/fixtures/staff-private.json \
+  --env LOCAL_OPERATIONS_PRIZE_CASHIER_FILE=/fixtures/prize-cashier-private.json \
+  --env LOCAL_OPERATIONS_DEDICATED_ROLES_FILE=/fixtures/dedicated-roles-private.json \
   --env LOCAL_OPERATIONS_CHECKIN_ENABLED="$checkin_fixture_enabled" \
   --env LOCAL_OPERATIONS_FLOOR_ROSTER_V6_ENABLED="$operations_candidate_probe" \
   --env LOCAL_OPERATIONS_PAID_SEATING_ENABLED="$paid_enabled" \
@@ -1377,6 +1485,7 @@ docker run --rm "${container_args[@]}" --network "container:$app_container" \
   --env LOCAL_REENTRY_TRANSPORT_PROBE="$reentry_transport_probe" \
   --env LOCAL_CORRECTION_UNDO_PROBE="$correction_undo_probe" \
   --env LOCAL_OPERATIONS_PRIZE_CLOSE_ENABLED="${LOCAL_OPERATIONS_PRIZE_CLOSE_ENABLED:-0}" \
+  --env LOCAL_OPERATIONS_TWO_ENTRY_UI_ENABLED="${LOCAL_OPERATIONS_TWO_ENTRY_UI_ENABLED:-0}" \
   --env LOCAL_OPERATIONS_REDRAW_ENABLED="${LOCAL_OPERATIONS_REDRAW_ENABLED:-0}" \
   --env LOCAL_REENTRY_FAULT_MODE="$reentry_fault_mode" \
   --env LOCAL_REENTRY_BANK_PROBE_STAGE="${LOCAL_REENTRY_BANK_PROBE_STAGE:-0}" \
@@ -1435,6 +1544,36 @@ prepare_current_movement_schema() {
     docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
       <"$repo_root/supabase/migrations/$move_migration"
   done
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'MOVE_ORIGINAL_PARITY'
+DO $$ DECLARE e record;p pg_proc%ROWTYPE;BEGIN
+ FOR e IN SELECT * FROM (VALUES
+  ('public.move_player_seat_v2(uuid,uuid,integer,bigint,bigint,uuid)','ff4dfb830a158cc916a520891841c80c'),
+  ('public.move_player_seat_v3(uuid,uuid,integer,bigint,bigint,uuid)','57c67989cf157f1e5245a2c8fc366396'),
+  ('public.move_player_seat_v4(uuid,uuid,uuid,uuid,uuid,integer,bigint,bigint,bigint,bigint,text,uuid)','737256dbd19cec9d74faadf598b9e328'),
+  ('public.move_player_seat_v5(uuid,uuid,uuid,uuid,uuid,integer,bigint,bigint,bigint,bigint,text,uuid)','b610100979aaedd16d076728a382ed92'),
+  ('public.floor_queue_tracker_move_v1(uuid,uuid,integer,bigint,bigint,uuid)','00efba7f6c95125121233f5bf6dc9f48')
+ ) v(signature,digest) LOOP
+  SELECT * INTO STRICT p FROM pg_proc WHERE oid=e.signature::regprocedure;
+  IF md5(replace(p.prosrc,chr(13),''))<>e.digest OR p.proowner<>'postgres'::regrole
+   OR NOT p.prosecdef OR p.provolatile<>'v' OR p.proconfig IS DISTINCT FROM ARRAY['search_path=""']::text[]
+   OR has_function_privilege('anon',p.oid,'EXECUTE') OR has_function_privilege('service_role',p.oid,'EXECUTE')
+   OR NOT has_function_privilege('authenticated',p.oid,'EXECUTE')
+  THEN RAISE EXCEPTION 'isolated_exact_move_production_contract_mismatch: %',e.signature;END IF;
+ END LOOP;
+END $$;
+-- No schema changed in this parity read.
+MOVE_ORIGINAL_PARITY
+  # Preserve the original five-body parity gate, then qualify the new guarded
+  # physical-entry correction. This is candidate proof, not production parity.
+  node --input-type=module - "$repo_root/supabase/pending-migrations/20261209212018_floor_move_physical_entry_v1.sql" >"$test_root/floor-move-physical-entry.sql" <<'MOVE_ENTRY_CORRECTION'
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const source=readFileSync(process.argv[2],'utf8').replaceAll('\r','');
+assert.equal(createHash('sha256').update(source).digest('hex'),'c51ae1d7df472ec85139dbd89aabaa8da8948ef2a1e483492dca9831480d6134');
+process.stdout.write(source);
+MOVE_ENTRY_CORRECTION
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$test_root/floor-move-physical-entry.sql"
 }
 start_candidate_broadcast() {
   [[ -z "${clock_flush_pid:-}" ]]
@@ -1495,6 +1634,16 @@ CLOCK_CANDIDATE_PREFLIGHT
       <"$test_root/floor-v6-reader.sql"
     docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
       <"$repo_root/supabase/migrations/20270128000062_floor_roster_participation_integrity_v6.sql"
+  fi
+  if [[ "$operations_candidate_probe" == 1 ]]; then
+    node "$repo_root/scripts/ops/prepare-cashier-runtime-dependencies.mjs" "$test_root/floor-tv-summary-reader.sql" --restore-tv-summary-reader
+    { printf "SET vinpoker.isolated_tv_reader='current-summary31-220';\n"; cat "$test_root/floor-tv-summary-reader.sql"; } | \
+      docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+    echo 'TV_READ_SCHEMA_PROOF: canonical31 summary,210 nullable event GTD with both integrity guards,and220 shared pool; private participation unchanged before299'
+    node "$repo_root/scripts/ops/prepare-cashier-runtime-dependencies.mjs" "$test_root/floor-mode-boundary.sql" --restore-mode-boundary
+    { printf "SET vinpoker.isolated_mode_restore='canonical13-49';\n"; cat "$test_root/floor-mode-boundary.sql"; } | \
+      docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+    echo 'FLOOR_MODE_SCHEMA_PROOF: exact canonical13 safe boundary plus49 tombstone and all predecessor guards; no cron scheduled'
   fi
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
     <"$repo_root/supabase/migrations/20270128000299_participation_bagged_read_classification_v1.sql"
@@ -1607,7 +1756,17 @@ CLOSE_PRIZE_CANDIDATE_PATH
     node "$repo_root/scripts/ops/prepare-manual-cards-runtime-dependencies.mjs" "$test_root/manual-cards-dependencies.sql"
     { printf '%s\n' "SET vinpoker.isolated_manual_cards='current-http-showdown-only';"; cat "$test_root/manual-cards-dependencies.sql"; } |
       docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+    node "$repo_root/scripts/ops/prepare-results-runtime-dependencies.mjs" "$test_root/results-runtime-dependencies.sql"
+    { printf '%s\n' "SET vinpoker.isolated_results_fixture='current-auth-ranking-425';"; cat "$test_root/results-runtime-dependencies.sql"; } |
+      docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+    echo 'RANKING_DEPENDENCY_PROOF: exact guarded123/180/181/182/296/424/425 then Floor reader and explicit finalizer patches before paid-prize close supplement; no migration ledger repair or historical baseline substitution'
     docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$(cat "$test_root/close-prize-candidate-path")"
+    if [[ "$operations_candidate_probe" == 1 ]]; then
+      node "$repo_root/scripts/ops/prepare-cashier-runtime-dependencies.mjs" "$test_root/tracker-readers.sql" --restore-tracker-readers
+      { printf '%s\n' "SET vinpoker.isolated_tracker_readers='canonical76-77';"; cat "$test_root/tracker-readers.sql"; } |
+        docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+      echo 'TRACKER_READ_SCHEMA_PROOF: exact canonical76/77 scoped readers with original predecessor/collision/ACL guards; no roster or card writer changes'
+    fi
   fi
   node --input-type=module - "$repo_root/output/operations-latency/operations-candidate-package-http.json" "$source_sha" "$reentry_transport_probe" "$reentry_fault_mode" "$correction_undo_probe" <<'OPERATIONS_PACKAGE_APPLIED'
 import {writeFileSync} from 'node:fs';
@@ -2148,7 +2307,7 @@ REVENUE_IMMUTABILITY
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'MOVE_PARITY'
 DO $$ DECLARE e record;p pg_proc%ROWTYPE;BEGIN
  FOR e IN SELECT * FROM (VALUES
-  ('public.move_player_seat_v2(uuid,uuid,integer,bigint,bigint,uuid)','ff4dfb830a158cc916a520891841c80c'),
+  ('public.move_player_seat_v2(uuid,uuid,integer,bigint,bigint,uuid)','d1bf16c886d6bcf13c1baffa1d1e15de'),
   ('public.move_player_seat_v3(uuid,uuid,integer,bigint,bigint,uuid)','57c67989cf157f1e5245a2c8fc366396'),
   ('public.move_player_seat_v4(uuid,uuid,uuid,uuid,uuid,integer,bigint,bigint,bigint,bigint,text,uuid)','737256dbd19cec9d74faadf598b9e328'),
   ('public.move_player_seat_v5(uuid,uuid,uuid,uuid,uuid,integer,bigint,bigint,bigint,bigint,text,uuid)','b610100979aaedd16d076728a382ed92'),
@@ -2159,7 +2318,7 @@ DO $$ DECLARE e record;p pg_proc%ROWTYPE;BEGIN
    OR NOT p.prosecdef OR p.provolatile<>'v' OR p.proconfig IS DISTINCT FROM ARRAY['search_path=""']::text[]
    OR has_function_privilege('anon',p.oid,'EXECUTE') OR has_function_privilege('service_role',p.oid,'EXECUTE')
    OR NOT has_function_privilege('authenticated',p.oid,'EXECUTE')
-  THEN RAISE EXCEPTION 'isolated_exact_move_production_contract_mismatch: %',e.signature;END IF;
+  THEN RAISE EXCEPTION 'isolated_exact_move_corrected_contract_mismatch: %',e.signature;END IF;
  END LOOP;
 END $$;
 -- No schema changed in this parity read.
@@ -2587,13 +2746,26 @@ ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled,allowed_club_ids=excluded
 -- Entries/payment/seats are created by canonical HTTP below,never copied.
 DO $$ BEGIN
  IF EXISTS(SELECT 1 FROM public.tournaments WHERE id='a3000000-0000-4000-8000-000000000004')
- OR EXISTS(SELECT 1 FROM public.game_tables WHERE club_id='a2000000-0000-4000-8000-000000000001' AND table_number BETWEEN 91 AND 93)
+ OR EXISTS(SELECT 1 FROM public.tournaments WHERE id='a3000000-0000-4000-8000-000000000006')
+ OR EXISTS(SELECT 1 FROM public.game_tables WHERE club_id='a2000000-0000-4000-8000-000000000001' AND (table_number BETWEEN 91 AND 93 OR table_number=97))
  THEN RAISE EXCEPTION 'redraw_fresh_fixture_collision';END IF;
 END $$;
 INSERT INTO public.tournaments(id,club_id,name,status,live_status,start_time,buy_in,rake_amount,service_fee_amount,free_rake_enabled,free_rake_slots,free_rake_used)
 VALUES('a3000000-0000-4000-8000-000000000004','a2000000-0000-4000-8000-000000000001','Canonical redraw TEST','registering','registering',now(),6000000,600000,0,false,0,0);
 INSERT INTO public.game_tables(id,club_id,table_name,table_number,table_type,status,operational_status)
 SELECT ('ac710000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'a2000000-0000-4000-8000-000000000001','Canonical redraw TEST '||n,90+n,'tournament','inactive','available' FROM generate_series(1,3)n;
+-- Explicit negative fixture: the main tour now has canonical links throughout.
+-- Do not corrupt/repair its paid seats to manufacture an orphan regression.
+INSERT INTO public.tournaments(id,club_id,name,status,live_status,start_time,buy_in,rake_amount,service_fee_amount,free_rake_enabled,free_rake_slots,free_rake_used)
+VALUES('a3000000-0000-4000-8000-000000000006','a2000000-0000-4000-8000-000000000001','Malformed redraw orphan TEST','registering','registering',now(),6000000,600000,0,false,0,0);
+INSERT INTO public.game_tables(id,club_id,table_name,table_number,table_type,status,operational_status)
+VALUES('ac730000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001','Malformed redraw target TEST',97,'tournament','inactive','available');
+INSERT INTO public.tournament_seats(id,tournament_id,player_id,seat_number,chip_count,is_active,status)
+SELECT 'ac730001-0000-4000-8000-000000000001','a3000000-0000-4000-8000-000000000006',player_id,1,20000,true,'active'
+FROM public.tournament_registrations WHERE tournament_id='a3000000-0000-4000-8000-000000000001'AND status='confirmed'ORDER BY id LIMIT 1;
+DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM public.tournament_seats WHERE id='ac730001-0000-4000-8000-000000000001'
+ AND is_active AND entry_id IS NULL AND tournament_table_id IS NULL AND table_session_id IS NULL)
+ THEN RAISE EXCEPTION 'redraw_negative_orphan_fixture_missing';END IF;END $$;
 COMMIT;
 REDRAW_RELEASE_FIXTURE
   if [[ "$audience_count" == 10 ]]; then
@@ -2711,6 +2883,20 @@ fi
 if [[ "$redraw_probe" == 1 ]]; then loaded_phase_checkpoint redraw-end; fi
 if [[ "$prize_close_probe" == 1 ]]; then
   loaded_phase_checkpoint prize-start
+  # All 20 load actors also hold Tracker by now. Give the prize receiver only Cashier.
+  prize_email='cashier-prize-only@test.invalid'
+  prize_cashier_id="$(create_auth_user "$prize_email" "$staff_password")"
+  [[ "$prize_cashier_id" =~ ^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[a-f0-9]{12}$ ]]
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
+    -v cashier="$prize_cashier_id" -v owner="$owner_id" <<'PRIZE_CASHIER_FIXTURE'
+BEGIN;
+INSERT INTO public.profiles(user_id,display_name) VALUES(:'cashier'::uuid,'Prize Cashier TEST');
+INSERT INTO public.club_cashiers(club_id,user_id,granted_by)
+VALUES('a2000000-0000-4000-8000-000000000001',:'cashier'::uuid,:'owner'::uuid);
+COMMIT;
+PRIZE_CASHIER_FIXTURE
+  jq -n --arg userId "$prize_cashier_id" --arg email "$prize_email" --arg password "$staff_password" \
+    '{userId:$userId,email:$email,password:$password}' >"$test_root/prize-cashier-private.json"
   prize_history_before="$(docker exec "$db_container" psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres -c "SELECT coalesce((SELECT player_history_enabled::text FROM public.club_settings WHERE club_id='a2000000-0000-4000-8000-000000000001'),'missing');")"
   [[ "$prize_history_before" == true || "$prize_history_before" == false || "$prize_history_before" == missing ]]
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'PRIZE_CLOSE_FRESH_FIXTURE'
@@ -2734,24 +2920,128 @@ INSERT INTO public.club_settings(club_id,player_history_enabled) VALUES('a200000
 ON CONFLICT(club_id) DO UPDATE SET player_history_enabled=true;
 COMMIT;
 PRIZE_CLOSE_FRESH_FIXTURE
+  prize_observer_stop_status=0
+  prize_observer_status=0
+  if [[ "$audience_count" == 10 ]]; then
+    # Observe the original prize-fixture payments without changing their writer,
+    # lock budget or audience. This stage has also returned seating_exception.
+    node "$repo_root/scripts/ops/operations-lock-diagnostics.mjs" "$db_container" "$repo_root/output/operations-latency/prize-original-payment-locks-http.json" "$source_sha" >"$test_root/prize-payment-lock-observer-private.log" 2>&1 &
+    payment_lock_sampler_pid=$!
+    prize_observer_ready=false
+    for _ in {1..30}; do
+      if ! kill -0 "$payment_lock_sampler_pid" 2>/dev/null; then wait "$payment_lock_sampler_pid";exit 1;fi
+      if node -e 'try{process.exit(JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).phase==="ready"?0:1)}catch{process.exit(1)}' "$repo_root/output/operations-latency/prize-original-payment-locks-http.json"; then prize_observer_ready=true;break;fi
+      sleep 1
+    done
+    [[ "$prize_observer_ready" == true ]]
+  fi
   prize_close_status=0
   LOCAL_OPERATIONS_PRIZE_CLOSE_ENABLED=1 run_browser_proof '' '' 'final current Floor Cashier prizes close over real Auth HTTP' || prize_close_status=$?
+  if [[ -n "${payment_lock_sampler_pid:-}" ]]; then
+    kill -TERM "$payment_lock_sampler_pid" || prize_observer_stop_status=$?
+    wait "$payment_lock_sampler_pid" || prize_observer_status=$?
+    payment_lock_sampler_pid=''
+  fi
   if [[ "$prize_history_before" == missing ]]; then
     docker exec "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres -c "DELETE FROM public.club_settings WHERE club_id='a2000000-0000-4000-8000-000000000001';"
   else
     docker exec "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres -c "UPDATE public.club_settings SET player_history_enabled=$prize_history_before WHERE club_id='a2000000-0000-4000-8000-000000000001';"
   fi
   [[ "$prize_close_status" == 0 ]]
+  [[ "$prize_observer_stop_status" == 0 && "$prize_observer_status" == 0 ]]
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'RANKING_COMMITTED_RECEIVER_AUDIT'
+DO $$ DECLARE tour uuid:='a3000000-0000-4000-8000-000000000005';receipt floor_private.tournament_results_receipts424%ROWTYPE;review floor_private.tournament_ranking_reviews296%ROWTYPE;official jsonb;
+BEGIN
+ IF shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database')
+    IS DISTINCT FROM 'vinpoker-operational-schema-fence-disposable'
+ OR NOT EXISTS(SELECT 1 FROM public.tournaments WHERE id=tour AND club_id='a2000000-0000-4000-8000-000000000001' AND name='Canonical paid prize TEST')
+ THEN RAISE EXCEPTION 'ranking_receiver_audit_requires_owned_fixture';END IF;
+ SELECT * INTO STRICT receipt FROM floor_private.tournament_results_receipts424 WHERE tournament_id=tour;
+ SELECT * INTO STRICT review FROM floor_private.tournament_ranking_reviews296 WHERE tournament_id=tour;
+ SELECT jsonb_agg(id ORDER BY finished_place) INTO official FROM public.tournament_entries WHERE tournament_id=tour;
+ IF receipt.actor_id IS DISTINCT FROM review.actor_id OR receipt.review_request_id IS DISTINCT FROM review.request_id OR receipt.source_hash IS DISTINCT FROM review.source_hash
+ OR receipt.club_id IS DISTINCT FROM 'a2000000-0000-4000-8000-000000000001'::uuid
+ OR NOT public.is_club_floor(receipt.actor_id,receipt.club_id)
+ OR public.is_club_cashier(receipt.actor_id,receipt.club_id)
+ OR EXISTS(SELECT 1 FROM public.clubs WHERE id=receipt.club_id AND owner_id=receipt.actor_id)
+ OR NOT EXISTS(SELECT 1 FROM public.tournament_prize_payments p JOIN public.club_cashiers c
+  ON c.club_id=p.club_id AND c.user_id=p.paid_by JOIN public.clubs club ON club.id=p.club_id
+  WHERE p.tournament_id=tour AND p.paid_by<>receipt.actor_id AND p.paid_by<>club.owner_id
+   AND p.paid_by=(SELECT id FROM auth.users WHERE email='cashier-prize-only@test.invalid')
+   AND NOT public.is_club_floor(p.paid_by,p.club_id) AND NOT public.is_club_tracker(p.paid_by,p.club_id))
+ OR receipt.result->'ordered_entry_ids' IS DISTINCT FROM to_jsonb(review.ordered_entry_ids)
+ OR official IS DISTINCT FROM to_jsonb(review.ordered_entry_ids)
+ OR (SELECT array_agg(finished_place ORDER BY finished_place) FROM public.tournament_entries WHERE tournament_id=tour) IS DISTINCT FROM ARRAY[1,2,3]
+ OR (SELECT count(*) FROM public.tournament_prize_payments WHERE tournament_id=tour AND status='paid' AND prize_amount=18000000)<>1
+ OR (SELECT count(*) FROM public.tournament_prize_payments WHERE tournament_id=tour)<>1
+ OR (SELECT count(*) FROM public.tournament_close_report WHERE tournament_id=tour)<>1
+ THEN RAISE EXCEPTION 'ranking_receiver_committed_rows_mismatch';END IF;
+END $$;
+SELECT 'RANKING_RECEIVER_AUDIT: exact reviewed order,one immutable results receipt,one paid prize,one close report';
+RANKING_COMMITTED_RECEIVER_AUDIT
   node --input-type=module - "$repo_root/output/operations-latency/cashier-http-prize-close-http.json" "$source_sha" <<'FINAL_PRIZE_CLOSE_RECEIPT'
 import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 const r=JSON.parse(readFileSync(process.argv[2],'utf8'));assert.equal(r.sha,process.argv[3]);assert.equal(r.phase,'passed');assert.equal(r.failure,null);assert.equal(r.paidRows,1);assert.equal(r.prizeTotal,18000000);assert.equal(r.reconcileDelta,0);assert.equal(r.qualification,false);
 assert.deepEqual(r.showdownHands,[{number:880001,pots:[200],endings:[19900,20000,20100]},{number:880002,pots:[59700,200],endings:[100,200,59700]},{number:880003,pots:[300,200],endings:[0,0,60000]}]);
 assert.deepEqual(r.payoutUi,{loaded:true,dialogVerified:true,cancelPreservedUnpaid:true,confirmed:true,paidVisible:true});
 FINAL_PRIZE_CLOSE_RECEIPT
+  node "$repo_root/scripts/ops/assert-dedicated-writer-receipt.mjs" \
+    "$repo_root/output/operations-latency/cashier-http-dedicated-writer-http.json" "$source_sha"
 fi
 
 
 if [[ "$prize_close_probe" == 1 ]]; then loaded_phase_checkpoint prize-end; fi
+if [[ "$schema_mode" == current && "$operations_candidate_probe" == 1 && "$diagnostic_scope" == none ]]; then
+  loaded_phase_checkpoint two-entry-ui-start
+  cp "$test_root/dedicated-role-preflight.json" "$repo_root/output/operations-latency/dedicated-role-preflight-http.json"
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'TWO_ENTRY_UI_FRESH_FIXTURE'
+BEGIN;
+DO $$ BEGIN
+ IF shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database')
+    IS DISTINCT FROM 'vinpoker-operational-schema-fence-disposable'
+ OR NOT EXISTS(SELECT 1 FROM ops_load_fixture_v1.schema_fence WHERE singleton AND frozen)
+ OR NOT EXISTS(SELECT 1 FROM public.clubs WHERE id='a2000000-0000-4000-8000-000000000001' AND name='Cashier Edge TEST')
+ OR EXISTS(SELECT 1 FROM public.tournaments WHERE id='a3000000-0000-4000-8000-000000000007')
+ OR EXISTS(SELECT 1 FROM public.tournament_levels WHERE id='ac740001-0000-4000-8000-000000000001')
+ OR EXISTS(SELECT 1 FROM public.game_tables WHERE id::text LIKE 'ac740000-0000-4000-8000-%')
+ OR (SELECT count(*) FROM generate_series(1,100) n WHERE NOT EXISTS(
+   SELECT 1 FROM public.game_tables g WHERE g.club_id='a2000000-0000-4000-8000-000000000001' AND g.table_number=n))<3
+ THEN RAISE EXCEPTION 'two_entry_ui_requires_fresh_owned_fixture'; END IF;
+END $$;
+INSERT INTO public.tournaments(id,club_id,name,status,live_status,start_time,buy_in,rake_amount,service_fee_amount,free_rake_enabled,free_rake_slots,free_rake_used)
+VALUES('a3000000-0000-4000-8000-000000000007','a2000000-0000-4000-8000-000000000001','Two paid entry Floor UI TEST','registering','registering',now(),6000000,600000,0,false,0,0);
+INSERT INTO public.tournament_levels(id,tournament_id,level_number,small_blind,big_blind,ante,duration_minutes,is_break)
+VALUES('ac740001-0000-4000-8000-000000000001','a3000000-0000-4000-8000-000000000007',1,100,200,0,20,false);
+UPDATE public.tournaments SET current_level=1,current_level_id='ac740001-0000-4000-8000-000000000001'
+WHERE id='a3000000-0000-4000-8000-000000000007';
+WITH slots AS(
+ SELECT n FROM generate_series(1,100) n WHERE NOT EXISTS(
+  SELECT 1 FROM public.game_tables g WHERE g.club_id='a2000000-0000-4000-8000-000000000001' AND g.table_number=n)
+ ORDER BY n LIMIT 3
+),numbered AS(SELECT n,row_number() OVER(ORDER BY n) seq FROM slots)
+INSERT INTO public.game_tables(id,club_id,table_name,table_number,table_type,status,operational_status)
+SELECT ('ac740000-0000-4000-8000-'||lpad(seq::text,12,'0'))::uuid,'a2000000-0000-4000-8000-000000000001',
+ 'Two entry Floor UI TEST '||seq,n,'tournament','inactive','available' FROM numbered;
+COMMIT;
+TWO_ENTRY_UI_FRESH_FIXTURE
+  LOCAL_OPERATIONS_TWO_ENTRY_UI_ENABLED=1 run_browser_proof '' '' 'two paid entry generations move and bust through actual Floor buttons'
+  node --input-type=module - "$repo_root/output/operations-latency/cashier-http-two-entry-ui-http.json" "$source_sha" <<'TWO_ENTRY_UI_RECEIPT'
+import assert from'node:assert/strict';import{readFileSync}from'node:fs';
+const r=JSON.parse(readFileSync(process.argv[2],'utf8'));assert.equal(r.sha,process.argv[3]);assert.equal(r.phase,'passed');assert.equal(r.generations.length,2);assert.deepEqual(r.generations.map(g=>g.entryNo),[1,2]);assert.ok(r.generations.every(g=>g.actualMoveButton&&g.actualBustButton&&g.receivingSeated&&g.receivingEmpty));assert.equal(r.cashRows,2);assert.equal(r.cashTotal,13200000);assert.equal(r.oldRegistrationUnchanged,true);assert.equal(r.mainTourUnchanged,true);assert.deepEqual(r.trackerReceiving,{actualRpc:true,desktop:true,mobile:true,rows:2,httpStatus:200,distinctActor:true,existingTrackerScope:true});assert.ok(r.closeReopen.actualCloseButton&&r.closeReopen.actualOpenButton&&r.closeReopen.receivingClosed&&r.closeReopen.receivingReopened&&r.closeReopen.oldRequestReplaySafe&&r.closeReopen.staleRequestDenied);assert.ok(r.closeReopen.gameTableId);assert.ok(r.closeReopen.oldSession);assert.ok(r.closeReopen.newSession);assert.notEqual(r.closeReopen.oldSession,r.closeReopen.newSession);assert.equal(r.closeReopen.newRevision,1);assert.equal(r.closeReopen.newEpoch,1);assert.ok(r.tvClock.startButton&&r.tvClock.pauseButton&&r.tvClock.resumeButton&&r.tvClock.actualParticipationRead&&r.tvClock.fullscreenSkipped&&r.tvClock.visibleRunning&&r.tvClock.visiblePaused&&r.tvClock.actualOffline&&r.tvClock.failedOfflineRead&&r.tvClock.reconnectedCurrentRevision);assert.equal(r.tvClock.entries,2);for(const key of ['startRevision','pauseRevision','resumeRevision'])assert.ok(typeof r.tvClock[key]==='string'&&r.tvClock[key]);assert.notEqual(r.tvClock.startRevision,r.tvClock.pauseRevision);assert.notEqual(r.tvClock.pauseRevision,r.tvClock.resumeRevision);assert.equal(r.rosterReads.length,11);for(const read of r.rosterReads){assert.equal(read.httpStatus,200);assert.equal(read.tupleVerified,true);assert.equal(read.domVerified,true);assert.ok(read.requestStartedAt>=read.readStartedAt);assert.deepEqual(read.observed,read.expected);}assert.equal(r.qualification,false);
+assert.equal(r.wsRecovery.mechanism,'native-browser-websocket-close');for(const key of ['initialJoined','actualCloseObserved','pauseButton','actualRejoin','currentRead','visiblePaused'])assert.equal(r.wsRecovery[key],true);assert.ok(r.wsRecovery.closedSockets>0&&r.wsRecovery.closes>0&&r.wsRecovery.joins>=2);assert.ok(typeof r.wsRecovery.pauseRevision==='string'&&r.wsRecovery.pauseRevision!==r.tvClock.resumeRevision);assert.ok(typeof r.wsRecovery.recoveryMs==='number'&&r.wsRecovery.recoveryMs>=0&&r.wsRecovery.recoveryMs<=10000);
+for(const key of ['opened','selected','confirmOpened','cancelledUnchanged','exactRetriesSafe','emptySeatsPreserved'])assert.equal(r.modeControl[key],true);assert.deepEqual(r.modeControl.changes.map(c=>c.mode),['tracker','manual']);const [trackerMode,manualMode]=r.modeControl.changes;assert.equal(trackerMode.session,r.closeReopen.newSession);assert.equal(trackerMode.table,manualMode.table);assert.equal(trackerMode.session,manualMode.session);assert.equal(trackerMode.revision,r.closeReopen.newRevision+1);assert.equal(trackerMode.epoch,r.closeReopen.newEpoch+1);assert.equal(manualMode.revision,trackerMode.revision+1);assert.equal(manualMode.epoch,trackerMode.epoch+1);assert.ok(trackerMode.visible&&manualMode.visible);
+for(const key of ['actualLink','routeMatched','contextRead','rosterRead','visible'])assert.equal(r.trackerTableLink[key],true);assert.equal(r.trackerTableLink.physicalTable,r.closeReopen.gameTableId);assert.equal(r.trackerTableLink.logicalTable,trackerMode.table);assert.equal(r.trackerTableLink.session,trackerMode.session);assert.equal(r.trackerTableLink.epoch,trackerMode.epoch);assert.equal(r.trackerTableLink.contextHttpStatus,200);assert.equal(r.trackerTableLink.rosterHttpStatus,200);assert.deepEqual(r.trackerTableLink.contextTuple,{physical:r.trackerTableLink.physicalTable,logical:trackerMode.table,session:trackerMode.session,epoch:trackerMode.epoch});assert.deepEqual(r.trackerTableLink.rosterTuple,{logical:trackerMode.table,session:trackerMode.session,epoch:trackerMode.epoch});
+for(const key of ['actualLink','routeWithoutTable','contextRead','mapVisible','tileSelected','rosterRead','consoleVisible','backButton','mapReturned','rosterUnchanged','handsUnchanged'])assert.equal(r.trackerMapLink[key],true);assert.equal(r.trackerMapLink.contextHttpStatus,200);assert.equal(r.trackerMapLink.rosterHttpStatus,200);assert.deepEqual(r.trackerMapLink.contextTuple,r.trackerTableLink.contextTuple);assert.deepEqual(r.trackerMapLink.rosterTuple,r.trackerTableLink.rosterTuple);
+for(const key of ['navigationStartedAt','contextRequestStartedAt','rosterRequestStartedAt'])assert.ok(Number.isFinite(r.trackerMapLink[key])&&r.trackerMapLink[key]>0);assert.ok(r.trackerMapLink.contextRequestStartedAt>=r.trackerMapLink.navigationStartedAt);assert.ok(r.trackerMapLink.rosterRequestStartedAt>=r.trackerMapLink.navigationStartedAt);
+TWO_ENTRY_UI_RECEIPT
+  node "$repo_root/scripts/ops/assert-dedicated-role-ui-receipt.mjs" \
+    "$repo_root/output/operations-latency/cashier-http-dedicated-role-ui-http.json" "$source_sha"
+  docker exec -i "$db_container" psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d postgres \
+    -v actors="$(jq -c 'map({role,userId,clubId,grantor})' "$test_root/dedicated-roles-private.json")" -v setup=0 \
+    <"$repo_root/supabase/pending-tests/cashier_dedicated_role_fixture.sql" \
+    >"$repo_root/output/operations-latency/dedicated-role-postflight-http.json"
+  loaded_phase_checkpoint two-entry-ui-end
+fi
 if [[ "$operations_candidate_probe" == 1 ]]; then
   loaded_phase_checkpoint before-drain
   if [[ "$audience_count" != 0 ]]; then

@@ -24,6 +24,7 @@ export function ShowdownResult({
   seats,
   mySeat,
   bb,
+  nextHandLabel = 'Ván tiếp theo sẽ bắt đầu sau giây lát…',
 }: {
   result: PublicHandResult;
   handNo: number;
@@ -31,6 +32,7 @@ export function ShowdownResult({
   seats: PublicSeatView[];
   mySeat?: number;
   bb?: string;
+  nextHandLabel?: string;
 }) {
   const nameOf = (seat: number): string => {
     if (seat === mySeat) return 'Bạn';
@@ -65,7 +67,7 @@ export function ShowdownResult({
         </div>
       )}
 
-      <div className="mt-1.5 text-xs text-muted-foreground">Ván tiếp theo sẽ bắt đầu sau giây lát…</div>
+      <div className="mt-1.5 text-xs text-muted-foreground">{nextHandLabel}</div>
     </Card>
   );
 }

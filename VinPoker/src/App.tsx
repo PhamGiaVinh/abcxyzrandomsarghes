@@ -40,6 +40,7 @@ const ClubAdmin = lazy(() => import("./pages/ClubAdmin"));
 const ClubFinanceDashboard = lazy(() => import("./pages/ClubFinanceDashboard"));
 const PlayerFinancialReport = lazy(() => import("./pages/PlayerFinancialReport"));
 const FinanceWorkspace = lazy(() => import("./pages/FinanceWorkspace"));
+const ReceptionWorkspace = lazy(() => import("./pages/ReceptionWorkspace"));
 // Accounting Control "Tài chính & Đối soát" — UI-only mock shell; page self-gates on FEATURES.accountingControl.
 const AccountingControl = lazy(() => import("./pages/AccountingControl"));
 const DealerInsuranceProfiles = lazy(() => import("./pages/DealerInsuranceProfiles"));
@@ -383,6 +384,7 @@ const App = () => {
                 <Route path="/packages/:packageId" element={<PackageDetail />} />
                 <Route path="/player/:userId" element={<PlayerProfile />} />
                 <Route path="/club/admin" element={<ClubAdmin />} />
+                <Route path="/reception" element={<ReceptionWorkspace />} />
                 <Route element={<FinanceWorkspace />}>
                   <Route path="/finance" element={null} />
                   <Route path="/club/admin/finance" element={<ClubFinanceDashboard />} />

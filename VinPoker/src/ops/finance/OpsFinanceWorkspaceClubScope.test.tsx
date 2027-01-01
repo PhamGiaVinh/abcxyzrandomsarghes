@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/ops/auth/OpsAuthProvider", () => ({ useOpsAuth: () => ({ session: null }) }));
+
 const mock = vi.hoisted(() => ({
   selectedClubId: "club-a",
   client: {},
@@ -24,6 +26,7 @@ vi.mock("@/ops/workspace/OpsWorkspaceProvider", () => ({
 vi.mock("@/ops/opsMutations", () => ({ OPS_CASHIER_MUTATIONS_ENABLED: false }));
 vi.mock("./CashierCashflowPanel", () => ({ default: () => null }));
 vi.mock("./TourRevenuePanel", () => ({ default: () => null }));
+vi.mock("./OwnerWageAllocation", () => ({ default: () => null }));
 vi.mock("./financeReadAdapter", () => ({
   currentMonthFinanceRange: () => ({ from: "2026-09-01", to: new Date().toISOString() }),
   loadFinanceSummary: mock.loadFinanceSummary,

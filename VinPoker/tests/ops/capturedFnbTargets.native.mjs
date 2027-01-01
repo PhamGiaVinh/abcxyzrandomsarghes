@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+assert.equal(process.env.VINPOKER_FNB_TARGET_NATIVE,'owned-canonical64i-only');
+const root=fileURLToPath(new URL('../../',import.meta.url)),env={...process.env,PGHOST:'127.0.0.1',PGPORT:'5659',PGUSER:'postgres',PGDATABASE:'postgres',PGCONNECT_TIMEOUT:'3'};for(const k of ['PGPASSWORD','PGHOSTADDR','PGOPTIONS','PGSERVICE','PGSERVICEFILE','DATABASE_URL','SUPABASE_DB_URL'])delete env[k];
+function run(input){return spawnSync('D:/tools/PostgreSQL-17.11/bin/psql.exe',['-w','-X','-qAt','-v','ON_ERROR_STOP=1'],{env,input,encoding:'utf8',windowsHide:true,timeout:30000,maxBuffer:4*1024*1024});}
+function sql(input){const r=run(input);assert.equal(r.status,0,r.stderr);return r.stdout.trim();}
+assert.equal(sql('SHOW data_directory'),'/tmp/vinpoker-full-journey-canonical64i-20261211/data');assert.equal(sql("SELECT shobj_description(oid,'pg_database')FROM pg_database WHERE datname=current_database()"),'vinpoker-owned-native-full-journey-canonical64i-20261211');assert.equal(sql('SELECT count(*)FROM ops_canonical64_i.source_receipts'),'38');assert.equal(sql('SELECT count(*)FROM auth.users'),'0');assert.equal(sql("SELECT count(*)FROM pg_extension WHERE extname IN('pg_net','http','pg_cron')"),'0');assert.equal(sql("SELECT count(*)FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='net'"),'0');
+const read=p=>readFileSync(root+p,'utf8').replace(/\r\n?/g,'\n'),inside=s=>s.replace(/^BEGIN;$/m,'').replace(/^COMMIT;$/m,''),original=read('supabase/migrations/20270128000280_fnb_canonical_link_targets_v1.sql'),candidate=read('supabase/pending-migrations/20261211020916_captured_fnb_link_targets_v1.sql'),next=read('supabase/pending-migrations/20270128000372_fnb_canonical_tournament_targets_v1.sql'),signature='public.fnb_list_link_targets(uuid)';
+assert.equal(candidate.slice(candidate.indexOf('CREATE OR REPLACE FUNCTION')),original.slice(original.indexOf('CREATE OR REPLACE FUNCTION')));
+const raw=JSON.parse(sql("SELECT jsonb_build_object('def',pg_get_functiondef(oid),'body',prosrc)FROM pg_proc WHERE oid='public.fnb_list_link_targets(uuid)'::regprocedure")),crlf="DO $crlf$DECLARE d text;b text;BEGIN SELECT pg_get_functiondef(oid),prosrc INTO d,b FROM pg_proc WHERE oid='public.fnb_list_link_targets(uuid)'::regprocedure;EXECUTE replace(d,b,replace(b,chr(10),chr(13)||chr(10)));ASSERT(SELECT md5(pg_get_functiondef('public.fnb_list_link_targets(uuid)'::regprocedure)))='638cb830a272e4cbcc897fdb6aa0bd65';END $crlf$;",catalogSql='SELECT md5(jsonb_agg(to_jsonb(p)ORDER BY p.oid)::text)FROM pg_proc p',catalogBefore=sql(catalogSql),factsSql="SELECT jsonb_agg(jsonb_build_array(n.nspname,c.relname,(xpath('/row/h/text()',query_to_xml(format('SELECT md5(coalesce(jsonb_agg(to_jsonb(t)ORDER BY to_jsonb(t)::text)::text,''[]''))AS h FROM %I.%I t',n.nspname,c.relname),false,true,'')))[1]::text)ORDER BY n.nspname,c.relname)FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind IN('r','p')AND n.nspname NOT LIKE 'pg_%'AND n.nspname<>'information_schema'",factsBefore=sql(factsSql),cases=[],pass=name=>cases.push(name);
+function unchanged(){assert.equal(sql(catalogSql),catalogBefore);}
+function failure(name,text,message){const r=run('BEGIN;\n'+text+'\nROLLBACK;');assert.equal(r.status,3,name);assert.ok(r.stderr.includes(message),name+': '+r.stderr);unchanged();pass(name);}
+function success(name,text){const r=run('BEGIN;\n'+text+'\nROLLBACK;');assert.equal(r.status,0,name+': '+r.stderr);unchanged();pass(name);return r.stdout.trim();}
+failure('original280 refuses LF capture without mutation',inside(original),'FNB_LINK_TARGETS_PREDECESSOR_DRIFT');
+failure('original372 refuses missing280 parent',inside(next),'fnb_canonical372_reader_preimage_drift');
+const post="SELECT md5(pg_get_functiondef('public.fnb_list_link_targets(uuid)'::regprocedure));";
+const normalized="SELECT md5(replace(pg_get_functiondef('public.fnb_list_link_targets(uuid)'::regprocedure),chr(13),''));";
+assert.equal(success('LF280 successor preserves exact original installer',inside(candidate)+'\n'+normalized),'1355b19894cc94e6433200cf56fd159b');
+assert.equal(success('actual CRLF original280 produces exact same normalized parent',crlf+'\n'+inside(original)+'\n'+normalized),'1355b19894cc94e6433200cf56fd159b');
+const final=success('unchanged372 admits qualified LF280 parent',inside(candidate)+'\n'+inside(next)+'\n'+post);
+assert.equal(success('CRLF original280 and unchanged372 converge to exact same final reader',crlf+'\n'+inside(original)+'\n'+inside(next)+'\n'+post),final);
+failure('LF and originalCRLF capture paths exclusive',crlf+'\n'+inside(candidate),'captured_fnb_targets_parent_drift');
+failure('LF280 repeat refused',inside(candidate)+'\n'+inside(candidate),'captured_fnb_targets_parent_drift');
+for(const[name,alter]of[['owner','ALTER FUNCTION '+signature+' OWNER TO authenticator;'],['ACL','GRANT EXECUTE ON FUNCTION '+signature+' TO anon;'],['config','ALTER FUNCTION '+signature+' SET search_path=pg_catalog;'],['invoker','ALTER FUNCTION '+signature+' SECURITY INVOKER;'],['volatility','ALTER FUNCTION '+signature+' VOLATILE;'],['installer','SET LOCAL ROLE service_role;']])failure(name+' drift rejected',alter+'\n'+inside(candidate),'captured_fnb_targets_parent_drift');
+failure('unknown body rejected',raw.def.replace('AS $function$',()=> 'AS $function$\n-- unknown body')+';\n'+inside(candidate),'captured_fnb_targets_parent_drift');
+failure('unknown overload rejected',"CREATE FUNCTION public.fnb_list_link_targets(text)RETURNS jsonb LANGUAGE sql AS $$SELECT '{}'::jsonb$$;\n"+inside(candidate),'captured_fnb_targets_parent_drift');
+failure('anon direct reader denied',inside(candidate)+'\n'+inside(next)+'\nSET LOCAL ROLE anon;SELECT public.fnb_list_link_targets(NULL);','permission denied');
+let fixture=read('tests/cashier/fnb733.link-targets.case.sql');
+const dbGuard="ASSERT current_database()='vinpoker_ops_cash115_qualified_c' AND host(inet_server_addr())='127.0.0.1' AND inet_server_port()=55441;",dataGuard="ASSERT current_setting('data_directory')='/tmp/vinpoker-sol-local-20261016-0e79a729/data';";
+assert.ok(fixture.includes(dbGuard)&&fixture.includes(dataGuard));
+fixture=fixture.replace(dbGuard,"ASSERT current_database()='postgres'AND host(inet_server_addr())='127.0.0.1'AND inet_server_port()=5659;").replace(dataGuard,"ASSERT current_setting('data_directory')='/tmp/vinpoker-full-journey-canonical64i-20261211/data';");
+assert.ok(fixture.includes("table_type='tournament',status='active'"));fixture=fixture.replace("table_type='tournament',status='active'","table_type='tournament',status='inactive'");
+success('reused733 actor/physical/session/seat/entry/privacy checks with inactive canonical manual asset',inside(candidate)+'\n'+inside(next)+'\n'+fixture);
+assert.equal(sql(factsSql),factsBefore);pass('all table facts unchanged after complete rollback');
+console.log(JSON.stringify({kind:'OWNED_NATIVE_CAPTURED_LF280_AND_ORIGINAL372',cases:cases.length,passed:cases,originalInstallerByteIdentical:true,original280And372Unchanged:true,finalReaderFullMd5:final,canonicalInactiveManualFixture:true,reused733FixtureWithOwnedAdmission:true,fixturesRolledBack:true,candidatePersisted:false,productionChanged:false,qualification:false,limits:'Native read projection and synthetic owned seat/session/entry fixtures; no genuineAuth/browser/FNB order placement or final64 qualification.'},null,2));

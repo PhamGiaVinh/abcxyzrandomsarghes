@@ -33,6 +33,7 @@ const blockerLabels: Record<string, string> = {
   official_results_incomplete: "Thứ hạng đã ghi chưa đầy đủ hoặc không nhất quán; cần kiểm tra trước khi chốt",
   official_results_evidence_missing: "Thiếu lịch sử thứ tự bust; cần kiểm tra trước khi chốt thứ hạng",
   manual_ranking_review_required: "Floor cần xác nhận thứ hạng những người bust cùng hand trước khi chốt",
+  official_results_finalization_required: "Cần chốt thứ hạng chính thức trước khi chốt giải",
   ranking_hand_evidence_pending: "Bằng chứng hand hoặc elimination chưa đầy đủ; cần đối chiếu Tracker trước khi chốt",
   official_results_finalization_failed: "Chưa xác minh được thứ hạng cuối; hãy tải lại trạng thái giải",
   official_results_tournament_missing: "Không tìm thấy giải để kiểm tra thứ hạng",

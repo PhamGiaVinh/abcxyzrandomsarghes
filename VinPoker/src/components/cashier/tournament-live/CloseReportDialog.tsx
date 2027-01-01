@@ -60,6 +60,8 @@ export default function CloseReportDialog({ open, onOpenChange, tournamentId, to
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [rankingBlocked,setRankingBlocked]=useState(true);
+  // Ranking has its own server authorization; Floor need not read financial totals.
+  const financialAccessDenied = error === 'actor_not_allowed';
 
   useEffect(() => {
     if (open) { setStep(1); setTyped(""); reload(); }
@@ -98,7 +100,8 @@ export default function CloseReportDialog({ open, onOpenChange, tournamentId, to
           <DialogDescription className="font-medium text-foreground">{tournamentName}</DialogDescription>
         </DialogHeader>
 
-        <TournamentRankingReviewPanel tournamentId={tournamentId} required={readiness?.blockers.includes('manual_ranking_review_required')??false}
+        <TournamentRankingReviewPanel tournamentId={tournamentId} required={financialAccessDenied || (readiness?.blockers.includes('manual_ranking_review_required')??false)}
+          finalizationRequired={financialAccessDenied || (readiness?.blockers.includes('official_results_finalization_required')??false)}
           enabled={open} onBlockingChange={setRankingBlocked} onRecorded={reload}/>
 
         {loading && (
@@ -111,7 +114,7 @@ export default function CloseReportDialog({ open, onOpenChange, tournamentId, to
           <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
             <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
             <div className="min-w-0 space-y-2">
-              <p>Không tải được báo cáo: {error}</p>
+              <p>{financialAccessDenied ? 'Tài khoản này không có quyền xem thu chi hoặc chốt tài chính.' : `Không tải được báo cáo: ${error}`}</p>
               <Button variant="outline" size="sm" className="min-h-11" disabled={busy}
                 onClick={()=>{setStep(1);setTyped("");void reload();}}>Thử tải lại báo cáo</Button>
             </div>

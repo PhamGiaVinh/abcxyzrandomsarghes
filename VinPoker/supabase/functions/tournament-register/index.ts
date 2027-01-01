@@ -10,7 +10,27 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const BodySchema = z.object({ tournament_id: z.string().uuid() });
+const BodySchema = z.object({ tournament_id: z.string().uuid(),
+  registration_protocol: z.literal("v04").optional(), request_id: z.string().uuid().optional(),
+}).refine(body => body.registration_protocol !== "v04" || !!body.request_id, { message: "V04 request identity required" });
+const money = z.number().nonnegative().refine(Number.isSafeInteger);
+const intentResponse = z.object({
+  ok: z.literal(true), workflow: z.literal("v04_funding_v2"), intent_id: z.string().uuid(),
+  club_id: z.string().uuid(), tournament_id: z.string().uuid(), player_id: z.string().uuid(),
+  reference_code: z.string().regex(/^VINQ[0-9A-F]{12}$/), quote_hash: z.string().regex(/^[0-9a-f]{32}$/),
+  quote: z.object({version:z.literal("v04-quote-v1"),buy_in:money,rake:money,service_fee:money,
+    platform_fee:z.literal(0),maximum_total:money,discounted_total:money})
+    .refine(q => q.buy_in > 0 && q.maximum_total === q.buy_in + q.rake + q.service_fee
+      && q.discounted_total === q.buy_in + q.service_fee),
+  status:z.enum(["open","funding","committed","needs_review","cancelled"]),
+  expires_at:z.string().refine(v => Number.isFinite(Date.parse(v))),accepted:z.boolean(),
+  received:money,applied:money,unallocated:money,returned_unallocated_amount:money,net_received:money,
+  registration_id:z.string().uuid().nullable(),registration_status:z.string().nullable(),
+  free_rake_awarded:z.boolean(),refund_status:z.string().nullable(),refunded_amount:money,net_applied:money,
+  admission_state:z.enum(["not_committed","committed"]),
+}).refine(v => v.received - v.applied - v.returned_unallocated_amount === v.unallocated
+  && v.received - v.returned_unallocated_amount - v.refunded_amount === v.net_received
+  && v.applied - v.refunded_amount === v.net_applied);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -45,6 +65,7 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (tErr || !tour) return j({ error: "Tournament not found" }, 404);
     if (!tour.club_id) return j({ error: "Tournament has no club" }, 400);
+    const clubId = tour.club_id;
     const { data: tourSetting, error: tourSettingError } = await admin.from("cashier_tour_settings")
       .select("enabled").eq("club_id", tour.club_id).maybeSingle();
     if (tourSettingError) return j({ error: "Payment configuration unavailable" }, 500);
@@ -52,9 +73,10 @@ Deno.serve(async (req) => {
     // Without an active SePay config, registration is still valid for counter cash.
     // Disabled clubs retain the existing account selection and platform fallback.
     let bank: any = null;
-    if (tourSetting?.enabled) {
+    async function cashierBank(): Promise<any> {
+      let bank: any = null;
       const { data: paymentConfig, error: configError } = await admin.from("club_payment_config")
-        .select("master_account_number").eq("club_id", tour.club_id)
+        .select("master_account_number").eq("club_id", clubId)
         .eq("is_active", true).not("api_token_vault_key", "is", null).maybeSingle();
       if (configError) return j({ error: "Payment configuration unavailable" }, 500);
       if (paymentConfig) {
@@ -63,11 +85,17 @@ Deno.serve(async (req) => {
           .select("id, club_id, bank_name, account_number, account_holder, qr_code_url")
           .eq("is_active", true).eq("account_number", paymentConfig.master_account_number);
         if (accountError) return j({ error: "Club bank account unavailable" }, 500);
-        if (accounts?.length !== 1 || accounts[0].club_id !== tour.club_id) {
+        if (accounts?.length !== 1 || accounts[0].club_id !== clubId) {
           return j({ error: "SePay master account is not exclusive to this club" }, 500);
         }
         bank = accounts[0];
       }
+      return bank;
+    }
+    if (tourSetting?.enabled) {
+      const selected = await cashierBank();
+      if (selected instanceof Response) return selected;
+      bank = selected;
     } else {
       const { data: clubBank } = await admin.from("platform_bank_accounts")
         .select("id, bank_name, account_number, account_holder, qr_code_url")
@@ -97,92 +125,53 @@ Deno.serve(async (req) => {
       if (!bbErr && bb) bankBin = (bb as { bank_bin?: string | null }).bank_bin ?? null;
     }
 
-    // A club that has not opted in must keep the existing registration path.
-    // The new RPC and its server-owned price snapshot are reserved for clubs
-    // explicitly enabled in cashier_tour_settings.
-    if (!tourSetting?.enabled) {
-      if (tour.start_time && new Date(tour.start_time as string).getTime() < Date.now() - 60 * 60 * 1000) {
-        return j({ error: "Giải đã bắt đầu hoặc kết thúc." }, 400);
-      }
-      const rakeAmount = Number(tour.rake_amount ?? 0);
-      const { data: existing, error: existingErr } = await admin
-        .from("tournament_registrations")
-        .select("id,status,reference_code,total_pay,buy_in,platform_fixed_fee,transfer_proof_image_url,transfer_proof_submitted,committed_at,used_free_rake")
-        .eq("tournament_id", tour.id).eq("player_id", uid)
-        .in("status", ["pending", "confirmed"]).maybeSingle();
-      if (existingErr) return j({ error: "Registration unavailable" }, 500);
-      if (existing) return j({
-        success: true, already_registered: true, registration_id: existing.id,
-        status: existing.status, reference_code: existing.reference_code,
-        total_pay: Number(existing.total_pay),
-        breakdown: {
-          buy_in: Number(existing.buy_in),
-          club_fee: Math.max(0, Number(existing.total_pay) - Number(existing.buy_in)),
-          service_fee: 0, platform_fee: Number(existing.platform_fixed_fee),
-        },
-        bank_name: bank.bank_name, account_number: bank.account_number,
-        account_holder: bank.account_holder, qr_code_url: bank.qr_code_url, bank_bin: bankBin,
-        transfer_proof_url: existing.transfer_proof_image_url,
-        transfer_proof_submitted: existing.transfer_proof_submitted,
-        committed_at: existing.committed_at,
-        free_rake_applied: existing.used_free_rake ?? false,
-        savings: existing.used_free_rake ? rakeAmount : 0,
-      });
-      // A retry/read failure must not spend a second free-rake allocation.
-      // Requests with no existing registration observed reach the quota writer;
-      // this does not make the legacy create sequence atomic across requests.
-      let freeRakeApplied = false;
-      if (tour.free_rake_enabled) {
-        const { data: consume, error: consumeErr } = await admin.rpc("try_consume_free_rake_slot", {
-          _tournament_id: tour.id,
-        });
-        if (consumeErr || typeof consume !== "boolean") {
-          return j({ error: "Không xác minh được suất miễn rake. Vui lòng thử lại sau." }, 503);
-        }
-        if (!consumeErr && consume === true) freeRakeApplied = true;
-      }
-      let serviceFee = 0;
-      const { data: sf, error: sfErr } = await admin.from("tournaments")
-        .select("service_fee_amount").eq("id", tour.id).maybeSingle();
-      if (!sfErr && sf) serviceFee = Number((sf as { service_fee_amount?: number }).service_fee_amount ?? 0);
-      const totalPay = (freeRakeApplied ? Number(tour.buy_in) : Number(tour.buy_in) + rakeAmount) + serviceFee;
-      const refCode = "VINReg" + String(tour.id).replace(/-/g, "").slice(0, 4).toUpperCase() +
-        Math.random().toString(36).slice(2, 6).toUpperCase();
-      const { data: ins, error: insErr } = await admin.from("tournament_registrations")
-        .insert({ tournament_id: tour.id, player_id: uid, club_id: tour.club_id,
-          buy_in: tour.buy_in, platform_fixed_fee: 0, total_pay: totalPay,
-          reference_code: refCode, status: "pending", used_free_rake: freeRakeApplied })
-        .select("id").single();
-      if (insErr?.code === "23514" && insErr.message === "multi_day_rules_required_before_registration") {
-        return j({ error: "Main Event chưa khóa rules. Vui lòng liên hệ Floor trước khi đăng ký.", code: "MAIN_EVENT_RULES_NOT_READY" }, 409);
-      }
-      if (insErr) return j({ error: insErr.message }, 500);
-      try {
-        await admin.from("notifications").insert({ user_id: uid, type: "registration_confirmed",
-          title: "Đăng ký giải thành công", body: `Bạn đã đăng ký giải "${tour.name}" thành công.`,
-          data: { tournament_id: tour.id, club_id: tour.club_id } });
-      } catch (_) { /* A notification failure must not create a second registration. */ }
-      return j({
-        success: true, registration_id: ins.id, status: "pending", reference_code: refCode,
-        total_pay: totalPay,
-        breakdown: { buy_in: Number(tour.buy_in), club_fee: freeRakeApplied ? 0 : rakeAmount,
-          service_fee: serviceFee, platform_fee: 0 },
-        bank_name: bank.bank_name, account_number: bank.account_number,
-        account_holder: bank.account_holder, qr_code_url: bank.qr_code_url, bank_bin: bankBin,
-        committed_at: new Date().toISOString(), free_rake_applied: freeRakeApplied,
-        savings: freeRakeApplied ? rakeAmount : 0,
-      });
-    }
-
     // One server transaction owns idempotency, the exact price and free-rake slot.
-    const { data: registration, error: regError } = await admin.rpc("cashier_create_app_registration_v1", {
+    const { data: registration, error: regError } = await admin.rpc("cashier_route_app_registration_v2", {
       p_tournament_id: tour.id,
       p_player_id: uid,
+      p_expected_cashier_enabled: tourSetting?.enabled === true,
     });
     if (regError?.code === "23514" && regError.message === "multi_day_rules_required_before_registration") {
       return j({ error: "Main Event chưa khóa rules. Vui lòng liên hệ Floor trước khi đăng ký.", code: "MAIN_EVENT_RULES_NOT_READY" }, 409);
     }
     if (regError) return j({ error: "Registration unavailable" }, 500);
+    if (registration?.error === "registration_mode_changed") {
+      return j({ error: "Cấu hình thanh toán vừa thay đổi. Vui lòng mở lại đăng ký để kiểm tra.", code: "REGISTRATION_MODE_CHANGED" }, 409);
+    }
+    // Server mode remains authoritative across a concurrent setting change.
+    // A priced promise or intent must not inherit the legacy fallback account.
+    if (!tourSetting?.enabled && (registration?.registration_mode === "cashier"
+      || registration?.error === "intent_workflow_required")) {
+      const selected = await cashierBank();
+      if (selected instanceof Response) return selected;
+      bank = selected;
+      bankBin = null;
+      if (bank) {
+        const { data: bb, error: bbErr } = await admin.from("platform_bank_accounts")
+          .select("bank_bin").eq("id", bank.id).maybeSingle();
+        if (!bbErr && bb) bankBin = bb.bank_bin ?? null;
+      }
+    }
+    if (registration?.ok === false && registration.error === "intent_workflow_required") {
+      if (body.registration_protocol !== "v04" || !body.request_id) {
+        return j({ error: "Update the registration client before continuing.", code: "INTENT_PROTOCOL_REQUIRED" }, 409);
+      }
+      // Caller-bound JWT, never the service client's uid or a client-supplied player.
+      // Quote creation is not acceptance, payment, seat assignment or a notice.
+      const { data, error } = await userClient.rpc("cashier_create_buyin_intent_v2", {
+        p_tournament_id: tour.id, p_request_id: body.request_id,
+      });
+      if (error) return j({ error: "Registration intent unavailable" }, 500);
+      if (data?.ok === false) return j({ error: data.error ?? "Registration intent unavailable" }, 409);
+      const parsedIntent = intentResponse.safeParse(data);
+      if (!parsedIntent.success || parsedIntent.data.player_id !== uid
+        || parsedIntent.data.tournament_id !== tour.id || parsedIntent.data.club_id !== tour.club_id) {
+        return j({ error: "Registration intent unavailable" }, 500);
+      }
+      return j({ success: true, kind: "buyin_intent", protocol: "v04", intent: parsedIntent.data,
+        bank_name: bank?.bank_name ?? null, account_number: bank?.account_number ?? null,
+        account_holder: bank?.account_holder ?? null, qr_code_url: bank?.qr_code_url ?? null, bank_bin: bankBin });
+    }
     if (!registration?.ok) return j({ error: registration?.error ?? "Registration unavailable" }, 400);
     const snapshot = registration.price_snapshot as {
       buy_in?: number; rake?: number; waived_rake?: number; service_fee?: number; platform_fee?: number;

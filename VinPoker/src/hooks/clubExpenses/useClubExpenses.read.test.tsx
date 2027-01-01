@@ -68,3 +68,16 @@ DO $$ DECLARE r jsonb;BEGIN ASSERT(SELECT result->>'status' FROM expense_base)='
  includeCredit=true;await waitFor(()=>expect(v.result.current.data?.rows.length).toBe(initial+2),{timeout:8000});expect(v.result.current.data!.rows.some(r=>r.amountVnd===-10000)).toBe(true);expect(v.result.current.data!.rows.every(r=>r.clubId===fixture.club)).toBe(true);expect(v.result.current.data!.totalVnd).toBe(0);
  }finally{expect(hash()).toBe(before);assertOriginalProtected();}
 },20000);
+it('reads the same ledger again immediately on return after another operator posts a cost',async()=>{
+ const client=new QueryClient({defaultOptions:{queries:{retry:false}}});clients.push(client);
+ const open=()=>renderHook(()=>useClubExpenses('live','club-test',from,to),{
+  wrapper:({children}:PropsWithChildren)=><QueryClientProvider client={client}>{children}</QueryClientProvider>
+ });
+ f.rpc.mockResolvedValueOnce({data:packet(),error:null}).mockResolvedValueOnce({data:packet(2000),error:null});
+ const first=open();
+ await waitFor(()=>expect(first.result.current.data?.totalVnd).toBe(1000));
+ first.unmount();
+ const next=open();
+ await waitFor(()=>expect(next.result.current.data?.totalVnd).toBe(2000),{timeout:1000});
+ expect(f.rpc).toHaveBeenCalledTimes(2);
+});

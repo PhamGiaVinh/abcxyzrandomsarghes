@@ -9,9 +9,10 @@ function publicHandReplayHref(tournamentId:string,hand:PublicPlayerHand) {
 }
 export function PlayerHandHistory({tournamentId,hands}:{tournamentId:string;hands:PublicPlayerHand[]}) {
   if(!hands.length) return <section className="rounded-lg border border-border p-4"><h3 className="font-semibold">Lịch sử hand & stack</h3><p className="mt-2 text-sm text-muted-foreground">Chưa có hand hoàn tất được công khai của người chơi trong giải này.</p></section>;
-  const width=Math.max(480,hands.length*48+80);
+  const spacing=Math.max(64,...hands.map(h=>String(h.handNumber).length*8+16));
+  const width=Math.max(240,64+(hands.length-1)*spacing+spacing/2);
   const maximum=Math.max(1,...hands.map(h=>h.endingStack??0));
-  const x=(i:number)=>64+i*48;
+  const x=(i:number)=>64+i*spacing;
   const y=(value:number)=>180-value/maximum*150;
   // The paginated public reader returns newest first. Chart and list share its
   // reverse order; hand numbers can repeat/reset after moving between tables.
@@ -26,11 +27,11 @@ export function PlayerHandHistory({tournamentId,hands}:{tournamentId:string;hand
   };
   const path=points.map(({hand,index},i)=>`${i?'L':'M'}${x(index)},${y(hand.endingStack!)}`).join(' ');
   const missing=hands.length-points.length;
-  return <section className="rounded-lg border border-border p-4" aria-label="Lịch sử hand của người chơi">
+  return <section className="min-w-0 rounded-lg border border-border p-4" aria-label="Lịch sử hand của người chơi">
     <h3 className="font-semibold">Lịch sử hand & stack</h3>
     <p className="mt-2 text-xs text-muted-foreground">Bấm chấm trên đường stack hoặc một hand để mở replay. Mỗi chấm là stack cuối hand đã được xác minh; đường luôn nối liền các mốc đã xác minh. Chip không đổi tạo đoạn ngang; fold vẫn có thể mất chip đã đóng blind, ante hoặc cược.</p>
     <div className="mt-3 overflow-x-auto rounded-lg bg-background/50" tabIndex={0} aria-label="Cuộn biểu đồ stack theo hand">
-      <div className="relative h-60" style={{width}}>
+      <div className="relative mx-auto h-60" style={{width}}>
         <svg width={width} height="240" role="img" aria-label="Đường stack theo thứ tự các hand đã tham gia">
           {[0,maximum/2,maximum].map((v,i)=><g key={i}><line x1="56" x2={width-16} y1={y(v)} y2={y(v)} stroke="currentColor" className="text-border"/><text x="4" y={y(v)-5} fill="currentColor" className="text-muted-foreground" fontSize="11">{formatChips(v)}</text></g>)}
           <path d={path} fill="none" stroke="currentColor" className="text-border" strokeWidth="2"/>

@@ -412,6 +412,21 @@ export function MovePlayerDialog({
                 <div className="py-6 text-center text-sm text-muted-foreground">Không có bàn active để chuyển tới.</div>
               ) : (
                 <>
+                  <label className="block space-y-1.5">
+                    <span className="text-xs text-muted-foreground">Chọn bàn đích</span>
+                    <select
+                      aria-label="Chọn bàn đích"
+                      className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-base text-foreground"
+                      value={targetTableId}
+                      onChange={(event) => setTargetTableId(event.currentTarget.value)}
+                    >
+                      {tables.map((table) => (
+                        <option key={table.id} value={table.id}>
+                          Bàn {table.tableNumber} · {table.tableName} · {table.activeCount}/{table.maxSeats} ghế
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   {/* Kholdem-style number steppers: Bàn / Ghế */}
                   <div className="flex justify-center gap-8 py-2">
                     <div className="text-center">

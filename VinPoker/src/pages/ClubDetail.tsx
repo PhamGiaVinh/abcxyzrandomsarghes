@@ -8,7 +8,8 @@ import { formatDateTime, formatVND } from "@/lib/format";
 import { FomoPrice } from "@/components/FomoPrice";
 import royalPokerLogo from "@/assets/royal-poker-logo.jpg";
 import { useTranslation } from "react-i18next";
-import { FEATURES } from "@/lib/featureFlags";
+import { FEATURES, isClubMediaPublicationEnabled } from "@/lib/featureFlags";
+import { ClubMediaFeed } from '@/components/club-media/ClubMediaFeed';
 import { ImageCarousel } from "@/components/ImageCarousel";
 import { LegacyScheduleEvidenceNote } from "@/components/LegacyScheduleEvidenceNote";
 import { Button } from "@/components/ui/button";
@@ -125,6 +126,7 @@ const ClubDetail = () => {
         </div>
       )}
 
+      {isClubMediaPublicationEnabled() && id && <ClubMediaFeed clubId={id}/>}
       {FEATURES.clubSeriesSchedule && (galleryLoading || readErrors.gallery || seriesImgs.length > 0) && (
         <div>
           <h2 className="font-display text-lg text-gold mb-2">Lịch series</h2>

@@ -11,6 +11,9 @@ import {
 import { OwnerDigestMetricGrid } from "@/ops/digest/OwnerDigestMetricGrid";
 import { isOwnerDigestReportDate, type OwnerDailyDigestReport } from "@/ops/digest/ownerDailyDigestReadAdapter";
 import { useTranslation } from "react-i18next";
+import { useCallback, useEffect, useState } from "react";
+import { OwnerDigestAiPanel } from "./OwnerDigestAiPanel";
+import type { OwnerDigestAiSource } from "./ownerDigestAiSource";
 
 export type OwnerDigestViewState =
   | { kind: "loading" }
@@ -28,6 +31,7 @@ export function OwnerDailyDigestView({
   onChangeClub,
   reportDate = null,
   onReportDateChange,
+  ai,
 }: {
   clubName: string;
   state: OwnerDigestViewState;
@@ -37,9 +41,26 @@ export function OwnerDailyDigestView({
   onChangeClub?: () => void;
   reportDate?: string | null;
   onReportDateChange?: (value: string | null) => void;
+  ai?: { authContext: unknown; loadSource: () => Promise<OwnerDigestAiSource> };
 }) {
-  const { t } = useTranslation();
-  const report = state.kind === "ready" ? state.report : null;
+  const { t, i18n } = useTranslation();
+  const current = state.kind === "ready" ? state.report : null;
+  const [denied, setDenied] = useState<OwnerDailyDigestReport | null>(null);
+  const onAccessLost = useCallback(() => setDenied(current), [current]);
+  const accessLost = current !== null && current === denied;
+  const report = accessLost ? null : current;
+  const periodFormat = report?.effectiveTimezone && report.windowStartUtc && report.windowEndUtc
+    ? new Intl.DateTimeFormat(i18n?.resolvedLanguage || "vi", {
+        timeZone: report.effectiveTimezone, day: "2-digit", month: "2-digit", year: "numeric",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      })
+    : null;
+  useEffect(() => {
+    const revalidate = () => { if (document.visibilityState !== "hidden") onRefresh(); };
+    window.addEventListener("focus", revalidate);
+    document.addEventListener("visibilitychange", revalidate);
+    return () => { window.removeEventListener("focus", revalidate); document.removeEventListener("visibilitychange", revalidate); };
+  }, [onRefresh]);
   return (
     <div className="min-w-0 space-y-4" data-owner-digest-report>
       <header className="vb-masthead vb-work">
@@ -100,13 +121,26 @@ export function OwnerDailyDigestView({
       )}
 
       {state.kind === "loading" && <LoadingState />}
+      {accessLost && <MessageState icon={ShieldCheck} title="Quyền xem báo cáo đã thay đổi" body="Tải lại để kiểm tra quyền truy cập." />}
       {state.kind === "empty" && <MessageState icon={CalendarDays} title="Chưa có báo cáo cho ngày này" body="Digest chưa tạo snapshot. Hệ thống không hiển thị số 0 thay cho dữ liệu chưa có." />}
       {state.kind === "unavailable" && <MessageState icon={ShieldCheck} title="Báo cáo chưa được mở" body="Đường đọc server production chưa được kích hoạt. Dữ liệu vận hành vẫn được bảo vệ." code={state.code} />}
       {state.kind === "error" && <MessageState icon={AlertTriangle} title="Không đọc được báo cáo" body="Snapshot trả về không đúng contract hoặc không thuộc CLB đang chọn. Không dùng dữ liệu fallback." code={state.code} danger />}
       {report && (
         <>
           <OwnerDigestMetricGrid report={report} />
+          {ai && <OwnerDigestAiPanel report={report} {...ai} onAccessLost={onAccessLost} />}
+          {periodFormat && report.windowStartUtc && report.windowEndUtc && (
+            <p id="owner-digest-period" className="break-words text-sm text-[#b9c8c0]">
+              {t("ownerDigest.reportPeriod", "Kỳ báo cáo")}{" "}
+              <time dateTime={report.windowStartUtc}>{periodFormat.format(Date.parse(report.windowStartUtc))}</time>
+              {" – "}
+              <time dateTime={report.windowEndUtc}>{periodFormat.format(Date.parse(report.windowEndUtc))}</time>
+              {" "}({report.effectiveTimezone}).{" "}
+              {t("ownerDigest.financeScope", "Tài chính tính theo ngày lịch tại Việt Nam. Doanh thu F&B chỉ được cộng khi CLB bật tùy chọn này.")}
+            </p>
+          )}
           <a
+            aria-describedby={periodFormat ? "owner-digest-period" : undefined}
             href={`/club/admin/finance?${new URLSearchParams({ club: report.clubId, from: report.reportDate, to: report.reportDate })}`}
             className="inline-flex min-h-11 items-center rounded-xl border border-[#e6c084]/40 px-4 text-sm text-emerald-200"
           >

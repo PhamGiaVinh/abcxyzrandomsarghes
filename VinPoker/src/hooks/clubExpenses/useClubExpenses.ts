@@ -88,7 +88,7 @@ export function useClubExpenses(source: ClubExpenseSource, clubId: string | null
   const context=useMemo(()=>({scope}),[scope]),active=useRef(context);active.current=context;
   const query=useQuery({
     queryKey: ["clubExpenses", "summary", source, clubId ?? "", from, to,user?.id??'',epoch,authLoading,isAdmin,isClubAdmin,isClubOwner,isCashier,isAccountant],
-    enabled,retry:false,refetchInterval:5_000,refetchOnWindowFocus:'always',refetchOnReconnect:'always',
+    enabled,retry:false,refetchOnMount:'always',refetchInterval:5_000,refetchOnWindowFocus:'always',refetchOnReconnect:'always',
     staleTime: 30_000,
     queryFn: async (): Promise<ClubExpensesSummary> => {
       if(!enabled||active.current!==context)throw Error('EXPENSE_AUTH_REQUIRED');

@@ -13,10 +13,10 @@ import { seatsInClockwiseOrder } from './betting.ts';
  * eligible. Σ(side-pot amounts) === Σ(totalCommitted) === pot (after refund).
  */
 export function computeSidePots(state: HandState): SidePot[] {
+  const contenders = state.seats.filter(s => s.status === 'active' || s.status === 'allin').map(s => s.seat);
   const contributors = state.seats
-    .filter((s) => s.totalCommitted > 0n)
-    .map((s) => ({ seat: s.seat, amt: s.totalCommitted, folded: s.status === 'folded' }));
-  if (contributors.length === 0) return [];
+    .map((s) => ({ seat: s.seat, amt: s.totalCommitted - (s.anteCommitted ?? 0n), folded: s.status === 'folded' }))
+    .filter((s) => s.amt > 0n);
 
   const levels = [...new Set(contributors.map((c) => c.amt))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
@@ -32,8 +32,18 @@ export function computeSidePots(state: HandState): SidePot[] {
       }
     }
     const amount = (L - prev) * BigInt(count);
+    // Ante-only survivor: every live wager is folded dead money. It belongs to
+    // the survivor, rather than an empty layer or a refund to a folded bettor.
+    if (state.config.bigBlindAnte && eligible.length === 0 && contenders.length === 1) eligible.push(contenders[0]);
     if (amount > 0n) pots.push({ amount, eligibleSeats: eligible });
     prev = L;
+  }
+  const ante = state.seats.reduce((sum, s) => sum + (s.anteCommitted ?? 0n), 0n);
+  if (ante > 0n) {
+    const eligibleSeats = contenders;
+    const first = pots[0];
+    if (first && first.eligibleSeats.length === eligibleSeats.length && eligibleSeats.every(n => first.eligibleSeats.includes(n))) first.amount += ante;
+    else pots.unshift({ amount: ante, eligibleSeats });
   }
   return pots;
 }
@@ -51,23 +61,24 @@ export function computeSidePots(state: HandState): SidePot[] {
  * tests/pokerEngine/sidePotContract.test.ts for the locked behaviour.)
  */
 export function refundUncalled(state: HandState): { seat: number; amount: bigint } | null {
-  const inPlay = state.seats.filter((s) => s.totalCommitted > 0n);
+  const live = (s: SeatState) => s.totalCommitted - (s.anteCommitted ?? 0n);
+  const inPlay = state.seats.filter((s) => live(s) > 0n);
   if (inPlay.length < 2) {
     // pathological: a single contributor — refund everything to them
     const only = inPlay[0];
-    if (!only || only.totalCommitted === 0n) return null;
-    const amt = only.totalCommitted;
+    if (!only || (state.config.bigBlindAnte && only.status === 'folded') || live(only) === 0n) return null;
+    const amt = live(only);
     only.stack += amt;
     only.totalCommitted -= amt;
     state.pot -= amt;
     return { seat: only.seat, amount: amt };
   }
-  const sorted = [...inPlay].sort((a, b) => (a.totalCommitted < b.totalCommitted ? 1 : a.totalCommitted > b.totalCommitted ? -1 : 0));
+  const sorted = [...inPlay].sort((a, b) => (live(a) < live(b) ? 1 : live(a) > live(b) ? -1 : 0));
   const top = sorted[0];
-  const second = sorted[1].totalCommitted;
-  const topCount = state.seats.filter((s) => s.totalCommitted === top.totalCommitted).length;
-  if (topCount === 1 && top.totalCommitted > second) {
-    const excess = top.totalCommitted - second;
+  const second = live(sorted[1]);
+  const topCount = state.seats.filter((s) => live(s) === live(top)).length;
+  if ((!state.config.bigBlindAnte || top.status !== 'folded') && topCount === 1 && live(top) > second) {
+    const excess = live(top) - second;
     top.stack += excess;
     top.totalCommitted -= excess;
     state.pot -= excess;
