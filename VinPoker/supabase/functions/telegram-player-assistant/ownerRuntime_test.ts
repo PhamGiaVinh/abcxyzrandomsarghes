@@ -374,6 +374,27 @@ Deno.test("owner separates verified work from the invitation cohort", () => {
   ) throw Error("mixed feedback cohorts");
 });
 
+Deno.test("Owner checks daily feedback before publishing same-day invitation rates", async () => {
+  const invitations = {sent:3,confirmed:1,unresolved:1,rated:1,unknown:0};
+  for (const [patch, badVote, badRating] of [
+    [{},false,false], [{confirmed:2},true,false], [{unresolved:2},true,false],
+    [{rated:3},false,true], [{rated:0},false,false], [{rated:2},false,false],
+  ] as const) {
+    const f=fixture("ok",{csat:3.5,ratingCount:2,verifiedCases:1,resolved:1,unresolved:1,
+      invitationCounts:{...invitations,...patch}});
+    f.enable();
+    if (await f.runtime.dispatch() !== "accepted") throw Error("dispatch");
+    const text=f.sends[0], rated={...invitations,...patch}.rated;
+    if (!text.includes("CSAT · 3,5/5 · 2 lượt đánh giá theo ngày chấm") ||
+      !text.includes("Phiếu AI được khách xác nhận đủ điều kiện đo: 1") ||
+      text.includes("Trả lời trước 06:00:") === badVote ||
+      text.includes("Chấm sao theo lời mời trước 06:00 · " + rated + " (") === badRating ||
+      text.includes("Đánh giá ngoài nhóm lời mời trong ngày: ") !== (!badRating && rated < 2)) {
+      throw Error("feedback mismatch " + JSON.stringify(patch));
+    }
+  }
+});
+
 Deno.test("rating response uses invitations, independently of votes and resolution", () => {
   const invites = { sent: 3, confirmed: 2, unresolved: 1, unknown: 5 };
   for (const [rated, expected] of [
@@ -1061,7 +1082,7 @@ Deno.test("staff backlog and unanswered invitations are not total AI cases", asy
   const { runtime, sends, enable } = fixture("ok", {
     opened: 29, closed: 25, waiting: 5, assigned: 3,
     queue: { opening: 4, backlog: 8, carried: 3, oldestSeconds: 420 },
-    resolved: 119, verifiedCases: 119,
+    resolved: 119, unresolved: 29, verifiedCases: 119,
     invitationCounts: { sent: 156, confirmed: 119, unresolved: 29, unknown: 0 },
   });
   enable();
@@ -1434,7 +1455,7 @@ Deno.test("a quiet morning can have old tickets, but no invented resolution rate
 Deno.test("morning brief shows verified outcomes, effort, work and orders before survey details", async () => {
   const { runtime, sends, enable } = fixture("ok", {
     closed: 0, closedForRelink: 0, verifiedCases: 1, effort: { cases: 1, samples: 3, savedSeconds: -120 },
-    invitationCounts: { sent: 5, confirmed: 2, unresolved: 1, rated: 1, unknown: 0 },
+    unresolved: 1, invitationCounts: { sent: 5, confirmed: 2, unresolved: 1, rated: 1, unknown: 0 },
   });
   enable();
   await runtime.dispatch();

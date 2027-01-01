@@ -166,6 +166,7 @@ export function createOwnerRuntime(
         : [];
       const [verified, ...survey] = resolutionLine(
         job.verifiedCases, job.resolved, job.invitationCounts,
+        { unresolved: job.unresolved, ratingCount: job.ratingCount, csat: job.csat },
       ).split("\n");
       const lookups = job.privateLookups;
       const lookupCount = lookups?.ticket + lookups?.food + lookups?.journey;
@@ -1077,6 +1078,7 @@ export function resolutionLine(
   verified: number,
   resolved: number,
   invitations?: Record<string, number>,
+  daily?: { unresolved: number; ratingCount?: number; csat?: number | null },
 ) {
   const valid = (n: number) => Number.isSafeInteger(n) && n >= 0;
   const cases = "Phiếu AI được khách xác nhận đủ điều kiện đo: " +
@@ -1088,23 +1090,31 @@ export function resolutionLine(
   const missing = cases + "\nLời mời phản hồi trong ngày · Chưa có dữ liệu";
   if (!invitations) return missing;
   const { sent, confirmed, unresolved, unknown, rated } = invitations;
-  if (
-    ![sent, confirmed, unresolved, unknown].every(valid) ||
-    confirmed + unresolved > sent
-  ) return missing;
-  const decisions = confirmed + unresolved;
+  if (![sent, unknown].every(valid)) return missing;
+  // A vote on today's invitation before cutoff also belongs to today's
+  // feedback. The reverse need not hold. Check votes and stars separately.
+  const decisions = valid(confirmed) && valid(unresolved) ? confirmed + unresolved : NaN;
+  const votesMatch = decisions <= sent &&
+    valid(resolved) && confirmed <= resolved &&
+    (!daily || (valid(daily.unresolved) && unresolved <= daily.unresolved));
+  const samples = daily?.ratingCount;
+  const ratedMatch = valid(rated) && rated <= sent &&
+    (samples === undefined || (valid(samples) && rated <= samples));
+  const outside = ratedMatch && samples !== undefined && samples > rated &&
+    ratingSummary(daily?.csat, samples).button ? samples - rated : 0;
   const share = (count: number) => sent
     ? count + " (" + (count / sent).toLocaleString("vi-VN", {
       style: "percent", maximumFractionDigits: 1,
     }) + ")"
     : String(count);
   return cases + "\nLời mời phản hồi trong ngày: " + sent +
-    " · Trả lời trước 06:00: " + share(decisions) +
+    (votesMatch ? " · Trả lời trước 06:00: " + share(decisions) +
     " · Đã giải quyết: " + share(confirmed) +
     " · Chưa giải quyết: " + share(unresolved) +
-    " · Chưa trả lời: " + share(sent - decisions) +
+    " · Chưa trả lời: " + share(sent - decisions) : " · Trạng thái phản hồi: Chưa có dữ liệu") +
     (sent ? "\nChấm sao theo lời mời trước 06:00 · " +
-      (valid(rated) && rated <= sent ? share(rated) : "Chưa có dữ liệu") : "") +
+      (ratedMatch ? share(rated) : "Chưa có dữ liệu") : "") +
+    (outside ? "\nĐánh giá ngoài nhóm lời mời trong ngày: " + outside : "") +
     (unknown ? "\nCâu trả lời chưa rõ có gửi lời mời: " + unknown : "");
 }
 
