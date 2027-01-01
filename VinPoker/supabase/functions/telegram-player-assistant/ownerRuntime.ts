@@ -202,7 +202,7 @@ export function createOwnerRuntime(
           " · Chỉ tra cứu " + lookupOnly + " · Cả hai " + both,
           button: { group: "served", text: "Đã phục vụ · " + total + " tài khoản Telegram" } };
       })();
-      const contribution = foodRevenueLine(job.foodRevenue, job.foodMargins);
+      const contribution = foodRevenueLine(job.foodRevenue, job.foodMargins, job.foodSupportCounts);
       // A prior-day booking can belong to today's tournament. Never divide by today's orders.
       const cohort = job.tourCohort;
       const tourLine = () => {
@@ -783,7 +783,8 @@ type FoodAmounts = {
 type FoodMargin = { cost: number; difference: number };
 function foodRevenueLine(revenue?: {
   bot: number; assisted: number; breakdown?: { bot: FoodAmounts; assisted: FoodAmounts };
-}, margins?: { bot: FoodMargin; assisted: FoodMargin }) {
+}, margins?: { bot: FoodMargin; assisted: FoodMargin },
+  counts?: { comp: number; below: number; total: number }) {
   const plain = (text: string) => ({ text, compact: text, paymentDetails: [] as string[], groups: [] as { text: string; group: string }[] });
   const missing = plain("Đóng góp tài chính · Chưa có số đối soát trong bản tin");
   if (!revenue || !Number.isSafeInteger(revenue.bot) || !Number.isSafeInteger(revenue.assisted)) return missing;
@@ -846,14 +847,21 @@ function foodRevenueLine(revenue?: {
   };
   const marginLine = (row: FoodMargin) =>
     " · Giá vốn sau hoàn " + money(row.cost) + " · Chênh lệch " + money(row.difference);
-  const costs = margins && verified(margins.bot, bot, breakdown.bot.orders) &&
-    verified(margins.assisted, assisted, breakdown.assisted.orders)
+  const matched = margins && verified(margins.bot, bot, breakdown.bot.orders) &&
+    verified(margins.assisted, assisted, breakdown.assisted.orders);
+  // These are club-wide paid or cancelled orders, independent of AI attribution.
+  const support = matched && counts && [counts.comp, counts.below, counts.total].every(n=>Number.isSafeInteger(n) && n>=0)
+    && counts.comp + counts.below === counts.total
+    ? "\nF&B toàn CLB trong ngày · Đơn tặng " + counts.comp + " · Đơn bán dưới giá vốn " + counts.below +
+      " (thu hoặc hủy). Không phân bổ vào giải."
+    : "";
+  const costs = matched
     ? "\nBot tạo" + marginLine(margins.bot) + "\nNhân viên tạo có AI hỗ trợ" + marginLine(margins.assisted) +
       "\nChưa trừ chi phí AI và vận hành"
     : "\nChưa đối chiếu được giá vốn F&B";
   const render = (compact: boolean) => "Doanh thu F&B theo nguồn tạo đơn\nBot tạo" + line(breakdown.bot, bot, compact) +
     "\nNhân viên tạo có AI hỗ trợ" + line(breakdown.assisted, assisted, compact) +
-    (breakdown.bot.reversals || breakdown.assisted.reversals ? "\nHủy đơn chưa xác nhận đã hoàn tiền" : "") + costs;
+    (breakdown.bot.reversals || breakdown.assisted.reversals ? "\nHủy đơn chưa xác nhận đã hoàn tiền" : "") + costs + support;
   // Keep source labels and cutoff together if Telegram requires a shorter digest.
   return { text: render(false), compact: render(true), groups,
     paymentDetails: paymentDetails.length

@@ -751,6 +751,26 @@ Deno.test("Owner requires matching F&B cost direction even when the difference a
   }
 });
 
+Deno.test("Daily food exceptions keep club totals separate from AI attribution", async () => {
+  const row = { sales: 0, reversals: 0, priorPeriodReversals: 0 };
+  const zero = { cost: 0, difference: 0 };
+  const foodRevenue = { bot: 0, assisted: 0, breakdown: { bot: row, assisted: row } };
+  const label = "F&B toàn CLB trong ngày · Đơn tặng ";
+  for (const counts of [{comp:2,below:3,total:5},{comp:0,below:0,total:0},undefined,
+    {comp:1,below:2,total:4},{comp:-1,below:2,total:1},{comp:0.5,below:0.5,total:1}]) {
+    for (const valid of [false,true]) {
+      const f=fixture("ok",{foodRevenue,foodMargins:valid?{bot:zero,assisted:zero}:undefined,foodSupportCounts:counts});
+      f.enable();
+      if(await f.runtime.dispatch()!=="accepted") throw Error("delivery");
+      const text=f.sends[0];
+      if(valid && counts && (counts.total===5 || counts.total===0)) {
+        if(text.split(label+counts.comp+" · Đơn bán dưới giá vốn "+counts.below).length!==2 ||
+          !text.includes("Không phân bổ vào giải")) throw Error("missing daily food counts");
+      } else if(text.includes(label)) throw Error("unverified daily food counts");
+    }
+  }
+});
+
 Deno.test("Owner shows signed costs and differences only with both reconciled sources", async () => {
   const breakdown = {
     bot: { sales: 0, reversals: 70000, priorPeriodReversals: 70000 },

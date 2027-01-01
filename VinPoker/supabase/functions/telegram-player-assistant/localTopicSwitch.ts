@@ -686,6 +686,10 @@ if (Deno.args[0] === "selector") {
     if(n===1 ? !text.includes(conversion+" · 1/2 tài khoản · 50% · 2 lượt, gồm 0 đăng ký lại") : text.includes(conversion))
       throw Error("wrong subsequent registration cohort in club "+n);
     console.log("PASS same-day campaign registrations in private digest",n,n===1?"one account, two bookings":"no responders");
+    const daily="F&B toàn CLB trong ngày · Đơn tặng "+(n===1?1:0)+" · Đơn bán dưới giá vốn "+(n===1?1:0);
+    if(text.split(daily).length!==2 || !text.includes("Không phân bổ vào giải.") || /TEST gift|TEST below/.test(text))
+      throw Error("daily F&B scope "+n);
+    console.log("PASS daily F&B club",n,"gift and below cost",n===1?"1 and 1":"0 and 0");
     const required=n===1 ? [
       "Bot tạo · Thu 0 đơn 0 ₫ · Hủy 1 đơn 70.000 ₫ · Trong đó thu kỳ trước 1 đơn 70.000 ₫ · Còn −70.000 ₫",
       "Nhân viên tạo có AI hỗ trợ · Thu 1 đơn 30.000 ₫ · Hủy 0 đơn 0 ₫ · Trong đó thu kỳ trước 0 đơn 0 ₫ · Còn 30.000 ₫",

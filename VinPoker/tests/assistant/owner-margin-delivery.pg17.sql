@@ -8,6 +8,7 @@ DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  other_guest uuid:=gen_random_uuid(); other_link uuid:=gen_random_uuid(); new_tour uuid;
  guest uuid:=gen_random_uuid(); link uuid:=gen_random_uuid(); reg uuid:=gen_random_uuid();
  tour uuid:=gen_random_uuid(); quote uuid:=gen_random_uuid(); menu uuid:=gen_random_uuid(); second_menu uuid:=gen_random_uuid();
+ gift uuid:=gen_random_uuid(); discounted uuid:=gen_random_uuid();
  meal uuid:=gen_random_uuid(); assisted uuid:=gen_random_uuid(); ticket uuid:=gen_random_uuid();
  reply uuid:=gen_random_uuid(); assignment bigint; c record; hi timestamptz; paid timestamptz;
 BEGIN
@@ -81,12 +82,17 @@ BEGIN
  INSERT INTO public.fnb_orders(id,club_id,source,status,client_request_id,subtotal_vnd,cogs_vnd,created_by,player_ref,paid_by,paid_at,created_at)
    VALUES(meal,a,'counter','paid','assistant:'||quote::text,70000,40000,agent,guest,agent,paid,paid-interval '1 minute'),
      (assisted,a,'counter','paid','TEST assisted margin',30000,19000,agent,guest,agent,hi-interval '1 hour',hi-interval '2 hours');
+ INSERT INTO public.fnb_orders(id,club_id,source,status,client_request_id,subtotal_vnd,cogs_vnd,paid_by,paid_at,created_at,is_comp)
+ VALUES(gift,a,'counter','paid','TEST gift',0,7000,agent,hi-interval '1 hour',hi-interval '2 hours',true),
+   (discounted,a,'counter','paid','TEST below',45000,50000,agent,hi-interval '1 hour',hi-interval '2 hours',false);
  INSERT INTO public.fnb_order_items(order_id,club_id,menu_item_id,name_snapshot,qty,unit_cost_snapshot,line_status,shipped_at)
-   VALUES(meal,a,menu,'TEST kept',1,30000,'shipped',paid+interval '1 minute'),
+   VALUES(gift,a,menu,'TEST gift',1,7000,'paid',NULL),
+     (discounted,a,menu,'TEST below',2,25000,'paid',NULL),
+     (meal,a,menu,'TEST kept',1,30000,'shipped',paid+interval '1 minute'),
      (meal,a,second_menu,'TEST returned',1,10000,'cancelled',NULL),
      (assisted,a,menu,'TEST assisted',1,19000,'paid',NULL);
  INSERT INTO floor_private.fnb_paid_line_snapshot_v1(line_id,order_id,club_id,qty,unit_cost,ingredients)
-   SELECT id,order_id,club_id,qty,unit_cost_snapshot,'[]' FROM public.fnb_order_items WHERE order_id IN (meal,assisted);
+   SELECT id,order_id,club_id,qty,unit_cost_snapshot,'[]' FROM public.fnb_order_items WHERE order_id IN (meal,assisted,gift,discounted);
  UPDATE public.fnb_orders SET status='cancelled',cancelled_by=agent,cancelled_at=hi-interval '1 minute' WHERE id=meal;
  INSERT INTO public.fnb_order_events(order_id,club_id,action,old_status,new_status,actor,created_at,metadata)
    VALUES(meal,a,'paid','pending','paid',agent,paid,'{}'),
