@@ -555,6 +555,7 @@ function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}:
     {result && typeof result==="object" && <div className="space-y-2">
       <p>Ngày nghiệp vụ {day} · Tra cứu lúc <ClubTime at={result.asOf} zone={zone} /> ({zone})</p>
       <p>Chỉ gồm chứng từ ghi riêng cho giải, loại chi chung và chi theo series. Chưa phân bổ chi phí cho AI.</p>
+      <DealerBasePay journal={result} club={club} day={day} revision={revision} zone={zone} endExclusive={endExclusive} onDenied={onDenied}/>
       <ExpenseReview journal={result} zone={zone} start={start} onDenied={onDenied} />
       {result.rows.length===0 ? <p>Chưa có chứng từ chi riêng cho giải trong ngày.</p> : <>
         <p>Đã trả · {result.paid?.toLocaleString("vi-VN")} ₫</p>
@@ -649,7 +650,45 @@ const basePay=z.object({
       x.items.reduce((n,i)=>n+i.amount,x.unassigned)===x.dayAmount);
 });
 
-export function DealerBasePay({club,day,revision,zone,endExclusive,onDenied}:Pick<Scope,"club"|"day"|"revision"|"zone"|"endExclusive"|"onDenied">){
+type WageReview={journal:z.infer<typeof expenses>;pay:z.infer<typeof basePay>;zone:string};
+function TourBaseReview({journal,pay,zone}:WageReview){
+  const lines=pay.rows.flatMap(row=>{
+    const items=row.items.filter(x=>x.tour===journal.tour);
+    return items.length?[{payroll:row.payroll,items,amount:items.reduce((n,i)=>n+BigInt(i.amount),0n)}]:[];
+  });
+  const amounts=new Set(lines.map(x=>x.amount));
+  const total=lines.reduce((n,x)=>n+x.amount,0n);
+  const sessions=new Set(lines.flatMap(x=>x.items.map(i=>i.session)));
+  const receipts=journal.ptReceipts.filter(r=>r.sessions.some(s=>sessions.has(s)));
+  const issues=correctionIssues(journal.rows);
+  const paid=journal.rows.filter(x=>x.paid&&x.category==="salary_topup");
+  const batch=!pay.pending && total>0n && paid.length>0 && ![...issues.values()].some(Boolean) &&
+    paid.reduce((n,x)=>n+BigInt(x.amount),0n)===total;
+  const candidates=journal.rows.filter(x=>x.category==="salary_topup" ||
+    (x.amount>0 && (amounts.has(BigInt(x.amount)) || (!pay.pending && BigInt(x.amount)===total))));
+  return <section aria-label="Lương cơ bản theo giải" className="space-y-2 break-words [overflow-wrap:anywhere]">
+    <p>Lương tra lúc <ClubTime at={pay.asOf} zone={zone}/> · Sổ chi tra lúc <ClubTime at={journal.asOf} zone={zone}/> ({zone})</p>
+    <p>Chỉ tính thời gian đứng bàn của giải trong ngày. Giờ chờ giữ ở cấp ngày. Cùng số tiền hoặc phiên bàn chưa chứng minh trùng khoản chi. Không tự cộng hoặc khấu trừ giữa các nguồn.</p>
+    {pay.pending>0&&<p className="text-amber-200">{pay.pending} dòng lương trong ngày cần kiểm tra. Chưa tính tổng.</p>}
+    {!lines.length?<p>Chưa có phân bổ đã xác minh cho giải này.</p>:<>
+      {!pay.pending&&<p>Tổng phân bổ · {total.toLocaleString("vi-VN")} ₫</p>}
+      <ul>{lines.map(x=><li key={x.payroll} className="py-2">
+        <p>{x.amount.toLocaleString("vi-VN")} ₫ · Dòng lương {x.payroll}</p>
+        {x.items.map(i=><p key={i.assignment}>Phân công {i.assignment} · Phiên {i.session} · {elapsed(i.us)} · {i.amount.toLocaleString("vi-VN")} ₫</p>)}
+      </li>)}</ul>
+      {batch&&<p className="text-amber-200">Tổng chi bổ sung đã trả bằng tổng phân bổ. Kiểm tra các chứng từ trước khi tính chi phí.</p>}
+      {candidates.map(x=><div key={x.id} className="py-1">
+        <p>{EXPENSE_CATEGORY_LABELS[x.category]} · {x.paid?"Đã trả":"Chưa trả"} · {x.amount.toLocaleString("vi-VN")} ₫ · {x.id}</p>
+        {x.adjusts&&<p>Điều chỉnh cho {x.adjusts}</p>}
+        {x.amount>0&&amounts.has(BigInt(x.amount))?<p>Cùng số tiền với một dòng lương phân bổ.</p>:
+          !pay.pending&&total===BigInt(x.amount)&&<p>Cùng số tiền với tổng phân bổ.</p>}
+      </div>)}
+      {receipts.map(x=><p key={x.id}>Phiếu bán thời gian cùng phiên · {x.id} · {x.amount.toLocaleString("vi-VN")} ₫</p>)}
+    </>}
+  </section>;
+}
+
+export function DealerBasePay({journal,club,day,revision,zone,endExclusive,onDenied}:Pick<Scope,"club"|"day"|"revision"|"zone"|"endExclusive"|"onDenied">&{journal?:WageReview["journal"]}){
   const [result,setResult]=useState<z.infer<typeof basePay>|"loading"|"failed"|null>(null);
   async function read(){
     setResult("loading");
@@ -666,12 +705,12 @@ export function DealerBasePay({club,day,revision,zone,endExclusive,onDenied}:Pic
     }catch{setResult("failed");}
   }
   const vnd=(n:number)=>n.toLocaleString("vi-VN")+" ₫";
-  return <section aria-label="Lương cơ bản dealer" className="space-y-2 text-sm [overflow-wrap:anywhere]">
+  return <section aria-label={journal?"Đối chiếu phân bổ và sổ chi":"Lương cơ bản dealer"} className="space-y-2 text-sm [overflow-wrap:anywhere]">
     <button type="button" className="py-3 underline" onClick={read} disabled={result==="loading"}>
-      {result==="loading"?"Đang đối chiếu…":"Xem phân bổ lương cơ bản dealer"}
+      {result==="loading"?"Đang đối chiếu…":journal?"Đối chiếu lương cơ bản của giải":"Xem phân bổ lương cơ bản dealer"}
     </button>
     {result==="failed"&&<p role="alert">Chưa xác minh được phân bổ lương.</p>}
-    {result&&typeof result==="object"&&<>
+    {result&&typeof result==="object"&&(journal?<TourBaseReview pay={result} journal={journal} zone={zone}/>:<>
       <p>Ngày {day} · Tra cứu lúc <ClubTime at={result.asOf} zone={zone}/> ({zone})</p>
       <p>Phân bổ tạm tính từ lương cơ bản đã lưu theo giờ chấm công trong kỳ. Giờ chờ và thời gian ngoài bàn giữ ở cấp ngày. Chưa gồm tăng ca, điều chỉnh hoặc phiếu bán thời gian.</p>
       {result.pending>0&&<p className="text-amber-200">{result.pending} dòng lương cần đối chiếu thêm.</p>}
@@ -688,6 +727,6 @@ export function DealerBasePay({club,day,revision,zone,endExclusive,onDenied}:Pic
           <p>Phiên · {i.session}</p><p>Phân công · {i.assignment}</p>
         </li>)}</ul>
       </details>)}
-    </>}
+    </>)}
   </section>;
 }

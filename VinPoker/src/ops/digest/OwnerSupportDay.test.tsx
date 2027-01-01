@@ -2458,3 +2458,42 @@ it.each(["ok","amount","duration","wrongDay","wrongClub","wrongVersion","duplica
     else if(mode==="denied")await waitFor(()=>expect(screen.queryByText("Xem phân bổ lương cơ bản dealer")).toBeNull());
     else await screen.findByText("Chưa xác minh được phân bổ lương.");
   });
+it.each(["match","pending","foreign","denied","empty","split","refresh"])("tour base review · %s",async mode=>{
+  render(panel());
+  const tour=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
+  load();
+  fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+  const item={assignment:crypto.randomUUID(),session:crypto.randomUUID(),tour,us:1800000000,amount:30000};
+  const other={...item,tour:id,assignment:crypto.randomUUID(),session:crypto.randomUUID()};
+  const wage={payroll:crypto.randomUUID(),period:crypto.randomUUID(),from:"2026-12-01",to:"2026-12-31",
+    base:180001,periodUs:10800000000,dayUs:7200000000,dayAmount:120001,unassignedUs:3600000000,
+    unassigned:60001,items:[item,other]};
+  const row={id:crypto.randomUUID(),category:"salary_topup",amount:mode==="split"?20000:30000,paid:true,at:data.start};
+  const rows=mode==="split"?[row,{...row,id:crypto.randomUUID(),amount:10000}]:[row];
+  const pt={id:crypto.randomUUID(),sessions:[item.session],amount:40000,at:data.start};
+  const report={club:"a",day,revision:1,tour,asOf:data.generatedAt,paid:30000,unpaid:0,ptPaid:40000,ptReceipts:[pt],rows};
+  rpc.mockResolvedValueOnce({data:report});
+  const read=screen.getByText("Xem sổ chi theo giải trong ngày");
+  fireEvent.click(read);
+  const button=await screen.findByText("Đối chiếu lương cơ bản của giải");
+  rpc.mockResolvedValueOnce(mode==="denied"?{status:403}:{data:{club:mode==="foreign"?"b":"a",day,revision:1,
+    asOf:data.generatedAt,pending:mode==="pending"?1:0,rows:mode==="empty"?[]:[wage]}});
+  fireEvent.click(button);
+  if(mode==="denied")return waitFor(()=>expect(screen.queryByText("Đối chiếu lương cơ bản của giải")).toBeNull());
+  if(mode==="foreign")return void await screen.findByText("Chưa xác minh được phân bổ lương.");
+  const review=await screen.findByRole("region",{name:"Lương cơ bản theo giải"});
+  if(mode==="empty")return void within(review).getByText("Chưa có phân bổ đã xác minh cho giải này.");
+  expect(review.textContent).not.toContain(other.assignment);
+  for(const key of [wage.payroll,item.assignment,pt.id,...rows.map(x=>x.id)])expect(review.textContent).toContain(key);
+  if(mode==="pending")expect(review.textContent).not.toContain("Tổng phân bổ");
+  else within(review).getByText("Tổng phân bổ · 30.000 ₫");
+  if(mode==="split")within(review).getByText(/Tổng chi bổ sung đã trả bằng tổng phân bổ/);
+  if(mode==="match")within(review).getByText(/Cùng số tiền với một dòng lương/);
+  if(mode==="refresh"){
+    rpc.mockResolvedValueOnce({data:report});
+    fireEvent.click(read);
+    await screen.findByText("Đối chiếu lương cơ bản của giải");
+    expect(screen.queryByRole("region",{name:"Lương cơ bản theo giải"})).toBeNull();
+  }
+});

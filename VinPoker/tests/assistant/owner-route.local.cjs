@@ -802,6 +802,25 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.equal(await section.evaluate(el=>el.scrollWidth>el.clientWidth),false);
       await section.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
       await section.screenshot({path:join(out,"base-pay-"+width+".png")});
+      const tour=row.items[0].tour;
+      const summary=page.getByText("Giải "+tour+" · 2 lượt qua bot",{exact:true});
+      await summary.click();
+      const panel=summary.locator("..");
+      await panel.getByText("Xem sổ chi theo giải trong ngày",{exact:true}).click();
+      await panel.getByText("Đối chiếu lương cơ bản của giải",{exact:true}).click();
+      const review=panel.getByRole("region",{name:"Lương cơ bản theo giải"});
+      await review.getByText("Tổng phân bổ · 30.000 ₫",{exact:true}).waitFor();
+      await review.getByText("Cùng số tiền với một dòng lương phân bổ.",{exact:true}).first().waitFor();
+      assert.deepEqual(calls.slice(2),[["assistant_tour_expense_groups",{...args,p_tour:tour}],["assistant_day_base_pay",args]]);
+      const entries=responses[2].data.rows.filter(x=>x.category==="salary_topup");
+      assert.equal(entries.length,2);
+      const body=await review.innerText();
+      for(const key of [row.payroll,row.items[0].assignment,...entries.map(x=>x.id)])assert.ok(body.includes(key));
+      assert.ok(!body.includes("90.001 ₫"));
+      assert.equal(await review.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+      await review.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+      await review.screenshot({path:join(out,"tour-base-"+width+".png")});
+      console.log("PASS tour payroll allocation and both salary supplements, no idle cost",width);
       console.log("PASS base pay source, assigned and day-only costs, foreign refusal",width);
       return;
     }
