@@ -4934,3 +4934,10 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Sáu ca thiếu tách câu và sáu ca bộ chọn chọn nhầm đều thất bại trước sửa tương ứng. Deno dùng cache và lockfile, 158/158 ca trong conversation_test, publicKnowledge_test và topicSwitch_test đạt sau sửa.
 - PostgreSQL 17 và PostgREST cục bộ, --conversation-http, Telegram mô phỏng. PostgREST tự thử lại một lần khi khởi động. Hai CLB TEST, 72 kết quả và 54 bản ghi ngữ cảnh, thêm 6 biến thể đảo giờ chuyến bay và giờ thi đấu của T005/T035/T065/T095/T125/T155. Đúng 132 bản ghi, thứ tự nguồn và phiên bản, phát lại không gửi trùng. Không tăng số mã T001–T500. Chưa UAT hoặc production, chưa triển khai Edge.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-948b8eeef.sha256 gồm 5 tệp, SHA-256 A47E45B42BFF955E23A90799F1EF4C17BE9CE147FE503352362D0B85B737423F.
+
+## VP-AI-05 · 58548572d · 01/01/2027 · Tra lại gói và xe thay thế
+
+- /journeys hiển thị loại Gói hoặc Đặt riêng theo sáu ngôn ngữ từ thuộc tính bundle của RPC hiện có. Giữ giờ UTC và mã rút gọn. Nút chỉ sao chép lệnh, không đặt lại dịch vụ.
+- Deno dùng cache và lockfile, ca nhãn thiếu trước sửa, sau sửa đạt 7/7 ca recent, booking, journey và bundle. Deno check không nhận --cached-only nên dùng deno test --no-run --cached-only --frozen để kiểm kiểu localFood.ts, đạt.
+- --trip-loss-http trên PostgreSQL 17, PostgREST cục bộ với Telegram mô phỏng, thêm schema tra cứu và KPI như --trip-http. Lần đầu bộ đếm dùng sai dấu xuống dòng. Sau sửa kiểm trực tiếp update 1601/1602/1603 cùng liên kết. Mất phản hồi khi ghi gói, xe hết chỗ, giữ một đăng ký và hai đêm phòng, đặt riêng một xe khác. Khởi động lại, chọn hai lệnh từ danh sách không cần nhớ mã, biên nhận cũ và mới giữ nguyên. Phát lại cả ba lần tra cứu không tăng KPI hoặc tồn đã giữ. Đây là bằng chứng bổ sung hành trình 1, không tăng số mã T001–T500. Chưa UAT hay production.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-58548572d.sha256 gồm 6 tệp, SHA-256 7BFAD02FCF952749CFFB9DF94D1B11A53FF7D7A707C12F76E89CC68D3C1A6969.
