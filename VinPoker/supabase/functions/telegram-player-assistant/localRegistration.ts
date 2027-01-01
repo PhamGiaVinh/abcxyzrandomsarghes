@@ -204,12 +204,12 @@ if (Deno.args[0] === "--check" || recovering) {
   Deno.exit(0);
 }
 if (missingEdit || Deno.args[0] === "--replay") {
-  const {data, shown, markup, ref} = JSON.parse(Deno.args[1]);
+  const {data, shown: quoteText, markup: quoteButtons, ref} = JSON.parse(Deno.args[1]);
   const revoked = Deno.args[2] === "revoked";
   await send(5, {callback_query: {
     id: "replay", from, data,
-    message: {chat, message_id: 3, text: shown, date: 123,
-      from: {id: 12, is_bot: true}, reply_markup: markup},
+    message: {chat, message_id: 3, text: quoteText, date: 123,
+      from: {id: 12, is_bot: true}, reply_markup: quoteButtons},
   }});
   if (missingEdit) {
     if (deliveries !== 1 || edited) throw Error("missing fallback");
