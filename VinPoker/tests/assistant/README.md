@@ -4927,3 +4927,10 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Ca hai dòng lương thiếu tổng trước sửa. Sau sửa 18/18 ca phân bổ và đối chiếu, 16/16 ca thời gian bàn, TypeScript Owner và Vite 1798797405937 (minify=false) đạt. Fixture hai dòng gồm 60.000 đ bàn giải, 30.000 đ bàn ngoài giải và 150.002 đ ngoài bàn.
 - PostgreSQL 17 cục bộ, schema lưu 44958496021 và 250 migration chờ duyệt, PostgREST, Auth và Telegram mô phỏng. --archived-owner-http VINPOKER_TEST_SHORTCUTS=basepay VINPOKER_PG_DIGEST_V2=1. Chromium 390/820/1440 đối chiếu 120.001 đ trong ngày, 30.000 đ của giải, 0 đ bàn ngoài giải, 90.001 đ ngoài bàn, từ chối CLB khác. Chưa thiết bị thật, UAT hoặc production. Giữ kết quả T001–T500 trước đó, không thêm mã.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-64edac945.sha256 gồm 13 tệp, SHA-256 8C0D277C49118DB387FDE91551CAFE78B275FB6CB26DA5D4C0DE48EF269303A2.
+
+## VP-AI-01 · 948b8eeef · 01/01/2027 · Hai câu hỏi công khai trên một dòng
+
+- Ưu tiên câu nguyên văn đã duyệt. Nếu chưa khớp, nhận hai câu có từ nối theo ngôn ngữ hoặc dấu phẩy khi cả hai khớp tri thức hợp lệ. Giữ thứ tự, loại nguồn lặp, giữ số có dấu phẩy giữa các chữ số. Khi cả hai ý còn mơ hồ, không dùng bộ chọn đoán giá.
+- Sáu ca thiếu tách câu và sáu ca bộ chọn chọn nhầm đều thất bại trước sửa tương ứng. Deno dùng cache và lockfile, 158/158 ca trong conversation_test, publicKnowledge_test và topicSwitch_test đạt sau sửa.
+- PostgreSQL 17 và PostgREST cục bộ, --conversation-http, Telegram mô phỏng. PostgREST tự thử lại một lần khi khởi động. Hai CLB TEST, 72 kết quả và 54 bản ghi ngữ cảnh, thêm 6 biến thể đảo giờ chuyến bay và giờ thi đấu của T005/T035/T065/T095/T125/T155. Đúng 132 bản ghi, thứ tự nguồn và phiên bản, phát lại không gửi trùng. Không tăng số mã T001–T500. Chưa UAT hoặc production, chưa triển khai Edge.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-948b8eeef.sha256 gồm 5 tệp, SHA-256 A47E45B42BFF955E23A90799F1EF4C17BE9CE147FE503352362D0B85B737423F.
