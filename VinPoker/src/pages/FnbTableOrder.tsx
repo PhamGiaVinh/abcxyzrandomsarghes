@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { onlineManager } from "@tanstack/react-query";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { FEATURES } from "@/lib/featureFlags";
@@ -309,24 +310,48 @@ const CatChip = ({ active, onClick, children }: { active: boolean; onClick: () =
 );
 
 // ── wait screen: cash → "server coming"; bank → VietQR + poll ──────────────────────────────────
+const subscribeOnline = (notify: () => void) => {
+  const unsubscribe = onlineManager.subscribe(notify);
+  // The browser can start offline while the query manager still defaults to online.
+  window.addEventListener("online", notify);
+  return () => { window.removeEventListener("online", notify); unsubscribe(); };
+};
+const isOnline = () => onlineManager.isOnline() && navigator.onLine !== false;
+
 function WaitScreen({ token, created, onReorder }: { token: string; created: FnbGuestCreateResult; onReorder: () => void }) {
-  const { data: status, error, isLoading, isFetching, refetch } = useFnbGuestOrderStatus(token, created.order_id);
+  const online = useSyncExternalStore(subscribeOnline, isOnline);
+  const offlineBank = created.payment_method === "bank_transfer" && !online;
+  const { data: status, error, isLoading, isFetching, isFetchedAfterMount, isPaused, failureCount, refetch } =
+    useFnbGuestOrderStatus(token, offlineBank ? null : created.order_id);
+  if (offlineBank || isPaused) return <div role="alert" className="py-10 text-center">
+    Mất kết nối. Vui lòng chờ xác minh lại đơn trước khi thanh toán. Không đặt lại đơn.
+  </div>;
   if(error)return <div role="alert" className="space-y-3 py-10 text-center">
     <p>Không tải được trạng thái đơn. Đơn đã ghi nhận trước đó; không đặt lại để tránh trùng.</p>
     <Button variant="outline" disabled={isFetching} onClick={()=>void refetch()}>Tải lại trạng thái</Button>
   </div>;
-  if(isLoading)return <div role="status" className="py-10 text-center text-muted-foreground">Đang kiểm tra trạng thái đơn…</div>;
+  // A cached bank instruction may predate a counter amendment.
+  if(isLoading || (created.payment_method === "bank_transfer" && (isFetchedAfterMount === false || failureCount > 0)))return <div role="status" className="py-10 text-center text-muted-foreground">Đang kiểm tra trạng thái đơn…</div>;
   const st = status?.order?.order_status ?? "pending";
   // Never replace invoice instructions with current club-bank configuration,
   // or resurrect cached instructions when the server cannot verify the proof.
   const bank: FnbGuestBank | null = status?.bank_source==='snapshot' ? status.bank : null;
+  const currentOrder=status?.order;
+  const partial=currentOrder?.items?.some(l=>l.refund_due_vnd!==undefined);
+  const changes=(partial || (currentOrder?.amendment_revision??0)>0)&&<div role="status" className="rounded-lg border border-border p-3 text-left text-sm space-y-1">
+    <p className="font-medium">Đơn đã được cập nhật</p><p className="text-muted-foreground">{partial?'Khoản phải hoàn được ghi riêng. Vui lòng đối chiếu với nhân viên.':st==='paid'||st==='shipped'?'Đã xác nhận thanh toán cho các món dưới đây.':'Kiểm tra món và số tiền hiện tại trước khi chuyển khoản. Nếu đã chuyển, báo nhân viên để đối chiếu.'}</p>
+    {currentOrder?.items?.map(l=><p key={l.id} className="break-words">{l.name_snapshot} × {l.qty} · {formatVND(l.unit_price_snapshot)}
+      {l.refund_due_vnd!==undefined&&<strong className="block text-warning">Đã hủy · Phải hoàn {formatVND(l.refund_due_vnd)}</strong>}
+    </p>)}
+  </div>;
 
   if (st === "paid" || st === "shipped") {
     return (
       <div className="text-center space-y-3 py-10">
         <CheckCircle2 className="w-16 h-16 text-success mx-auto" />
-        <div className="text-xl font-bold">{st==='shipped'?'Đã giao món!':'Đã nhận đơn!'}</div>
-        <div className="text-sm text-muted-foreground">{st==='shipped'?'Đơn đã được giao. Cảm ơn bạn!':'Món của bạn đang được chuẩn bị. Cảm ơn bạn!'}</div>
+        <div className="text-xl font-bold">{st==='shipped'?(partial?'Đã giao các món còn lại':'Đã giao món!'):'Đã nhận đơn!'}</div>
+        <div className="text-sm text-muted-foreground">{partial?'Một phần đơn đã hủy.':st==='shipped'?'Đơn đã được giao. Cảm ơn bạn!':'Món của bạn đang được chuẩn bị. Cảm ơn bạn!'}</div>
+        {changes}
         <Button variant="outline" className="mt-2" onClick={onReorder}>Gọi thêm món</Button>
       </div>
     );
@@ -353,11 +378,11 @@ function WaitScreen({ token, created, onReorder }: { token: string; created: Fnb
         <Wallet className="w-14 h-14 text-primary mx-auto" />
         <div className="text-lg font-bold">Đã gửi đơn!</div>
         <div className="text-sm text-muted-foreground">Nhân viên phục vụ sẽ đến bàn thu tiền mặt. Vui lòng chờ trong giây lát.</div>
-        <div className="font-mono text-lg">{formatVND(created.subtotal_vnd)}</div>
+        <div className="font-mono text-lg">{currentOrder?formatVND(currentOrder.subtotal_vnd):'—'}</div>{changes}
       </div>
     );
   }
-  if(status?.bank_source!=='snapshot')return <div role="alert" className="space-y-3 py-10 text-center">
+  if(status?.bank_source!=='snapshot'||!currentOrder||!Number.isSafeInteger(currentOrder.subtotal_vnd)||currentOrder.subtotal_vnd<0||!currentOrder.reference_code)return <div role="alert" className="space-y-3 py-10 text-center">
     <p>Chưa xác minh được thông tin ngân hàng của đơn. Vui lòng liên hệ nhân viên, không chuyển khoản hoặc đặt lại đơn.</p>
     <Button variant="outline" disabled={isFetching} onClick={()=>void refetch()}>Tải lại trạng thái</Button>
   </div>;
@@ -366,30 +391,34 @@ function WaitScreen({ token, created, onReorder }: { token: string; created: Fnb
   const payload = (() => {
     if (!bank) return null;
     const bin = (bank.bank_bin && bank.bank_bin.trim()) || normalizeBankNameToBin(bank.bank_name);
-    if (!bin || !created.reference_code) return null;
+    if (!bin || !currentOrder.reference_code) return null;
     try {
-      return buildVietQrPayload({ bin, accountNumber: bank.account_number, amount: created.subtotal_vnd, memo: created.reference_code.toUpperCase() });
+      return buildVietQrPayload({ bin, accountNumber: bank.account_number, amount: currentOrder.subtotal_vnd, memo: currentOrder.reference_code.toUpperCase() });
     } catch { return null; }
   })();
-  const hasQr=!!payload||!!bank?.qr_code_url;
+  // A static creation-time QR may encode the old amount. Only a freshly built
+  // payload may represent an amended instruction.
+  const imageQr=(currentOrder.amendment_revision??0)===0?bank?.qr_code_url:null;
+  const hasQr=!!payload||!!imageQr;
 
   return (
     <div className="space-y-3 py-2 text-center">
+      {changes}
       <div className="text-lg font-bold">{hasQr?'Quét mã để chuyển khoản':'Đơn chuyển khoản đang chờ'}</div>
       <div className="text-sm text-muted-foreground">{hasQr?'Mở app ngân hàng, quét mã dưới đây. Số tiền và nội dung đã điền sẵn.':'Giữ mã đơn và nhờ nhân viên kiểm tra thông tin thanh toán.'}</div>
       <div className="flex justify-center">
         {payload
-          ? <div className="bg-white p-3 rounded-xl"><QRCodeSVG value={payload} size={216} level="M" marginSize={2} /></div>
-          : bank?.qr_code_url
-            ? <img src={bank.qr_code_url} alt="QR" className="w-56 h-56 rounded-xl object-contain bg-white p-2" />
+          ? <div className="bg-white p-3 rounded-xl"><QRCodeSVG aria-label="Mã QR chuyển khoản" value={payload} size={212} level="Q" marginSize={4} /></div>
+          : imageQr
+            ? <img src={imageQr} alt="QR" className="w-56 h-56 rounded-xl object-contain bg-white p-2" />
             : <div className="text-sm text-destructive py-8">Không tạo được mã QR. Vui lòng nhờ nhân viên kiểm tra đơn đang chờ; không đặt lại đơn.</div>}
       </div>
       <Card className="p-3 text-left text-sm space-y-1">
         <Row k="Ngân hàng" v={bank?.bank_name ?? "—"} />
         <Row k="Số tài khoản" v={bank?.account_number ?? "—"} mono />
         <Row k="Chủ tài khoản" v={bank?.account_holder ?? "—"} />
-        <Row k="Số tiền" v={formatVND(created.subtotal_vnd)} mono />
-        <Row k="Nội dung" v={created.reference_code ?? "—"} mono />
+        <Row k="Số tiền" v={formatVND(currentOrder.subtotal_vnd)} mono />
+        <Row k="Nội dung" v={currentOrder.reference_code} mono />
       </Card>
       <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
         <Loader2 className="w-3.5 h-3.5 animate-spin" /> Đang chờ xác nhận thanh toán… (tự động, có thể mất vài phút)

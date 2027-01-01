@@ -21938,6 +21938,19 @@ export type Database = {
         }
         Returns: Json
       }
+      fnb_session_guest_create_order: {
+        Args: {
+          p_client_request_id?: string
+          p_customer_name?: string
+          p_lines?: Json
+          p_note?: string
+          p_payment_method?: string
+          p_seat?: number
+          p_token: string
+        }
+        Returns: Json
+      }
+      fnb_order_sessions_v1: { Args: { p_club_id: string; p_order_ids: string[] }; Returns: Json }
       fnb_guest_lookup: { Args: { p_token: string }; Returns: Json }
       fnb_guest_abandon_request_v1: {
         Args: {
