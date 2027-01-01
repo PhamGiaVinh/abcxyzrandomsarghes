@@ -35,7 +35,16 @@ BEGIN
  THEN RAISE EXCEPTION 'review grants'; END IF;
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
- PERFORM public.assistant_owner_support(a,d-1);
  PERFORM public.assistant_owner_support(a,d);
+ IF (public.assistant_tour_base_days(a,d,1,tour) @> '{"assignments":1,"verified":0,"amount":null}') IS NOT TRUE
+ THEN RAISE EXCEPTION 'missing preceding day counted'; END IF;
+ PERFORM public.assistant_owner_support(a,d-1);
+ BEGIN PERFORM public.assistant_tour_base_days(a,d,2,tour); RAISE EXCEPTION 'wrong revision';
+ EXCEPTION WHEN no_data_found THEN NULL; END;
+ BEGIN PERFORM public.assistant_tour_base_days(b,d,1,tour); RAISE EXCEPTION 'wrong club';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
+ BEGIN PERFORM public.assistant_tour_base_days(a,d,1,tour); RAISE EXCEPTION 'not Owner';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 COMMIT;

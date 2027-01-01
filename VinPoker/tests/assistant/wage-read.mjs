@@ -43,6 +43,19 @@ export async function wageRead(sql, dir, rpc) {
     assert.equal(sql("SELECT count(*) FROM public.assistant_wage_reviews").trim(),"0");
     snapshots.push(reads);
   }
+  const cross=await rpc("assistant_tour_base_days",detail);
+  assert.equal(cross.amount,"90000");
+  assert.equal(cross.assignments,1);
+  assert.equal(cross.verified,1);
+  assert.equal(cross.pendingDays,0);
+  assert.equal(cross.days.length,2);
+  assert.equal(cross.days[0].endExclusive,cross.days[1].start);
+  const item=snapshots[0][2].data.rows[0].items[0];
+  assert.deepEqual(cross.days.map(d=>d.items.map(i=>[i.assignment,i.session,i.us,i.amount])),[
+    [[item.assignment,item.session,1800000000,30000]],[[item.assignment,item.session,3600000000,60000]],
+  ]);
+  writeFileSync(join(dir,"tour-base-days.json.gz"),gzipSync(JSON.stringify(cross)),{flag:"wx"});
+  console.log("PASS two day base 30000 + 60000, same assignment, 90001 idle excluded, missing day withheld, revision and Owner checks");
   writeFileSync(join(dir,"wage-reads.json.gz"),gzipSync(JSON.stringify(snapshots)),{flag:"wx"});
   console.log("PASS eight Owner PostgREST reads, empty journal withheld, 60000 assigned, 60001 idle and 60000 unpaid excluded, no votes");
 }
