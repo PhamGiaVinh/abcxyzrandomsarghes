@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
@@ -25,14 +26,38 @@ export type FnbOrder = {
 
 /**
  * Counter order list (RLS-scoped direct reads — no RPC). Two reads (orders in `statuses` + their
- * items) grouped client-side. Light 15s poll so the pending/paid tabs stay fresh without realtime
- * (the live Kitchen Display gets realtime in F6). Counter mutations invalidate
+ * items) grouped client-side. The paid tab re-reads on kitchen updates. All tabs keep
+ * the 15s poll fallback. Counter mutations invalidate
  * `['fnb','orders',clubId]`. `fnb_*` is untyped → `supabase as any`.
  */
 export function useFnbOrders(clubId: string | undefined, statuses: FnbOrderStatus[]) {
   const {user,session,loading:authLoading}=useAuth();
   const actor=authLoading?undefined:user?.id;
   const epoch=sessionReadEpoch(session);
+  const qc = useQueryClient();
+  const instanceId = useRef(Math.random().toString(36).slice(2, 8)).current;
+  const paidTab = statuses.length === 1 && statuses[0] === "paid";
+  useEffect(() => {
+    if (!paidTab || !actor || !clubId) return;
+    const channel = supabase.channel(`fnb-counter:${clubId}:${instanceId}:${epoch}`);
+    const current = { queryKey: ["fnb", "orders", clubId, ["paid"], actor, epoch], exact: true };
+    const refresh = () => {
+      // A first read can still be waiting for items from before the kitchen update.
+      const state = qc.getQueryState(current.queryKey);
+      if (state?.fetchStatus === "fetching" && state.data === undefined) {
+        void qc.cancelQueries(current);
+      }
+      void qc.invalidateQueries(current);
+    };
+    for (const table of ["fnb_orders", "fnb_order_items"]) {
+      channel.on("postgres_changes", {
+        event: "UPDATE", schema: "public", table, filter: `club_id=eq.${clubId}`,
+      }, refresh);
+    }
+    channel.subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [paidTab, actor, clubId, epoch, instanceId, qc]);
+
   return useQuery({
     queryKey: ["fnb", "orders", clubId, statuses, actor, epoch],
     enabled: !!actor && !!clubId && statuses.length > 0,
