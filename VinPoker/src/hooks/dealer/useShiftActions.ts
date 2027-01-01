@@ -65,6 +65,13 @@ export function useShiftActions() {
   const source = dealerDataSource();
 
   const mutation = useMutation({
+    retry: false,
+    onError: async (_error, { action }) => {
+      if (action !== "checkIn") return;
+      // The server may have committed before the reply was lost. Only retry the read.
+      toast.error(t("dealer.toast.checkInUnknown", "Chưa rõ kết quả check-in. Hãy kiểm tra lịch trước khi thử lại."));
+      await qc.invalidateQueries({ queryKey: dealerKeys.all });
+    },
     mutationFn: async ({ action, shift }: { action: ShiftAction; shift: DealerShiftView }) => {
       if (source === "mock") {
         const patch: Partial<DealerShiftView> = { status: mockNextStatus(action) };
@@ -77,7 +84,7 @@ export function useShiftActions() {
 
       const { data, error } = await db.rpc(RPC[action], { p_assignment_id: shift.id });
       if (error) {
-        toast.error(t("dealer.toast.failed", "Thao tác không thành công. Vui lòng thử lại."));
+        if (action !== "checkIn") toast.error(t("dealer.toast.failed", "Thao tác không thành công. Vui lòng thử lại."));
         throw error;
       }
       const outcome = (data as any)?.outcome as string | undefined;
@@ -114,7 +121,7 @@ export function useShiftActions() {
 
   return {
     confirm: (shift: DealerShiftView) => mutation.mutateAsync({ action: "confirm", shift }),
-    checkIn: (shift: DealerShiftView) => mutation.mutateAsync({ action: "checkIn", shift }),
+    checkIn: (shift: DealerShiftView) => mutation.mutate({ action: "checkIn", shift }),
     checkOut: (shift: DealerShiftView) => mutation.mutateAsync({ action: "checkOut", shift }),
     isPending: mutation.isPending,
   };

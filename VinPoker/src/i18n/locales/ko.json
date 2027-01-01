@@ -105,7 +105,7 @@
     "account": { "title": "Account", "tier": "Dealer tier", "club": "Club", "region": "Region", "role": "Dealer", "verified": "Verified", "language": "Language", "signOut": "Sign out" },
     "notLinked": { "title": "Account not linked to a dealer", "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.", "cta": "View careers" },
     "comingSoon": { "title": "Dealer App coming soon", "body": "The dealer portal will launch soon. Please check back later." },
-    "toast": { "previewOnly": "Preview only — actions enable on rollout" },
+    "toast": { "checkInUnknown": "체크인 결과를 확인할 수 없습니다. 다시 시도하기 전에 근무 일정을 확인하세요.", "previewOnly": "Preview only — actions enable on rollout" },
     "exitToMain": "메인 앱"
   },
   "account": {

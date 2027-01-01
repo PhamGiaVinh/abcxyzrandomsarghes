@@ -150,6 +150,7 @@
     "notLinked": { "title": "Account not linked to a dealer", "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.", "cta": "View careers" },
     "comingSoon": { "title": "Dealer App coming soon", "body": "The dealer portal will launch soon. Please check back later." },
     "toast": {
+      "checkInUnknown": "Check-in could not be verified. Check your schedule before trying again.",
       "previewOnly": "Preview only — actions enable on rollout",
       "confirmed": "Shift confirmed",
       "checkedIn": "Checked in. Have a great shift!",
