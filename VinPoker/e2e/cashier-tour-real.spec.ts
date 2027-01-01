@@ -2434,6 +2434,8 @@ test('current owner rake closes once and exports the immutable event-day snapsho
   }
   const before=await rpc(owner,'get_tour_revenue_buy_close_v1',{p_tournament_id:tour});expect(before.data).toEqual({status:'buy_open',canExport:false});
   const forbidden=await fetch(api+'/rest/v1/rpc/get_owner_tour_rake_live_v1',{method:'POST',headers:headers(staff[0].token),body:JSON.stringify({p_club_id:club}),signal:AbortSignal.timeout(5000)});expect(forbidden.status).toBe(403);
+  // The localized rake region, selector and export button are asserted in Vietnamese.
+  await page.addInitScript(()=>localStorage.setItem('vinpoker.lang','vi'));
   await page.setViewportSize({width:1280,height:900});await page.goto('/ops/finance?club='+club);
   const panel=page.getByRole('region',{name:'Rake theo giải'});await expect(panel).toBeVisible();await page.getByLabel('Giải cần xem',{exact:true}).selectOption(tour);
   const exportButton=panel.getByRole('button',{name:'Xuất báo cáo rake đã chốt',exact:true});await expect(exportButton).toBeDisabled();
