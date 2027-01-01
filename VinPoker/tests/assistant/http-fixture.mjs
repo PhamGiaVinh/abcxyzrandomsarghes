@@ -242,7 +242,9 @@ export async function httpFixture(
         env: {
           ...env,
           FIXTURE_TOKEN: token,
-          FIXTURE_PLAYER: args.includes("--pair") || tripHelp || cost || privateCampaign ? player : "",
+          FIXTURE_PLAYER: journey && args[0]==="--pages" && args[2]
+            ? sign("authenticated","91000000-0000-4000-8000-000000000002")
+            : args.includes("--pair") || tripHelp || cost || privateCampaign ? player : "",
         },
         encoding: "utf8",
       });
@@ -1023,6 +1025,31 @@ export async function httpFixture(
         if(restart("--compact-tap",JSON.stringify(button),seq)!==text || state()!==frozen)
           throw Error("changed long receipt on replay");
       }
+      const pages=restart("--pages",id);
+      if(pages.length!==2 || pages[0].includes("1,200,000 VND") || !pages[1].includes("1,200,000 VND") ||
+        result.orders.some(o=>pages.filter(page=>page.includes(o.id)).length!==1) || state()!==frozen)
+        throw Error("changed paged lookup");
+      const binding=sql(`INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
+        VALUES('${club}','91000000-0000-4000-8000-000000000002',12,82,now()-interval '1 minute')
+        RETURNING id;`).trim();
+      const next=sql(`INSERT INTO public.assistant_inventory(club_id,resource,kind,label,starts_at,capacity,price)
+        SELECT '${club}',gen_random_uuid(),'ride','TEST PAGE '||i,
+          now()+i*interval '1 day',1,80000 FROM generate_series(1,9) i;
+        SELECT public.assistant_journey_quote('${club}',12,82,5520,floor(extract(epoch FROM now()))::bigint,
+          array_agg(id ORDER BY starts_at))->>'id' FROM public.assistant_inventory
+          WHERE club_id='${club}' AND label LIKE 'TEST PAGE %';`).trim();
+      if(![binding,next].every(v=>/^[a-f0-9-]{36}$/.test(v))) throw Error("missing TEST binding or quote");
+      const other=JSON.parse(sql(`SELECT public.assistant_journey_confirm('${club}',12,82,'${next}')`));
+      if(other.orders.length!==9 || other.confirmed_total!==720000) throw Error("second booking");
+      const saved=state();
+      const interrupted=restart("--pages",next,binding);
+      if(interrupted.length!==1 || other.orders.slice(0,8).some(o=>!interrupted[0].includes(o.id)) ||
+        interrupted[0].includes(other.orders[8].id) || interrupted[0].includes("720,000 VND") ||
+        state()!==saved || sql(`SELECT public.assistant_journey_status('${club}',12,82,'${next}') IS NULL
+          AND (SELECT revoked_at IS NOT NULL FROM public.assistant_links WHERE id='${binding}')
+          AND (SELECT sum(reserved)=9 FROM public.assistant_inventory WHERE club_id='${club}' AND label LIKE 'TEST PAGE %')`).trim()!=="t")
+        throw Error("continued after revocation or moved stock");
+      console.log("PASS two protected pages for 16 orders, unlink after page one stops order nine, inventory unchanged");
       console.log("PASS compact Telegram receipt 16 rides, 15 confirmed, 1 sold out, 1200000 VND, both retries after restart unchanged");
       return;
     }

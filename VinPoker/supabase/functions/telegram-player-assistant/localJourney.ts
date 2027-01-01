@@ -23,6 +23,22 @@ let rows: { text?: string; callback_data: string; copy_text?: { text: string } }
 let text = "", active = true, stopAfterAck = false, lateEdits = 0;
 bot.api.config.use((_prev, method, payload) => {
   const p = JSON.parse(JSON.stringify(payload));
+  if (Deno.args[0]==="--pages" && method==="sendMessage") {
+    if (!p.protect_content || !p.disable_notification || p.chat_id!==peer || p.text.length>4096 ||
+        !p.text.includes("/journey "+Deno.args[1])) throw Error("invalid page");
+    deliveries.push(p.text);
+    if (deliveries.length===1 && Deno.args[2]) {
+      // Synthetic second customer unlinks after Telegram receives the first page.
+      return fetch("http://127.0.0.1:56484/rpc/assistant_unlink", {
+        method:"POST",redirect:"error",headers:{"Content-Type":"application/json",
+          Authorization:"Bearer "+Deno.env.get("FIXTURE_PLAYER")},
+        body:JSON.stringify({p_club:"92000000-0000-4000-8000-000000000001",p_binding:Deno.args[2]}),
+      }).then(async response=>{
+        if(!response.ok || await response.json()!==true) throw Error("TEST unlink failed");
+        return {ok:true,result:true};
+      }) as never;
+    }
+  }
   if (race && method==="sendMessage") {
     if (p.chat_id!==Number(Deno.args[1]) || !p.text || p.reply_markup?.inline_keyboard?.length) throw Error("race receipt");
     deliveries.push(p.text);
@@ -54,7 +70,7 @@ const app = createCustomerRuntime({
   journeyEnabled: () => active,
   bundleEnabled: () => race,
 });
-const peer = race ? Number(Deno.args[1]) : ["--ride-only","--peer-preview","--eta-peer"].includes(Deno.args[0]) ? 82 : 81;
+const peer = Deno.args[0]==="--pages" && Deno.args[2] ? 82 : race ? Number(Deno.args[1]) : ["--ride-only","--peer-preview","--eta-peer"].includes(Deno.args[0]) ? 82 : 81;
 const from = { id: peer, is_bot: false }, chat = { type: "private", id: peer };
 async function send(update_id: number, data: object) {
   const res = await app.webhook(
@@ -68,6 +84,11 @@ async function send(update_id: number, data: object) {
 }
 const date = Math.floor(Date.now() / 1000);
 const message = { from, chat, date, message_id: 9, text: "/book" };
+if(Deno.args[0]==="--pages"){
+  await send(5510+peer,{message:{...message,text:"/journey "+Deno.args[1]}});
+  console.log(JSON.stringify(deliveries));
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--compact-quote") {
   const id = Deno.args[1];
   await send(5500, {message:{...message, text:"/journey " + id}});

@@ -270,6 +270,7 @@ export function bindBooking(
     // A reply to any page must be able to re-read this journey. Keep the total
     // beside the final order and record a single lookup after the last send.
     const total = hasOrders ? "\n" + lines.pop() : "";
+    const snapshot = lines.length > 8 ? JSON.stringify(value) : undefined;
     while (lines.length && enabled()) {
       let page = lines.splice(0, 8).join("\n");
       if (hasOrders) {
@@ -282,6 +283,16 @@ export function bindBooking(
         protect_content: true,
       });
       if (hasOrders && !lines.length) await recordLookup?.(ctx, "journey", response);
+      // A link can be revoked or a cancellation approved during the previous send.
+      // Do not mix two versions, repeat a page, or count an incomplete lookup.
+      if (lines.length && enabled()) {
+        try {
+          const current = await rpc("status", m.chat.id, { p_journey: id });
+          if (!current || JSON.stringify(current) !== snapshot) return;
+        } catch {
+          return;
+        }
+      }
     }
   });
   bot.on("message:text", async (ctx, next) => {

@@ -44,6 +44,10 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     text = "";
   const calls: string[] = [];
   const pages: string[] = [];
+  let betweenPages:(()=>void)|undefined;
+  let refreshFailure=false;
+  let acceptedPages=0;
+  let testPages=false;
   let editFailure = "";
   const recovery: string[] = [];
   bot.api.config.use((_prev, method, payload) => {
@@ -56,6 +60,10 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
       recovery.push(p.text);
     }
     if (method === "sendMessage" && p.protect_content && p.disable_notification) pages.push(p.text);
+    if (testPages && method==="sendMessage") {
+      if (pages.length===1) betweenPages?.();
+      return Promise.resolve({ok:true,result:{chat,message_id:pages.length+700}}) as never;
+    }
     if (p.reply_markup) markup = p.reply_markup;
     if (p.text) text = p.text;
     return Promise.resolve({ ok: true, result: true }) as never;
@@ -66,12 +74,18 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     bot,
     secret: "fixture",
     clubId: "A",
+    lookupMetricsEnabled: () => testPages,
     journeyEnabled: () => enabled,
     bundleEnabled: () => enabled,
   }, (path, init) => {
     const b = JSON.parse(String(init.body)), op = path.split("_").at(-1)!;
     if (b.p_bot !== 12 || b.p_chat !== 81 || b.p_club !== "A") {
       throw Error("scope");
+    }
+    if(op==="accepted" && b.p_kind==="journey"){
+      if(b.p_message!==702) throw Error("early receipt");
+      acceptedPages++;
+      return Promise.resolve(Response.json(true));
     }
     calls.push(op);
     if (op === "options") return Promise.resolve(Response.json(options));
@@ -97,8 +111,9 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
       return Promise.reject(Error("lost"));
     }
     if (op === "status" && b.p_journey === id) {
-      if (recovered && afterLoss) return Promise.resolve(Response.json(afterLoss));
+      if (refreshFailure) return Promise.reject(Error("TEST interrupted read"));
       if (!linked) return Promise.resolve(Response.json(null));
+      if (recovered && afterLoss) return Promise.resolve(Response.json(afterLoss));
       if (!recovered) return Promise.resolve(Response.json({
         id, orders, currency: "VND", status: "AWAITING_CONFIRMATION", expires, total: 3, scope,
       }));
@@ -249,11 +264,37 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
       pages.join().split("16 VND").length !== 2) throw Error("split receipt");
   afterLoss = undefined;
   linked = false;
+  const beforeUnlinked=calls.length;
   text = pages[0];
   await follow("vi", "Kiểm tra hành trình", 600);
   if (text.includes(id) || text.includes("VND") || calls.at(-1) !== "status" ||
-    calls.length !== startFollowup + 8) throw Error("stale booking after unlink");
+    calls.length !== beforeUnlinked + 1) throw Error("stale booking after unlink");
   linked = true;
+  testPages=true;
+  for(const event of ["unlinked","changed","offline","disabled","unchanged"]){
+    pages.length=0;
+    const start=calls.length;
+    acceptedPages=0;
+    afterLoss={id,orders:many,status:"CONFIRMED",confirmed_total:16,currency:"VND"};
+    betweenPages=()=>{
+      if(event==="unlinked") linked=false;
+      if(event==="disabled") enabled=false;
+      if(event==="offline") refreshFailure=true;
+      if(event==="changed") afterLoss={id,status:"CONFIRMED",currency:"VND",confirmed_total:16,
+        active_total:15,orders:many.map((o,i)=>i===10?{...o,cancellation:"CANCELLED"}:o)};
+    };
+    await send({message:{...message,text:"/journey "+id}});
+    const complete=event==="unchanged";
+    if(pages.length!==(complete?2:1) || acceptedPages!==(complete?1:0) ||
+      pages.some(p=>p.includes(many[10].id))!==complete ||
+      calls.slice(start).join()!==(event==="disabled"?"status":"status,status")) throw Error("page check "+event);
+    refreshFailure=false;
+    linked=true;
+    enabled=true;
+  }
+  testPages=false;
+  betweenPages=undefined;
+  afterLoss=undefined;
 
   markup = buttons;
   const batch = [...many, ...many.map(o => ({ ...o, id: crypto.randomUUID(),
