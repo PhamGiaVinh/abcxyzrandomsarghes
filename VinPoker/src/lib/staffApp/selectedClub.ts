@@ -1,30 +1,37 @@
-import * as React from "react";
+import { useSyncExternalStore } from "react";
 
 const KEY = "vinpoker.staff.selectedStaffId";
 
-export function getSelectedStaffId(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(KEY);
+// Other tabs can be working in different clubs. Restore on load only.
+function initialSelection(): string | null {
+  try { return localStorage.getItem(KEY); }
+  catch { return null; }
 }
 
-export function setSelectedStaffId(id: string): void {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(KEY, id);
-  window.dispatchEvent(new CustomEvent("staff:selected", { detail: id }));
+let selected = initialSelection();
+const listeners = new Set<() => void>();
+
+export function getSelectedStaffId(): string | null {
+  return selected;
+}
+
+export function setSelectedStaffId(id: string | null): void {
+  if (selected === id) return;
+  selected = id;
+  try {
+    if (id) localStorage.setItem(KEY, id);
+    else localStorage.removeItem(KEY);
+  } catch {
+    // The active tab still works when storage is unavailable.
+  }
+  listeners.forEach(listener => listener());
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
 }
 
 export function useSelectedStaffId(): string | null {
-  const [selected, setSelected] = React.useState<string | null>(() => getSelectedStaffId());
-
-  React.useEffect(() => {
-    const sync = () => setSelected(getSelectedStaffId());
-    window.addEventListener("storage", sync);
-    window.addEventListener("staff:selected", sync as EventListener);
-    return () => {
-      window.removeEventListener("storage", sync);
-      window.removeEventListener("staff:selected", sync as EventListener);
-    };
-  }, []);
-
-  return selected;
+  return useSyncExternalStore(subscribe, getSelectedStaffId, getSelectedStaffId);
 }

@@ -1,8 +1,9 @@
+import { OperationsMenu } from "./OperationsMenu";
 import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { Calendar, Building2, User, MessageCircle, LogOut, Sparkles, Trophy, BookOpen, Newspaper, Globe, Radio, Rss, QrCode, Wallet, Menu, LayoutGrid, Table2, Spade, Coins, Megaphone, UtensilsCrossed, ChefHat, Settings2, Landmark, ClipboardList, History } from "lucide-react";
+import { Calendar, Building2, User, MessageCircle, LogOut, Sparkles, Trophy, BookOpen, Newspaper, Globe, Rss, QrCode, Menu, Spade } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { useUnreadChats } from "@/hooks/useUnreadChats";
@@ -26,7 +27,6 @@ import { MyQrSheet } from "@/components/MyQrSheet";
 import { LogoFanButton } from "@/components/LogoFanButton";
 import { RegisteredBadge } from "@/components/RegisteredBadge";
 import { FEATURES } from "@/lib/featureFlags";
-import { canShowOwnerDailyDigestMenu } from "@/ops/digest/ownerDailyDigestMenuGate";
 import appLogo from "@/components/tracker/lotus/lotus/seal.webp";
 
 const tabsData = [
@@ -75,7 +75,7 @@ const desktopTabsData = tabsData.filter((t) => !DESKTOP_HIDDEN_ROUTES.has(t.to))
 export const Layout = () => {
   const [qrOpen, setQrOpen] = useState(false);
   const { t } = useTranslation();
-  const { user, isAdmin, isClubAdmin, isClubOwner, isAccountant, isCashier, isStaffOps, isMedia, isFloor, isTracker, isDealer, isChipMaster, isMarketing, isFnb, isFnbCashier, isFnbKitchen, isFnbServer, signOut } = useAuth();
+  const { user, isAdmin, isClubAdmin, isStaffOps, isMedia, isFloor, signOut } = useAuth();
   const userMetadata = user?.user_metadata as Record<string, unknown> | undefined;
   const userDisplayName =
     typeof userMetadata?.display_name === "string"
@@ -93,8 +93,8 @@ export const Layout = () => {
     || /^\/clock\/[^/]+\/?$/.test(location.pathname);
   const isFloorFocusRoute = /^\/floor(?:\/|$)/.test(location.pathname);
   const isFinanceFocusRoute = /^\/(?:finance|cashier|accountant|club\/admin\/finance)\/?$/.test(location.pathname);
-  const isDirectChatRoute = /^\/dm\/[^/]+\/?$/.test(location.pathname);
-  const isInlineRegistrationRoute = isDirectChatRoute || /^\/dealer-swing\/?$/.test(location.pathname);
+  const isThreadRoute = /^\/(?:dm|group|chat)\/[^/]+\/?$/.test(location.pathname);
+  const isInlineRegistrationRoute = isThreadRoute || /^\/dealer-swing\/?$/.test(location.pathname);
   const isTournamentDetailRoute = /^\/tournament\/[^/]+\/?$/.test(location.pathname);
 
   if (!showShell) return <Outlet />;
@@ -240,116 +240,7 @@ export const Layout = () => {
               </div>
             )}
 
-            {/* Operator entry (mobile + desktop) — role-aware menu (TD + cashier + dealer).
-                Each destination guards itself; this is a UI entry only. A pure dealer
-                (no operator role) sees this menu with ONLY the Dealer App item. */}
-            {(isCashier || isFloor || isTracker || isAdmin || isClubAdmin || isClubOwner || isDealer || isAccountant || (FEATURES.chipOps && isChipMaster) || (FEATURES.marketingModule && isMarketing) || (FEATURES.fnbModule && isFnb) || (FEATURES.fnbDemo && (isClubOwner || isAdmin))) && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    className="inline-flex items-center justify-center gap-1 min-h-[40px] md:min-h-0 px-2.5 py-2 md:py-1.5 rounded-lg bg-primary/20 border border-primary/50 text-primary text-[11px] font-bold tracking-wider hover:bg-primary/30 shadow-[0_0_10px_hsl(var(--primary)/0.35)] transition-colors"
-                    aria-label={t("layout.operations")}
-                  >
-                    <Wallet className="w-[18px] h-[18px] md:w-4 md:h-4 shrink-0" />
-                    <span className="hidden min-[520px]:inline">{t("layout.operationsShort")}</span>
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-52 overflow-y-auto overscroll-contain">
-                  <DropdownMenuLabel>{t("layout.operations")}</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  {canShowOwnerDailyDigestMenu({
-                    isAdmin,
-                    isClubAdmin,
-                    isClubOwner,
-                    featureEnabled: FEATURES.ownerDailyDigestWebReport,
-                  }) && (
-                    <DropdownMenuItem asChild className="gap-2.5 cursor-pointer">
-                      <NavLink to="/club/admin/daily-digest">
-                        <ClipboardList className="w-4 h-4" />
-                        Báo cáo ngày
-                      </NavLink>
-                    </DropdownMenuItem>
-                  )}
-                  {(isTracker || isAdmin || isClubOwner) && (
-                    <>
-                      <DropdownMenuItem onClick={() => nav("/tracker")} className="gap-2.5 cursor-pointer">
-                        <Radio className="w-4 h-4" />
-                        Tracker
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => nav("/tracker/history")} className="gap-2.5 cursor-pointer">
-                        <History className="w-4 h-4" />
-                        Lịch sử & sửa hand
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                  {(isCashier || isClubOwner || isAdmin) && (
-                    <DropdownMenuItem onClick={() => nav("/cashier")} className="gap-2.5 cursor-pointer">
-                      <Wallet className="w-4 h-4" />
-                      Cashier
-                    </DropdownMenuItem>
-                  )}
-                  {(isFloor || isCashier || isClubOwner || isAdmin) && (
-                    <DropdownMenuItem onClick={() => nav("/floor")} className="gap-2.5 cursor-pointer">
-                      <LayoutGrid className="w-4 h-4" />
-                      Floor
-                    </DropdownMenuItem>
-                  )}
-                  {(isCashier || isAdmin) && (
-                    <DropdownMenuItem onClick={() => nav("/dealer-swing")} className="gap-2.5 cursor-pointer">
-                      <Table2 className="w-4 h-4" />
-                      Dealer Swing
-                    </DropdownMenuItem>
-                  )}
-                  {(isAccountant || isClubOwner || isAdmin || isClubAdmin) && (
-                    <DropdownMenuItem onClick={() => nav("/finance")} className="gap-2.5 cursor-pointer">
-                      <Landmark className="w-4 h-4" />
-                      {t("financeWorkspace.title")}
-                    </DropdownMenuItem>
-                  )}
-                  {(isClubAdmin || isClubOwner) && FEATURES.clubSeriesIntelligence && (
-                    <DropdownMenuItem onClick={() => nav("/club/admin/series-intelligence")} className="gap-2.5 cursor-pointer">
-                      <Sparkles className="w-4 h-4" />
-                      Trí tuệ vận hành Series
-                    </DropdownMenuItem>
-                  )}
-                  {FEATURES.chipOps && (isClubOwner || isChipMaster) && (
-                    <DropdownMenuItem onClick={() => nav("/chip-ops")} className="gap-2.5 cursor-pointer">
-                      <Coins className="w-4 h-4" />
-                      Chip master
-                    </DropdownMenuItem>
-                  )}
-                  {FEATURES.marketingModule && (isMarketing || isClubOwner || isAdmin) && (
-                    <DropdownMenuItem onClick={() => nav("/marketing")} className="gap-2.5 cursor-pointer">
-                      <Megaphone className="w-4 h-4" />
-                      {t("marketing.navTitle")}
-                    </DropdownMenuItem>
-                  )}
-                  {/* F&B — ONE entry → the /fnb/hub landing page (big tappable cards). Avoids a
-                      fly-out submenu (broken/off-screen on mobile). Shows only if ≥1 F&B area is
-                      available; the hub itself re-applies the same per-area flag + role gates. */}
-                  {((FEATURES.fnbCounter && (isFnbCashier || isClubOwner || isAdmin)) ||
-                    (FEATURES.fnbKitchen && (isFnbKitchen || isClubOwner || isAdmin)) ||
-                    (FEATURES.fnbGuestOrder && (isFnbServer || isFnbCashier || isClubOwner || isAdmin)) ||
-                    (FEATURES.fnbModule && (isClubOwner || isAdmin)) ||
-                    (FEATURES.fnbDemo && (isClubOwner || isAdmin))) && (
-                    <DropdownMenuItem onClick={() => nav("/fnb/hub")} className="gap-2.5 cursor-pointer">
-                      <UtensilsCrossed className="w-4 h-4" />
-                      F&amp;B
-                    </DropdownMenuItem>
-                  )}
-                  {/* Dealer App — shown to dealers (their only operator entry) and to
-                      admins/owners. Operator items above stay role-gated, so a pure
-                      dealer sees only this one. */}
-                  {(isDealer || isAdmin || isClubOwner) && (
-                    <DropdownMenuItem onClick={() => nav("/dealer")} className="gap-2.5 cursor-pointer">
-                      <Spade className="w-4 h-4" />
-                      Dealer App
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
+            <OperationsMenu />
 
             <div className="hidden md:flex flex-wrap items-center justify-end gap-1.5">
               {isClubAdmin && !isAdmin && (
@@ -429,6 +320,7 @@ export const Layout = () => {
             ? "mx-auto min-w-0 w-full max-w-[1600px] flex-1 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 sm:px-4 sm:py-4 animate-fade-in"
             : isFinanceFocusRoute
               ? "mx-auto min-w-0 w-full max-w-[1200px] flex-1 px-4 py-4 sm:px-6 sm:py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+              : isThreadRoute ? "flex-1 mx-auto w-full lg:px-6 lg:py-6"
               : "flex-1 mx-auto w-full max-w-[1400px] px-4 md:px-6 py-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8 animate-fade-in"}
       >
         {isInlineRegistrationRoute && <RegisteredBadge placement="inline" />}
@@ -437,7 +329,7 @@ export const Layout = () => {
         </ErrorBoundary>
       </main>
       <DuplicateNameGuard />
-      {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && !isDirectChatRoute && !isTournamentDetailRoute && !/^\/tracker\/hand-input\/?$/.test(location.pathname) && <InstallPWAButton />}
+      {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && !isThreadRoute && !isTournamentDetailRoute && !/^\/tracker\/hand-input\/?$/.test(location.pathname) && <InstallPWAButton />}
 
       {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && (
       <nav className="vb-dock fixed bottom-0 inset-x-0 z-40 border-t border-border/60 bg-background/95 backdrop-blur-xl md:hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">

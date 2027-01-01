@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { matchesDealerOperatingDay } from "@/lib/dealerOperatingDay";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -247,7 +248,7 @@ const DIAG_LABELS: Record<string, string> = {
   step5c_pre_assigned: "đã pre-assign bàn khác",
 };
 
-type SwingPanelProps = { clubIds: string[]; clubs: ClubRow[]; onOpenPayroll?: () => void };
+type SwingPanelProps = { clubIds: string[]; clubs: ClubRow[] };
 
 export default function SwingPanel(props: SwingPanelProps) {
   const { user, session } = useAuth();
@@ -255,7 +256,7 @@ export default function SwingPanel(props: SwingPanelProps) {
   return <SwingPanelSession key={JSON.stringify([user?.id ?? null, sessionReadEpoch(session), [...props.clubIds].sort()])} {...props} />;
 }
 
-function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
+function SwingPanelSession({ clubIds, clubs }: SwingPanelProps) {
   const { user, session, loading: authLoading, isClubAdmin, isAdmin, isClubOwner, isFloor } = useAuth();
   const [clubFilter, setClubFilter] = useState<string | null>(clubIds.length === 1 ? clubIds[0] : null);
   const activeClubId = clubFilter ?? (clubIds.length === 1 ? clubIds[0] : null);
@@ -332,7 +333,10 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
   const { data: swingHealth, unavailable: swingHealthUnavailable } = useDealerSwingHealth(filteredClubIds);
   const breakPolicies = useBreakPolicies(filteredClubIds);
   const { data: specialDates, refetch: refetchSpecialDates } = useSpecialDates(filteredClubIds);
-  const auditLogs = useAuditLogs(filteredClubIds, 15);
+  const { logs: auditLogs, status: auditStatus } = useAuditLogs(filteredClubIds, 15);
+  const { t: activityText } = useTranslation();
+  const activityHint = auditStatus === "loading" ? activityText("swingActivity.loading", "Đang tải hoạt động…") :
+    auditStatus === "unavailable" ? activityText("swingActivity.failed", "Chưa tải được hoạt động.") : activityText("swingActivity.empty", "Chưa có hoạt động.");
   const { data: tours, loading: toursLoading, error: toursError, refetch: refetchTours } = useTours(filteredClubIds);
   const restingAttendanceIds = useMemo(() => {
     const set = new Set<string>();
@@ -2511,11 +2515,10 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
               </CollapsibleContent>
             </Collapsible>
             <CommandCenter
-              auditLogs={auditLogs ?? []}
+              auditLogs={auditLogs} activityHint={activityHint}
               onAutoSwing={autoSwingAll}
               onMassAssign={massAssign}
               onExportShift={exportShiftReport}
-              onExportPayroll={() => onOpenPayroll?.()}
               swingAllBusy={swingAllBusy}
               massAssignBusy={massAssignBusy}
               autoSwingEnabled={autoSwingEnabled}
@@ -4461,8 +4464,8 @@ function TableGrid({
    AUTO-SCROLL AUDIT LOG HOOK
    ============================================================== */
 function CommandCenter({
-  auditLogs, onAutoSwing, onMassAssign,
-  onExportShift, onExportPayroll, swingAllBusy, massAssignBusy,
+  auditLogs, activityHint, onAutoSwing, onMassAssign,
+  onExportShift, swingAllBusy, massAssignBusy,
   autoSwingEnabled, onToggleAutoSwing,
   onAutoSwingDisabled,
   clubFilter, clubs, onOpenSwingConfig,
@@ -4472,10 +4475,10 @@ function CommandCenter({
   onAssign, onSendToBreak, onFocusTable,
 }: {
   auditLogs: any[];
+  activityHint: string;
   onAutoSwing: () => void;
   onMassAssign: () => void;
   onExportShift: () => void;
-  onExportPayroll: () => void;
   swingAllBusy: boolean;
   massAssignBusy: boolean;
   autoSwingEnabled: boolean;
@@ -4588,7 +4591,7 @@ function CommandCenter({
             <hr className="border-border/40" />
 
             {/* ── RECENT ACTIVITY ── */}
-            <RecentActivitySection logs={recentLogs} totalCount={auditLogs.length} onViewAll={() => setFullLogOpen(true)} />
+            <RecentActivitySection activityHint={activityHint} logs={recentLogs} totalCount={auditLogs.length} onViewAll={() => setFullLogOpen(true)} />
 
             <hr className="border-border/40" />
 
@@ -4597,7 +4600,6 @@ function CommandCenter({
               onOpenSwingConfig={onOpenSwingConfig}
               onOpenSpecialDates={onOpenSpecialDates}
               onExportShift={onExportShift}
-              onExportPayroll={onExportPayroll}
               onTestTelegram={testTelegram}
               onViewFullAuditLog={() => setFullLogOpen(true)}
             />
@@ -4628,7 +4630,7 @@ function CommandCenter({
           </DialogHeader>
           <div className="overflow-y-auto space-y-1.5 flex-1">
             {auditLogs.length === 0 ? (
-              <div className="text-xs text-muted-foreground italic py-4 text-center">Chưa có hoạt động.</div>
+              <div className="text-xs text-muted-foreground italic py-4 text-center">{activityHint}</div>
             ) : (
               auditLogs.map((log: any) => (
                 <div key={log.id} className="text-[11px] text-muted-foreground border-l-2 border-border pl-2 py-0.5">
@@ -5183,7 +5185,7 @@ function timeAgoVi(iso: string): string {
   return new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
 }
 
-function RecentActivitySection({ logs, totalCount, onViewAll }: { logs: any[]; totalCount: number; onViewAll: () => void }) {
+function RecentActivitySection({ logs, activityHint, totalCount, onViewAll }: { activityHint: string; logs: any[]; totalCount: number; onViewAll: () => void }) {
   const [expanded, setExpanded] = useState(false);
   const visible = expanded ? logs : logs.slice(0, 3);
   return (
@@ -5192,7 +5194,7 @@ function RecentActivitySection({ logs, totalCount, onViewAll }: { logs: any[]; t
         <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Hoạt động gần đây</span>
       </div>
       {logs.length === 0 ? (
-        <div className="text-[11px] text-muted-foreground italic">Chưa có hoạt động.</div>
+        <div className="text-[11px] text-muted-foreground italic">{activityHint}</div>
       ) : (
         <>
           <div className="space-y-1">

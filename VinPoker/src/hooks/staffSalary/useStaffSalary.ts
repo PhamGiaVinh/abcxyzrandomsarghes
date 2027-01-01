@@ -1,6 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef } from 'react';
+import i18n from '@/i18n';
+import { onlineManager, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { z } from 'zod';
+import { FEATURES } from '@/lib/featureFlags';
 import { sessionReadEpoch } from '@/lib/sessionReadEpoch';
 import { observeTrackerContextRead } from '@/lib/tournament/observeTrackerContextRead';
 import { toast } from "sonner";
@@ -18,6 +20,10 @@ import type {
 const db = supabase as unknown as { from: (table: string) => any };
 const rpc = (fn: string, args: Record<string, unknown>): PromiseLike<{data:any;error:any}> => (supabase.rpc as any)(fn, args);
 
+const monthlyRights = z.object({
+  actor:z.string(), club_id:z.string(), year:z.number().int(), month:z.number().int(),
+  approve:z.boolean(), pay:z.boolean(),
+});
 const amount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const signedAmount = z.number().int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
 const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -61,7 +67,7 @@ export function useSalaryClubs(source: StaffSalarySource, requested: boolean) {
   const enabled=requested&&!authLoading&&(source==='mock'||(!!user?.id&&!!session?.access_token));
   const scope=JSON.stringify([source,user?.id,epoch,authLoading,isAdmin,isClubAdmin,requested]);
   const context=useMemo(()=>({scope}),[scope]),active=useRef(context);active.current=context;
-  const clubsSchema=z.array(z.object({id:z.string().min(1),name:z.string().min(1)}));
+  const clubsSchema=z.array(z.object({id:z.string().min(1),name:z.string().min(1),owner_id:z.string().nullish()}));
   const clubs=(data:unknown)=>{
     const rows=clubsSchema.parse(data);
     if(new Set(rows.map(c=>c.id)).size!==rows.length)throw Error('STAFF_SALARY_CLUBS_DUPLICATED');
@@ -80,9 +86,11 @@ export function useSalaryClubs(source: StaffSalarySource, requested: boolean) {
       if(!enabled||active.current!==context)throw Error('STAFF_SALARY_AUTH_REQUIRED');
       if(source==='mock')return mockSalaryClubs();
       if(!user?.id)throw Error('STAFF_SALARY_AUTH_REQUIRED');
-      if(isAdmin||isClubAdmin){
-        return clubs(await read(db.from('clubs').select('id,name').order('name').limit(50)))
-          .map(c=>({id:c.id,name:c.name,role:'admin' as const}));
+      // Only Super Admin has the recovery roster. A club_admin may own A
+      // and be an accountant at B. Resolve each membership independently.
+      if(isAdmin){
+        return clubs(await read(db.from('clubs').select('id,name,owner_id').order('name').limit(50)))
+          .map(c=>({id:c.id,name:c.name,role:c.owner_id===user.id?'owner' as const:'admin' as const}));
       }
       const [owned,memberships]=await Promise.all([
         read(db.from('clubs').select('id,name').eq('owner_id',user.id)),
@@ -119,7 +127,7 @@ export function useStaffSalaryMonth(
   const scope=JSON.stringify([source,clubId,year,month,user?.id,epoch,authLoading,isAdmin,isClubAdmin]);
   const context=useMemo(()=>({scope}),[scope]),active=useRef(context);active.current=context;
   const query=useQuery({
-    queryKey: ["staffSalary", "month", source, clubId ?? "", year, month,user?.id??'',epoch,authLoading,isAdmin,isClubAdmin],
+    queryKey: ["staffSalary", "month", source, clubId ?? "", year, month,user?.id??'',epoch,authLoading,isAdmin,isClubAdmin,FEATURES.staffMonthDelegation],
     enabled,
     staleTime: 20_000,
     retry:false,
@@ -132,6 +140,19 @@ export function useStaffSalaryMonth(
       if (!clubId) return mockSalaryMonth("", year, month);
       if (source === "mock") return mockSalaryMonth(clubId, year, month);
 
+      let actions: SalaryMonthView["actions"];
+      if (FEATURES.staffMonthDelegation) {
+        const result = await observeTrackerContextRead(rpc("staff_month_actions_v1", {
+          p_club: clubId, p_year: year, p_month: month,
+        }));
+        if (result.error) throw result.error;
+        if (active.current !== context) throw Error("STAFF_SALARY_READ_SUPERSEDED");
+        const rights = monthlyRights.parse(result.data);
+        if (rights.actor !== user?.id || rights.club_id !== clubId || rights.year !== year || rights.month !== month) {
+          throw Error("STAFF_SALARY_SCOPE_INVALID");
+        }
+        actions = { approve: rights.approve, pay: rights.pay };
+      }
       const { data, error: e1 } = await observeTrackerContextRead(rpc("get_staff_salary_report", {
         p_club_id: clubId,
         p_year: year,
@@ -169,6 +190,7 @@ export function useStaffSalaryMonth(
         clubId,
         year,
         month,
+        actions,
         standardShifts,
         status: header.status,
         submittedAt: header.submitted_at ?? null,
@@ -204,7 +226,12 @@ export function useSalaryActions(
   const {user,session,loading:authLoading,isAdmin,isClubAdmin,isClubOwner,isAccountant}=useAuth();
   const epoch=sessionReadEpoch(session);
   const scope=JSON.stringify([source,clubId,year,month,user?.id,epoch,authLoading,isAdmin,isClubAdmin,isClubOwner,isAccountant]);
-  const context=useMemo(()=>({scope}),[scope]),active=useRef(context);active.current=context;
+  const context=useMemo(()=>({scope}),[scope]);
+  const active=useRef<typeof context | null>(null);
+  useLayoutEffect(()=>{
+    active.current=context;
+    return ()=>{active.current=null;};
+  },[context]);
   const inFlight=useRef(false);
   const assertContext=()=>{
     if(active.current!==context||authLoading||(source==='live'&&(!clubId||!user?.id||!session?.access_token)))throw Error('Phiên bảng lương đã thay đổi. Vui lòng kiểm tra lại.');
@@ -247,7 +274,9 @@ export function useSalaryActions(
   const run = async (fn: string, args: Record<string, unknown>, okMsg: string) => {
     let timer:ReturnType<typeof setTimeout>|undefined,ownsFlight=false;
     try{
-      assertContext();if(inFlight.current)throw Error('Đang xác minh thao tác lương trước.');
+      assertContext();
+      if(!onlineManager.isOnline())throw Error(i18n.t("staffMonth.offline"));
+      if(inFlight.current)throw Error('Đang xác minh thao tác lương trước.');
       inFlight.current=true;ownsFlight=true;
       if(fn==='mark_staff_salary_paid'){
         const response=await observeTrackerContextRead(rpc('get_staff_salary_report',{p_club_id:clubId,p_year:year,p_month:month}));
@@ -258,6 +287,7 @@ export function useSalaryActions(
           ||matches.length!==1||!['locked','paid'].includes(matches[0].status??''))throw Error('Không xác minh được dòng lương đã duyệt trong CLB và kỳ đang chọn.');
         if(matches[0].employment_type==='part_time')throw Error('Bảng tháng PT chỉ tổng hợp khoản đã trả theo ngày, không chi trả lại từ đây.');
       }
+      if(!onlineManager.isOnline())throw Error(i18n.t("staffMonth.offline"));
       const {data,error}=await Promise.race([Promise.resolve(rpc(fn,args)),new Promise<never>((_,reject)=>{
         timer=setTimeout(()=>reject(Error(unknown)),20_000);
       })]);
@@ -271,8 +301,10 @@ export function useSalaryActions(
   };
   const onError=(e:any)=>{if(active.current===e.context)toast.error(e.message??unknown);};
 
+  // Run the connectivity guard immediately. Never queue a salary intent for reconnect.
+  const intentOptions = {retry:false, networkMode:"always"} as const;
   const chot = useMutation({
-    retry:false,
+    ...intentOptions,
     mutationFn: async () => {
       if (guardMock()) return null;
       return run("chot_staff_salary_month", { p_club_id: clubId, p_year: year, p_month: month }, "Đã chốt lương tháng.");
@@ -281,20 +313,20 @@ export function useSalaryActions(
   });
 
   const submit = useMutation({
-    retry:false,
+    ...intentOptions,
     mutationFn: async (note?: string) => {
       if (guardMock()) return null;
       return run(
         "submit_staff_salary_month",
         { p_club_id: clubId, p_year: year, p_month: month, p_note: note ?? null },
-        "Đã gửi báo cáo cho chủ CLB.",
+        i18n.t('staffMonth.sent'),
       );
     },
     onError,
   });
 
   const approve = useMutation({
-    retry:false,
+    ...intentOptions,
     mutationFn: async () => {
       if (guardMock()) return null;
       return run("approve_staff_salary_month", { p_club_id: clubId, p_year: year, p_month: month }, "Đã duyệt bảng lương.");
@@ -303,7 +335,7 @@ export function useSalaryActions(
   });
 
   const reject = useMutation({
-    retry:false,
+    ...intentOptions,
     mutationFn: async (reason?: string) => {
       if (guardMock()) return null;
       return run(
@@ -316,7 +348,7 @@ export function useSalaryActions(
   });
 
   const markPaid = useMutation({
-    retry:false,
+    ...intentOptions,
     mutationFn: async (runId: string) => {
       if (guardMock()) return null;
       return run(
@@ -327,11 +359,19 @@ export function useSalaryActions(
     },
     onError,
   });
+  const assertIntent=()=>{
+    assertContext();
+    if(source==="live" && !onlineManager.isOnline()){
+      const message=i18n.t("staffMonth.offline");
+      toast.error(message);
+      throw Error(message);
+    }
+  };
   const scoped=<T extends {mutate:(...args:any[])=>unknown;mutateAsync:(...args:any[])=>Promise<any>}>(mutation:T)=>({...mutation,
-    mutate:(...args:Parameters<T['mutate']>)=>{try{assertContext();}catch{return;}
+    mutate:(...args:Parameters<T['mutate']>)=>{try{assertIntent();}catch{return;}
       return mutation.mutate(...args);},
     mutateAsync:(...args:Parameters<T['mutateAsync']>)=>{
-      try{assertContext();}catch(error){return Promise.reject(error);}
+      try{assertIntent();}catch(error){return Promise.reject(error);}
       return mutation.mutateAsync(...args);
     }});
   return { chot:scoped(chot), submit:scoped(submit), approve:scoped(approve), reject:scoped(reject), markPaid:scoped(markPaid) };

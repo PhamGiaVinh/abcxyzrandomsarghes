@@ -1,8 +1,9 @@
+import { NotificationIcon, NotificationSource } from "@/components/notifications/NotificationSource";
 import { useState, useCallback } from "react";
 import { Bell } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { useNotifications, ICON_FOR, routeForNotification, timeAgo, NotificationRow } from "@/hooks/useNotifications";
+import { useNotifications, routeForNotification, timeAgo, NotificationRow } from "@/hooks/useNotifications";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -71,11 +72,11 @@ export const NotificationBell = () => {
                   className={cn(
                     "w-full text-left px-4 py-3 hover:bg-muted/40 transition-colors flex gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                     !n.is_read && "bg-primary/5 border-l-2 border-l-primary",
-                    n.is_read && "opacity-70",
                   )}
                 >
-                  <span aria-hidden="true" className="text-xl leading-none shrink-0">{ICON_FOR[n.type]}</span>
-                  <span className="flex-1 min-w-0">
+                  <NotificationIcon type={n.type} />
+                  <span className="flex-1 min-w-0 [overflow-wrap:anywhere]">
+                    <NotificationSource type={n.type} />
                     <span className={cn("block text-sm leading-tight", !n.is_read && "font-semibold")}>
                       {n.title}
                     </span>

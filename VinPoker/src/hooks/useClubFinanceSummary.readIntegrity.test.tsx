@@ -52,6 +52,53 @@ describe('finance read integrity',()=>{
  afterEach(()=>vi.useRealTimers());
  beforeEach(()=>{fixture.rpc.mockReset();fixture.from.mockReset();fixture.from.mockImplementation(()=>{throw new Error('client fallback forbidden');});
   fixture.auth={user:{id:'owner-a'},session:{access_token:'TEST_SESSION_A'},isAdmin:true,loading:false};});
+ it.each(['outside selection','outside roster','duplicate club','duplicate period','foreign period','ambiguous roster'])('rejects %s even with a correct date and club echo',async issue=>{
+  const query={...scope,clubFilter:issue==='outside roster'?'all':'club-a'};
+  const club={clubId:'club-a',name:'A',revenue:10,cost:1,net:9};
+  const period={id:'p1',clubId:'club-a',clubName:'A',periodKey:'10/2026',gross:1,net:1,status:'draft'};
+  const data={...packet(9,query),clubs:[{id:'club-a',name:'A'},{id:'club-b',name:'B'}],perClub:[club],perPeriod:[period]};
+  if(issue==='outside selection')club.clubId='club-b';
+  if(issue==='outside roster')club.clubId='club-c';
+  if(issue==='duplicate club')data.perClub.push(club);
+  if(issue==='duplicate period')data.perPeriod.push(period);
+  if(issue==='foreign period')period.clubId='club-b';
+  if(issue==='ambiguous roster')data.clubs.push({id:'club-a',name:'Different'});
+  fixture.rpc.mockResolvedValueOnce({data,error:null});
+  const view=renderHook(()=>useClubFinanceSummary(query));
+  await waitFor(()=>expect(view.result.current.loading).toBe(false));
+  expect(view.result.current.summary).toBeNull();
+  expect(view.result.current.errorKey).toBe('financeRead.invalid');
+  view.unmount();
+ });
+ it('accepts a period from an authorized club with no nonzero per-club rows',async()=>{
+  const data={...packet(),perPeriod:[{id:'p1',clubId:'club-a',clubName:'A',periodKey:'10/2026',gross:0,net:0,status:'draft'}]};
+  fixture.rpc.mockResolvedValueOnce({data,error:null});
+  const view=renderHook(()=>useClubFinanceSummary(scope));
+  await waitFor(()=>expect(view.result.current.summary?.perPeriod).toEqual(data.perPeriod));
+  view.unmount();
+ });
+ it('requires a fresh snapshot after reconnect and discards the previous network response',async()=>{
+  const slow=deferred(),fresh=deferred();
+  fixture.rpc.mockResolvedValueOnce({data:packet(7),error:null}).mockReturnValueOnce(slow.promise).mockReturnValueOnce(fresh.promise);
+  const online=vi.spyOn(navigator,'onLine','get').mockReturnValue(true);
+  const view=renderHook(()=>useClubFinanceSummary(scope));
+  try{
+   await waitFor(()=>expect(view.result.current.summary?.net).toBe(7));
+   act(()=>{void view.result.current.reload()});
+   online.mockReturnValue(false);
+   act(()=>window.dispatchEvent(new Event('offline')));
+   await act(async()=>slow.resolve({data:packet(99),error:null}));
+   expect(view.result.current.summary?.net).toBe(7);
+   await act(async()=>view.result.current.reload());
+   expect(fixture.rpc).toHaveBeenCalledTimes(2);
+   online.mockReturnValue(true);
+   act(()=>window.dispatchEvent(new Event('online')));
+   expect(view.result.current.loading).toBe(true);
+   await act(async()=>fresh.resolve({data:packet(8),error:null}));
+   expect(view.result.current.summary?.net).toBe(8);
+   expect(view.result.current.loading).toBe(false);
+  }finally{view.unmount();online.mockRestore()}
+ });
  it('keeps same-scope verified totals while polling and clears them on failure',async()=>{
   vi.useFakeTimers();const pending=deferred();fixture.rpc.mockResolvedValueOnce({data:packet(100),error:null}).mockReturnValueOnce(pending.promise);
   const {result,unmount}=renderHook(()=>useClubFinanceSummary(scope));await act(async()=>{});expect(result.current.summary?.net).toBe(100);
@@ -105,7 +152,7 @@ describe('finance read integrity',()=>{
   const {result}=renderHook(()=>useClubFinanceSummary(scope));
   await waitFor(()=>expect(result.current.loading).toBe(false));
   expect(fixture.from).not.toHaveBeenCalled();expect(result.current.summary).toBeNull();
-  expect(result.current.error).toBe('forbidden');
+  expect(result.current.error).toBe('forbidden');expect(result.current.errorKey).toBe('financeRead.forbidden');
  });
  it('does not let an old range overwrite a newer successful range',async()=>{
   const old=deferred(),fresh=deferred();fixture.rpc.mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise);
@@ -191,7 +238,7 @@ describe('finance read integrity',()=>{
   const {result}=renderHook(()=>useClubFinanceSummary(scope));
   await waitFor(()=>expect(result.current.loading).toBe(false));
   expect(fixture.rpc).toHaveBeenCalledTimes(1);expect(fixture.rpc.mock.calls[0][0]).toBe('get_club_finance_summary_v2');
-  expect(result.current.error).toContain('UTC+7');expect(result.current.summary).toBeNull();
+  expect(result.current.error).toContain('UTC+7');expect(result.current.errorKey).toBe('financeRead.missingBackend');expect(result.current.summary).toBeNull();
  });
 
  it('refreshes an open owner report without a manual click and retires its poll on unmount',async()=>{

@@ -71,5 +71,5 @@ export function useFnbClubs({ revalidateOnReturn = false }: { revalidateOnReturn
   const clubs = !userId && !authLoading ? [] : visible ? state.clubs : null;
   const error = userId && visible ? state.error : null;
   const clubIds = (clubs ?? []).map((c) => c.id);
-  return { loading: authLoading || (clubs === null && !error), user, clubs, clubIds, error, reload };
+  return { loading: authLoading || (clubs === null && !error), user, clubs, clubIds, error, reload, attempt };
 }

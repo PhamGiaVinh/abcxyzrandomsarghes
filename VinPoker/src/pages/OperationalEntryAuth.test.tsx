@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({ auth: { loading: false, rolesLoading: true,
   isClubOwner: false, isAdmin: false, isFnbCashier: false, isFnbServer: false, isFnbKitchen: false, isMarketing: false,
 } }));
 vi.mock("@/hooks/useOperationalCapabilities", () => ({ useOperationalCapabilities: () => ({ loading: h.auth.rolesLoading, error: Boolean(h.auth.rolesError), allows: () => h.auth.isClubOwner, hasFacet: () => h.auth.isClubOwner }) }));
+vi.mock("@/hooks/useFnbClubs", () => ({ useFnbClubs: () => ({ clubs: [{ id: "club", name: "Lotus" }] }) }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => h.auth }));
 vi.mock("@/components/RouteLoader", () => ({ RouteLoader: () => <p>verifying access</p> }));
 vi.mock("@/components/marketing/MarketingManager", () => ({ MarketingManager: () => <p>marketing workspace</p> }));

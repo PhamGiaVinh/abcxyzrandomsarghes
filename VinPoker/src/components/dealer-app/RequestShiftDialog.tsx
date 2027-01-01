@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Dialog,
@@ -24,17 +24,22 @@ import { useShiftTemplates } from "@/hooks/dealer/useShiftTemplates";
  */
 type Mode = "shift" | "available" | "leave" | "unavailable";
 
-export function RequestShiftDialog({
-  dealerId,
-  open,
-  onOpenChange,
-  initialDate,
-}: {
+interface RequestProps {
   dealerId: string | undefined;
   open: boolean;
   onOpenChange: (o: boolean) => void;
   initialDate?: string;
-}) {
+}
+
+export function RequestShiftDialog(props: RequestProps) {
+  if (!props.open) return null;
+  return <RequestForm key={props.dealerId} {...props} />;
+}
+
+function RequestForm({ dealerId, open, onOpenChange, initialDate }: RequestProps) {
+  const id = useId();
+  const submitting = useRef(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const { t } = useTranslation();
   const today = localTodayDate();
   const defaultDate = initialDate ?? addDays(today, 1);
@@ -43,32 +48,30 @@ export function RequestShiftDialog({
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const { submitAvailability, requestLeave } = useDealerAvailability();
-  const { templates } = useShiftTemplates();
+  const { templates, loading, failed, retry } = useShiftTemplates();
   const pending = submitAvailability.isPending || requestLeave.isPending;
 
-  // Sync the date when opened from a specific day (week-cell tap).
-  useEffect(() => {
-    if (open && initialDate) setDate(initialDate);
-  }, [open, initialDate]);
-
-  const reset = () => {
-    setDate(initialDate ?? addDays(today, 1));
-    setMode("shift");
-    setTemplateId(null);
-    setNote("");
-  };
-
+  const missingTemplate = templateId !== null && !templates.some(tpl => tpl.id === templateId);
+  const invalidTemplate = mode === "shift" && (loading || failed || missingTemplate);
+  const invalidDate = !date || date < today;
   const submit = async () => {
-    if (!dealerId) return;
-    const n = note.trim() || null;
-    if (mode === "shift") {
-      await submitAvailability.mutateAsync({ dealerId, workDate: date, kind: "preferred", templateId, note: n });
-    } else if (mode === "available") {
-      await submitAvailability.mutateAsync({ dealerId, workDate: date, kind: "available", templateId: null, note: n });
-    } else {
-      await requestLeave.mutateAsync({ dealerId, workDate: date, kind: mode, note: n });
+    if (!dealerId || pending || submitting.current || invalidTemplate || !date || date < localTodayDate()) return;
+    submitting.current = true;
+    setUnconfirmed(false);
+    const payload = { dealerId, workDate: date, note: note.trim() || null };
+    try {
+      if (mode === "shift" || mode === "available") {
+        await submitAvailability.mutateAsync({ ...payload, kind: mode === "shift" ? "preferred" : "available",
+          templateId: mode === "shift" ? templateId : null });
+      } else {
+        await requestLeave.mutateAsync({ ...payload, kind: mode });
+      }
+    } catch {
+      setUnconfirmed(true);
+      return;
+    } finally {
+      submitting.current = false;
     }
-    reset();
     onOpenChange(false);
   };
 
@@ -83,23 +86,23 @@ export function RequestShiftDialog({
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (!o) reset();
+        if (submitting.current) return;
         onOpenChange(o);
       }}
     >
-      <DialogContent className="max-w-sm">
+      <DialogContent className="w-[calc(100%-1.5rem)] max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl p-4 sm:p-6">
         <DialogHeader>
-          <DialogTitle>{t("dealer.shiftRequest.title", "Đăng ký lịch làm việc")}</DialogTitle>
+          <DialogTitle className="px-5">{t("dealer.shiftRequest.title", "Đăng ký lịch làm việc")}</DialogTitle>
           <DialogDescription>
             {t("dealer.shiftRequest.subtitle", "Chọn ca mong muốn / báo rảnh / xin nghỉ — gửi cho quản lý CLB xếp lịch.")}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3">
+        <fieldset disabled={pending} className="min-w-0 space-y-3">
           <div className="space-y-1.5">
-            <label className="text-[12px] text-muted-foreground">{t("dealer.shiftRequest.dateLabel", "Ngày")}</label>
+            <label htmlFor={id} className="text-[12px] text-muted-foreground">{t("dealer.shiftRequest.dateLabel", "Ngày")}</label>
             <input
-              type="date"
+              id={id} type="date" required
               value={date}
               min={today}
               onChange={(e) => setDate(e.target.value)}
@@ -107,6 +110,7 @@ export function RequestShiftDialog({
             />
           </div>
 
+          {invalidDate && <p role="alert" className="text-sm">{t("dealer.shiftRequest.dateError")}</p>}
           <div className="grid grid-cols-2 gap-1 bg-card border border-border rounded-xl p-1">
             {modes.map((m) => (
               <ModeBtn key={m.value} active={mode === m.value} onClick={() => setMode(m.value)} label={m.label} />
@@ -116,19 +120,25 @@ export function RequestShiftDialog({
           {mode === "shift" && (
             <div className="space-y-1.5">
               <label className="text-[12px] text-muted-foreground">{t("dealer.shiftRequest.shiftLabel", "Chọn ca")}</label>
-              {templates.length === 0 ? (
+              {failed || (missingTemplate && !loading) ? (
+                <div className="text-sm">
+                  <p role="alert">{t("dealer.shiftRequest.readError")}</p>
+                  <button type="button" className="min-h-11 underline" disabled={loading}
+                    onClick={() => { setTemplateId(null); void retry(); }}>{t("common.retry")}</button>
+                </div>
+              ) : loading ? <p role="status">{t("common.loading")}</p> : templates.length === 0 ? (
                 <p className="text-[12px] text-muted-foreground">
                   {t("dealer.shiftRequest.noTemplates", "Chưa có mẫu ca — bạn vẫn gửi được (quản lý sẽ xếp ca phù hợp).")}
                 </p>
               ) : (
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   {templates.map((tpl) => (
                     <button
-                      key={tpl.id}
+                      key={tpl.id} aria-pressed={templateId === tpl.id}
                       type="button"
                       onClick={() => setTemplateId(templateId === tpl.id ? null : tpl.id)}
                       className={cn(
-                        "rounded-lg border px-1 py-1.5 text-[11px] font-bold transition-colors",
+                        "min-h-11 break-words rounded-lg border px-1 py-1.5 text-[11px] font-bold transition-colors",
                         templateId === tpl.id ? "bg-primary/15 text-primary border-primary/40" : "border-border text-muted-foreground",
                       )}
                     >
@@ -141,21 +151,22 @@ export function RequestShiftDialog({
           )}
 
           <div className="space-y-1.5">
-            <label className="text-[12px] text-muted-foreground">{t("dealer.shiftRequest.noteLabel", "Ghi chú (tuỳ chọn)")}</label>
-            <Textarea
+            <label htmlFor={id + "-note"} className="text-[12px] text-muted-foreground">{t("dealer.shiftRequest.noteLabel", "Ghi chú (tuỳ chọn)")}</label>
+            <Textarea id={id + "-note"}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               rows={2}
               placeholder={t("dealer.shiftRequest.notePlaceholder", "Ví dụ: tuần sau muốn ca sớm…")}
             />
           </div>
-        </div>
+        </fieldset>
+        {unconfirmed && <p role="alert" className="text-sm">{t("dealer.shiftRequest.unconfirmed")}</p>}
 
         <DialogFooter>
           <Button
             onClick={submit}
-            disabled={!dealerId || pending}
-            className="gradient-neon text-primary-foreground border-0 font-bold w-full"
+            disabled={!dealerId || pending || invalidTemplate || invalidDate}
+            className="min-h-11 h-auto whitespace-normal gradient-neon text-primary-foreground border-0 font-bold w-full"
           >
             {t("dealer.shiftRequest.submit", "Gửi yêu cầu")}
           </Button>
@@ -168,10 +179,11 @@ export function RequestShiftDialog({
 function ModeBtn({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
   return (
     <button
+      aria-pressed={active}
       onClick={onClick}
       type="button"
       className={cn(
-        "py-2 rounded-lg text-[13px] font-bold transition-colors",
+        "min-h-11 py-2 rounded-lg text-[13px] font-bold transition-colors",
         active ? "bg-primary/15 text-primary border border-primary/35" : "text-muted-foreground",
       )}
     >

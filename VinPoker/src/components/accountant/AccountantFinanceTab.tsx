@@ -1,9 +1,9 @@
-import { MetricValue } from "@/components/ui/MetricValue";
-import type React from "react";
+import { FinanceCards, ReportFreshness } from "@/ops/finance/FinanceCards";
 import { useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Coins, ReceiptText, TrendingUp, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowRight, ReceiptText } from "lucide-react";
 import { formatVND } from "@/lib/format";
 import { useFinanceSummaryRpcOnly } from "@/hooks/accountant/useFinanceSummaryRpcOnly";
+import { PtCashSources } from './PtCashSources';
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,7 +25,7 @@ function shiftYM(year: number, month: number, delta: number): { year: number; mo
  * calendar-date finance RPC the owner cockpit reads; includes the clubExpenses cost line).
  * No write controls; numbers of an un-closed period are provisional by doctrine.
  */
-export function AccountantFinanceTab({ clubId }: { clubId: string | null }) {
+export function AccountantFinanceTab({ clubId, cashActor }: { clubId: string | null; cashActor?:string }) {
   const { t } = useTranslation();
   const [ym, setYM] = useState(currentYM);
   const { from, to } = useMemo(() => {
@@ -35,26 +35,31 @@ export function AccountantFinanceTab({ clubId }: { clubId: string | null }) {
   }, [ym]);
   const q = useFinanceSummaryRpcOnly(clubId, from, to);
   const s = q.data;
+  // A legacy response may omit cost lines. Never present the partial sum as a total.
+  const recordedCost = s && s.cost.fnbCogs != null && s.cost.compCogs != null && s.cost.clubExpenses != null
+    ? s.cost.payrollNet + s.cost.fnbCogs + s.cost.compCogs + s.cost.clubExpenses
+    : null;
 
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[12px] text-muted-foreground">
-          Doanh thu — chi phí — còn lại của tháng (chỉ xem; kỳ chưa chốt sổ là số tạm tính).
+          {t("accountMonth.note")}
         </p>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setYM((s0) => shiftYM(s0.year, s0.month, -1))} aria-label="Tháng trước">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          <Button variant="outline" size="icon" className="size-11 shrink-0" onClick={() => setYM((s0) => shiftYM(s0.year, s0.month, -1))} aria-label={t("accountMonth.previous")}>
             <ArrowLeft className="w-4 h-4" />
           </Button>
           <div className="h-9 min-w-24 rounded-md border border-border bg-card px-3 inline-flex items-center justify-center text-sm font-bold tabular-nums">
             {String(ym.month).padStart(2, "0")}/{ym.year}
           </div>
-          <Button variant="outline" size="sm" onClick={() => setYM((s0) => shiftYM(s0.year, s0.month, 1))} aria-label="Tháng sau">
+          <Button variant="outline" size="icon" className="size-11 shrink-0" onClick={() => setYM((s0) => shiftYM(s0.year, s0.month, 1))} aria-label={t("accountMonth.next")}>
             <ArrowRight className="w-4 h-4" />
           </Button>
         </div>
       </div>
 
+      {cashActor && clubId && <PtCashSources actor={cashActor} club={clubId} month={from.slice(0,7)}/>}
       {q.isLoading ? (
         <div className="grid gap-3 sm:grid-cols-3">
           {[0, 1, 2].map((i) => (
@@ -67,36 +72,29 @@ export function AccountantFinanceTab({ clubId }: { clubId: string | null }) {
         </Card>
       ) : s ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-6">
-            <BigCard icon={Coins} label="Doanh thu ghi nhận" value={formatVND(s.revenue.total)} art="red" />
-            <BigCard
-              icon={Wallet}
-              label="Chi phí ghi nhận"
-              value={formatVND(s.cost.payrollNet + s.cost.fnbCogs + s.cost.compCogs + s.cost.clubExpenses)}
-              art="black-red"
-            />
-            <BigCard icon={TrendingUp} label="Còn lại (tạm tính)" value={formatVND(s.net)} art="gold" />
-          </div>
+          <ReportFreshness loading={q.isFetching} updatedAt={q.dataUpdatedAt} />
+          <FinanceCards updatedAt={q.dataUpdatedAt} scope={JSON.stringify([clubId, from, to])} summary={s}
+            recordedCost={recordedCost} />
 
           <div className="grid gap-3 lg:grid-cols-2">
             <Card className="p-4 border-border bg-card space-y-2">
-              <h3 className="text-sm font-bold text-foreground">Nguồn thu</h3>
-              <Line label="Rake giải đấu" value={s.revenue.rake} />
-              <Line label="Phí dịch vụ giải" value={s.revenue.serviceFee} />
-              <Line label="Phí staking" value={s.revenue.stakingFees} />
-              <Line label="Phí chi trả staking" value={s.revenue.payoutFees} />
-              <Line label="F&B (đồ ăn, đồ uống)" value={s.revenue.fnb} />
+              <h3 className="text-sm font-bold text-foreground">{t("opsReport.sources")}</h3>
+              <Line label={t("financeDetails.rake")} value={s.revenue.rake} />
+              <Line label={t("financeDetails.service")} value={s.revenue.serviceFee} />
+              <Line label={t("opsReport.staking")} value={s.revenue.stakingFees} />
+              <Line label={t("accountMonth.payout")} value={s.revenue.payoutFees} />
+              <Line label={t("financeDetails.foodIncome")} value={s.revenue.fnb} />
             </Card>
             <Card className="p-4 border-border bg-card space-y-2">
               <h3 className="text-sm font-bold text-foreground inline-flex items-center gap-1.5">
                 <ReceiptText className="w-4 h-4 text-primary" />
-                Chi phí ghi nhận
+                {t("liveFinance.expense")}
               </h3>
-              <Line label="Lương (đã lưu, gồm PT)" value={s.cost.payrollNet} />
-              <Line label="— trong đó trả PT theo giờ" value={s.cost.ptWagePaid} muted />
-              <Line label="Giá vốn F&B" value={s.cost.fnbCogs} />
-              <Line label="Giá vốn suất mời (comp)" value={s.cost.compCogs} />
-              <Line label="Chi phí vận hành (Sổ chi phí)" value={s.cost.clubExpenses} />
+              <Line label={t("opsReport.wages")} value={s.cost.payrollNet} />
+              <Line label={t("accountMonth.partTime")} value={s.cost.ptWagePaid} muted />
+              <Line label={t("opsReport.food")} value={s.cost.fnbCogs} />
+              <Line label={t("opsReport.comp")} value={s.cost.compCogs} />
+              <Line label={t("accountMonth.ledger")} value={s.cost.clubExpenses} />
             </Card>
           </div>
         </>
@@ -105,33 +103,12 @@ export function AccountantFinanceTab({ clubId }: { clubId: string | null }) {
   );
 }
 
-function BigCard({
-  icon: Icon,
-  label,
-  value,
-  art,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: string;
-  art: "red" | "black-red" | "gold";
-}) {
+function Line({ label, value, muted }: { label: string; value: number | null; muted?: boolean }) {
+  const { t } = useTranslation();
   return (
-    <Card className={`vb-report-card vb-report-${art} sm:col-span-2`}>
-      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-        <Icon className="w-3.5 h-3.5" />
-        {label}
-      </div>
-      <div className={`mt-1 text-xl break-words font-display font-bold tabular-nums`}><MetricValue value={value} /></div>
-    </Card>
-  );
-}
-
-function Line({ label, value, muted }: { label: string; value: number; muted?: boolean }) {
-  return (
-    <div className="flex items-center justify-between gap-2 text-[13px]">
+    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
       <span className={muted ? "text-muted-foreground/70" : "text-muted-foreground"}>{label}</span>
-      <span className={`font-bold tabular-nums ${muted ? "text-muted-foreground" : "text-foreground"}`}>{formatVND(value)}</span>
+      <span className={`ms-auto text-end font-bold tabular-nums ${muted ? "text-muted-foreground" : "text-foreground"}`}>{value == null ? t("liveFinance.unknown") : formatVND(value)}</span>
     </div>
   );
 }

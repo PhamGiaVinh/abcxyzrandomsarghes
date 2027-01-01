@@ -1,6 +1,10 @@
 import { installOperationalDocument } from "./helpers/opsOperationalDocument";
 import { expect, test, type Page } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vinpoker.lang", "vi"));
+});
+
 const clubId = "10000000-0000-4000-8000-000000000004";
 const tournamentId = "20000000-0000-4000-8000-000000000004";
 const userId = "00000000-0000-4000-8000-000000000004";
@@ -100,7 +104,7 @@ for (const [entry, destination] of [
     await page.goto(entry + "?club=" + clubId + "&t=" + tournamentId);
     await expect(page.getByRole("heading", { name: "Operational destination" })).toBeVisible();
     await expect(page).toHaveURL(url => url.pathname === destination &&
-      url.search === (destination === "/fnb/kitchen" ? "?club=" + clubId : ""));
+      url.search === (entry.startsWith("/ops/fnb") || destination === "/marketing" ? "?club=" + clubId : ""));
     expect(observedRequests.filter(request => /^(POST|PUT|PATCH|DELETE) /u.test(request) && !request.includes("/rpc/get_my_ops_"))).toEqual([]);
   });
 }
@@ -118,7 +122,15 @@ test("kitchen keeps B across reload and never substitutes A after revocation", a
   }
   scope.pop();
   await page.goto(entry);
-  await expect(page.getByText(/CLB trên đường dẫn không thuộc phạm vi quyền/)).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("Hãy chọn lại CLB");
+  await expect(page.getByRole("heading", { name: "Bếp", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Operational destination" })).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe("/ops/fnb/kitchen");
+  expect(new URL(page.url()).searchParams.get("club")).toBe(clubId);
+  const remaining = page.getByRole("button", { name: /CODEX SERVICE TEST CLUB/ });
+  await expect(remaining).toHaveCount(1);
+  await remaining.click();
+  await expect(page).toHaveURL(url => url.pathname === "/fnb/kitchen" && url.search === "?club=" + scope[0].club_id);
+  await expect(page.getByRole("heading", { name: "Operational destination" })).toBeVisible();
   expect(requests.filter(r => /^(POST|PUT|PATCH|DELETE) /.test(r) && !r.includes("/rpc/get_my_ops_"))).toEqual([]);
 });

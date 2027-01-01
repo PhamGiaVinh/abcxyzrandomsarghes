@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vinpoker.lang", "vi"));
+});
+
 const clubId = "10000000-0000-4000-8000-000000000001";
 const userId = "00000000-0000-4000-8000-000000000001";
 const eventId = "20000000-0000-4000-8000-000000000001";
@@ -47,7 +51,7 @@ test("Q0 shows observed registration, sanitized SePay, capacity truth and explic
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   for (const viewport of [{ width: 1194, height: 834 }, { width: 834, height: 1112 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
-    await expect(page.getByRole("heading", { name: "Một lối vào cho mọi công việc vận hành" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Vận hành CLB" })).toBeVisible();
     await expect(page.getByTestId("ops-quant-data-health-q0")).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }

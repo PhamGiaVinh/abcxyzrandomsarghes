@@ -37,7 +37,6 @@ import { DocumentRedirect } from "@/components/DocumentRedirect";
 import { ReentryPanel } from "@/components/cashier/ReentryPanel";
 import { SatelliteTicketRedeemPanel } from "@/components/cashier/SatelliteTicketRedeemPanel";
 import { SePaySettlementTab } from "@/components/cashier/SePaySettlementTab";
-import DealerPtWageTab from "@/components/cashier/DealerPtWageTab";
 import { TournamentPayoutTab } from "@/components/cashier/TournamentPayoutTab";
 import { FEATURES, OPS_TOUR_CASHIER_ENABLED } from "@/lib/featureFlags";
 import { PROFILE_REVIEW_ENABLED } from "@/lib/profileReviewGate";
@@ -60,20 +59,20 @@ const refundPreviewSchema=z.object({deal_id:z.string().uuid(),club_id:z.string()
   state:z.enum(['eligible','refunded']),amount_vnd:z.number().int().nonnegative().safe(),purchase_count:z.number().int().nonnegative().safe(),request_id:z.string().uuid().nullable().optional()});
 type RefundPreview=z.infer<typeof refundPreviewSchema>;
 type RefundPreviewRead=(name:'get_staking_refund_preview_v1',args:{p_deal:string})=>{abortSignal(signal:AbortSignal):PromiseLike<{data:unknown;error:unknown}>};
-type SectionKey = "overview" | "staking" | "members" | "reports" | "tournament_registrations" | "offline_buyin" | "reentry" | "sepay_settlement" | "pt_wages" | "tournament_payouts";
+type SectionKey = "overview" | "staking" | "members" | "reports" | "tournament_registrations" | "offline_buyin" | "reentry" | "sepay_settlement" | "tournament_payouts";
 
 export default function CashierDashboard() {
   const { user, loading, isAdmin, rolesLoading, rolesError } = useAuth();
   const userId = user?.id ?? null;
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
-  const section = (params.get("tab") as SectionKey) || "overview";
+  const requestedTab = params.get("tab");
+  const section = !requestedTab || requestedTab === "pt_wages" ? "overview" : requestedTab as SectionKey;
 
   const [clubs, setClubs] = useState<ClubRow[] | null>(null);
   const [clubsError, setClubsError] = useState<string | null>(null);
   const [clubsForUserId, setClubsForUserId] = useState<string | null>(null);
   const [isClubOwner, setIsClubOwner] = useState(false);
-  const [ownerClubIds, setOwnerClubIds] = useState<string[]>([]);
   const clubRequestId = useRef(0);
 
   useEffect(() => {
@@ -92,7 +91,6 @@ export default function CashierDashboard() {
     setClubsError(null);
     setClubsForUserId(null);
     setIsClubOwner(false);
-    setOwnerClubIds([]);
 
     try {
       const { data: ids, error: scopeError } = await supabase.rpc("cashier_club_ids", { _user_id: userId });
@@ -127,7 +125,6 @@ export default function CashierDashboard() {
           .from("clubs").select("id").eq("owner_id", userId).limit(1);
         if (isCurrentRequest() && !ownerError) {
           setIsClubOwner((owned ?? []).length > 0);
-          setOwnerClubIds((owned ?? []).map(club => club.id));
         }
       } catch {
         // Keep owner-only affordances hidden when this secondary read is unavailable.
@@ -147,7 +144,6 @@ export default function CashierDashboard() {
       setClubsError(null);
       setClubsForUserId(null);
       setIsClubOwner(false);
-      setOwnerClubIds([]);
       return;
     }
 
@@ -214,7 +210,6 @@ export default function CashierDashboard() {
   // SePay reconciliation "Đối soát SePay" — same UAT-override rollout; hidden from regular cashiers
   // until FEATURES.sepayReconcile flips; admins/club owners see it for UAT.
   const showSettlement = clubIds.length > 0 && (FEATURES.sepayReconcile || isAdmin || isClubOwner);
-  const showPtWages = clubIds.length > 0 && (FEATURES.salaryTabV2 || isAdmin || isClubOwner);
 
   // Keep existing Cashier links, including saved ?tab=offline_buyin URLs, on the
   // server-backed tour counter once its production build gate is enabled.
@@ -235,7 +230,6 @@ export default function CashierDashboard() {
     ...(showOfflineBuyIn ? [{ key: "offline_buyin" as SectionKey, label: OPS_TOUR_CASHIER_ENABLED ? "Buy-in theo tour" : "Buy-in tại quầy", icon: UserPlus }] : []),
     ...(showReentry ? [{ key: "reentry" as SectionKey, label: "Re-entry", icon: RotateCcw }] : []),
     ...(showSettlement ? [{ key: "sepay_settlement" as SectionKey, label: "Đối soát SePay", icon: Banknote }] : []),
-    ...(showPtWages ? [{ key: "pt_wages" as SectionKey, label: "Lương PT", icon: Wallet }] : []),
   ];
 
   const primarySections: SectionKey[] = ["overview", "offline_buyin", "reentry", "tournament_payouts"];
@@ -305,9 +299,6 @@ export default function CashierDashboard() {
             : <Card className="p-8 text-center text-sm text-muted-foreground">Chưa mở ghi nhận trả thưởng cho tài khoản này.</Card>)}
           {section === "members" && <MembersPanel clubIds={clubIds} clubs={clubs} />}
           {section === "reports" && <ReportsPanel clubIds={clubIds} clubs={clubs} />}
-          {section === "pt_wages" && (showPtWages
-            ? <DealerPtWageTab key={JSON.stringify([userId, [...clubIds].sort()])} clubIds={clubIds} clubs={clubs} ownerClubIds={ownerClubIds} finalizeStatements />
-            : <Card className="p-8 text-center text-sm text-muted-foreground">Tính năng này chưa được mở cho tài khoản của bạn.</Card>)}
           {section === "tournament_registrations" && (
             showRegistrations ? (
               <div className="space-y-4"><SatelliteTicketRedeemPanel /><TournamentRegistrationsTab clubIds={clubIds} /></div>

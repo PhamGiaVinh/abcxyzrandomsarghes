@@ -1,6 +1,14 @@
 import type { OpsClubCapabilityRow, OpsGlobalCapability } from "@/ops/auth/opsCapabilityContract";
 import { FEATURES } from "@/lib/featureFlags";
 
+// Preserve the selected area across the Ops club picker and document handoff.
+export const OPS_FNB_DESTINATIONS: Readonly<Record<string, string>> = {
+  "/ops/fnb/counter": "/fnb",
+  "/ops/fnb/serve": "/fnb/serve",
+  "/ops/fnb/kitchen": "/fnb/kitchen",
+  "/ops/fnb/admin": "/fnb/admin",
+};
+
 export type OpsRuntimeState = "LIVE" | "READ_ONLY" | "DISABLED" | "BLOCKED";
 
 export type OpsSideEffectClass =
@@ -112,7 +120,7 @@ export const OPS_MODULE_REGISTRY: readonly OpsModuleDefinition[] = [
   {
     id: "dealer-control",
     title: "Dealer Swing",
-    description: "Điều phối dealer, lịch ca và bảng lương theo quyền riêng.",
+    description: "Điều phối dealer, xem timeline theo bàn và xếp lịch ca.",
     route: "/ops/dealer-swing",
     operationalRoute: "/dealer-swing",
     group: "CORE",

@@ -46,6 +46,7 @@ export interface SeriesEconomics {
   totalEntries: MetricTotal;
   uniquePlayers: MetricTotal;
   reentries: MetricTotal;
+  reentryShare: { entries: number; reentries: number; events: number } | null;
   totalBuyIn: MetricTotal; // Σ buy_in × entries (entries = confirmed total_entries, incl. re-entries)
   totalRake: MetricTotal; // Σ fee × entries
   totalPrizePool: MetricTotal; // Σ prize_pool_actual
@@ -93,12 +94,35 @@ function productTotal(
   return total(contributions);
 }
 
+function reportedReentries({ total_entries: buys, reentries: repeats }: SeriesEvent): number | null {
+  if (repeats === null || !Number.isSafeInteger(repeats) || repeats < 0) return null;
+  if (buys === null) return repeats; // Independent count available, ratio unknown.
+  if (!Number.isSafeInteger(buys) || buys < 0) return null;
+  return repeats < buys || (buys === 0 && repeats === 0) ? repeats : null;
+}
+
+// Both sides of this ratio must cover the same events. Never derive re-entries
+// by subtracting a series-wide player count across different flights.
+function pairedEntries(events: SeriesEvent[]): SeriesEconomics["reentryShare"] {
+  let entries = 0, reentries = 0, covered = 0;
+  for (const event of events) {
+    const buys = event.total_entries;
+    const repeats = reportedReentries(event);
+    if (buys === null || buys === 0 || repeats === null) continue;
+    entries += buys;
+    reentries += repeats;
+    covered++;
+  }
+  return covered > 0 && Number.isSafeInteger(entries) ? { entries, reentries, events: covered } : null;
+}
+
 export function computeEconomicsSummary(events: SeriesEvent[]): SeriesEconomics {
   return {
     events: events.length,
     totalEntries: total(events.map((e) => e.total_entries)),
     uniquePlayers: total(events.map((e) => e.unique_entries)),
-    reentries: total(events.map((e) => e.reentries)),
+    reentries: total(events.map(reportedReentries)),
+    reentryShare: pairedEntries(events),
     totalBuyIn: productTotal(events, (e) => e.buy_in, (e) => e.total_entries),
     totalRake: productTotal(events, (e) => e.fee, (e) => e.total_entries),
     totalPrizePool: total(events.map((e) => e.prize_pool_actual)),
@@ -118,7 +142,7 @@ export function toEventEconomicsRow(e: SeriesEvent): EventEconomicsRow {
     serviceFeeAmount: e.serviceFeeAmount,
     total_entries: e.total_entries,
     unique_entries: e.unique_entries,
-    reentries: e.reentries,
+    reentries: reportedReentries(e),
     prize_pool_actual: e.prize_pool_actual,
     gtd: e.gtd,
     rakeYieldPct,
@@ -472,19 +496,18 @@ export function computeRiskFlags(events: SeriesEvent[]): RiskFlag[] {
   }
 
   // Re-entry dependence — observed ratio over events that have both counts.
-  const reentrySum = events.reduce((a, e) => a + (e.reentries ?? 0), 0);
-  const entrySum = events.reduce((a, e) => a + (e.total_entries ?? 0), 0);
-  if (entrySum > 0) {
-    const ratio = reentrySum / entrySum;
+  const paired = pairedEntries(events);
+  if (paired) {
+    const ratio = paired.reentries / paired.entries;
     if (ratio >= REENTRY_DEPENDENCE_RATIO) {
       flags.push({
         id: "reentry-dependence",
         label: "Observed Pattern",
         severity: "info",
-        title: "Phụ thuộc re-entry cao",
-        message: `Re-entry chiếm ${Math.round(ratio * 100)}% tổng lượt entry của chuỗi.`,
-        provenance: "Tỷ lệ Σre-entry / Σentry quan sát từ dữ liệu.",
-        basis: `dựa trên ${events.filter((e) => e.total_entries !== null).length} giải có số entry`,
+        title: "Tỷ lệ mua lại cao",
+        message: `Lượt mua lại chiếm ${Math.round(ratio * 100)}% trong nhóm có đủ dữ liệu (${paired.reentries} / ${paired.entries}).`,
+        provenance: "Tính trên các giải có cả tổng lượt và lượt mua lại. Ngưỡng cảnh báo 35%.",
+        basis: `${paired.events}/${n} giải`,
       });
     }
   }
@@ -517,6 +540,7 @@ export function computeRiskFlags(events: SeriesEvent[]): RiskFlag[] {
     .map((e) => e.total_entries)
     .filter((v): v is number => v !== null)
     .sort((a, b) => b - a);
+  const entrySum = eventEntries.reduce((sum, count) => sum + count, 0);
   if (eventEntries.length >= 3 && entrySum > 0) {
     const topN = Math.max(1, Math.ceil(eventEntries.length * 0.25));
     const topShare = eventEntries.slice(0, topN).reduce((a, b) => a + b, 0) / entrySum;
@@ -579,7 +603,7 @@ export function computeOwnerActionChecklist(events: SeriesEvent[], risks: RiskFl
       id: "review-reentry",
       label: "Hypothesis",
       text: "Rà soát cấu trúc re-entry / late reg",
-      rationale: "Chuỗi đang phụ thuộc nhiều vào re-entry — xem lại cấu trúc để ổn định doanh thu.",
+      rationale: "Tỷ lệ mua lại cao trong nhóm có đủ dữ liệu. Kiểm tra các flight còn thiếu trước khi điều chỉnh.",
     });
   }
 
