@@ -142,9 +142,9 @@ for (const [offset,state] of outcomes.entries()) {
 }
 assert.equal(ticketLines.filter(line=>/^PASS T\d{3} /.test(line)).length,15);
 assert.equal(turns.size,235);
-function registrationTrace(prefix, mode, cases) {
-  const path = log(prefix, ["PASS concurrent private Telegram confirmation and Cashier receipt",
-    "PASS "+mode+" Owner snapshot, 3 accepted button lookups", "PASS removed read-only quote lookup"]);
+function registrationTrace(prefix, mode, cases, markers = ["PASS concurrent private Telegram confirmation and Cashier receipt",
+    "PASS "+mode+" Owner snapshot, 3 accepted button lookups", "PASS removed read-only quote lookup"]) {
+  const path = log(prefix,markers);
   const lines = files.get(path).split(/\r?\n/);
   assert.equal(lines.filter(l => /^PASS T\d{3} registration webhook /.test(l)).length,cases.length);
   for (const [n,label] of cases) {
@@ -167,6 +167,12 @@ registrationTrace("regflow-again-","reentry",[
   [206,"active entry denied"],[208,"late registration closed"],[209,"changed source entry rejected"],
 ]);
 assert.equal(turns.size,247);
+registrationTrace("rebundle-http-","reentry-bundle",[
+  [210,"multiple quotes require clarification"],[211,"one active quote and room with total"],
+  [212,"standalone redirected to bundle"],[213,"concurrent replay shares one receipt"],
+  [214,"recovered room and full price from second entry"],[215,"one room one reentry unchanged rake and movements"],
+],["PASS removed read-only quote lookup"]);
+assert.equal(turns.size,253);
 
 // Eight distinct assertions per frozen Owner day. Check actual outputs independently of SQL.
 const days = [

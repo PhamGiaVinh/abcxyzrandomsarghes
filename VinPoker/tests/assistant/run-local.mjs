@@ -1490,7 +1490,7 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
       if (trip || keepBundle) sql(String.raw`\i supabase/pending-migrations/20270130000014_assistant_quote_ticket.sql`);
       await httpFixture({root,password,port,sql,food,keepBundle,trip,ticketMode: process.argv[2] === "--service-http" ? "service" : process.argv[2] === "--ticket-http"});
     } else {
-    if(process.argv[2]==="--reentry" || process.argv[2]==="--reentry-http"){
+    if(process.argv[2]==="--reentry" || process.argv[2]==="--reentry-http" || process.argv[2]==="--reentry-bundle-http"){
       // Function-only fixture. Production migration guards are not run or changed.
       const source=readFileSync(join(root,"supabase/migrations/20270128000115_cashier_server_priced_reentry_v1.sql"),"utf8");
       const fn=source.slice(source.indexOf("CREATE FUNCTION public.cashier_create_app_reentry_v1"),source.lastIndexOf("COMMIT;"));
@@ -1566,7 +1566,8 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
     if(sql("SET ROLE service_role; SELECT "+confirm+"->>'reference';").trim()!==reference||
       sql("SELECT count(*),max(t.free_rake_used) FROM public.tournament_registrations r JOIN public.tournaments t ON t.id=r.tournament_id WHERE t.club_id='"+club+"' AND r.used_free_rake;").trim()!=="2|2")
       throw Error("race conservation");
-    const reentryHttp=process.argv[2]==="--reentry-http";
+    const reentryBundle=process.argv[2]==="--reentry-bundle-http";
+    const reentryHttp=reentryBundle || process.argv[2]==="--reentry-http";
     if(process.argv[2]==="--register-http" || reentryHttp){
       const registration=sql("INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES('92000000-0000-4000-8000-000000000002','91000000-0000-4000-8000-000000000001',12,81,now()-interval '1 minute'); SELECT id FROM public.tournaments WHERE club_id='92000000-0000-4000-8000-000000000002';").trim();
       const {httpFixture}=await import("./http-fixture.mjs");
@@ -1575,7 +1576,7 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
         INSERT INTO public.tournament_entries(tournament_id,player_id,entry_no,source,status)
           VALUES ('${registration}','91000000-0000-4000-8000-000000000001',1,'online','busted');`);
       sql(String.raw`\i supabase/pending-migrations/20270130000014_assistant_quote_ticket.sql`);
-      await httpFixture({root,password,port,sql,registration,reentryHttp});
+      await httpFixture({root,password,port,sql,registration,reentryHttp,reentryBundle});
       sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000014_assistant_quote_ticket.sql`);
       if (sql("SELECT to_regprocedure('public.assistant_quote_ticket(uuid,bigint,bigint,uuid,boolean)') IS NULL").trim() !== "t")
         throw Error("quote ticket rollback");

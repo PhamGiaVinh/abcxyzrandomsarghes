@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, foodLedger=false, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, agendaBrowser, topicSwitch=false },
+  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, reentryBundle = false, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, foodLedger=false, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, agendaBrowser, topicSwitch=false },
 ) {
   const realCron = ownerMode && (Boolean(cronDay) || (bookingReport && process.env.VP_TEST_OWNER_CRON === "1"));
   const secret = randomBytes(32).toString("hex");
@@ -889,7 +889,8 @@ export async function httpFixture(
           AND e.entry_no=1 AND e.status='busted' AND t.free_rake_slots>t.free_rake_used;`).trim();
       const before = reentryHttp && original();
       const { registrationChecks } = await import("./registration-checks.mjs");
-      registrationChecks(sql, runWebhook, registration, mode);
+      registrationChecks(sql, runWebhook, registration, mode, reentryBundle);
+      if (reentryBundle) return;
       const result = runWebhook(registration,mode);
       if (result.status !== 0) {
         throw Error(

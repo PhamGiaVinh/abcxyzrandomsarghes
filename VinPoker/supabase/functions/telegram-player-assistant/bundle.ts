@@ -415,6 +415,10 @@ export function bindBundle(
     if (!menu(code).choices.includes(kind)) return;
     const offer = await rpc("select", chat, { p_kind: kind, p_sent: sent });
     if (!available(flags) || !menu(code).choices.includes(kind)) return;
+    if (offer === null) {
+      const w = words[language(code)];
+      return { text: [w[2], w[0], "/bundle"].join("\n"), button: "" };
+    }
     if (
       !offer || !allowed(offer, flags) ||
       Boolean(offer.food) !== kind.includes("food") ||
@@ -522,6 +526,10 @@ export function bindBundle(
         return;
       }
       if (selected && available(flags) && menu(code).choices.includes(kind)) {
+        if (!selected.button) {
+          await ctx.reply(selected.text, { protect_content: true });
+          return;
+        }
         await ctx.editMessageText(selected.text, {
           reply_markup: keyboard(selected.button, code),
         });

@@ -110,6 +110,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     if (path.endsWith("assistant_ticket") && p.p_reference === paid.reference && p.p_sent === date) {
       return Promise.resolve(Response.json(paid.ticket));
     }
+    if (path.endsWith("bundle_select") && p.p_kind === "reentry") return Promise.resolve(Response.json(null));
     if (path.endsWith("bundle_select") && p.p_kind === "reentry+food") {
       selections.push(p.p_sent);
       return Promise.resolve(
@@ -174,8 +175,15 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     message_id: 1,
     text: "/bundle reentry+food",
   };
+  const guidance = new Set<string>();
   const labels = new Set<string>();
   for (const language_code of ["en", "zh-CN", "ja", "ko", "th", "vi"]) {
+    markup = { inline_keyboard: [] };
+    await send({message:{...message,from:{...from,language_code},text:"/bundle reentry"}});
+    if (!text.includes("/book") || !text.endsWith("/bundle") || markup.inline_keyboard.length || writes) {
+      throw Error("ambiguous quote guidance " + language_code);
+    }
+    guidance.add(text);
     await send({
       message: {
         ...message,
@@ -190,7 +198,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     ) throw Error("service flags");
     labels.add((buttons[2] as { text?: string }).text ?? "");
   }
-  if (labels.size !== 6 || labels.has("")) throw Error("missing translations");
+  if (guidance.size !== 6 || labels.size !== 6 || labels.has("")) throw Error("missing translations");
   const pick = {
     id: "pick",
     from,
@@ -220,7 +228,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
   await send({
     callback_query: { ...pick, message: { ...pick.message, date: date - 121 } },
   });
-  if (selections[0] !== date - 121 || !text.endsWith("/bundle") || writes) {
+  if (selections[0] !== date - 121 || !text.endsWith("/bundle") || !text.includes("Nếu có nhiều báo giá") || writes) {
     throw Error("stale menu recovery");
   }
   await send({ callback_query: pick });

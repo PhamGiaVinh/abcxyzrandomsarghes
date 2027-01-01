@@ -17,12 +17,13 @@ const bot = new Bot("fixture", {
 });
 type Keyboard = { inline_keyboard: { callback_data: string }[][] };
 let markup: Keyboard = { inline_keyboard: [] }, shown = "";
+const edits: string[] = [];
 const refs: string[] = [];
 let edited = "", lookup = "";
 const buttonUpdate = 101 + ["pending","paid","cancelled","revoked","relinked"].indexOf(Deno.args[2]);
 let missingEdit = Deno.args[0] === "--missing-edit", deliveries = 0;
 bot.api.config.use((_prev, method, payload) => {
-  if (method === "sendMessage" && "reply_markup" in payload) {
+  if (method === "sendMessage" && "reply_markup" in payload && payload.reply_markup !== undefined) {
     if (!payload.reply_markup || !("inline_keyboard" in payload.reply_markup)) throw Error("missing keyboard");
     markup = payload.reply_markup as Keyboard;
     if ("text" in payload) shown = String(payload.text);
@@ -32,6 +33,7 @@ bot.api.config.use((_prev, method, payload) => {
       return Promise.resolve({ok:false,error_code:400,description:"Bad Request: message to edit not found"}) as never;
     }
     edited = String(payload.text);
+    edits.push(edited);
     refs.push(String(payload.text).match(/(?:VINREG|REENTRY-)[A-F0-9]{8}/)?.[0] ?? "");
   }
   if (method === "sendMessage" && "text" in payload && "protect_content" in payload && payload.protect_content) {
@@ -47,6 +49,7 @@ bot.api.config.use((_prev, method, payload) => {
   return Promise.resolve({ ok: true, result }) as never;
 });
 const reentry = Deno.args.at(-1) === "reentry";
+const joint = ["--ambiguous","--joint","--separate","--commit-joint","--recover-joint"].includes(Deno.args[0]);
 const app = createCustomerRuntime({
   bot,
   token,
@@ -56,6 +59,8 @@ const app = createCustomerRuntime({
   enabled: () => true,
   registrationEnabled: () => !reentry,
   reentryEnabled: () => reentry,
+  bundleEnabled: () => joint,
+  journeyEnabled: () => joint,
   ticketEnabled: () => true,
   // Measure button answers independently of text commands in the other fixtures.
   lookupMetricsEnabled: () => !Deno.args[0].startsWith("--") || Deno.args[0] === "--check",
@@ -81,6 +86,27 @@ async function checkQuote(keyboard: Keyboard, text: string) {
   } });
   if (edited || !lookup) throw Error("expected private result without editing quote");
   return lookup;
+}
+if (joint) {
+  const [phase,input] = Deno.args;
+  const date = Math.floor(Date.now()/1000);
+  if (phase === "--commit-joint" || phase === "--separate") {
+    const offer = JSON.parse(input);
+    const tap = (seq: number) => send(seq,{callback_query:{
+      id:String(seq),from,data:offer.data,message:{
+        chat,from:bot.botInfo,message_id:211,text:offer.shown,reply_markup:offer.markup,date,
+        has_protected_content:true,
+      },
+    }});
+    if (phase === "--separate") await tap(212);
+    else await Promise.all([tap(213),tap(214)]);
+  } else {
+    const recover = phase === "--recover-joint";
+    const seq = recover ? 215 : phase === "--joint" ? 211 : 210;
+    await send(seq,{message:{chat,from,date,message_id:seq,text:"/bundle "+(recover ? input : "reentry")}});
+  }
+  console.log(JSON.stringify({edits,lookup,shown,markup,data:markup.inline_keyboard[0]?.[0]?.callback_data}));
+  Deno.exit(0);
 }
 if (Deno.args[0] === "--preview") {
   const seq = Number(Deno.args[2]);
