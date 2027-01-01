@@ -1327,6 +1327,9 @@ export async function httpFixture(
       if(lost.status!==0) throw Error("double loss fixture "+(lost.stderr?.match(/dual fixture checks [0-9a-z,]+|update failed [0-9]+/)?.[0]??lost.status));
       if(committed!==snapshot()) throw Error("double loss changed Cashier");
       if(events()) throw Error("double loss counted automatic recovery");
+      const delayed=runWebhook("--read-loss",lost.stdout.trim(),"pending",mode);
+      if(delayed.status!==0 || committed!==snapshot() || events()) throw Error("failed read changed Cashier or lookup KPI");
+      console.log("PASS "+mode+" repeated outage, one quote read, no Cashier change or lookup credit");
       // Telegram can redeliver an update even when the first answer was accepted.
       // Preserve the first receipt and count only successful private lookups.
       const expectedUpdates = [];
@@ -1345,12 +1348,12 @@ export async function httpFixture(
       const lookup = stage => {
         const index = ["pending","paid","cancelled","revoked","relinked"].indexOf(stage);
         const prior=snapshot(),metrics=events();
-        const recovery=runWebhook("--recover-loss",lost.stdout.trim(),stage,mode);
+        const recovery=runWebhook("--recover-loss",delayed.stdout.trim(),stage,mode);
         if(recovery.status!==0 || prior!==snapshot()) throw Error("double loss recovery "+stage);
         checkEvents(metrics,201+index,stage);
         const recovered = events();
         if (stage==="paid") {
-          const retry = runWebhook("--recover-loss",lost.stdout.trim(),stage,mode,"retry");
+          const retry = runWebhook("--recover-loss",delayed.stdout.trim(),stage,mode,"retry");
           if (retry.status!==0 || events()!==recovered || prior!==snapshot()) throw Error("recovery replay changed evidence");
           console.log("PASS "+mode+" recovery replay kept first message and lookup receipt");
         }

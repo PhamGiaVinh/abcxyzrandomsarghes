@@ -135,7 +135,8 @@ if (Deno.args[0] === "--declined") {
     !edited.includes("báo giá mới") || edited.includes("/ticket") || lookup) throw Error("unexpected confirmation");
   Deno.exit(0);
 }
-if (Deno.args[0] === "--double-loss") {
+if (Deno.args[0] === "--double-loss" || Deno.args[0] === "--read-loss") {
+  const readOnly=Deno.args[0]==="--read-loss";
   const original=JSON.parse(Deno.args[1]);
   const localFetch=globalThis.fetch;
   const operations:string[]=[];
@@ -145,15 +146,18 @@ if (Deno.args[0] === "--double-loss") {
     const response=await localFetch(input,init);
     // Keep the direct-turn lease and release intact.
     if (url.pathname === "/rpc/assistant_direct_begin" || url.pathname === "/rpc/assistant_direct_end") return response;
-    if(!response.ok || (await response.json())?.reference!==original.ref) throw Error("missing server receipt");
     operations.push(url.pathname);
+    if(!response.ok || (await response.json())?.reference!==original.ref) throw Error("missing server receipt");
     throw new TypeError("simulated loss after server success");
   };
-  await send(41,{callback_query:{id:"double-loss",from,data:original.data,
+  const data=readOnly ? original.markup.inline_keyboard[0][0].callback_data : original.data;
+  await send(readOnly?42:41,{callback_query:{id:readOnly?"read-loss":"double-loss",from,data,
     message:{chat,message_id:3,text:original.shown,date:123,from:bot.botInfo,reply_markup:original.markup}}});
   globalThis.fetch=localFetch;
   const buttons=markup.inline_keyboard.flat();
-  if(operations.join()!=="/rpc/assistant_"+(reentry?"reentry":"register")+"_confirm,/rpc/assistant_quote_ticket" ||
+  const expected=readOnly ? "/rpc/assistant_quote_ticket" :
+    "/rpc/assistant_"+(reentry?"reentry":"register")+"_confirm,/rpc/assistant_quote_ticket";
+  if(operations.join()!==expected || (readOnly && buttons[0]?.callback_data!==data) ||
     edits.length || buttons.length!==1 || !buttons[0].callback_data.startsWith(reentry?"vp_recheck:":"vp_check:") ||
     !lookup.includes("Không đăng ký hoặc thanh toán lại") || lookup.includes(original.ref) || shown!==lookup) {
     throw Error("dual fixture checks "+[operations.length,edits.length,buttons.length,lookup.length,shown===lookup,lookup.includes(original.ref)].join(","));

@@ -142,6 +142,7 @@ export function bindRegistration(
     if (enabled() !== true) return null;
     const action = op === "quote_ticket" ? op : mode + "_" + op;
     const r = await request("/rest/v1/rpc/assistant_" + action, {
+      ...(op === "quote_ticket" ? { signal: AbortSignal.timeout(5000) } : {}),
       method: "POST",
       cache: "no-store",
       headers: { "Content-Type": "application/json" },
@@ -152,12 +153,13 @@ export function bindRegistration(
         ...args,
       }),
     });
+    if (!r.ok && op === "quote_ticket" && r.status < 500 && r.status !== 408 && r.status !== 429) return;
     if (!r.ok) throw Error("registration unavailable");
     return r.json();
   }
   async function readReceipt(chat: number, id: string) {
     const result = await rpc("quote_ticket", chat, { p_quote: id, p_reentry: reentry });
-    if (result?.state === "unrecorded") return null;
+    if (result?.state === "unrecorded") return Object.keys(result).length === 1 ? null : undefined;
     if (result?.ticket?.reentry !== reentry || typeof result.reference !== "string" ||
       !["pending", "confirmed", "cancelled"].includes(result.ticket.registration) ||
       !(reentry ? /^REENTRY-[A-F0-9]{8}$/ : /^VINREG[A-Z0-9]{8}$/).test(result.reference)) return;
@@ -310,8 +312,20 @@ export function bindRegistration(
     // Finish the Telegram round trip before the server locks and checks the binding.
     await ctx.answerCallbackQuery().catch(() => undefined);
     if (enabled() !== true) return;
+    const locale = language(q.from.language_code || "vi");
+    const retryReceipt = async () => {
+      if (!enabled() || !ticketEnabled?.()) return;
+      const text = uncertainRegistration[locale];
+      const data = await confirmationData(id, text);
+      if (!enabled() || !ticketEnabled()) return;
+      await ctx.reply(text, {
+        protect_content: true, disable_notification: true,
+        reply_markup: { inline_keyboard: [[{
+          text: checkLabel[locale], callback_data: check + data.slice(confirm.length),
+        }]] },
+      });
+    };
     if (checking) {
-      const locale = language(q.from.language_code || "vi");
       if (ticketEnabled?.() !== true || !m.text ||
           confirm + q.data.slice(check.length) !== await confirmationData(id, m.text) ||
           !enabled() || !ticketEnabled()) return;
@@ -327,7 +341,7 @@ export function bindRegistration(
           found = true;
           text = ticketText(locale, result.ticket) + "\n/ticket " + result.reference;
         }
-      } catch { /* Retain the localized unavailable message. */ }
+      } catch { return retryReceipt(); }
       if (enabled() && ticketEnabled()) {
         const response = await ctx.reply(text, { protect_content: true, disable_notification: true });
         if (found) await recordLookup?.(ctx, "ticket", response, startedAt);
@@ -350,21 +364,16 @@ export function bindRegistration(
       } catch {
         // Another tap may already have updated the original message. Keep it intact.
         // A separate status button can only read this quote under the current binding.
-        if (!enabled() || !ticketEnabled()) return;
-        const lang = language(q.from.language_code || "vi");
-        const text = uncertainRegistration[lang];
-        const data = await confirmationData(id, text);
-        if (!enabled() || !ticketEnabled()) return;
-        await ctx.reply(text, {
+        return retryReceipt();
+      }
+      if (!enabled() || !ticketEnabled()) return;
+      // A completed read with no usable receipt is not permission to replay the write.
+      if (!recovered) {
+        await ctx.reply(recovered === null ? noReceipt[locale] : ticketUnavailable[locale], {
           protect_content: true, disable_notification: true,
-          reply_markup: { inline_keyboard: [[{
-            text: checkLabel[lang], callback_data: check + data.slice(confirm.length),
-          }]] },
         });
         return;
       }
-      if (!enabled() || !ticketEnabled()) return;
-      if (!recovered) throw error;
       r = { reference: recovered.reference, status: recovered.ticket.registration };
     }
     if (enabled() !== true) return;
@@ -374,7 +383,6 @@ export function bindRegistration(
       await ctx.reply("/bundle " + r.id, { protect_content: true });
       return;
     }
-    const locale = language(q.from.language_code || "vi");
     const recorded = r && typeof r.reference === "string" &&
         (reentry ? /^REENTRY-[A-F0-9]{8}$/ : /^VINREG[A-Z0-9]{8}$/).test(
           r.reference,

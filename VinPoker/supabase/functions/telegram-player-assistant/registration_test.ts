@@ -133,6 +133,7 @@ for (const modeName of ["register", "reentry"] as const) {
           if (mode === "read-empty") return Promise.resolve(Response.json({state:"unrecorded"}));
           if (mode === "read-unlinked") return Promise.resolve(Response.json(null));
           if (mode === "read-down") throw Error("unavailable");
+          if (mode === "read-denied") return Promise.resolve(new Response(null,{status:403}));
           return Promise.resolve(Response.json({
             reference: modeName === "register" ? "VINREG12345678" : "REENTRY-12345678",
             ticket: {
@@ -256,7 +257,17 @@ for (const modeName of ["register", "reentry"] as const) {
         const count = edits.length, start = calls.length, replies = seen.length;
         const response = await send({callback_query:cb});
         if (calls.slice(start).map(p=>p.split("assistant_")[1]).join() !== modeName+"_confirm,quote_ticket" ||
-          seen.length!==replies || receipts.length) throw Error("confirmation recovery requests");
+          receipts.length) throw Error("confirmation recovery requests");
+        if (mode==="read-lost-empty" || mode==="read-lost-wrong") {
+          const notice=JSON.parse(seen.at(-1)!);
+          if (!response.ok || seen.length!==replies+1 || edits.length!==count || !notice.protect_content ||
+            !notice.disable_notification || notice.reply_markup || notice.text.includes("12345678") ||
+            !notice.text.includes("thu ngân") || notice.text.includes("Chưa thấy đăng ký")!==(mode==="read-lost-empty")) {
+            throw Error("uncertain confirmation must not invite webhook replay");
+          }
+          continue;
+        }
+        if (seen.length!==replies) throw Error("unexpected reply");
         if (mode === "read-lost-ok") {
           const reply = JSON.parse(edits.at(-1)!);
           if (!response.ok || edits.length!==count+1 || reply.reply_markup.inline_keyboard.length ||
@@ -264,7 +275,7 @@ for (const modeName of ["register", "reentry"] as const) {
               !reply.text.endsWith("/ticket "+(modeName==="register"?"VINREG12345678":"REENTRY-12345678"))) {
             throw Error("missing recovered status");
           }
-        } else if (edits.length!==count || (mode!=="read-lost-stop" && response.status!==503)) {
+        } else if (edits.length!==count || !response.ok) {
           throw Error("unverified receipt");
         }
       }
@@ -285,10 +296,16 @@ for (const modeName of ["register", "reentry"] as const) {
             buttons[0].callback_data.length>64 || /12345678|\/ticket|VND|Main/.test(hint.text) ||
             (language_code==="vi" && !hint.text.includes("Không đăng ký hoặc thanh toán lại"))) throw Error("unsafe recovery hint");
         warnings.add(hint.text);
+        await send({callback_query:{...cb,data:buttons[0].callback_data,from:{...from,language_code},
+          message:{...message,text:hint.text,reply_markup:hint.reply_markup}}});
+        const retry=JSON.parse(seen.at(-1)!);
+        if (retry.text!==hint.text || !retry.protect_content || !retry.disable_notification ||
+          JSON.stringify(retry.reply_markup)!==JSON.stringify(hint.reply_markup) ||
+          !calls.at(-1)?.endsWith("_quote_ticket")) throw Error("missing retry after repeated outage");
         mode="read-ok";
         await send({callback_query:{...cb,data:buttons[0].callback_data,from:{...from,language_code},
           message:{...message,text:hint.text,reply_markup:hint.reply_markup}}});
-        if(calls.length!==start+3 || !calls.at(-1)?.endsWith("_quote_ticket") ||
+        if(calls.length!==start+4 || !calls.at(-1)?.endsWith("_quote_ticket") ||
             !seen.at(-1)?.includes("/ticket ") || edits.length!==count || receipts.length) throw Error("recovery wrote again");
       }
       if(warnings.size!==6)throw Error("untranslated fallback");
@@ -350,8 +367,10 @@ for (const modeName of ["register", "reentry"] as const) {
           seen.length !== sentBeforeMetric + 1 || Number(receipts.length) !== 1 ||
           receipts[0].p_kind !== "ticket" || receipts[0].p_sent !== Math.floor(now/1000) ||
           receipts[0].p_update !== 11 || receipts[0].p_message !== 912) throw Error("missing button lookup metric");
-      for (mode of ["read-empty", "read-unlinked", "read-down", "read-no-receipt"]) {
+      for (mode of ["read-empty", "read-unlinked", "read-down", "read-denied", "read-no-receipt"]) {
         await send({ callback_query: { ...cb, data } });
+        if (mode!=="read-no-receipt" && !!JSON.parse(seen.at(-1)!).reply_markup!==(mode==="read-down"))
+          throw Error("wrong retry scope");
       }
       if (Number(receipts.length) !== 1) throw Error("counted missing ticket or delivery");
       mode = "read-ok";
