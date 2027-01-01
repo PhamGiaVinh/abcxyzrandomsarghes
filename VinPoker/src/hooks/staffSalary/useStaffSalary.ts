@@ -1,6 +1,6 @@
 import i18n from '@/i18n';
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef } from 'react';
+import { onlineManager, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { z } from 'zod';
 import { FEATURES } from '@/lib/featureFlags';
 import { sessionReadEpoch } from '@/lib/sessionReadEpoch';
@@ -226,7 +226,12 @@ export function useSalaryActions(
   const {user,session,loading:authLoading,isAdmin,isClubAdmin,isClubOwner,isAccountant}=useAuth();
   const epoch=sessionReadEpoch(session);
   const scope=JSON.stringify([source,clubId,year,month,user?.id,epoch,authLoading,isAdmin,isClubAdmin,isClubOwner,isAccountant]);
-  const context=useMemo(()=>({scope}),[scope]),active=useRef(context);active.current=context;
+  const context=useMemo(()=>({scope}),[scope]);
+  const active=useRef<typeof context | null>(null);
+  useLayoutEffect(()=>{
+    active.current=context;
+    return ()=>{active.current=null;};
+  },[context]);
   const inFlight=useRef(false);
   const assertContext=()=>{
     if(active.current!==context||authLoading||(source==='live'&&(!clubId||!user?.id||!session?.access_token)))throw Error('Phiên bảng lương đã thay đổi. Vui lòng kiểm tra lại.');
@@ -269,7 +274,9 @@ export function useSalaryActions(
   const run = async (fn: string, args: Record<string, unknown>, okMsg: string) => {
     let timer:ReturnType<typeof setTimeout>|undefined,ownsFlight=false;
     try{
-      assertContext();if(inFlight.current)throw Error('Đang xác minh thao tác lương trước.');
+      assertContext();
+      if(!onlineManager.isOnline())throw Error(i18n.t("staffMonth.offline"));
+      if(inFlight.current)throw Error('Đang xác minh thao tác lương trước.');
       inFlight.current=true;ownsFlight=true;
       if(fn==='mark_staff_salary_paid'){
         const response=await observeTrackerContextRead(rpc('get_staff_salary_report',{p_club_id:clubId,p_year:year,p_month:month}));
@@ -280,6 +287,7 @@ export function useSalaryActions(
           ||matches.length!==1||!['locked','paid'].includes(matches[0].status??''))throw Error('Không xác minh được dòng lương đã duyệt trong CLB và kỳ đang chọn.');
         if(matches[0].employment_type==='part_time')throw Error('Bảng tháng PT chỉ tổng hợp khoản đã trả theo ngày, không chi trả lại từ đây.');
       }
+      if(!onlineManager.isOnline())throw Error(i18n.t("staffMonth.offline"));
       const {data,error}=await Promise.race([Promise.resolve(rpc(fn,args)),new Promise<never>((_,reject)=>{
         timer=setTimeout(()=>reject(Error(unknown)),20_000);
       })]);
@@ -293,8 +301,10 @@ export function useSalaryActions(
   };
   const onError=(e:any)=>{if(active.current===e.context)toast.error(e.message??unknown);};
 
+  // Run the connectivity guard immediately. Never queue a salary intent for reconnect.
+  const intentOptions = {retry:false, networkMode:"always"} as const;
   const chot = useMutation({
-    retry:false,
+    ...intentOptions,
     mutationFn: async () => {
       if (guardMock()) return null;
       return run("chot_staff_salary_month", { p_club_id: clubId, p_year: year, p_month: month }, "Đã chốt lương tháng.");
@@ -303,7 +313,7 @@ export function useSalaryActions(
   });
 
   const submit = useMutation({
-    retry:false,
+    ...intentOptions,
     mutationFn: async (note?: string) => {
       if (guardMock()) return null;
       return run(
@@ -316,7 +326,7 @@ export function useSalaryActions(
   });
 
   const approve = useMutation({
-    retry:false,
+    ...intentOptions,
     mutationFn: async () => {
       if (guardMock()) return null;
       return run("approve_staff_salary_month", { p_club_id: clubId, p_year: year, p_month: month }, "Đã duyệt bảng lương.");
@@ -325,7 +335,7 @@ export function useSalaryActions(
   });
 
   const reject = useMutation({
-    retry:false,
+    ...intentOptions,
     mutationFn: async (reason?: string) => {
       if (guardMock()) return null;
       return run(
@@ -338,7 +348,7 @@ export function useSalaryActions(
   });
 
   const markPaid = useMutation({
-    retry:false,
+    ...intentOptions,
     mutationFn: async (runId: string) => {
       if (guardMock()) return null;
       return run(
@@ -349,11 +359,19 @@ export function useSalaryActions(
     },
     onError,
   });
+  const assertIntent=()=>{
+    assertContext();
+    if(source==="live" && !onlineManager.isOnline()){
+      const message=i18n.t("staffMonth.offline");
+      toast.error(message);
+      throw Error(message);
+    }
+  };
   const scoped=<T extends {mutate:(...args:any[])=>unknown;mutateAsync:(...args:any[])=>Promise<any>}>(mutation:T)=>({...mutation,
-    mutate:(...args:Parameters<T['mutate']>)=>{try{assertContext();}catch{return;}
+    mutate:(...args:Parameters<T['mutate']>)=>{try{assertIntent();}catch{return;}
       return mutation.mutate(...args);},
     mutateAsync:(...args:Parameters<T['mutateAsync']>)=>{
-      try{assertContext();}catch(error){return Promise.reject(error);}
+      try{assertIntent();}catch(error){return Promise.reject(error);}
       return mutation.mutateAsync(...args);
     }});
   return { chot:scoped(chot), submit:scoped(submit), approve:scoped(approve), reject:scoped(reject), markPaid:scoped(markPaid) };
