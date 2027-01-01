@@ -440,13 +440,13 @@ const DirectMessagesTab = ({ userId, threads, marks }: { userId: string; marks: 
       setProfiles(Object.fromEntries(value.profiles.map(p => [p.user_id,p])));
       setLastMsgs(latest);
       setReadError(null);
-    }, () => setReadError(t("chatInbox.loadFail")));
+    }, () => setReadError(t("chatInbox.loadFail")), { resumeOnReturn: true });
 
   useEffect(() => {
     const ch = supabase.channel("dm-inbox")
       .on("postgres_changes", { event: "*", schema: "public", table: "direct_chats" }, () => loadChats())
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "direct_messages" }, () => loadChats())
-      .subscribe();
+      .subscribe(status => { if (status === "SUBSCRIBED") void loadChats(); });
     return () => { supabase.removeChannel(ch); };
     // eslint-disable-next-line
   }, [userId]);

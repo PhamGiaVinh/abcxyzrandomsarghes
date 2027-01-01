@@ -8,7 +8,7 @@ import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import type {ReactNode} from 'react';
-const h=vi.hoisted(()=>({user:{id:'actor-a'} as {id:string}|null,session:{access_token:'test-a'},admin:false,support:vi.fn(),write:vi.fn(),read:vi.fn(),search:vi.fn(),signals:[] as AbortSignal[],dmRefresh:()=>{},unread:{perChat:{},error:null as string|null,refresh:vi.fn()}}));
+const h=vi.hoisted(()=>({user:{id:'actor-a'} as {id:string}|null,session:{access_token:'test-a'},admin:false,support:vi.fn(),write:vi.fn(),read:vi.fn(),search:vi.fn(),signals:[] as AbortSignal[],dmRefresh:()=>{},dmStatus:(_status:string)=>{},unread:{perChat:{},error:null as string|null,refresh:vi.fn()}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:h.user,session:h.session,loading:false,isAdmin:h.admin,isClubAdmin:false})}));
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
 vi.mock('@/hooks/useUnreadChats',()=>({useUnreadChats:()=>h.unread}));
@@ -24,7 +24,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{
   update:(payload:unknown)=>{writing=true;filters.push(payload);return q;},eq:(column:string,value:unknown)=>{filters.push([column,value]);return q;},maybeSingle:()=>q,
   ilike:(_column:string,value:string)=>{search=value;return q;},abortSignal:(signal:AbortSignal)=>{h.signals.push(signal);return q;},
   then:(resolve:(v:unknown)=>unknown,reject:(e:unknown)=>unknown)=>Promise.resolve(writing?h.write(table,filters):search===null?h.read(table):h.search(search)).then(resolve,reject)};return q;},
- channel:(name:string)=>{const c={on:(_event:unknown,_filter:unknown,callback:()=>void)=>{if(name==='dm-inbox')h.dmRefresh=callback;return c;},subscribe:()=>c};return c;},removeChannel:vi.fn(),
+ channel:(name:string)=>{const c={on:(_event:unknown,_filter:unknown,callback:()=>void)=>{if(name==='dm-inbox')h.dmRefresh=callback;return c;},subscribe:(onStatus:(status:string)=>void)=>{if(name==="dm-inbox")h.dmStatus=onStatus;return c}};return c;},removeChannel:vi.fn(),
 }}));
 import ChatInbox from './ChatInbox';
 const booking={id:'booking-a',player_id:'actor-a',tournament_id:'tour-a',club_id:'club-a',status:'open',updated_at:'2026-10-19T00:00:00Z',archived_at:null};
@@ -425,6 +425,35 @@ it('offers a separate workspace only to an actor with current club access',async
   await act(async()=>{await Promise.resolve();});
   await act(async()=>old.resolve({data:[{chat_id:'booking-a',content:'LATE BOOKING',kind:'text'},{chat_id:'dm-a',content:'LATE DM',kind:'text'}],error:null}));
   expect(screen.queryByText('LATE BOOKING')).toBeNull();expect(screen.queryByText('LATE DM')).toBeNull();
+ });
+ it.each(['online','visibilitychange','pageshow','SUBSCRIBED'])('recovers a missed DM on %s without replaying writes',async event=>{
+  const mounted=render(view());await screen.findByText('PRIVATE DM');
+  h.read.mockImplementation(table=>table==='direct_messages'?{data:[{chat_id:'dm-a',sender_id:'friend-a',content:'MISSED DM',kind:'text'}]}:packet(table));
+  if(event==='SUBSCRIBED')act(()=>h.dmStatus(event));
+  else if(event==='pageshow')fireEvent(window,new PageTransitionEvent('pageshow',{persisted:true}));
+  else fireEvent(event==='online'?window:document,new Event(event));
+  await screen.findByText('MISSED DM');
+  expect(h.write).not.toHaveBeenCalled();
+  mounted.unmount();h.read.mockClear();
+  fireEvent(window,new Event('online'));await act(async()=>{});
+  expect(h.read).not.toHaveBeenCalled();
+ });
+ it('retires stalled DM reads in the background and ignores late results across reconnect',async()=>{
+  const old=deferred();
+  h.read.mockImplementation(table=>table==='direct_messages'?old.promise:packet(table));
+  render(view());
+  await waitFor(()=>expect(h.read).toHaveBeenCalledWith('direct_messages'));
+  const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('hidden');
+  fireEvent(document,new Event('visibilitychange'));
+  h.read.mockClear();
+  await act(async()=>{void h.dmRefresh();fireEvent(window,new Event('online'))});
+  expect(h.read).not.toHaveBeenCalledWith('direct_chats');
+  h.read.mockImplementation(table=>table==='direct_messages'?{data:[{chat_id:'dm-a',sender_id:'friend-a',content:'FRESH DM',kind:'text'}]}:packet(table));
+  visibility.mockReturnValue('visible');fireEvent(document,new Event('visibilitychange'));
+  await screen.findByText('FRESH DM');
+  await act(async()=>old.resolve(packet('direct_messages')));
+  expect(screen.queryByText('PRIVATE DM')).toBeNull();
+  expect(h.read.mock.calls.filter(([table])=>table==='direct_chats')).toHaveLength(1);
  });
  it('coalesces DM refresh bursts while a read is in flight',async()=>{
   const old=deferred();h.read.mockImplementation(table=>table==='direct_chats'?old.promise:packet(table));
