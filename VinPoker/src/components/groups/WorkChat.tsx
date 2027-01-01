@@ -441,22 +441,27 @@ function Thread({taskDraft,club,clubName,channel,title,tick,drafts,back,denied,s
         if(mounted.current&&cause instanceof DeniedWorkError){denied();return}
       }).finally(()=>pendingReads.current.delete(value));
     }
+    // Edge contact can be intersecting with zero readable pixels. Use the same
+    // timestamp threshold as personal chat, including older servers.
+    const threshold=0.5;
+    const readable=(entry:IntersectionObserverEntry|undefined)=>
+      entry?.isIntersecting===true && entry.intersectionRatio>=threshold;
     const observer=new IntersectionObserver(entries=>{
       if(!active)return;
       if(firstUnread===undefined){
         // Previous servers expose only the latest incoming receipt target.
-        if(entries.at(-1)?.isIntersecting)acknowledge(incomingSeq);
+        if(readable(entries.at(-1)))acknowledge(incomingSeq);
         return;
       }
       for(const entry of entries){
         const value=Number(entry.target.getAttribute('data-incoming'));
         if(!Number.isSafeInteger(value)||value<firstUnread||value>incomingSeq)continue;
-        if(entry.isIntersecting)visible.add(value);
+        if(readable(entry))visible.add(value);
         else visible.delete(value);
       }
       clearTimeout(timer);
       if(visible.size)timer=setTimeout(()=>acknowledge(Math.max(...visible)),220);
-    });
+    },{threshold});
     if(firstUnread===undefined)observer.observe(incomingTime.current);
     else area.current?.querySelectorAll('time[data-incoming]').forEach(el=>{
       if(Number(el.getAttribute('data-incoming'))>=firstUnread)observer.observe(el);
