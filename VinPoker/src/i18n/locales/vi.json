@@ -3032,6 +3032,7 @@
     "unarchive": "Bỏ lưu trữ"
   },
   "threadFind": {
+    "returnToReading": "Quay lại vị trí đang đọc",
     "extend": "Tìm trong tin cũ hơn",
     "scanning": "Đang tìm tin cũ…",
     "stop": "Dừng",

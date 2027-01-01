@@ -2956,6 +2956,7 @@
     "unarchive": "アーカイブ解除"
   },
   "threadFind": {
+    "returnToReading": "読んでいた位置に戻る",
     "extend": "過去のメッセージを検索",
     "scanning": "検索中…",
     "stop": "停止",

@@ -2971,6 +2971,7 @@
     "unarchive": "取消归档"
   },
   "threadFind": {
+    "returnToReading": "回到原来的阅读位置",
     "extend": "搜索更早的消息",
     "scanning": "正在搜索…",
     "stop": "停止",

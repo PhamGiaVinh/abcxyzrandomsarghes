@@ -2902,6 +2902,7 @@
     "unarchive": "보관 취소"
   },
   "threadFind": {
+    "returnToReading": "읽던 위치로 돌아가기",
     "extend": "이전 메시지 검색",
     "scanning": "검색 중…",
     "stop": "중지",

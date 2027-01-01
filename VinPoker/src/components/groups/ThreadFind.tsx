@@ -1,7 +1,7 @@
 import { isThreadShortcut } from "@/lib/threadKeyboard";
 import {foldChatSearch as fold} from '@/lib/chatSearch';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Search, Undo2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 type Props = {
@@ -15,6 +15,21 @@ const control = "grid size-11 shrink-0 place-items-center rounded-full hover:bg-
 function findRow(history: Props["history"], id: string) {
   return Array.from(history.current?.querySelectorAll<HTMLElement>("[data-find-id]") ?? [])
       .find(el => el.dataset.findId === id);
+}
+
+// Capture the first visible bubble before the search keyboard changes the viewport.
+// An absolute scrollTop would point at a different message after loading older pages.
+function readingPosition(area: HTMLDivElement | null) {
+  if (!area?.clientHeight) return null;
+  const top = area.getBoundingClientRect().top;
+  for (const row of area.querySelectorAll<HTMLElement>("[data-find-id]")) {
+    const rect = row.getBoundingClientRect();
+    if (rect.top >= top + area.clientHeight) break;
+    if (rect.bottom > top && row.dataset.findId) {
+      return { id: row.dataset.findId, offset: rect.top - top };
+    }
+  }
+  return null;
 }
 
 // Only search the message body. A quote, author, timestamp or action can
@@ -57,6 +72,11 @@ export function ThreadFind({ history, messages, paging }: Props) {
   const [target, setTarget] = useState<string | null>(null);
   const [scan, setScan] = useState<{ before: string; remaining: number; ready: boolean } | null>(null);
   const [notice, setNotice] = useState<"" | "retry" | "end" | "continue">("");
+  const [origin, setOrigin] = useState<ReturnType<typeof readingPosition>>(null);
+  const [jumped, setJumped] = useState(false);
+  useLayoutEffect(() => {
+    if (origin && !messages.some(m => m.id === origin.id)) setOrigin(null);
+  }, [messages, origin]);
   const request = useRef(0);
   const toggle = useRef<HTMLButtonElement>(null);
   const query = fold(term?.trim() ?? "");
@@ -133,6 +153,7 @@ export function ThreadFind({ history, messages, paging }: Props) {
     if (match) {
       const row = findRow(history, match);
       if (!row) return;
+      setJumped(true);
       setTarget(match);
       revealMatch(history.current, row, query);
     } else if (!paging?.more) setNotice("end");
@@ -155,20 +176,32 @@ export function ThreadFind({ history, messages, paging }: Props) {
     const next = matches[index];
     const row = findRow(history, next);
     if (!row) return;
+    setJumped(true);
     setTarget(next);
     revealMatch(history.current, row, query);
   }
 
   function close() {
     cancelScan();
+    setOrigin(null);
+    setJumped(false);
     setTerm(null);
     setTarget(null);
-    requestAnimationFrame(() => toggle.current?.focus());
+    requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }));
+  }
+
+  function returnToReading() {
+    const area = history.current;
+    const row = origin && findRow(history, origin.id);
+    if (area && row && origin) {
+      area.scrollTop += row.getBoundingClientRect().top - area.getBoundingClientRect().top - origin.offset;
+    }
+    close();
   }
 
   return <>
     <button ref={toggle} type="button" className={control + " ml-auto"} aria-label={t("threadFind.open")}
-      aria-expanded={term !== null} onClick={() => setTerm("")}><Search size={20}/></button>
+      aria-expanded={term !== null} onClick={() => { setOrigin(readingPosition(history.current)); setTerm(""); }}><Search size={20}/></button>
     {term !== null && <div data-thread-find role="search" className="absolute inset-0 z-10 flex items-center bg-card px-1">
       <input autoFocus type="search" autoComplete="off" value={term}
         className="min-w-0 flex-1 rounded-full bg-muted px-3 py-2 text-base"
@@ -184,6 +217,9 @@ export function ThreadFind({ history, messages, paging }: Props) {
           : canExtend ? <button type="button" disabled={paging?.busy} className="min-h-11 underline" onClick={() => jump(1)}>{t("threadFind." + (notice || "extend"))}</button>
           : t("threadFind.end")}
       </div>}
+      {jumped && origin && <button type="button" className={control + " text-primary"}
+        aria-label={t("threadFind.returnToReading")} title={t("threadFind.returnToReading")}
+        onClick={returnToReading}><Undo2 size={20}/></button>}
       <output className="px-1 text-xs tabular-nums">{query && (position < 0 ? matches.length : (position + 1) + "/" + matches.length)}</output>
       <button type="button" className={control} aria-label={t(canExtend ? "threadFind.extend" : "threadFind.older")} disabled={!!scan || !!paging?.busy || (!matches.length && !canExtend)} onClick={() => jump(1)}><ChevronUp/></button>
       <button type="button" className={control} aria-label={t("threadFind.newer")} disabled={!!scan || !!paging?.busy || !matches.length} onClick={() => jump(-1)}><ChevronDown/></button>

@@ -3037,6 +3037,7 @@
     "unarchive": "Unarchive"
   },
   "threadFind": {
+    "returnToReading": "Return to reading position",
     "extend": "Search earlier messages",
     "scanning": "Searching earlier messages…",
     "stop": "Stop",
