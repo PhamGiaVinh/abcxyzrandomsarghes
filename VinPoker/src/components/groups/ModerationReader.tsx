@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ShieldCheck } from "lucide-react";
 import { z } from "zod";
@@ -29,20 +29,22 @@ export function ModerationReader({ actor }: { actor: string }) {
 
 function Reader({ actor }: { actor: string }) {
   const { t, i18n } = useTranslation();
+  const [allowed, setAllowed] = useState(false);
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [cursor, setCursor] = useState<Row>();
   const [status, setStatus] = useState<"loading" | "failed" | "empty" | "denied" | "ready">("loading");
   const denied = status === "denied";
-  const generation = useRef(0);
 
   useEffect(() => {
-    if (!open || denied) return;
+    if (open && denied) return;
+    let generation = 0;
     let connected = navigator.onLine;
     let busy = false;
     function clear() {
-      generation.current++;
+      generation++;
       busy = false;
+      if (!open) setAllowed(false);
       setRows([]);
       setStatus("failed");
     }
@@ -50,16 +52,25 @@ function Reader({ actor }: { actor: string }) {
       if (!connected || document.hidden) return clear();
       if (busy) return;
       busy = true;
-      const id = ++generation.current;
+      const id = ++generation;
       try {
         const { data, error } = await waitForManualPlayerResponse(client.rpc("chat_report_page_v1", {
-          p_actor: actor, p_before: cursor?.reported_at ?? null, p_receipt: cursor?.receipt ?? null,
+          p_actor: actor,
+          // The same permission check runs before pagination. Nothing sorts
+          // before this PostgreSQL cursor, so the inbox never preloads reports.
+          p_before: open ? cursor?.reported_at ?? null : "-infinity",
+          p_receipt: open ? cursor?.receipt ?? null : "00000000-0000-0000-0000-000000000000",
         }));
-        if (id !== generation.current) return;
+        if (id !== generation) return;
+        if (!open) {
+          setAllowed(!error && Array.isArray(data) && data.length === 0);
+          return;
+        }
         if (error) {
           setRows([]);
           if (error.code === "42501") {
             setCursor(undefined);
+            setAllowed(false);
             setStatus("denied");
           } else {
             setStatus("failed");
@@ -70,20 +81,20 @@ function Reader({ actor }: { actor: string }) {
         setRows(result);
         setStatus(result.length ? "ready" : "empty");
       } catch {
-        if (id === generation.current) clear();
+        if (id === generation) clear();
       } finally {
-        if (id === generation.current) busy = false;
+        if (id === generation) busy = false;
       }
     }
     function offline() { connected = false; clear(); }
     function online() { connected = true; void refresh(); }
     void refresh();
-    const timer = window.setInterval(refresh, 30000);
+    const timer = open ? window.setInterval(refresh, 30000) : undefined;
     window.addEventListener("offline", offline);
     window.addEventListener("online", online);
     document.addEventListener("visibilitychange", refresh);
     return () => {
-      generation.current++;
+      generation++;
       window.clearInterval(timer);
       window.removeEventListener("offline", offline);
       window.removeEventListener("online", online);
@@ -97,6 +108,7 @@ function Reader({ actor }: { actor: string }) {
     setCursor(next);
   }
 
+  if (!open && !allowed) return null;
   return <>
     <Button type="button" variant="outline" onClick={() => setOpen(true)}>
       <ShieldCheck className="mr-2 size-4"/>{t("moderation.title")}
