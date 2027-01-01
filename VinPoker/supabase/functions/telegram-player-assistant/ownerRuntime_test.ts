@@ -534,6 +534,7 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
       "Chờ ghế " + n + " · Cần kiểm tra " + n,
       "đăng ký cần kiểm tra · Bot tạo " + n,
       "Tin nhân viên chưa rõ kết quả: " + n,
+      "Tin bot trong ngày lúc 06:00 · Chờ gửi " + n + " · Chờ biên nhận " + n + " · Chưa rõ kết quả " + n,
       "Lời nhắc lịch giải · Telegram nhận " + n + " · Chặn " + n + " · Chưa rõ " + n + " · Đang xử lý lúc 06:00 " + n,
       "Yêu cầu độc lập qua Telegram: " + 4 * n,
       "Khiếu nại còn mở lúc 06:00 · " + n,
@@ -544,6 +545,16 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
       bookingSupportLine(large.bookingSupport, large.bookingReview),
       "Thiếu thời điểm xử lý · " + n + " hành trình toàn CLB chưa phân bổ theo ngày",
     ]) if (compact.split(marker).length !== 2) throw Error("lost or repeated " + marker);
+  }
+  const emptyDelivery = { total: 1, queued: 0, pending: 0, unknown: 0, suppressed: 0 };
+  for (const field of ["queued", "pending", "unknown"] as const) {
+    const replyDelivery = { ...emptyDelivery, [field]: 1 };
+    const daily = fixture("ok", { ...large, ...measured, replyDelivery });
+    daily.enable();
+    if (await daily.runtime.dispatch() !== "accepted" || daily.sends.length !== 1) throw Error(field);
+    const message = daily.sends[0];
+    if (message.length > 4096 || message.split(replyDeliveryLine(replyDelivery)).length !== 2 ||
+      !message.endsWith("&supportRevision=1#support-day")) throw Error("delivery priority " + field);
   }
   const incomplete = fixture("ok", { ...large, bookingSupport: undefined });
   incomplete.enable();

@@ -257,6 +257,8 @@ export function createOwnerRuntime(
       const complaints = complaintLines(job.queue, job.waiting, job.assigned);
       const uncertain = "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain);
       const reminders = reminderDeliveryLine(job.reminderDelivery);
+      const delivery = replyDelivery(job.replyDelivery);
+      const deliveryAlert = delivery.attention ? [delivery.text] : [];
       const sla = slaCutoffLine(job.slaAtClose, job.waiting, job.assigned);
       const seating = [
         "Đăng ký giải",
@@ -265,11 +267,9 @@ export function createOwnerRuntime(
         seats.text,
       ];
       const flight = flightReviewLine(job.flightReview);
-      const serviceWork = [
-        cancellationLine(job.cancellations),
-        foodLine(job.foodCreated, job.foodPaid, job.foodShipped, job.foodCancelled, job.foodWork),
-        "Đơn cần kiểm tra khi xác nhận: " + count(job.bookingReview),
-      ];
+      const foodStatus = foodLine(job.foodCreated, job.foodPaid, job.foodShipped, job.foodCancelled, job.foodWork);
+      const cancellations = cancellationLine(job.cancellations);
+      const bookingReview = "Đơn cần kiểm tra khi xác nhận: " + count(job.bookingReview);
       const bundleWork = hasBundles
         ? "Hành trình kết hợp · Đủ " + count(bundles.confirmed) +
           " · Một phần " + count(bundles.partial) + " · Cần kiểm tra " +
@@ -311,6 +311,7 @@ export function createOwnerRuntime(
           ? ["Trong báo cáo, chọn Chăm sóc khách hàng → Xem hạn phản hồi hiện tại."]
           : []),
         uncertain,
+        ...deliveryAlert,
         sla,
         reminders,
         "",
@@ -320,7 +321,7 @@ export function createOwnerRuntime(
         "",
         "Dịch vụ",
         ...(hasRoomEvidence ? roomDetails : []),
-        ...serviceWork,
+        cancellations, foodStatus.text, bookingReview,
         ...bookingAlerts,
         bundleWork,
         ...undatedAlerts,
@@ -336,7 +337,7 @@ export function createOwnerRuntime(
         ...contribution.paymentDetails,
         telegramReachLines(job.telegramReach).join("\n"),
         usageLine(job.serviceUsage),
-        replyDeliveryLine(job.replyDelivery),
+        ...(delivery.attention ? [] : [delivery.text]),
         "Phản hồi nhận trong ngày · Đã giải quyết: " + count(job.resolved) +
         " · Chưa giải quyết: " + count(job.unresolved),
         "Trả lời từ kho tri thức: " + count(job.answers),
@@ -355,8 +356,9 @@ export function createOwnerRuntime(
       // Preserve financial amounts and operational alerts before per-source order counts.
       const brief = [...heading, ...core, sla, contribution.compact];
       const priority = [
-        ...complaints, uncertain, seats.compact || seats.text, flight,
-        ...serviceWork, ...bookingAlerts, bundleWork, reminders, ...undatedAlerts, backlog, unitCosts?.compact ?? "", registrationDetails.join("\n"),
+        ...complaints, uncertain, ...deliveryAlert, seats.compact || seats.text, flight,
+        cancellations, delivery.attention ? foodStatus.alert : foodStatus.text, bookingReview, ...bookingAlerts, bundleWork, reminders,
+        ...undatedAlerts, backlog, unitCosts?.compact ?? "", delivery.attention ? foodStatus.details : "", registrationDetails.join("\n"),
         serviceCounts, ...contactDetails, ...outcomes, seats.subset,
       ];
       const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup), brief, priority, unitCosts);
@@ -613,7 +615,11 @@ function reminderDeliveryLine(row?: Record<string, number>) {
     " · Chưa rõ " + row.unknown + " · Đang xử lý lúc 06:00 " + row.pending;
 }
 
-export function replyDeliveryLine(
+export function replyDeliveryLine(row?: Parameters<typeof replyDelivery>[0]) {
+  return replyDelivery(row).text;
+}
+
+function replyDelivery(
   row?: {
     queued: number;
     pending: number;
@@ -629,9 +635,12 @@ export function replyDeliveryLine(
       (n) => Number.isSafeInteger(n) && n >= 0,
     ) ||
     row.queued + row.pending + row.unknown + row.suppressed !== row.total
-  ) return label + "Chưa có dữ liệu";
-  return label + "Chờ gửi " + row.queued + " · Chờ biên nhận " + row.pending +
-    " · Chưa rõ kết quả " + row.unknown + " · Đã chặn " + row.suppressed;
+  ) return { text: label + "Chưa có dữ liệu", attention: false };
+  return {
+    attention: row.queued + row.pending + row.unknown > 0,
+    text: label + "Chờ gửi " + row.queued + " · Chờ biên nhận " + row.pending +
+      " · Chưa rõ kết quả " + row.unknown + " · Đã chặn " + row.suppressed,
+  };
 }
 
 export function ratingLine(score: unknown, samples: unknown) {
@@ -1325,20 +1334,22 @@ function foodLine(
   created: number, paid: number, shipped: number, cancelled: number,
   work?: { open: number; paidOpen: number },
 ) {
-  const review = "F&B · Cần đối soát";
+  const single = (text: string) => ({ text, alert: text, details: "" });
+  const review = single("F&B · Cần đối soát");
   const valid = (n: number) => Number.isSafeInteger(n) && n >= 0;
   const counts = [created, paid, shipped, cancelled];
-  if (counts.every((n) => n == null) && !work) return "F&B · Chưa có dữ liệu";
+  if (counts.every((n) => n == null) && !work) return single("F&B · Chưa có dữ liệu");
   if (!counts.every(valid) || Math.max(paid, shipped, cancelled) > created) return review;
   const label = "Chưa giao và chưa hủy lúc 06:00: ";
   const summary = "F&B · Bot tạo " + created + " đơn · Đã thu " + paid +
     " · Đã giao " + shipped + " · Đã hủy " + cancelled +
-    "\nMột đơn có thể qua nhiều mốc. Không cộng các mốc F&B.\n" + label;
-  if (work == null) return summary + "Chưa có dữ liệu";
+    "\nMột đơn có thể qua nhiều mốc. Không cộng các mốc F&B.";
+  if (work == null) return single(summary + "\n" + label + "Chưa có dữ liệu");
   const { open, paidOpen } = work;
   const finished = created - open;
   if (!valid(open) || !valid(paidOpen) || finished < Math.max(shipped, cancelled) ||
     finished > shipped + cancelled || paidOpen > Math.min(open, paid) ||
     paid - paidOpen > finished) return review;
-  return summary + open + " · Trong đó đã thu " + paidOpen;
+  const pending = label + open + " · Trong đó đã thu " + paidOpen;
+  return { text: summary + "\n" + pending, alert: "F&B do bot tạo · " + pending, details: summary };
 }
