@@ -15,7 +15,7 @@ vi.mock("@/hooks/useDealerSwing", () => {
     useDealerOperationalTables: () => ({ ...query(), data:tableState.rows,error: state.error, loading: state.loading }),
     useActiveAssignmentsWithTimeline: () => ({ ...query(),data:tableState.assignments, activeRawData:tableState.assignments }),
     useSwingConfigs: () => ({ ...query(), error: state.configError, loading: state.configLoading, refetch: state.configRefetch }), useSwingMetrics: query, useSpecialDates: query, useBreakPool: query,
-    useAuditLogs: () => [], useBreakPolicies: () => [], usePreAssignedDealers: () => ({}),
+    useAuditLogs: () => ({ logs: [], status: "ready" }), useBreakPolicies: () => [], usePreAssignedDealers: () => ({}),
     useOptimisticDealerCount: () => ({ optimistic: 0, onCheckout: vi.fn() }),
     useNextDealerPredictions: () => ({ data: {} }),
   };

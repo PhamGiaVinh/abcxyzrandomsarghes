@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("vinpoker.lang", "vi"));
+});
+
 const clubId = "10000000-0000-4000-8000-000000000001";
 const userId = "00000000-0000-4000-8000-000000000001";
 const futureExpiry = 4_102_444_800;
@@ -70,7 +74,7 @@ test("desktop owner terminal respects source provenance and responsive fallback"
   await page.screenshot({ path: testInfo.outputPath("ops-intelligence-command-center-desktop.png"), fullPage: true });
   for (const viewport of [{ width: 1194, height: 834 }, { width: 834, height: 1112 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
-    await expect(page.getByRole("heading", { name: "Một lối vào cho mọi công việc vận hành" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Vận hành CLB" })).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
   await page.setViewportSize({ width: 1440, height: 900 });

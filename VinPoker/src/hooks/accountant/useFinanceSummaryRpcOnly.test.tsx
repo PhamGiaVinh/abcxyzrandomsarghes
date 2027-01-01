@@ -12,6 +12,23 @@ const packet=(net=0,clubId='club-test')=>({fromDate:'2026-10-01',toDate:'2026-10
 function wrapper(client:QueryClient){return ({children}:{children:ReactNode})=>createElement(QueryClientProvider,{client},children);}
 describe('accountant finance RPC read integrity',()=>{
  beforeEach(()=>{fixture.rpc.mockReset();fixture.auth={user:{id:'actor-a'},session:{access_token:'TEST_SESSION_A'},loading:false,isAdmin:false};});
+ it.each([false,true])('distinguishes omitted optional lines from explicit zero (present=%s)',async present=>{
+  const data=packet();
+  if(present){
+   Object.assign(data.revenue,{fnb:0,serviceFee:0});
+   Object.assign(data.cost,{fnbCogs:0,compCogs:0,ptWagePaid:0,clubExpenses:0});
+  }
+  fixture.rpc.mockResolvedValue({data,error:null});
+  const client=new QueryClient();
+  const {result,unmount}=renderHook(()=>useFinanceSummaryRpcOnly('club-test','2026-10-01','2026-10-14'),{wrapper:wrapper(client)});
+  try {
+   await waitFor(()=>expect(result.current.isSuccess).toBe(true));
+   const s=result.current.data!;
+   expect([s.revenue.fnb,s.revenue.serviceFee,s.cost.fnbCogs,s.cost.compCogs,s.cost.ptWagePaid,s.cost.clubExpenses])
+    .toEqual(Array(6).fill(present?0:null));
+   expect(s.net).toBe(0);
+  } finally {unmount();client.clear();}
+ });
  it('retains canonical current staff balances without adding them to booked payroll',async()=>{
   fixture.rpc.mockResolvedValue({data:{...packet(-100000),staffLive:{scope:'current_outstanding',timeZone:'Asia/Ho_Chi_Minh',asOf:'2026-10-31T11:00:00Z',ftPeriod:'2026-10',ftProvisionalGross:200000,ftProvisionalNet:180000,ptUnpaidBalance:11152}},error:null});
   const client=new QueryClient();const {result,unmount}=renderHook(()=>useFinanceSummaryRpcOnly('club-test','2026-10-01','2026-10-14'),{wrapper:wrapper(client)});

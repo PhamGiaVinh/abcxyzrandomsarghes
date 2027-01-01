@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
@@ -24,10 +25,11 @@ import {fnbGuestCreateOutcome} from '@/lib/fnbMutationOutcome';
  * localStorage. All data via the anon fnb_guest_* RPCs (useFnbGuest). Hardcoded VN (F&B house style).
  */
 export default function FnbTableOrder() {
+  const { t } = useTranslation();
   const [params] = useSearchParams();
   const token = params.get("t");
   if (!FEATURES.fnbModule || !FEATURES.fnbGuestOrder) return <Navigate to="/" replace />;
-  if (!token) return <GuestShell><ErrorState msg="Thiếu mã QR — vui lòng quét lại mã trên bàn." /></GuestShell>;
+  if (!token) return <GuestShell><ErrorState msg={t("fnbGuest.missingQr")} /></GuestShell>;
   return <GuestOrderInner key={token} token={token} />;
 }
 
@@ -36,6 +38,7 @@ const LS_KEY = (token: string) => `fnb.guest.order.${token}`;
 type Phase = "welcome" | "menu" | "review" | "wait" | "abandoned";
 
 function GuestOrderInner({ token }: { token: string }) {
+  const { t } = useTranslation();
   const { data: lookup, isLoading, isFetching, error, refetch } = useFnbGuestLookup(token);
 
   const [phase, setPhase] = useState<Phase>("welcome");
@@ -49,7 +52,7 @@ function GuestOrderInner({ token }: { token: string }) {
   const crid = useRef<string>(crypto.randomUUID());
   const alive=useRef(true);
   const busy=useRef(false);
-  const [recovery,setRecovery]=useState<string|null>(null);
+  const [recovery,setRecovery]=useState<string | { errorCode: string } | null>(null);
   const [retryIntent,setRetryIntent]=useState<FnbGuestIntent|null>(null);
   const [pendingIntent,setPendingIntent]=useState<FnbGuestIntent|null>(null);
 
@@ -66,9 +69,9 @@ function GuestOrderInner({ token }: { token: string }) {
         else{setCreated(null);setPhase('abandoned');}
       }else {
         if(result.kind==='missing')setRetryIntent(intent);
-        setRecovery(result.kind==='missing'?'Server chưa ghi nhận receipt. Bạn có thể gửi lại đúng đơn đã lưu, không tạo đơn khác.':'Chưa xác minh được đơn đã gửi. Không gửi đơn mới trong lúc này.');
+        setRecovery(result.kind==='missing'?'fnbGuest.noReceipt':'fnbGuest.unknown');
       }
-    }catch{if(alive.current)setRecovery('Không lưu hoặc đọc được yêu cầu đã gửi. Vui lòng báo nhân viên; không đặt lại đơn.');}
+    }catch{if(alive.current)setRecovery('fnbGuest.storage');}
     finally{busy.current=false;if(alive.current)setSubmitting(false);}
   },[]);
 
@@ -83,7 +86,7 @@ function GuestOrderInner({ token }: { token: string }) {
           if(isFnbGuestAbandonReceipt(intent.receipt,intent.requestId))setPhase('abandoned');
           else{setCreated(intent.receipt as FnbGuestCreateResult);setPhase('wait');}
         }
-        else {setPendingIntent(intent);setRecovery('Đang kiểm tra đơn đã gửi…');void recover(intent);}
+        else {setPendingIntent(intent);setRecovery('fnbGuest.checking');void recover(intent);}
         return ()=>{alive.current=false;};
       }
       const raw = localStorage.getItem(LS_KEY(token));
@@ -93,7 +96,7 @@ function GuestOrderInner({ token }: { token: string }) {
         if(parsed.kind!=='confirmed')throw Error('INVALID_SAVED_ORDER');
         setCreated(parsed.result);setPhase('wait');
       }
-    } catch {setRecovery('Không đọc được đơn đã lưu. Vui lòng báo nhân viên; không đặt lại đơn.');}
+    } catch {setRecovery('fnbGuest.unreadable');}
     return ()=>{alive.current=false;};
   }, [token,recover]);
 
@@ -111,7 +114,7 @@ function GuestOrderInner({ token }: { token: string }) {
 
   const sendIntent = async (intent:FnbGuestIntent) => {
     if(busy.current)return;
-    try{saveFnbGuestIntent(localStorage,intent);}catch{setRecovery('Không lưu được yêu cầu. Chưa gửi đơn; vui lòng kiểm tra bộ nhớ trình duyệt.');return;}
+    try{saveFnbGuestIntent(localStorage,intent);}catch{setRecovery('fnbGuest.notSent');return;}
     setPendingIntent(intent);
     busy.current=true;
     setSubmitting(true);setRetryIntent(null);
@@ -121,12 +124,12 @@ function GuestOrderInner({ token }: { token: string }) {
       lines:intent.lines.map(line=>({menu_item_id:line.menu_item_id,qty:line.qty})),paymentMethod:intent.paymentMethod, clientRequestId:intent.requestId,
     });
     if(!alive.current)return;
-    if (errorCode || !res) {setRecovery(errorCode==='FNB_MUTATION_UNKNOWN'?'Chưa xác minh được đơn đã gửi. Không gửi đơn mới trong lúc này.':mapFnbError(errorCode??''));return;}
+    if (errorCode || !res) {setRecovery(errorCode==='FNB_MUTATION_UNKNOWN'?'fnbGuest.unknown':{ errorCode: errorCode ?? '' });return;}
     saveFnbGuestIntent(localStorage,{...intent,resolved:true,receipt:res});
     setPendingIntent(null);
     setCreated(res);
     setPhase("wait");setRecovery(null);
-    }catch{if(alive.current)setRecovery('Chưa xác minh được đơn đã gửi. Vui lòng kiểm tra lại; không đặt đơn mới.');}
+    }catch{if(alive.current)setRecovery('fnbGuest.checkAgain');}
     finally{busy.current=false;if(alive.current)setSubmitting(false);}
   };
   const submit = () => {
@@ -136,27 +139,27 @@ function GuestOrderInner({ token }: { token: string }) {
   };
 
   const startOver = () => {
-    try {clearResolvedFnbGuestIntent(localStorage,token);localStorage.removeItem(LS_KEY(token));} catch {setRecovery('Không xóa được đơn đã lưu. Chưa thể đặt đơn khác.');return;}
+    try {clearResolvedFnbGuestIntent(localStorage,token);localStorage.removeItem(LS_KEY(token));} catch {setRecovery('fnbGuest.clearFailed');return;}
     setCreated(null); setCart({}); setName(""); setNote(""); setMethod("cash");
     setPendingIntent(null);setRetryIntent(null);setRecovery(null);
     crid.current = crypto.randomUUID();
     setPhase("menu");
   };
 
-  if (isLoading) return <GuestShell><div className="flex items-center gap-2 text-muted-foreground py-16 justify-center"><Loader2 className="w-5 h-5 animate-spin" /> Đang tải…</div></GuestShell>;
+  if (isLoading) return <GuestShell><div className="flex items-center gap-2 text-muted-foreground py-16 justify-center"><Loader2 className="w-5 h-5 animate-spin" /> {t("fnbKitchen.loading")}</div></GuestShell>;
   if (error || !lookup) return <GuestShell><ErrorState msg={mapFnbError(error ?? 'TOKEN_INVALID')} />
-    <Button variant="outline" disabled={isFetching} onClick={()=>void refetch()}>Tải lại thực đơn</Button></GuestShell>;
-  if(recovery)return <GuestShell title={lookup.table_name}><div role="alert" className="space-y-4"><p>{recovery}</p>
+    <Button variant="outline" disabled={isFetching} onClick={()=>void refetch()}>{t("fnbGuest.reloadMenu")}</Button></GuestShell>;
+  if(recovery)return <GuestShell title={lookup.table_name}><div role="alert" className="flex flex-col gap-3 [&>button]:h-auto [&>button]:min-h-11 [&>button]:whitespace-normal"><p>{typeof recovery === 'string' ? t(recovery) : mapFnbError(recovery.errorCode)}</p>
     <Button disabled={submitting} onClick={()=>{
       try{const raw=localStorage.getItem(fnbGuestIntentKey(token));if(raw)void recover(parseFnbGuestIntent(raw,token));}
-      catch{setRecovery('Không đọc được đơn đã lưu. Vui lòng báo nhân viên.');}
-    }}>Kiểm tra đơn đã gửi</Button>
-    {retryIntent&&<Button disabled={submitting} variant="outline" onClick={()=>void sendIntent(retryIntent)}>Gửi lại đúng đơn đã lưu</Button>}
-    {pendingIntent&&<Button disabled={submitting} variant="outline" onClick={()=>void recover(pendingIntent,true)}>Đóng yêu cầu cũ để chọn lại món</Button>}
+      catch{setRecovery('fnbGuest.readFailed');}
+    }}>{t("fnbGuest.check")}</Button>
+    {retryIntent&&<Button disabled={submitting} variant="outline" onClick={()=>void sendIntent(retryIntent)}>{t("fnbGuest.resend")}</Button>}
+    {pendingIntent&&<Button disabled={submitting} variant="outline" onClick={()=>void recover(pendingIntent,true)}>{t("fnbGuest.close")}</Button>}
     </div></GuestShell>;
   if(phase==='abandoned')return <GuestShell title={lookup.table_name}><div role="status" className="space-y-4">
-    <p>Yêu cầu cũ đã được đóng trên server, không tạo thành đơn. Bạn có thể chọn lại món.</p>
-    <Button onClick={startOver}>Chọn lại món</Button>
+    <p>{t("fnbGuest.closed")}</p>
+    <Button onClick={startOver}>{t("fnbGuest.choose")}</Button>
   </div></GuestShell>;
 
   // ── wait screen (owns its own polling) ──────────────────────────────────────────────────────
@@ -172,11 +175,11 @@ function GuestOrderInner({ token }: { token: string }) {
       {phase === "welcome" && (
         <div className="space-y-5">
           <div className="text-center space-y-1">
-            <div className="text-xs uppercase tracking-wider text-muted-foreground">Bạn đang ngồi tại</div>
+            <div className="text-xs uppercase tracking-wider text-muted-foreground">{t("fnbGuest.at")}</div>
             <div className="text-3xl font-bold text-primary">{lookup.table_name}</div>
           </div>
           <div>
-            <div className="text-sm font-medium mb-2 text-center">Bạn ngồi ghế số mấy?</div>
+            <div className="text-sm font-medium mb-2 text-center">{t("fnbGuest.seat")}</div>
             <div className="grid grid-cols-5 gap-2">
               {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
                 <button key={n} onClick={() => setSeat(n)}
@@ -187,11 +190,11 @@ function GuestOrderInner({ token }: { token: string }) {
             </div>
             <button onClick={() => setSeat(null)}
               className={`mt-2 w-full h-9 rounded-lg border text-xs ${seat === null ? "bg-primary/10 border-primary/40 text-foreground" : "border-border text-muted-foreground"}`}>
-              Không rõ số ghế / bỏ qua
+              {t("fnbGuest.skip")}
             </button>
           </div>
-          <Button className="w-full h-12 text-base" onClick={() => setPhase("menu")}>
-            <Utensils className="w-4 h-4 mr-1" /> Xem thực đơn
+          <Button className="w-full min-h-12 h-auto whitespace-normal text-base" onClick={() => setPhase("menu")}>
+            <Utensils className="w-4 h-4 mr-1" /> {t("fnbGuest.menu")}
           </Button>
         </div>
       )}
@@ -206,9 +209,9 @@ function GuestOrderInner({ token }: { token: string }) {
       {/* ── review: name + note + payment choice ── */}
       {phase === "review" && (
         <div className="space-y-4">
-          <button onClick={() => setPhase("menu")} className="text-xs text-muted-foreground flex items-center gap-1"><ArrowLeft className="w-3.5 h-3.5" /> Quay lại thực đơn</button>
+          <button onClick={() => setPhase("menu")} className="text-xs text-muted-foreground flex items-center gap-1"><ArrowLeft className="w-3.5 h-3.5" /> {t("fnbGuest.back")}</button>
           <Card className="p-4 space-y-2">
-            <div className="text-sm font-semibold">Đơn của bạn {seat ? `· Ghế ${seat}` : ""}</div>
+            <div className="text-sm font-semibold">{t("fnbGuest.yourOrder")} {seat ? `· ${t("fnbKitchen.seat", { seat })}` : ""}</div>
             {lines.map((m) => (
               <div key={m.id} className="flex justify-between text-sm">
                 <span className="truncate">{cart[m.id]}× {m.name}</span>
@@ -216,29 +219,29 @@ function GuestOrderInner({ token }: { token: string }) {
               </div>
             ))}
             <div className="border-t border-border pt-2 flex justify-between font-semibold">
-              <span>Tổng cộng</span><span className="font-mono">{formatVND(subtotal)}</span>
+              <span>{t("fnbGuest.total")}</span><span className="font-mono">{formatVND(subtotal)}</span>
             </div>
           </Card>
           <div className="space-y-2">
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên của bạn (tuỳ chọn)" maxLength={60} className="h-11" />
-            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ghi chú (vd: ít đá, không đường)" maxLength={200} className="h-11" />
+            <Input value={name} onChange={(e) => setName(e.target.value)} aria-label={t("fnbGuest.name")} placeholder={t("fnbGuest.name")} maxLength={60} className="h-11" />
+            <Input value={note} onChange={(e) => setNote(e.target.value)} aria-label={t("fnbGuest.note")} placeholder={t("fnbGuest.note")} maxLength={200} className="h-11" />
           </div>
           <div className="space-y-2">
-            <div className="text-sm font-medium">Hình thức thanh toán</div>
+            <div className="text-sm font-medium">{t("fnbGuest.method")}</div>
             <button onClick={() => setMethod("cash")}
               className={`w-full flex items-center gap-3 p-3 rounded-lg border text-left ${method === "cash" ? "border-primary bg-primary/5" : "border-border"}`}>
               <Wallet className="w-5 h-5 text-primary" />
-              <div><div className="font-medium text-sm">Tiền mặt</div><div className="text-xs text-muted-foreground">Nhân viên đến bàn thu tiền</div></div>
+              <div><div className="font-medium text-sm">{t("fnbGuest.cash")}</div><div className="text-xs text-muted-foreground">{t("fnbGuest.atTable")}</div></div>
             </button>
             <button disabled={!lookup.bank_available} onClick={() => setMethod("bank_transfer")}
               className={`w-full flex items-center gap-3 p-3 rounded-lg border text-left disabled:opacity-40 ${method === "bank_transfer" ? "border-primary bg-primary/5" : "border-border"}`}>
               <QrCode className="w-5 h-5 text-primary" />
-              <div><div className="font-medium text-sm">Chuyển khoản (VietQR)</div><div className="text-xs text-muted-foreground">{lookup.bank_available ? "Quét QR ngân hàng, tự xác nhận" : "Chưa hỗ trợ tại CLB này"}</div></div>
+              <div><div className="font-medium text-sm">{t("fnbGuest.transfer")}</div><div className="text-xs text-muted-foreground">{lookup.bank_available ? t("fnbGuest.scanHint") : t("fnbGuest.unavailable")}</div></div>
             </button>
           </div>
-          <Button className="w-full h-12 text-base" disabled={lines.length === 0 || submitting} onClick={submit}>
+          <Button className="w-full min-h-12 h-auto whitespace-normal text-base" disabled={lines.length === 0 || submitting} onClick={submit}>
             {submitting ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
-            {method === "cash" ? "Gửi đơn — trả tiền mặt" : "Gửi đơn & lấy mã QR"}
+            {method === "cash" ? t("fnbGuest.sendCash") : t("fnbGuest.sendQr")}
           </Button>
         </div>
       )}
@@ -251,30 +254,31 @@ function MenuScreen({ lookup, cart, add, dec, subtotal, count, onBack, onNext }:
   cart: Record<string, number>; add: (id: string) => void; dec: (id: string) => void;
   subtotal: number; count: number; onBack: () => void; onNext: () => void;
 }) {
+  const { t } = useTranslation();
   const [activeCat, setActiveCat] = useState<string>("all");
   const items = lookup.items;
   const shown = activeCat === "all" ? items : items.filter((m) => m.category_id === activeCat);
   return (
-    <div className="space-y-3 pb-24">
-      <button onClick={onBack} className="text-xs text-muted-foreground flex items-center gap-1"><ArrowLeft className="w-3.5 h-3.5" /> Bàn / ghế</button>
+    <div className="space-y-3 pb-[calc(7rem+env(safe-area-inset-bottom))]">
+      <button onClick={onBack} className="text-xs text-muted-foreground flex items-center gap-1"><ArrowLeft className="w-3.5 h-3.5" /> {t("fnbGuest.tableSeat")}</button>
       <div className="flex flex-wrap gap-1.5">
-        <CatChip active={activeCat === "all"} onClick={() => setActiveCat("all")}>Tất cả</CatChip>
+        <CatChip active={activeCat === "all"} onClick={() => setActiveCat("all")}>{t("fnbGuest.all")}</CatChip>
         {lookup.categories.map((c) => (
           <CatChip key={c.id} active={activeCat === c.id} onClick={() => setActiveCat(c.id)}>{c.name}</CatChip>
         ))}
       </div>
-      <p className="text-xs text-muted-foreground">Tối đa {FNB_GUEST_MAX_QTY} phần mỗi món và {FNB_GUEST_MAX_LINES} món khác nhau trong một đơn.</p>
+      <p className="text-xs text-muted-foreground">{t("fnbGuest.limits", { qty: FNB_GUEST_MAX_QTY, lines: FNB_GUEST_MAX_LINES })}</p>
       {shown.length === 0 ? (
-        <div className="text-sm text-muted-foreground py-8 text-center">Chưa có món trong mục này.</div>
+        <div className="text-sm text-muted-foreground py-8 text-center">{t("fnbGuest.empty")}</div>
       ) : (
         <div className="space-y-2">
           {shown.map((m) => <MenuRow key={m.id} item={m} qty={cart[m.id] ?? 0} canAdd={(cart[m.id]??0)<FNB_GUEST_MAX_QTY&&(!!cart[m.id]||Object.keys(cart).length<FNB_GUEST_MAX_LINES)} add={() => add(m.id)} dec={() => dec(m.id)} />)}
         </div>
       )}
       {count > 0 && (
-        <div className="fixed inset-x-0 bottom-0 p-3 bg-background/95 backdrop-blur border-t border-border">
-          <Button className="w-full h-12 text-base" onClick={onNext}>
-            Xem đơn ({count} món) · {formatVND(subtotal)}
+        <div className="fixed inset-x-0 bottom-0 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-background/95 backdrop-blur border-t border-border">
+          <Button className="w-full min-h-12 h-auto whitespace-normal text-base" onClick={onNext}>
+            {t("fnbGuest.review", { qty: count })} · {formatVND(subtotal)}
           </Button>
         </div>
       )}
@@ -283,6 +287,7 @@ function MenuScreen({ lookup, cart, add, dec, subtotal, count, onBack, onNext }:
 }
 
 function MenuRow({ item, qty, canAdd, add, dec }: { item: FnbGuestItem; qty: number; canAdd:boolean; add: () => void; dec: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="flex items-center gap-3 p-3 rounded-lg border border-border bg-card">
       {item.image_url ? <img src={item.image_url} alt="" className="w-14 h-14 rounded-md object-cover shrink-0" /> : null}
@@ -292,10 +297,10 @@ function MenuRow({ item, qty, canAdd, add, dec }: { item: FnbGuestItem; qty: num
       </div>
       <div className="flex items-center gap-1.5 shrink-0">
         {qty > 0 && <>
-          <Button aria-label={`Giảm ${item.name}`} size="icon" variant="outline" className="h-8 w-8" onClick={dec}><Minus className="w-4 h-4" /></Button>
+          <Button aria-label={t("fnbGuest.less", { item: item.name })} size="icon" variant="outline" className="h-8 w-8" onClick={dec}><Minus className="w-4 h-4" /></Button>
           <span className="w-6 text-center font-mono">{qty}</span>
         </>}
-        <Button aria-label={`Thêm ${item.name}`} disabled={!canAdd} size="icon" className="h-8 w-8" onClick={add}><Plus className="w-4 h-4" /></Button>
+        <Button aria-label={t("fnbGuest.more", { item: item.name })} disabled={!canAdd} size="icon" className="h-8 w-8" onClick={add}><Plus className="w-4 h-4" /></Button>
       </div>
     </div>
   );
@@ -310,12 +315,13 @@ const CatChip = ({ active, onClick, children }: { active: boolean; onClick: () =
 
 // ── wait screen: cash → "server coming"; bank → VietQR + poll ──────────────────────────────────
 function WaitScreen({ token, created, onReorder }: { token: string; created: FnbGuestCreateResult; onReorder: () => void }) {
+  const { t } = useTranslation();
   const { data: status, error, isLoading, isFetching, refetch } = useFnbGuestOrderStatus(token, created.order_id);
   if(error)return <div role="alert" className="space-y-3 py-10 text-center">
-    <p>Không tải được trạng thái đơn. Đơn đã ghi nhận trước đó; không đặt lại để tránh trùng.</p>
-    <Button variant="outline" disabled={isFetching} onClick={()=>void refetch()}>Tải lại trạng thái</Button>
+    <p>{t("fnbGuest.statusError")}</p>
+    <Button variant="outline" disabled={isFetching} onClick={()=>void refetch()}>{t("fnbGuest.reload")}</Button>
   </div>;
-  if(isLoading)return <div role="status" className="py-10 text-center text-muted-foreground">Đang kiểm tra trạng thái đơn…</div>;
+  if(isLoading)return <div role="status" className="py-10 text-center text-muted-foreground">{t("fnbGuest.loading")}</div>;
   const st = status?.order?.order_status ?? "pending";
   // Never replace invoice instructions with current club-bank configuration,
   // or resurrect cached instructions when the server cannot verify the proof.
@@ -325,9 +331,9 @@ function WaitScreen({ token, created, onReorder }: { token: string; created: Fnb
     return (
       <div className="text-center space-y-3 py-10">
         <CheckCircle2 className="w-16 h-16 text-success mx-auto" />
-        <div className="text-xl font-bold">{st==='shipped'?'Đã giao món!':'Đã nhận đơn!'}</div>
-        <div className="text-sm text-muted-foreground">{st==='shipped'?'Đơn đã được giao. Cảm ơn bạn!':'Món của bạn đang được chuẩn bị. Cảm ơn bạn!'}</div>
-        <Button variant="outline" className="mt-2" onClick={onReorder}>Gọi thêm món</Button>
+        <div className="text-xl font-bold">{st==='shipped'?t("fnbGuest.delivered"):t("fnbGuest.received")}</div>
+        <div className="text-sm text-muted-foreground">{st==='shipped'?t("fnbGuest.thanks"):t("fnbGuest.preparing")}</div>
+        <Button variant="outline" className="mt-2" onClick={onReorder}>{t("fnbGuest.another")}</Button>
       </div>
     );
   }
@@ -335,13 +341,13 @@ function WaitScreen({ token, created, onReorder }: { token: string; created: Fnb
     return (
       <div className="text-center space-y-3 py-10">
         <Clock className="w-14 h-14 text-muted-foreground mx-auto" />
-        <div className="text-lg font-bold">{st==='cancelled'?'Đơn đã hủy':'Đơn đã hết hạn'}</div>
+        <div className="text-lg font-bold">{st==='cancelled'?t("fnbGuest.cancelled"):t("fnbGuest.expired")}</div>
         <div className="text-sm text-muted-foreground">
-          {st==='cancelled'?'Đơn đã được hủy. Nếu đã thanh toán, vui lòng liên hệ nhân viên trước khi đặt lại.':created.payment_method === "bank_transfer"
-            ? "Nếu bạn đã chuyển khoản, đơn sẽ được xác nhận trong ít phút — vui lòng báo nhân viên. Hoặc gọi lại đơn mới."
-            : "Đơn chưa được thu tiền kịp thời. Vui lòng gọi lại."}
+          {st==='cancelled'?t("fnbGuest.cancelInfo"):created.payment_method === "bank_transfer"
+            ? t("fnbGuest.bankExpired")
+            : t("fnbGuest.cashExpired")}
         </div>
-        <Button className="mt-2" onClick={onReorder}>Gọi lại</Button>
+        <Button className="mt-2" onClick={onReorder}>{t("fnbGuest.again")}</Button>
       </div>
     );
   }
@@ -351,15 +357,15 @@ function WaitScreen({ token, created, onReorder }: { token: string; created: Fnb
     return (
       <div className="text-center space-y-3 py-10">
         <Wallet className="w-14 h-14 text-primary mx-auto" />
-        <div className="text-lg font-bold">Đã gửi đơn!</div>
-        <div className="text-sm text-muted-foreground">Nhân viên phục vụ sẽ đến bàn thu tiền mặt. Vui lòng chờ trong giây lát.</div>
+        <div className="text-lg font-bold">{t("fnbGuest.sent")}</div>
+        <div className="text-sm text-muted-foreground">{t("fnbGuest.cashWait")}</div>
         <div className="font-mono text-lg">{formatVND(created.subtotal_vnd)}</div>
       </div>
     );
   }
   if(status?.bank_source!=='snapshot')return <div role="alert" className="space-y-3 py-10 text-center">
-    <p>Chưa xác minh được thông tin ngân hàng của đơn. Vui lòng liên hệ nhân viên, không chuyển khoản hoặc đặt lại đơn.</p>
-    <Button variant="outline" disabled={isFetching} onClick={()=>void refetch()}>Tải lại trạng thái</Button>
+    <p>{t("fnbGuest.unverified")}</p>
+    <Button variant="outline" disabled={isFetching} onClick={()=>void refetch()}>{t("fnbGuest.reload")}</Button>
   </div>;
 
   // bank pending → VietQR
@@ -375,26 +381,26 @@ function WaitScreen({ token, created, onReorder }: { token: string; created: Fnb
 
   return (
     <div className="space-y-3 py-2 text-center">
-      <div className="text-lg font-bold">{hasQr?'Quét mã để chuyển khoản':'Đơn chuyển khoản đang chờ'}</div>
-      <div className="text-sm text-muted-foreground">{hasQr?'Mở app ngân hàng, quét mã dưới đây. Số tiền và nội dung đã điền sẵn.':'Giữ mã đơn và nhờ nhân viên kiểm tra thông tin thanh toán.'}</div>
+      <div className="text-lg font-bold">{hasQr?t("fnbGuest.scan"):t("fnbGuest.pending")}</div>
+      <div className="text-sm text-muted-foreground">{hasQr?t("fnbGuest.verify"):t("fnbGuest.reference")}</div>
       <div className="flex justify-center">
         {payload
           ? <div className="bg-white p-3 rounded-xl"><QRCodeSVG value={payload} size={216} level="M" marginSize={2} /></div>
           : bank?.qr_code_url
             ? <img src={bank.qr_code_url} alt="QR" className="w-56 h-56 rounded-xl object-contain bg-white p-2" />
-            : <div className="text-sm text-destructive py-8">Không tạo được mã QR. Vui lòng nhờ nhân viên kiểm tra đơn đang chờ; không đặt lại đơn.</div>}
+            : <div className="text-sm text-destructive py-8">{t("fnbGuest.noQr")}</div>}
       </div>
       <Card className="p-3 text-left text-sm space-y-1">
-        <Row k="Ngân hàng" v={bank?.bank_name ?? "—"} />
-        <Row k="Số tài khoản" v={bank?.account_number ?? "—"} mono />
-        <Row k="Chủ tài khoản" v={bank?.account_holder ?? "—"} />
-        <Row k="Số tiền" v={formatVND(created.subtotal_vnd)} mono />
-        <Row k="Nội dung" v={created.reference_code ?? "—"} mono />
+        <Row k={t("fnbGuest.bank")} v={bank?.bank_name ?? "—"} />
+        <Row k={t("fnbGuest.account")} v={bank?.account_number ?? "—"} mono />
+        <Row k={t("fnbGuest.holder")} v={bank?.account_holder ?? "—"} />
+        <Row k={t("fnbGuest.amount")} v={formatVND(created.subtotal_vnd)} mono />
+        <Row k={t("fnbGuest.memo")} v={created.reference_code ?? "—"} mono />
       </Card>
       <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
-        <Loader2 className="w-3.5 h-3.5 animate-spin" /> Đang chờ xác nhận thanh toán… (tự động, có thể mất vài phút)
+        <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t("fnbGuest.wait")}
       </div>
-      <p className="text-xs text-muted-foreground">Muốn hủy hoặc đổi cách thanh toán, vui lòng liên hệ nhân viên. Đơn vẫn đang chờ trên server.</p>
+      <p className="text-xs text-muted-foreground">{t("fnbGuest.contact")}</p>
     </div>
   );
 }
@@ -408,12 +414,13 @@ const Row = ({ k, v, mono }: { k: string; v: string; mono?: boolean }) => (
 
 // ── chrome-less shell (no Layout nav; guest phone) ─────────────────────────────────────────────
 function GuestShell({ title, children }: { title?: string; children: React.ReactNode }) {
+  const { t } = useTranslation();
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-md px-4 py-5">
         <div className="flex items-center gap-2 mb-4">
           <Utensils className="w-5 h-5 text-primary" />
-          <div className="text-sm font-semibold truncate">{title ?? "Gọi món"}</div>
+          <div className="text-sm font-semibold truncate">{title ?? t("fnbGuest.title")}</div>
         </div>
         {children}
       </div>
@@ -422,10 +429,11 @@ function GuestShell({ title, children }: { title?: string; children: React.React
 }
 
 function ErrorState({ msg }: { msg: string }) {
+  const { t } = useTranslation();
   return (
     <div className="text-center space-y-3 py-16">
       <QrCode className="w-14 h-14 text-muted-foreground mx-auto" />
-      <div className="text-base font-semibold">Không mở được trang gọi món</div>
+      <div className="text-base font-semibold">{t("fnbGuest.errorTitle")}</div>
       <div className="text-sm text-muted-foreground">{msg}</div>
     </div>
   );

@@ -582,6 +582,15 @@
   }
 }
 
+/* A transformed shell would position the fixed chat below the header and behind the bottom nav. */
+@media (max-width: 1023px) {
+  main.animate-fade-in:has([data-thread-history], [data-work-thread], [data-work-inbox]) {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* Staking scope: kept for backward compat, now inherits primary from theme */
 .staking-scope {
   /* No override — uses global primary for visual consistency */
@@ -788,6 +797,24 @@
   }
 }
 
+::highlight(thread-match) {
+  background-color: #ffe0a5;
+  color: #450a12;
+}
+
+[data-find-id][data-found],
+[data-find-id][tabindex="-1"]:focus {
+  outline: 2px solid #bd7626;
+  outline-offset: -2px;
+  border-radius: 0.75rem;
+  background-color: rgb(217 155 72 / 14%);
+}
+
+/* Keep covered header actions out of keyboard navigation during a search. */
+.relative:has(> [data-thread-find]) > :not([data-thread-find]) {
+  visibility: hidden;
+}
+
 /* ==========================================================================
    Member-card printing (cashier → Cấp lại thẻ). CR80 85.6×54mm, 2 pages
    (front + back). `.card-print-only` is hidden on screen (Tailwind `hidden`);
@@ -865,6 +892,7 @@
     }
   }
   @container report-totals (max-width: 32rem) {
+    .vb-report-detail.sm\:order-last { order: 0; }
     .vb-report-card.vb-panel.sm\:col-span-2 {
       grid-column: 1 / -1;
       max-width: 26rem;

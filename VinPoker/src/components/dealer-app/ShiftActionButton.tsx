@@ -51,8 +51,9 @@ export function ShiftActionButton({ shift, className }: { shift: DealerShiftView
 
   const onClick = () => {
     if (!cta.action || isPending) return;
-    if (cta.action === "confirm") void confirm(shift);
-    else if (cta.action === "checkIn") void checkIn(shift);
+    // The hook reports uncertain results and refreshes the server state.
+    const request = cta.action === "confirm" ? confirm(shift) : cta.action === "checkIn" ? checkIn(shift) : null;
+    void request?.catch(() => undefined);
   };
 
   return (
@@ -61,8 +62,8 @@ export function ShiftActionButton({ shift, className }: { shift: DealerShiftView
         disabled={cta.disabled || isPending}
         onClick={onClick}
         className={cn(
-          "w-full border-0 font-bold",
-          cta.disabled ? "bg-muted text-muted-foreground hover:bg-muted" : "gradient-neon text-primary-foreground"
+          "h-auto min-h-11 w-full whitespace-normal border-0 font-bold",
+          cta.disabled ? "bg-muted text-foreground hover:bg-muted disabled:opacity-100" : "gradient-neon text-primary-foreground"
         )}
       >
         {isPending ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <cta.Icon className="w-4 h-4 mr-1.5" />}

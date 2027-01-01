@@ -1,4 +1,6 @@
 import * as XLSX from 'xlsx';
+import { exportToExcel } from '@/lib/exportExcel';
+vi.mock('@/lib/exportExcel', {spy:true});
 vi.mock('xlsx', async (original) => ({...await original<typeof import('xlsx')>(), writeFile: vi.fn()}));
 import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {formatVND} from '@/lib/format';
@@ -35,7 +37,9 @@ describe('payroll saved-state availability',()=>{
     editablePayroll();
     Object.assign(state.rows[0], {total_shifts: 1, total_hours: 8.58, regular_hours: 8.56, ot_hours: 0.02});
     render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]} />);
-    fireEvent.click(await screen.findByRole('button', {name:'Xuất Excel'}));
+    const labels=(await import('@/i18n')).default;
+    await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
+    fireEvent.click(screen.getByRole('button',{name:name=>name.includes(labels.t('paySummary.export'))}));
     await waitFor(() => expect(XLSX.writeFile).toHaveBeenCalledOnce());
     const book = vi.mocked(XLSX.writeFile).mock.calls[0][0];
     const saved = XLSX.read(XLSX.write(book, {type:'array', bookType:'xlsx'}));
@@ -64,19 +68,20 @@ describe('payroll saved-state availability',()=>{
     render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
     await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
     fireEvent.change(screen.getByRole('textbox'),{target:{value:'VISIBLE'}});
-    const subtotal=screen.getByText(employment_type==='full_time'?'FT subtotal':'PT subtotal').closest('tr')!;
-    expect(within(subtotal).getAllByText('2h')).toHaveLength(2);
-    expect(subtotal).not.toHaveTextContent('10h');
+    const subtotal=screen.getByText((await import('@/i18n')).default.t('payDetail.subtotal',{type:employment_type==='full_time'?'FT':'PT'})).closest('tr')!;
+    expect(within(subtotal).getAllByText('2 giờ')).toHaveLength(2);
+    expect(subtotal).not.toHaveTextContent('10 giờ');
     const cellText=within(subtotal).getAllByRole('cell').map(cell=>cell.textContent);
     expect(cellText).toContain(formatVND(100000));
     expect(cellText).not.toContain(formatVND(500000));
-    expect(screen.getAllByText('10h').length).toBeGreaterThan(0); // whole-period summary remains unfiltered
+    expect(screen.getAllByText('10 giờ').length).toBeGreaterThan(0); // whole-period summary remains unfiltered
     expect(state.save).not.toHaveBeenCalled();
   });
   it.each([false,true])('allows a scoped adjustment after leaving an unresolved old-club dialog (return=%s)',async(returnToOriginal)=>{
     editablePayroll();state.saved.mockImplementation(async(clubId:string)=>({periodId:`period-${clubId}`,status:'draft',records:[{...state.rows[0],id:`saved-${clubId}`,club_id:clubId,period_id:`period-${clubId}`,status:'pending'}]}));
     let finish!:(value:unknown)=>void;state.rpc.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
     render(<DealerPayrollTab clubIds={['club','other']} clubs={[{id:'club',name:'TEST A'},{id:'other',name:'TEST B'}]}/>);
+ await choosePayrollClub("TEST A");
     fireEvent.click(await screen.findByTitle('Điều chỉnh'));
     fireEvent.change(screen.getByPlaceholderText('VD: 500000'),{target:{value:'1000'}});
     fireEvent.click(screen.getByRole('button',{name:'Thêm'}));
@@ -276,11 +281,13 @@ describe('payroll saved-state availability',()=>{
     state.actor=null;render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
     expect(screen.getByRole('alert')).toHaveTextContent('Đăng nhập');expect(state.saved).not.toHaveBeenCalled();
   });
-  it('switches to an allowed club when the operator club scope changes',async()=>{
+  it('requires an explicit switch when the operator club scope is replaced',async()=>{
     state.saved.mockImplementation(()=>new Promise(()=>{}));
     const view=render(<DealerPayrollTab clubIds={['a']} clubs={[{id:'a',name:'A TEST'}]}/>);
     await waitFor(()=>expect(state.saved).toHaveBeenCalledWith('a',expect.any(Number),expect.any(Number)));
     view.rerender(<DealerPayrollTab clubIds={['b']} clubs={[{id:'b',name:'B TEST'}]}/>);
+    expect(state.saved).not.toHaveBeenCalledWith('b',expect.any(Number),expect.any(Number));
+    await choosePayrollClub('B TEST');
     await waitFor(()=>expect(state.saved).toHaveBeenLastCalledWith('b',expect.any(Number),expect.any(Number)));
   });
   it.each(['adjustments','payment'] as const)('blocks operations when the %s read fails',async(kind)=>{
@@ -367,6 +374,7 @@ it('allows payment in a newly selected club while ignoring the old club completi
  editablePayroll();state.saved.mockImplementation(async(clubId:string)=>({periodId:`period-${clubId}`,status:'locked',records:[{...state.rows[0],id:`saved-${clubId}`,club_id:clubId,period_id:`period-${clubId}`,status:'pending'}]}));
  let finish!:(value:unknown)=>void;state.rpc.mockImplementationOnce(()=>new Promise(done=>{finish=done;}));
  const view=render(<DealerPayrollTab clubIds={['club','other']} clubs={[{id:'club',name:'TEST A'},{id:'other',name:'TEST B'}]}/>);
+ await choosePayrollClub("TEST A");
  fireEvent.click(await screen.findByRole('button',{name:'Chuẩn bị chi trả'}));
  Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:vi.fn()});
  try{
@@ -376,4 +384,242 @@ it('allows payment in a newly selected club while ignoring the old club completi
   await act(async()=>finish({data:'11111111-1111-4111-8111-111111111111',error:null}));
   expect(state.success).not.toHaveBeenCalled();
  }finally{await act(async()=>finish({data:'11111111-1111-4111-8111-111111111111',error:null}));view.unmount();Reflect.deleteProperty(HTMLElement.prototype,'scrollIntoView');}
+});
+
+it('keeps the selected payroll period while changing the payment language',async()=>{
+ const i18n=(await import('@/i18n')).default;
+ editablePayroll();
+ state.saved.mockResolvedValue({periodId:'period',status:'payment_prepared',records:[{...state.rows[0],id:'saved',club_id:'club',period_id:'period',status:'pending'}]});
+ const view=render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+ try{
+  const field=await screen.findByPlaceholderText('Mã/tham chiếu thanh toán...');
+  fireEvent.change(field,{target:{value:'TEST-REF'}});
+  for(const [language,label] of [['en','Confirm payment'],['zh-CN','确认已付款'],['ja','支払いを確定'],['ko','지급 확인'],['th','ยืนยันการจ่ายเงิน'],['vi','Xác nhận đã chi trả']]){
+   await act(async()=>{await i18n.changeLanguage(language)});
+   expect(await screen.findByRole('button',{name:label})).toBeVisible();
+   expect(screen.getByDisplayValue('TEST-REF')).toBe(field);
+  }
+  fireEvent.change(field,{target:{value:'  '}});
+  await act(async()=>{await i18n.changeLanguage('en')});
+  fireEvent.click(await screen.findByRole('button',{name:'Confirm payment'}));
+  expect(state.failure).toHaveBeenCalledWith('Enter the payment reference.');
+  expect(state.rpc).not.toHaveBeenCalled();
+ }finally{view.unmount();await i18n.changeLanguage('vi')}
+});
+
+it.each([['paid','CLB đã ghi chi'],['reconciled','Đã đối soát'],['future','Chưa xác định trạng thái']])('shows saved net pay without suggesting a new payment for %s',async(status,label)=>{
+  editablePayroll();
+  state.saved.mockResolvedValue({periodId:'period',status,records:[{...state.rows[0],id:'saved',club_id:'club',period_id:'period',status:'pending',net_pay_after_tax_vnd:10895001,net_pay_vnd:10895001}]});
+  render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+  await screen.findByText('Trạng thái bảng lương');
+  expect(screen.queryByText('Cần chuẩn bị chi trả')).toBeNull();
+  const summary=within(screen.getByRole('region',{name:'Tổng quan kỳ lương'}));
+  expect(summary.getByRole("heading",{name:/TEST Tháng \d+\/\d{4}/})).toBeVisible();
+  expect(summary.getByText(label)).toBeVisible();
+  expect(summary.getByText('Tổng thực lãnh')).toBeVisible();
+  expect(summary.getAllByText(formatVND(10895001),{normalizer:s=>s}).length).toBeGreaterThanOrEqual(2);
+  expect(state.rpc).not.toHaveBeenCalled();
+});
+
+it('keeps offsetting dealer discrepancies visible and includes exactly 20 overtime hours',async()=>{
+  editablePayroll();
+  const row={...state.rows[0],net_pay_after_tax_vnd:100000};
+  state.rows=[{...row,ot_hours:20,net_pay_vnd:110000},{...row,dealer_id:'other',full_name:'TEST TWO',net_pay_vnd:90000}];
+  render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+  expect(await screen.findByText('1 người từ 20 giờ OT')).toBeVisible();
+  expect(screen.getByText(/2 dealer có thực lãnh khác tổng sau thuế và điều chỉnh/)).toBeVisible();
+  expect(screen.queryByText('Không phát hiện chênh lệch')).toBeNull();
+  expect(state.rpc).not.toHaveBeenCalled();
+});
+
+it('identifies the inclusive overtime filter and the per-section net pay order',async()=>{
+  editablePayroll();
+  const base=state.rows[0];
+  state.rows=[{...base,ot_hours:20},{...base,dealer_id:'below',full_name:'Below threshold',ot_hours:19.99}];
+  render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+  await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
+  const labels=(await import('@/i18n')).default;
+  const ot=screen.getByRole('button',{name: name=>name.startsWith(labels.t('payFilters.high_ot'))});
+  fireEvent.click(ot);
+  expect(ot).toHaveAttribute('aria-pressed','true');
+  expect(screen.getAllByText('LOCAL TEST dealer').length).toBeGreaterThan(0);
+  expect(screen.queryByText('Below threshold')).toBeNull();
+  const sort=screen.getByRole('button',{name:labels.t('payFilters.sort')});
+  fireEvent.click(sort);
+  expect(sort).toHaveAttribute('aria-pressed','true');
+  fireEvent.change(screen.getByRole('textbox',{name:labels.t('payFilters.search')}),{target:{value:'no such person'}});
+  expect(screen.getByText(labels.t('payFilters.none'))).toBeVisible();
+});
+
+it.each(['full_time','part_time'] as const)('aligns each payroll subtotal with its %s header and shows the exact rate',async employment_type=>{
+  editablePayroll();
+  const row={...state.rows[0],employment_type,base_salary_vnd:1234567,hourly_rate_vnd:45450,
+    gross_pay_vnd:600000,regular_pay_vnd:570000,ot_hours:2,ot_pay_vnd:30000,net_pay_after_tax_vnd:540000,
+    total_adjustments_vnd:-17000,net_pay_vnd:523000};
+  state.rows=[row];
+  render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+  await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
+  const table=screen.getByText(row.full_name).closest('table')!;
+  const [head,person,subtotal]=within(table).getAllByRole('row');
+  const columns=within(head).getAllByRole('columnheader');
+  const cells=within(subtotal).getAllByRole('cell');
+  expect(cells).toHaveLength(columns.length);
+  expect(within(person).getAllByRole('cell')).toHaveLength(columns.length);
+  const labels=(await import('@/i18n')).default;
+  for(const [key,value] of Object.entries({net_pay:523000,gross_pay:600000,adjustments:-17000,ot_pay:30000,net_after_tax:540000})){
+    const i=columns.findIndex(c=>c.textContent===labels.t('payDetail.'+key));
+    expect(cells[i].textContent).toBe(formatVND(value));
+    expect(within(person).getAllByRole('cell')[i].textContent).toBe(formatVND(value));
+  }
+  expect(person.textContent).toContain(formatVND(employment_type==='full_time'?1234567:45450));
+});
+
+it('shows every warning in a long group, preserves Vietnamese shift time and resets disclosure on close',async()=>{
+  editablePayroll();
+  const row=state.rows[0];
+  state.rows=Array.from({length:12},(_,i)=>({...row,dealer_id:'d'+i,full_name:'Dealer '+i,
+    shifts:[{attendance_id:'shift'+i,check_in_time:'2026-10-20T18:15:00Z',check_out_time:null,
+      shift_hours:8,regular_hours:8,ot_hours:0,total_worked_minutes:480,regular_minutes:480,overtime_minutes:0,is_overnight:false}]}));
+  const labels=(await import('@/i18n')).default;
+  render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+  await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
+  const toggle=screen.getByRole('button',{name:labels.t('payAlerts.title',{n:12,g:1})});
+  fireEvent.click(toggle);
+  const list=screen.getByRole('list',{name:labels.t('payAlerts.open')});
+  expect(within(list).getAllByRole('listitem')).toHaveLength(10);
+  expect(list).toHaveTextContent('01:15');
+  fireEvent.click(screen.getByRole('button',{name:labels.t('payAlerts.more',{n:2})}));
+  expect(within(list).getAllByRole('listitem')).toHaveLength(12);
+  expect(within(list).getByText('Dealer 11')).toBeVisible();
+  fireEvent.click(toggle);
+  expect(list).not.toBeInTheDocument();
+  fireEvent.click(toggle);
+  expect(within(screen.getByRole('list',{name:labels.t('payAlerts.open')})).getAllByRole('listitem')).toHaveLength(10);
+  expect(state.rpc).not.toHaveBeenCalled();
+});
+
+it('displays one deduction consistently across the row and both alert groups', async()=>{
+  editablePayroll();
+  state.saved.mockResolvedValue({periodId:'period',status:'draft',records:[{...state.rows[0],id:'saved',club_id:'club',period_id:'period',status:'pending'}]});
+  state.adjustments.mockResolvedValue({dealer:[{id:'adjustment',adjustment_type:'DEDUCTION',amount_vnd:550000,reason:'TEST ONLY'}]});
+  const labels=(await import('@/i18n')).default;
+  render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+  await screen.findByTitle('Xóa');
+  fireEvent.click(screen.getByRole('button',{name:labels.t('payAlerts.title',{n:2,g:2})}));
+  for(const key of ['largeAdj','negativeAdj']){
+    expect(screen.getByRole('list',{name:labels.t('payAlerts.'+key)}).textContent).toContain(formatVND(-550000));
+  }
+  expect(screen.getByRole('table').textContent).toContain(formatVND(-550000));
+  expect(state.rpc).not.toHaveBeenCalled();
+});
+
+it('exports only visible payroll rows in the selected group and rank order',async()=>{
+  const exportRows=vi.mocked(exportToExcel).mockClear();
+  editablePayroll();
+  const base=state.rows[0];
+  state.rows=[{...base,dealer_id:'ft',full_name:'An FT',employment_type:'full_time'},
+    {...base,dealer_id:'pt1',full_name:'An One',net_pay_vnd:12},
+    {...base,dealer_id:'pt2',full_name:'An Two',net_pay_vnd:80},
+    {...base,dealer_id:'pt3',full_name:'Other',net_pay_vnd:100}];
+  const labels=(await import('@/i18n')).default;
+  render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+  await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
+  const download=screen.getByRole('button',{name:name=>name.includes(labels.t('paySummary.export'))});
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'An'}});
+  fireEvent.click(screen.getByRole('button',{name:labels.t('payFilters.sort')}));
+  fireEvent.click(download);
+  expect((exportRows.mock.calls[0][0] as DealerPayrollRow[]).map(row=>row.dealer_id)).toEqual(['ft','pt2','pt1']);
+  fireEvent.click(screen.getByRole('button',{name:/^PT 3/}));
+  expect(screen.queryByText('An FT')).toBeNull();
+  fireEvent.click(download);
+  expect((exportRows.mock.calls[1][0] as DealerPayrollRow[]).map(row=>row.dealer_id)).toEqual(['pt2','pt1']);
+  fireEvent.click(screen.getByRole('button',{name:/^FT 1/}));
+  expect(screen.queryByText('An One')).toBeNull();
+  fireEvent.click(download);
+  expect((exportRows.mock.calls[2][0] as DealerPayrollRow[]).map(row=>row.dealer_id)).toEqual(['ft']);
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'absent'}});
+  expect(download).toBeDisabled();
+  fireEvent.click(download);
+  expect(exportRows).toHaveBeenCalledTimes(3);
+  expect(state.rpc).not.toHaveBeenCalled();
+});
+
+async function choosePayrollClub(name:string){
+ Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:vi.fn()});
+ try{
+  fireEvent.keyDown(screen.getByRole('combobox',{name:'Chọn CLB'}),{key:'ArrowDown'});
+  fireEvent.click(await screen.findByRole('option',{name}));
+ }finally{Reflect.deleteProperty(HTMLElement.prototype,'scrollIntoView')}
+}
+it('does not read a default payroll before explicit selection or after the selected club is removed',async()=>{
+ editablePayroll();
+ const list=[{id:'club',name:'TEST A'},{id:'other',name:'TEST B'},{id:'outside',name:'Outside'}];
+ const view=render(<DealerPayrollTab clubIds={['club','other']} clubs={list}/>);
+ expect(state.fetch).not.toHaveBeenCalled();
+ expect(state.saved).not.toHaveBeenCalled();
+ await choosePayrollClub('TEST B');
+ await waitFor(()=>expect(state.fetch).toHaveBeenCalledWith('other',expect.any(String),expect.any(String)));
+ await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
+ state.fetch.mockClear();
+ view.rerender(<DealerPayrollTab clubIds={['club']} clubs={list}/>);
+ expect(screen.queryByText('Chưa lưu — tạm tính, chưa chốt giờ công')).toBeNull();
+ expect(screen.getByRole('combobox',{name:'Chọn CLB'})).toBeVisible();
+ expect(state.fetch).not.toHaveBeenCalled();
+ await choosePayrollClub('TEST A');
+ await waitFor(()=>expect(state.fetch).toHaveBeenCalledWith('club',expect.any(String),expect.any(String)));
+});
+
+it("localizes dealer hours and carries rounded minutes without changing payroll", async () => {
+  const i18n = (await import('@/i18n')).default;
+  editablePayroll();
+  Object.assign(state.rows[0], { total_shifts: 1, total_hours: 7.999, regular_hours: 7.98, ot_hours: 0.019 });
+  const view = render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]} />);
+  try {
+    await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
+    const dealer = screen.getByText('LOCAL TEST dealer').closest('tr')!;
+    for (const [language, total, regular, overtime] of [
+      ['vi','8 giờ','7 giờ 59 phút','1 phút'],
+      ['en','8 h','7 h 59 min','1 min'],
+      ['zh-CN','8小时','7小时59分钟','1分钟'],
+      ['ja','8時間','7時間59分','1分'],
+      ['ko','8시간','7시간 59분','1분'],
+      ['th','8 ชม.','7 ชม. 59 นาที','1 นาที'],
+    ]) {
+      await act(async () => { await i18n.changeLanguage(language); });
+      const subtotal = screen.getByText(i18n.t('payDetail.subtotal',{type:'PT'})).closest('tr')!;
+      for (const row of [dealer,subtotal]) {
+        for (const label of [total,regular,overtime]) expect(within(row).getByText(label)).toBeVisible();
+      }
+      expect(screen.getAllByText(overtime).length).toBeGreaterThan(2);
+      expect(screen.getAllByText(total).length).toBeGreaterThan(2);
+    }
+    expect(state.rows[0]).toMatchObject({ total_hours: 7.999, regular_hours: 7.98, ot_hours: 0.019 });
+    expect(state.save).not.toHaveBeenCalled();
+    expect(state.rpc).not.toHaveBeenCalled();
+  } finally {
+    view.unmount();
+    await i18n.changeLanguage('vi');
+  }
+});
+
+it("separates overtime hours from overtime pay for the whole period while filtering", async () => {
+  editablePayroll();
+  const base = state.rows[0];
+  state.rows = [
+    {...base, full_name:'Dealer A', total_hours:10.25, regular_hours:8, ot_hours:2.25, ot_pay_vnd:135000},
+    {...base, full_name:'Dealer B', dealer_id:'other', total_hours:8.5, regular_hours:8, ot_hours:0.5, ot_pay_vnd:30000},
+  ];
+  render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]} />);
+  await screen.findByText('Chưa lưu — tạm tính, chưa chốt giờ công');
+  const summary = screen.getByText('Tổng OT').parentElement!;
+  expect(within(summary).getByText('2 giờ 45 phút')).toBeVisible();
+  const money = screen.getAllByText('Tiền OT').find(el => el.tagName === 'DIV')!.parentElement!;
+  expect(money).toHaveTextContent(formatVND(165000).replace(/\s/g,' '));
+  fireEvent.change(screen.getByRole('textbox'), {target:{value:'Dealer B'}});
+  expect(within(summary).getByText('2 giờ 45 phút')).toBeVisible();
+  const subtotal = screen.getByText((await import('@/i18n')).default.t('payDetail.subtotal',{type:'PT'})).closest('tr')!;
+  expect(within(subtotal).getByText('30 phút')).toBeVisible();
+  expect(subtotal).toHaveTextContent(formatVND(30000).replace(/\s/g,' '));
+  expect(state.save).not.toHaveBeenCalled();
+  expect(state.rpc).not.toHaveBeenCalled();
 });

@@ -13,6 +13,7 @@ type QueryBuilder = {
 };
 
 const state = vi.hoisted(() => ({
+  isTracker:true,
   userId: "tracker-a",
   rolesLoading: false,
   rolesError: null as string | null,
@@ -25,7 +26,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({
-    user: { id: state.userId }, loading: false, isAdmin: false,
+    user: { id: state.userId }, loading: false, isAdmin: false, isTracker: state.isTracker,
     rolesLoading: state.rolesLoading, rolesError: state.rolesError,
   }),
 }));
@@ -70,6 +71,7 @@ function renderTracker() {
 
 describe("TrackerDashboard club read state", () => {
   beforeEach(() => {
+    state.isTracker=true;
     state.userId = "tracker-a";
     state.rolesLoading = false;
     state.rolesError = null;
@@ -85,9 +87,11 @@ describe("TrackerDashboard club read state", () => {
   it("includes the server-verified Floor-only club without granting Tracker membership", async () => {
     state.rpc.mockResolvedValue({ data: [], error: null });
     state.floorRpc.mockResolvedValue({ data: ["quads"], error: null });
+    state.isTracker=false;
     state.clubs = [{ id: "quads", name: "Quads TEST" }];
     renderTracker();
     await screen.findByTestId("tracker-live-panel");
+    expect(screen.queryByRole("link",{name:"Kho hand"})).toBeNull();
     expect(state.panelScopes.at(-1)).toEqual(["quads"]);
     expect(state.floorRpc).toHaveBeenCalledWith("tracker-a");
     expect(screen.queryByText("Bạn chưa được phân công CLB nào")).not.toBeInTheDocument();
@@ -140,7 +144,7 @@ describe("TrackerDashboard club read state", () => {
     await screen.findByTestId("tracker-live-panel");
     const scope = state.panelScopes.at(-1);
     fireEvent.click(screen.getByRole("button", { name: "Select test tour" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Lịch sử & sửa hand" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("link", { name: "Kho hand" })).toHaveAttribute("href","/tracker/history?t=tour-a"));
     expect(state.panelScopes.at(-1)).toBe(scope);
     expect(state.rpc).toHaveBeenCalledTimes(1);
   });

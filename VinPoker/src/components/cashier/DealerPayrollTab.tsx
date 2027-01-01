@@ -1,3 +1,7 @@
+import { usePayrollClubSelection } from "@/hooks/usePayrollClubSelection";
+import { useTranslation } from "react-i18next";
+import { usePayrollActions } from './PayrollDelegation';
+import { FEATURES } from '@/lib/featureFlags';
 import { DealerShiftReviewList } from "./DealerShiftReviewList";
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from "react";
 import { startLiveReportRefresh } from '@/lib/liveReportRefresh';
@@ -10,7 +14,6 @@ import { usePayrollStatementTelegramDelivery } from "@/hooks/usePayrollStatement
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -41,7 +44,7 @@ import {
 } from "lucide-react";
 import {
   openShifts, cappedShifts, netAdjustmentMismatches, zeroHoursPaid,
-  largeAdjustments, negativeAdjustments, highCostOutliers, type AnomalyItem,
+  largeAdjustments, negativeAdjustments, highCostOutliers, adjustmentDisplayAmount, type AnomalyItem,
 } from "@/lib/payrollAnomalies";
 import { buildPayrollFinanceSummary } from "@/lib/payrollFinanceSummary";
 import {
@@ -72,6 +75,55 @@ const ADJ_TYPE_COLORS: Record<AdjType, string> = {
   OTHER: "border-border text-muted-foreground",
   TIPS: "border-warning text-warning",
 };
+
+function PayrollAlertList({label, items, urgent}: {label: string; items: AnomalyItem[]; urgent: boolean}) {
+  const { t, i18n } = useTranslation();
+  const [all, setAll] = useState(false);
+  const clock = useMemo(() => new Intl.DateTimeFormat(i18n.language, {
+    timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", hourCycle: "h23", timeStyle: "short",
+  }), [i18n.language]);
+  function detail(item: AnomalyItem) {
+    switch (item.kind) {
+      case "shift": {
+        const timestamp = Date.parse(item.start);
+        return Number.isFinite(timestamp)
+          ? t("payAlerts.start", {time: clock.format(timestamp)})
+          : t("payAlerts.unknown");
+      }
+      case "diff":
+      case "gross":
+        return t(`payAlerts.${item.kind}`, {amount:formatVND(item.amountVnd)});
+      case "threshold":
+        return t("payAlerts.threshold", {amount:formatVND(item.amountVnd),limit:formatVND(item.cutoff)});
+      case "adjustment": {
+        const name = Object.prototype.hasOwnProperty.call(ADJ_TYPE_COLORS, item.type)
+          ? t(`payAlerts.${item.type}`) : item.type;
+        return <>{name} {formatVND(item.amountVnd)} · {item.reason || t("payAlerts.missing")}</>;
+      }
+    }
+  }
+  return (
+    <div className="min-w-0 [overflow-wrap:anywhere]">
+      <h4 className="flex items-start gap-2 text-sm font-semibold">
+        <AlertTriangle aria-hidden className={`mt-0.5 size-4 shrink-0 ${urgent ? "text-destructive" : "text-warning"}`} />
+        {label} ({items.length})
+      </h4>
+      <ul aria-label={label} className="mt-1 divide-y divide-border text-sm">
+        {(all ? items : items.slice(0, 10)).map((item, i) => (
+          <li key={`${item.dealerId}-${i}`} className="py-2">
+            <span className="font-medium">{item.dealerName}</span>
+            <span className="block text-muted-foreground">{detail(item)}</span>
+          </li>
+        ))}
+      </ul>
+      {items.length > 10 && (
+        <Button type="button" className="min-h-11 w-full" variant="outline" aria-expanded={all} onClick={()=>setAll(!all)}>
+          {all ? t("payAlerts.less") : t("payAlerts.more",{n:items.length-10})}
+        </Button>
+      )}
+    </div>
+  );
+}
 
 const payrollShiftTime = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh",
@@ -135,7 +187,6 @@ function mergeSavedPayrollRows(
 
 // ── Column config (single source of truth for table + export + PDF) ──────────
 
-type HideBelow = "md" | "lg" | "xl";
 
 type ColumnKey =
   | "full_name"
@@ -161,7 +212,6 @@ type ColumnKey =
 interface ColumnDef {
   key: ColumnKey;
   label: string;
-  hideBelow?: HideBelow;
   export: boolean;
 }
 
@@ -173,31 +223,37 @@ const COLUMNS: readonly ColumnDef[] = [
   { key: "regular_hours",   label: "Giờ chuẩn",  export: true },
   { key: "ot_hours",        label: "OT",         export: true },
   { key: "base_pay",        label: "Lương CB",   export: true },
-  { key: "regular_pay",     label: "Thường",     hideBelow: "md", export: true },
+  { key: "regular_pay",     label: "Thường",     export: true },
   { key: "ot_pay",          label: "OT pay",     export: true },
   { key: "gross_pay",       label: "Gộp",        export: true },
-  { key: "tips",            label: "Tips",       hideBelow: "lg", export: true },
-  { key: "bhxh",            label: "BHXH",       hideBelow: "lg", export: true },
-  { key: "bhyt",            label: "BHYT",       hideBelow: "lg", export: true },
-  { key: "bhtn",            label: "BHTN",       hideBelow: "lg", export: true },
-  { key: "pit",             label: "PIT",        hideBelow: "xl", export: true },
-  { key: "net_after_tax",   label: "Sau thuế",   hideBelow: "lg", export: true },
+  { key: "tips",            label: "Tips",       export: true },
+  { key: "bhxh",            label: "BHXH",       export: true },
+  { key: "bhyt",            label: "BHYT",       export: true },
+  { key: "bhtn",            label: "BHTN",       export: true },
+  { key: "pit",             label: "PIT",        export: true },
+  { key: "net_after_tax",   label: "Sau thuế",   export: true },
   { key: "adjustments",     label: "Điều chỉnh", export: true },
   { key: "net_pay",         label: "Thực lãnh",  export: true },
   { key: "actions",         label: "",           export: false },
 ] as const;
 
+// Put take-home pay next to the name on screen. Preserve the workbook order.
+const DISPLAY_COLUMNS = [
+  ...COLUMNS.filter(col => col.key === "full_name" || col.key === "net_pay"),
+  ...COLUMNS.filter(col => col.key !== "full_name" && col.key !== "net_pay"),
+];
+
+function columnClass(key: ColumnKey) {
+  if (key === "full_name") return "sticky left-0 z-10 w-[min(36vw,12rem)] min-w-[min(36vw,12rem)] max-w-[min(36vw,12rem)] bg-card px-2 text-left [overflow-wrap:anywhere] border-r";
+  if (key === "total_shifts" || key === "employment_type") return "text-center min-w-24";
+  return "text-right whitespace-nowrap";
+}
+
 // ── Filter types & pure helpers (file level) ─────────────────────────────────
 
 type FilterKey = "all" | "full_time" | "part_time" | "has_adjustments" | "high_ot";
 
-const FILTERS: readonly { key: FilterKey; label: string; danger?: boolean }[] = [
-  { key: "all",             label: "Tất cả" },
-  { key: "full_time",       label: "FT" },
-  { key: "part_time",       label: "PT" },
-  { key: "has_adjustments", label: "Có điều chỉnh" },
-  { key: "high_ot",         label: "OT nhiều", danger: true },
-] as const;
+const FILTERS: readonly FilterKey[] = ["all", "full_time", "part_time", "has_adjustments", "high_ot"];
 
 function passesFilter(
   row: DealerPayrollRow,
@@ -206,7 +262,7 @@ function passesFilter(
 ): boolean {
   if (filter === "has_adjustments") return (adjustmentsMap[row.dealer_id]?.length ?? 0) > 0;
   if (filter === "high_ot") return row.ot_hours >= 20;
-  // 'all', 'full_time', 'part_time' handled by section split
+  if (filter === "full_time" || filter === "part_time") return row.employment_type === filter;
   return true;
 }
 
@@ -243,20 +299,6 @@ function getExportValue(key: ColumnKey): (r: DealerPayrollRow) => string | numbe
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-function formatVNDShort(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n % 1_000_000 === 0 ? 0 : 1)}tr`;
-  if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
-  return n.toLocaleString("vi-VN");
-}
-
-function formatHours(h: number): string {
-  if (h === 0) return "—";
-  const hours = Math.floor(h);
-  const mins = Math.round((h - hours) * 60);
-  if (mins === 0) return `${hours}h`;
-  return `${hours}h${mins < 10 ? "0" : ""}${mins}ph`;
-}
 
 // ── Audit log diff (money/status fields only — data already returned by RPC) ──
 
@@ -299,7 +341,7 @@ function MetricCard({ label, value, sub, variant = "default" }: {
   return (
     <div className="bg-card border border-border rounded-lg p-2.5 flex flex-col gap-1 min-w-0">
       <span className="text-[11px] text-muted-foreground uppercase tracking-wider break-words">{label}</span>
-      <span className={`text-base font-semibold ${variantStyles[variant]} break-words`}>{value}</span>
+      <span className={`text-sm sm:text-base tabular-nums font-semibold ${variantStyles[variant]} break-words`}>{value}</span>
       {sub && <span className="text-[10px] text-muted-foreground break-words">{sub}</span>}
     </div>
   );
@@ -340,22 +382,60 @@ interface DealerPayrollTabProps {
 
 export default function DealerPayrollTab(props: DealerPayrollTabProps) {
   const { user, loading, session } = useAuth();
-  if (loading) return <p role="status">Đang xác minh phiên đăng nhập…</p>;
-  if (!user) return <p role="alert">Đăng nhập để xem bảng lương.</p>;
-  if (props.clubIds.length === 0) return <p role="status">Chưa có phạm vi CLB để tải bảng lương.</p>;
-  return <DealerPayrollScope key={`${user.id}:${sessionReadEpoch(session)}:${[...props.clubIds].sort().join(':')}`} {...props}/>;
-}
-
-function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftReviews }: DealerPayrollTabProps) {
-  const { user, isAdmin } = useAuth();
-  const { scope: operatorScope } = useOperatorClubs();
+  const { t } = useTranslation();
+  const clubs = props.clubs.filter(club => props.clubIds.includes(club.id));
+  const scope = JSON.stringify([user?.id, sessionReadEpoch(session)]);
+  const {selected, choose, removed} = usePayrollClubSelection(scope, clubs);
   const monthOptions = useMemo(() => getMonthYearOptions(), []);
   const [selectedMonth, setSelectedMonth] = useState(monthOptions[0]?.value ?? "");
+
+  if (loading) return <p role="status">Đang xác minh phiên đăng nhập…</p>;
+  if (!user) return <p role="alert">Đăng nhập để xem bảng lương.</p>;
+  if (clubs.length === 0) return <p role="status">Chưa có phạm vi CLB để tải bảng lương.</p>;
+  const clubPicker = (
+    <Select value={selected?.id ?? ""} onValueChange={choose}>
+      <SelectTrigger aria-label={t("paySummary.club")} className="h-auto min-h-11 w-full text-left sm:w-48 [&>span]:line-clamp-none [&>span]:break-words">
+        <SelectValue placeholder={t("paySummary.club")} />
+      </SelectTrigger>
+      <SelectContent>
+        {clubs.map(c => <SelectItem className="min-h-11 [overflow-wrap:anywhere]" key={c.id} value={c.id}>{c.name}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
+  if (!selected) return <div className="mx-auto w-full max-w-lg space-y-3 rounded-xl border border-border bg-card p-4">
+    <h2 className="font-semibold">{t("paySummary.title")}</h2>
+    <p role="status">{t(removed ? "accountDesk.missing" : "accountDesk.pickFirst")}</p>
+    {clubPicker}
+  </div>;
+  return <DealerPayrollScope key={JSON.stringify([scope,selected.id])} {...props}
+    clubIds={[selected.id]} activeClubId={selected.id} clubPicker={clubs.length>1 ? clubPicker : null}
+    monthOptions={monthOptions} selectedMonth={selectedMonth} setSelectedMonth={setSelectedMonth}/>;
+}
+
+function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftReviews,
+  activeClubId, clubPicker, monthOptions, selectedMonth, setSelectedMonth }: DealerPayrollTabProps & {
+  activeClubId:string; clubPicker:ReactNode; monthOptions:ReturnType<typeof getMonthYearOptions>;
+  selectedMonth:string; setSelectedMonth:(value:string)=>void;
+}) {
+  const { t, i18n } = useTranslation();
+  // Round once for display. Workbook and payroll values keep the server decimals.
+  function formatHours(value: number): string {
+    if (!Number.isFinite(value) || value <= 0) return "—";
+    const totalMinutes = Math.round(value * 60);
+    if (totalMinutes === 0) return t("staffReceipt.hours", { count: value });
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    if (!hours) return t("staffTime.minutes", { minutes });
+    if (!minutes) return t("staffReceipt.hours", { count: hours });
+    return t("staffTime.duration", { hours, minutes });
+  }
+  const payLocale = i18n.language === "vi" ? "vi-VN" : i18n.language;
+  const { user, isAdmin } = useAuth();
+  const { scope: operatorScope } = useOperatorClubs();
   const currentRange = useMemo(() => monthOptions.find((o) => o.value === selectedMonth), [monthOptions, selectedMonth]);
-  const [clubFilter, setClubFilter] = useState<string>(clubIds.length === 1 ? clubIds[0] : "");
 
   const { data: payrollRows, period, loading, error, fetchPayroll } = useDealerPayroll(clubIds);
-  const activeClubId = clubFilter || clubIds[0] || "";
+
   const savedReadScope = `${user?.id ?? ''}:${activeClubId}:${currentRange?.start ?? ''}:${currentRange?.end ?? ''}`;
   const savedReadScopeRef = useRef(savedReadScope);
   savedReadScopeRef.current = savedReadScope;
@@ -373,6 +453,19 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
   // ── Saved payroll state ──────────────────────────────────────────────────
   const [savedPeriodId, setSavedPeriodId] = useState<string | null>(null);
   const [payrollStatus, setPayrollStatus] = useState<string | null>(null);
+  const periodStatusLabel = payrollStatus === "draft" ? t("payPeriod.draft") :
+    payrollStatus === "submitted" ? t("payPeriod.submitted") :
+    payrollStatus === "approved" ? t("payPeriod.approved") :
+    payrollStatus === "rejected" ? t("payPeriod.rejected") :
+    payrollStatus === "locked" ? t("payPeriod.locked") :
+    payrollStatus === "payment_prepared" ? t("payPeriod.payment_prepared") :
+    payrollStatus === "paid" ? t("payPeriod.paid") :
+    payrollStatus === "reconciled" ? t("payPeriod.reconciled") : t("paySummary.unknown");
+  const {rights}=usePayrollActions(activeClubId,actorId,savedPeriodId,payrollStatus);
+  const maySubmit=!FEATURES.payrollDelegation || rights?.submit===true;
+  const mayApprove=FEATURES.payrollDelegation ? rights?.approve===true : !hideApprovalActions;
+  const mayPay=FEATURES.payrollDelegation ? rights?.pay===true : !hideApprovalActions;
+  const mayReconcile=FEATURES.payrollDelegation ? rights?.reconcile===true : !hideApprovalActions;
   const [savedRecords, setSavedRecords] = useState<Record<string, SavedPayrollRecord>>({});
   const [adjustments, setAdjustments] = useState<Record<string, PayrollAdjustmentRow[]>>({});
   const [saving, setSaving] = useState(false);
@@ -569,7 +662,8 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
     return {
       totalGross: sum("gross_pay_vnd"),
       totalBase: sum("base_salary_vnd"),
-      totalOt: sum("ot_pay_vnd"),
+      totalOtHours: sum("ot_hours"),
+      totalOtPay: sum("ot_pay_vnd"),
       totalNet: sum("net_pay_vnd"),
       totalAdjust: sum("total_adjustments_vnd"),
       totalHours: sum("total_hours"),
@@ -595,16 +689,8 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
     outliers: highCostOutliers(displayRows),
   }), [displayRows, adjustments]);
 
-  const anomalyGroups = useMemo(() => ([
-    { label: "Ca chưa checkout — giờ tạm tính theo ca chuẩn", items: anomalies.open, level: "danger" as const },
-    { label: "Ca chạm trần 24h — có thể quên checkout", items: anomalies.capped, level: "danger" as const },
-    { label: "Chênh lệch điều chỉnh — thực lãnh có thể không đáng tin", items: anomalies.mismatches, level: "danger" as const },
-    { label: "FT 0 giờ vẫn có lương — xác nhận chính sách lương tháng", items: anomalies.zeroHours, level: "warning" as const },
-    { label: "Điều chỉnh lớn (≥500K) — cần lý do phê duyệt", items: anomalies.largeAdj, level: "warning" as const },
-    { label: "Điều chỉnh trừ lương — dễ gây tranh chấp", items: anomalies.negativeAdj, level: "warning" as const },
-    { label: "Dealer chi phí cao bất thường — cần review lịch làm", items: anomalies.outliers, level: "warning" as const },
-  ] as { label: string; items: AnomalyItem[]; level: "danger" | "warning" }[]).filter((g) => g.items.length > 0),
-  [anomalies]);
+  const anomalyGroups = (Object.keys(anomalies) as (keyof typeof anomalies)[])
+    .filter(key => anomalies[key].length > 0);
 
   const finance = useMemo(
     () => buildPayrollFinanceSummary(displayRows, adjustments, { periodId: savedPeriodId, status: payrollStatus }),
@@ -662,7 +748,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
   // ── Status helpers ──────────────────────────────────────────────────────────
 
   const isLocked = ["locked", "payment_prepared", "paid", "reconciled"].includes(payrollStatus ?? "");
-  const canEditAdjustments = payrollStatus === null || payrollStatus === "draft" || payrollStatus === "rejected";
+  const canEditAdjustments = maySubmit && (payrollStatus === null || payrollStatus === "draft" || payrollStatus === "rejected");
   const isDraft = payrollStatus === "draft" || payrollStatus === null;
   const isSubmitted = payrollStatus === "submitted";
   const isApproved = payrollStatus === "approved";
@@ -710,9 +796,9 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       setPayrollStatus("submitted");
       setSubmittedByMeta(user.id);
       setSubmittedAtMeta(new Date().toISOString());
-      toast.success("Đã gửi duyệt");
-    }, "Lỗi gửi duyệt");
-  }, [user, savedPeriodId, runStatusTransition]);
+      toast.success(t("payPeriod.sent"));
+    }, t("payPeriod.sendFailed"));
+  }, [t, user, savedPeriodId, runStatusTransition]);
 
   const handleApprove = useCallback(async () => {
     if (!user || !savedPeriodId) return;
@@ -720,9 +806,9 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       setPayrollStatus("approved");
       setApprovedByMeta(user.id);
       setApprovedAtMeta(new Date().toISOString());
-      toast.success("Đã phê duyệt");
-    }, "Lỗi phê duyệt");
-  }, [user, savedPeriodId, runStatusTransition]);
+      toast.success(t("payPeriod.approvedOk"));
+    }, t("payPeriod.approveFailed"));
+  }, [t, user, savedPeriodId, runStatusTransition]);
 
   const handleLock = useCallback(async () => {
     if (!user || !savedPeriodId) return;
@@ -730,14 +816,14 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       setPayrollStatus("locked");
       setLockedByMeta(user.id);
       setLockedAtMeta(new Date().toISOString());
-      toast.success("Đã khoá sổ");
-    }, "Lỗi khoá sổ");
-  }, [user, savedPeriodId, runStatusTransition]);
+      toast.success(t("payPeriod.lockedOk"));
+    }, t("payPeriod.lockFailed"));
+  }, [t, user, savedPeriodId, runStatusTransition]);
 
   const handleReject = useCallback(async (reason: string) => {
     if (!user || !savedPeriodId) return;
     if (!reason.trim()) {
-      toast.error("Vui lòng nhập lý do từ chối");
+      toast.error(t("payPeriod.reasonRequired"));
       return;
     }
     await runStatusTransition(() => rejectPayroll(savedPeriodId, reason), () => {
@@ -746,9 +832,9 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       setRejectedAt(new Date().toISOString());
       setStoredRejectionReason(reason);
       setRejectionReason("");
-      toast.success("Đã từ chối bảng lương");
-    }, "Lỗi từ chối");
-  }, [user, savedPeriodId, runStatusTransition]);
+      toast.success(t("payPeriod.rejectedOk"));
+    }, t("payPeriod.rejectFailed"));
+  }, [t, user, savedPeriodId, runStatusTransition]);
 
   const handleResubmit = useCallback(async () => {
     if (!user || !savedPeriodId) return;
@@ -757,9 +843,9 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       setRejectedBy(null);
       setRejectedAt(null);
       setStoredRejectionReason(null);
-      toast.success("Đã chuyển về nháp");
-    }, "Lỗi chuyển về nháp");
-  }, [user, savedPeriodId, runStatusTransition]);
+      toast.success(t("payPeriod.draftOk"));
+    }, t("payPeriod.draftFailed"));
+  }, [t, user, savedPeriodId, runStatusTransition]);
 
   const handlePreparePayment = useCallback(async () => {
     if (!user || !savedPeriodId || paymentBusy) return;
@@ -769,19 +855,19 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
     try {
       await preparePayment(savedPeriodId, paymentMethod);
       if (!current()) return;
-      toast.success("Đã chuẩn bị chi trả");
+      toast.success(t("payPeriod.readyOk"));
       await refreshAll();
     } catch (e: any) {
-      if (current()) toast.error(e?.message ?? "Lỗi chuẩn bị chi trả");
+      if (current()) toast.error(e?.message ?? t("payPeriod.prepareFailed"));
     } finally {
       if (current()) setPaymentBusy(false);
     }
-  }, [user, savedPeriodId, paymentMethod, paymentBusy, refreshAll, savedReadScope]);
+  }, [t, user, savedPeriodId, paymentMethod, paymentBusy, refreshAll, savedReadScope]);
 
   const handleMarkPaid = useCallback(async () => {
     if (!user || !savedPeriodId || paymentBusy) return;
     if (!paymentRef.trim()) {
-      toast.error("Vui lòng nhập mã/tham chiếu thanh toán");
+      toast.error(t("payPeriod.refRequired"));
       return;
     }
     const scope = savedReadScope;
@@ -790,15 +876,15 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
     try {
       await markPaid(savedPeriodId, paymentRef.trim());
       if (!current()) return;
-      toast.success("Đã ghi nhận chi trả");
+      toast.success(t("payPeriod.recorded"));
       setPaymentRef("");
       await refreshAll();
     } catch (e: any) {
-      if (current()) toast.error(e?.message ?? "Lỗi ghi nhận chi trả");
+      if (current()) toast.error(e?.message ?? t("payPeriod.recordFailed"));
     } finally {
       if (current()) setPaymentBusy(false);
     }
-  }, [user, savedPeriodId, paymentRef, paymentBusy, refreshAll, savedReadScope]);
+  }, [t, user, savedPeriodId, paymentRef, paymentBusy, refreshAll, savedReadScope]);
 
   const handleReconcile = useCallback(async () => {
     if (!user || !savedPeriodId || paymentBusy) return;
@@ -808,15 +894,15 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
     try {
       await reconcilePayment(savedPeriodId, reconRef.trim() || undefined);
       if (!current()) return;
-      toast.success("Đã đối soát");
+      toast.success(t("payPeriod.matched"));
       setReconRef("");
       await refreshAll();
     } catch (e: any) {
-      if (current()) toast.error(e?.message ?? "Lỗi đối soát");
+      if (current()) toast.error(e?.message ?? t("payPeriod.matchFailed"));
     } finally {
       if (current()) setPaymentBusy(false);
     }
-  }, [user, savedPeriodId, reconRef, paymentBusy, refreshAll, savedReadScope]);
+  }, [t, user, savedPeriodId, reconRef, paymentBusy, refreshAll, savedReadScope]);
 
   const openAuditLog = useCallback(async () => {
     if (!savedPeriodId) return;
@@ -825,9 +911,9 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       setAuditLog(data);
       setAuditLogOpen(true);
     } catch (e: any) {
-      toast.error(e?.message ?? "Lỗi tải audit log");
+      toast.error(e?.message ?? t("payPeriod.historyFailed"));
     }
-  }, [savedPeriodId]);
+  }, [t, savedPeriodId]);
 
   const exportSinglePdf = useCallback(async (row: DealerPayrollRow) => {
     setExporting(row.dealer_id);
@@ -922,11 +1008,15 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
 
   // ── Export ─────────────────────────────────────────────────────────────────
 
-  const doExport = useCallback(() => {
-    if (!displayRows.length) return;
+  const exportCount = filteredFt.length + filteredPt.length;
+  const exportDisabled = !exportCount || loading || !!error || !!savedReadError ||
+    !activeClubId || !currentRange || verifiedSavedScope !== savedReadScope;
+
+  function doExport() {
+    if (exportDisabled) return;
     const clubName = clubs.find((c) => c.id === activeClubId)?.name ?? "club";
     const monthLabel = currentRange?.label ?? selectedMonth;
-    const allRows = [...ftDealers, ...ptDealers];
+    const visible = [...filteredFt, ...filteredPt];
     const exportColumns: ExcelColumn<DealerPayrollRow>[] = COLUMNS
       .filter((c) => c.export)
       .map((c) => {
@@ -939,9 +1029,14 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                              ? " (VND)" : "";
         return { header: c.label + headerSuffix, get: getExportValue(c.key) };
       });
-    exportToExcel(allRows, exportColumns, `luong-${clubName}-${monthLabel}`, "Bảng lương");
-    toast.success(`Đã tải bảng lương ${monthLabel}`);
-  }, [displayRows, ftDealers, ptDealers, clubs, activeClubId, currentRange, selectedMonth]);
+    const suffix = visible.length === displayRows.length ? "" : "-filtered";
+    try {
+      exportToExcel(visible, exportColumns, `luong-${clubName}-${monthLabel}${suffix}`, "Bảng lương");
+      toast.success(t("payFilters.exported", {n: visible.length, total: displayRows.length, month: monthLabel}));
+    } catch {
+      toast.error(t("payFilters.exportFailed"));
+    }
+  }
 
   // ── Render helpers ─────────────────────────────────────────────────────────
 
@@ -952,8 +1047,8 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
     switch (col.key) {
       case "full_name":
         return (
-          <div className="font-medium text-white text-sm">
-            <div className="flex items-center gap-1">
+          <div className="font-medium text-foreground text-sm">
+            <div className="flex flex-wrap items-center gap-1">
               {r.full_name}
               {isFullTime && (
                 <FtPayrollStatementBadge controller={ftStatementController} dealerId={r.dealer_id} />
@@ -962,7 +1057,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                 <button
                   className="text-[10px] text-muted-foreground hover:text-success ml-1"
                   onClick={() => openAdjustDialog(r.dealer_id)}
-                  title="Thêm điều chỉnh"
+                  title={t("payDetail.add")}
                 >
                   <Plus className="w-3 h-3" />
                 </button>
@@ -973,17 +1068,17 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                 {(adjustments[r.dealer_id] ?? []).map((a) => (
                   <div key={a.id} className="flex items-center gap-1 text-[10px]">
                     <Badge variant="outline" className={`text-[9px] px-1 py-0 h-4 ${ADJ_TYPE_COLORS[a.adjustment_type as AdjType] ?? ""}`}>
-                      {ADJ_TYPE_LABELS[a.adjustment_type as AdjType] ?? a.adjustment_type}
+                      {Object.prototype.hasOwnProperty.call(ADJ_TYPE_COLORS, a.adjustment_type) ? t(`payAlerts.${a.adjustment_type}`) : a.adjustment_type}
                     </Badge>
-                    <span className={(a.adjustment_type === "BONUS" || a.adjustment_type === "OTHER") ? "text-success" : "text-destructive"}>
-                      {(a.adjustment_type === "BONUS" || a.adjustment_type === "OTHER" ? "+" : "-")}{Number(a.amount_vnd).toLocaleString("vi-VN")}
+                    <span className="font-medium text-foreground tabular-nums">
+                      {formatVND(adjustmentDisplayAmount(a.adjustment_type, Number(a.amount_vnd)))}
                     </span>
                     <span className="text-muted-foreground">{a.reason}</span>
                     {canEditAdjustments && (
                       <button
                         className="text-muted-foreground hover:text-destructive ml-0.5"
                         onClick={() => handleDeleteAdjustment(a.id)}
-                        title="Xóa"
+                        title={t("payDetail.remove")}
                       >
                         <Trash2 className="w-2.5 h-2.5" />
                       </button>
@@ -1013,16 +1108,16 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
             </div>
             {(r.shifts.length > 0 || !!savedPeriodId) && (
               <details className="mt-1 text-left text-xs">
-                <summary className="cursor-pointer text-muted-foreground">Nguồn ca làm</summary>
+                <summary className="cursor-pointer text-muted-foreground">{t("payDetail.source")}</summary>
                 {savedPeriodId && (
-                  <p className="text-muted-foreground">Danh sách dưới đây lấy từ dữ liệu ca hiện tại. Phiếu đã lưu chưa có bản chụp từng ca để đối chiếu.</p>
+                  <p className="text-muted-foreground">{t("payDetail.warning")}</p>
                 )}
                 <ul className="space-y-2">
                   {r.shifts.map((shift) => (
                     <li key={shift.attendance_id}>
-                      <div>{formatPayrollShiftTime(shift.check_in_time)} → {shift.check_out_time ? formatPayrollShiftTime(shift.check_out_time) : "Chưa checkout"}</div>
-                      <div>{shift.is_overnight && "Qua đêm · "}{shift.regular_minutes} phút thường · {shift.overtime_minutes} phút OT</div>
-                      <div className="break-all text-muted-foreground">Mã ca {shift.attendance_id}</div>
+                      <div>{formatPayrollShiftTime(shift.check_in_time)} → {shift.check_out_time ? formatPayrollShiftTime(shift.check_out_time) : t("payDetail.pending")}</div>
+                      <div>{shift.is_overnight && t("payDetail.overnight") + " · "}{t("payDetail.minutes", {regular: shift.regular_minutes, ot: shift.overtime_minutes})}</div>
+                      <div className="break-all text-muted-foreground">{t("payDetail.shift", {id: shift.attendance_id})}</div>
                     </li>
                   ))}
                 </ul>
@@ -1041,12 +1136,12 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
           <div className={`${baseRight} text-foreground`}>
             <div>
               {isFullTime
-                ? r.base_salary_vnd > 0 ? formatVNDShort(r.base_salary_vnd) : "—"
-                : r.hourly_rate_vnd ? `${(r.hourly_rate_vnd / 1000).toFixed(0)}K/h` : "—"}
+                ? r.base_salary_vnd > 0 ? formatVND(r.base_salary_vnd) : "—"
+                : r.hourly_rate_vnd ? formatVND(r.hourly_rate_vnd) : "—"}
             </div>
             {isProrated && (
               <div className="text-[10px] text-warning leading-tight">
-                {formatVNDShort(r.monthly_salary_vnd)}×{r.total_shifts}/{r.standard_shifts_per_month}
+                {formatVND(r.monthly_salary_vnd)}×{r.total_shifts}/{r.standard_shifts_per_month}
               </div>
             )}
           </div>
@@ -1087,7 +1182,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
               onClick={() => openLegacyPreview(r)}
               disabled={exporting === r.dealer_id}
               className="p-1 rounded text-muted-foreground hover:text-success disabled:opacity-50"
-              title="Xem tạm tính"
+              title={t("payDetail.preview")}
             >
               {exporting === r.dealer_id ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1099,7 +1194,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
               <button
                 onClick={() => openAdjustDialog(r.dealer_id)}
                 className="p-1 rounded text-muted-foreground hover:text-success"
-                title="Điều chỉnh"
+                title={t("payDetail.adjustments")}
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
@@ -1110,18 +1205,71 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
     }
   };
 
-  const renderRow = (r: DealerPayrollRow) => (
-    <TableRow key={r.dealer_id} className="hover:bg-muted/50">
-      {COLUMNS.map((col) => {
-        const cellClass = col.hideBelow ? `hidden ${col.hideBelow}:table-cell` : "";
-        return (
-          <TableCell key={col.key} className={cellClass}>
-            {renderCell(col, r)}
-          </TableCell>
-        );
-      })}
-    </TableRow>
-  );
+  function renderSection(rows: DealerPayrollRow[], type: "FT" | "PT") {
+    if (!rows.length) return null;
+    const full = type === "FT";
+    const title = t(full ? "payDetail.full" : "payDetail.part");
+    const sum = (field: keyof DealerPayrollRow) => rows.reduce((total, row) => total + (row[field] as number), 0);
+    const optionalAmount = (amount: number) => amount ? formatVND(amount) : "—";
+    // Use the recorded amounts directly, including net pay after adjustments.
+    const subtotal: Record<ColumnKey, ReactNode> = {
+      full_name: t("payDetail.subtotal", { type }),
+      employment_type: null,
+      total_shifts: sum("total_shifts"),
+      total_hours: formatHours(sum("total_hours")),
+      regular_hours: formatHours(sum("regular_hours")),
+      ot_hours: formatHours(sum("ot_hours")),
+      base_pay: null,
+      regular_pay: formatVND(sum("regular_pay_vnd")),
+      ot_pay: optionalAmount(sum("ot_pay_vnd")),
+      gross_pay: formatVND(sum("gross_pay_vnd")),
+      tips: optionalAmount(sum("tips_amount_vnd")),
+      bhxh: full ? optionalAmount(sum("bhxh_deduction_vnd")) : "—",
+      bhyt: full ? optionalAmount(sum("bhyt_deduction_vnd")) : "—",
+      bhtn: full ? optionalAmount(sum("bhtn_deduction_vnd")) : "—",
+      pit: optionalAmount(sum("pit_deduction_vnd")),
+      net_after_tax: formatVND(sum("net_pay_after_tax_vnd")),
+      adjustments: optionalAmount(sum("total_adjustments_vnd")),
+      net_pay: formatVND(sum("net_pay_vnd")),
+      actions: null,
+    };
+    return (
+      <section className="mb-5 min-w-0">
+        <h3 className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
+          <span className="rounded-full border px-2 py-0.5 text-xs">{type}</span>{title} ({rows.length})
+        </h3>
+        <Table aria-label={title}>
+          <TableHeader>
+            <TableRow>
+              {DISPLAY_COLUMNS.map(({key}) => (
+                <TableHead scope="col" key={key} className={columnClass(key) + " py-3 text-xs text-foreground"}>
+                  {t(key === "base_pay" && !full ? "payDetail.hourly" : `payDetail.${key}`)}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map(row => (
+              <TableRow key={row.dealer_id}>
+                {DISPLAY_COLUMNS.map(col => (
+                  <TableCell key={col.key} className={columnClass(col.key)}>
+                    {renderCell(col, row)}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+            <TableRow className="border-t-2 border-primary/40 bg-muted/50">
+              {DISPLAY_COLUMNS.map(({key}) => (
+                <TableCell key={key} className={columnClass(key) + " text-xs font-bold tabular-nums"}>
+                  {subtotal[key]}
+                </TableCell>
+              ))}
+            </TableRow>
+          </TableBody>
+        </Table>
+      </section>
+    );
+  }
 
   // ── Main render ────────────────────────────────────────────────────────────
 
@@ -1145,26 +1293,14 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
         <DealerShiftReviewList key={savedReadScope} club={activeClubId} from={currentRange.start} to={currentRange.end} />}
       {/* Toolbar */}
       <div className="flex items-center gap-2 flex-wrap">
-        {clubs.length > 1 && (
-          <Select value={clubFilter} onValueChange={(v) => setClubFilter(v)}>
-            <SelectTrigger className="w-48 h-8 text-xs">
-              <SelectValue placeholder="Chọn CLB" />
-            </SelectTrigger>
-            <SelectContent>
-              {clubs.map((c) => (
-                <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-
+        {clubPicker}
         <Select value={selectedMonth} onValueChange={setSelectedMonth}>
           <SelectTrigger className="w-40 h-8 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {monthOptions.map((o) => (
-              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+              <SelectItem key={o.value} value={o.value}>{t("paySummary.month", { m: o.month, y: o.year })}</SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -1177,13 +1313,13 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
           disabled={loading}
         >
           <RefreshCw className={`w-3.5 h-3.5 mr-1 ${loading ? "animate-spin" : ""}`} />
-          Làm mới
+          {t("paySummary.refresh")}
         </Button>
 
         {displayRows.length > 0 && (
-          <Button size="sm" className="h-8 text-xs bg-success hover:bg-success text-white" onClick={doExport}>
+          <Button size="sm" className="min-h-11 h-auto max-w-full whitespace-normal text-xs bg-primary text-primary-foreground" disabled={exportDisabled} onClick={doExport}>
             <Download className="w-3.5 h-3.5 mr-1" />
-            Xuất Excel
+            {t("paySummary.export")} · {exportCount}/{displayRows.length}
           </Button>
         )}
 
@@ -1196,17 +1332,17 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
         ) : null}
 
         {/* Save button (always in toolbar) */}
-        {displayRows.length > 0 && !savedPeriodId && (
+        {maySubmit && displayRows.length > 0 && !savedPeriodId && (
           <Button size="sm" className="h-8 text-xs bg-primary hover:bg-primary/90 text-primary-foreground" onClick={handleSave} disabled={saving}>
             {saving ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Save className="w-3.5 h-3.5 mr-1" />}
-            Lưu bảng lương
+            {t("payPeriod.save")}
           </Button>
         )}
 
-        {payrollStatus === "draft" && savedPeriodId && (
+        {maySubmit && payrollStatus === "draft" && savedPeriodId && (
           <Button size="sm" className="h-8 text-xs bg-primary hover:bg-primary/90 text-primary-foreground" onClick={handleSave} disabled={saving}>
             {saving ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Save className="w-3.5 h-3.5 mr-1" />}
-            Lưu lại
+            {t("paySummary.resave")}
           </Button>
         )}
 
@@ -1217,8 +1353,8 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
             <span>{displayRows.length} dealer · {period.start} → {period.end}</span>
           )}
           {lastRefreshedAt && (
-            <span className="text-muted-foreground" title="Thời điểm dữ liệu được tải lần cuối">
-              · Cập nhật {lastRefreshedAt.toLocaleTimeString("vi-VN")}
+            <span className="text-muted-foreground" title={t("payPeriod.updated")}>
+              · {t("payPeriod.updated")} {lastRefreshedAt.toLocaleTimeString(payLocale)}
             </span>
           )}
         </div>
@@ -1237,66 +1373,59 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       {displayRows.length > 0 && (
         <>
           {/* ── Owner Finance Summary — số liệu đối chiếu, không thay đổi số lương đã lưu ── */}
-          <div className="border border-border rounded-lg p-3 bg-card/60">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] text-muted-foreground uppercase tracking-wider font-medium">
-                Tổng quan tài chính chủ doanh nghiệp
-              </span>
-              <span className="text-[10px] text-muted-foreground">
-                Số liệu đối chiếu — không thay đổi số lương đã lưu
-              </span>
+          <section aria-label={t("paySummary.title")} className="rounded-xl border border-border bg-card p-3 space-y-3 [overflow-wrap:anywhere]">
+            <h3 className="flex flex-wrap justify-between gap-x-3 text-sm font-semibold">
+              <span>{clubs.find((club) => club.id === activeClubId)?.name || t("paySummary.title")}</span>
+              {currentRange && <span>{t("paySummary.month", { m: currentRange.month, y: currentRange.year })}</span>}
+            </h3>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">
+                  {savedPeriodId ? t("paySummary.net") : t("paySummary.estimate")}
+                </p>
+                <p className="text-2xl font-semibold tabular-nums text-primary">{formatVND(finance.totalNetVnd)}</p>
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">{t("paySummary.status")}</p>
+                <p className="font-semibold">{!savedPeriodId ? t("paySummary.unsaved") :
+                  payrollStatus === "paid" ? t("paySummary.recorded") : periodStatusLabel}</p>
+                <p className="text-xs text-muted-foreground">{savedPeriodId ? t("paySummary.saved") : t("paySummary.note")}</p>
+              </div>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+            <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,9.75rem),1fr))]">
+              <MetricCard label={`FT · ${finance.ftDealerCount}`} value={formatVND(finance.costByEmploymentType.ftNetVnd)} />
+              <MetricCard label={`PT · ${finance.ptDealerCount}`} value={formatVND(finance.costByEmploymentType.ptNetVnd)} />
               <MetricCard
-                label="Cần chuẩn bị chi trả"
-                value={formatVND(finance.totalNetVnd)}
-                sub={`${finance.dealerCount} dealer · ${currentRange?.label ?? ""}`}
-                variant="success"
-              />
-              <MetricCard
-                label="Trạng thái bảng lương"
-                value={finance.statusLabel}
-                sub={savedPeriodId ? "Đã lưu vào hệ thống" : "Chưa lưu — tạm tính, chưa chốt giờ công"}
-                variant={payrollStatus === "locked" ? "default" : payrollStatus === "approved" ? "success" : "warning"}
-              />
-              <MetricCard
-                label="FT / PT"
-                value={`${formatVNDShort(finance.costByEmploymentType.ftNetVnd)} / ${formatVNDShort(finance.costByEmploymentType.ptNetVnd)}`}
-                sub={`FT: ${finance.ftDealerCount} · PT: ${finance.ptDealerCount}`}
-              />
-              <MetricCard
-                label="Tổng điều chỉnh"
+                label={t("paySummary.adjustments")}
                 value={formatVND(finance.totalAdjustmentsVnd)}
-                sub={`${finance.largeAdjustmentCount} lớn · ${finance.negativeAdjustmentCount} trừ lương`}
+                sub={t("paySummary.counts", { large: finance.largeAdjustmentCount, negative: finance.negativeAdjustmentCount })}
                 variant={finance.negativeAdjustmentCount > 0 ? "warning" : "default"}
               />
-              {finance.adjustmentMismatchVnd !== 0 ? (
-                <MetricCard
-                  label="Chênh lệch điều chỉnh"
-                  value={formatVND(finance.adjustmentMismatchVnd)}
-                  sub="Cần đối chiếu trước khi chi"
-                  variant="danger"
-                />
-              ) : (
-                <MetricCard
-                  label="Chi phí cao nhất"
-                  value={finance.topCostDealers[0]?.dealerName ?? "—"}
-                  sub={finance.topCostDealers[0] ? formatVNDShort(finance.topCostDealers[0].netPayVnd) : ""}
-                />
+              <MetricCard label={t("paySummary.dealers")} value={displayRows.length} />
+              <MetricCard label={t("paySummary.gross")} value={formatVND(totals.totalGross)} />
+              <MetricCard label={t("paySummary.ot")} value={totals.totalOtHours === 0 ? t("staffReceipt.hours", { count: 0 }) : formatHours(totals.totalOtHours)}
+                sub={t("paySummary.longOt", { n: highOtCount })} variant={totals.totalOtHours > 0 ? "danger" : "default"} />
+              {finance.adjustmentMismatchVnd !== 0 && (
+                <MetricCard label={t("paySummary.mismatch")} value={formatVND(finance.adjustmentMismatchVnd)}
+                  sub={t("paySummary.compare")} variant="danger" />
               )}
             </div>
             {finance.topCostDealers.length > 0 && (
-              <div className="mt-2 flex items-center gap-2 flex-wrap text-[11px] text-muted-foreground">
-                <TrendingUp className="w-3 h-3 text-muted-foreground" />
-                <span className="uppercase tracking-wider text-[10px]">Chi phí cao nhất:</span>
-                {finance.topCostDealers.map((d, i) => (
-                  <span key={d.dealerId} className="text-foreground">
-                    {i + 1}. {d.dealerName} <span className="text-muted-foreground">({formatVNDShort(d.netPayVnd)})</span>
-                  </span>
-                ))}
+              <div className="border-t border-border pt-2">
+                <h4 className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <TrendingUp className="w-4 h-4" />{t("paySummary.top")}
+                </h4>
+                <ol className="mt-1 space-y-1 text-sm">
+                  {finance.topCostDealers.map((d, i) => (
+                    <li key={d.dealerId} className="flex flex-wrap justify-between gap-x-3">
+                      <span>{i + 1}. {d.dealerName}</span>
+                      <span className="tabular-nums font-medium">{formatVND(d.netPayVnd)}</span>
+                    </li>
+                  ))}
+                </ol>
               </div>
             )}
-          </div>
+          </section>
 
           {/* ── Owner Decision Strip — Trạng thái sẵn sàng chi trả ── */}
           <div className={`rounded-lg border px-3 py-2 flex items-start gap-2 ${
@@ -1318,15 +1447,13 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                 finance.approvalRiskLevel === "blocked" ? "text-destructive" :
                 finance.approvalRiskLevel === "review" ? "text-warning" : "text-success"
               }`}>
-                Đối chiếu bảng lương: {
-                  finance.approvalRiskLevel === "blocked" ? "Có chênh lệch thực lãnh" :
-                  finance.approvalRiskLevel === "review" ? "Cần đối chiếu ca làm" : "Không phát hiện chênh lệch"
-                }
+                {finance.approvalRiskLevel === "blocked" ? t("paySummary.blocked") :
+                  finance.approvalRiskLevel === "review" ? t("paySummary.review") : t("paySummary.clear")}
               </div>
-              <ul className="text-[11px] text-muted-foreground mt-0.5 space-y-0.5">
-                {finance.riskReasons.map((reason, i) => (
-                  <li key={i}>• {reason}</li>
-                ))}
+              <ul className="text-xs text-muted-foreground mt-0.5 space-y-0.5">
+                {anomalies.mismatches.length > 0 && <li>• {t("paySummary.diff", { n: anomalies.mismatches.length })}</li>}
+                {finance.openShiftCount > 0 && <li>• {t("paySummary.open", { n: finance.openShiftCount })}</li>}
+                {finance.cappedShiftCount > 0 && <li>• {t("paySummary.capped", { n: finance.cappedShiftCount })}</li>}
               </ul>
             </div>
           </div>
@@ -1335,79 +1462,56 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
           {anomalyGroups.length > 0 && (
             <div className="rounded-lg border border-border bg-card/50">
               <button
-                className="w-full flex items-center justify-between px-3 py-2 text-left"
+                type="button" aria-expanded={anomaliesExpanded}
+                className="w-full min-h-11 flex items-center justify-between px-3 py-2 text-left"
                 onClick={() => setAnomaliesExpanded((v) => !v)}
               >
                 <span className="text-xs font-medium text-warning flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5" />
-                  Rủi ro vận hành: {anomalyGroups.reduce((s, g) => s + g.items.length, 0)} cảnh báo
-                  ({anomalyGroups.length} nhóm)
+                  {t("payAlerts.title", {n: anomalyGroups.reduce((n,key)=>n+anomalies[key].length,0), g:anomalyGroups.length})}
                 </span>
                 {anomaliesExpanded
                   ? <ChevronUp className="w-3.5 h-3.5 text-muted-foreground" />
                   : <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />}
               </button>
               {anomaliesExpanded && (
-                <div className="px-3 pb-3 space-y-2">
-                  {anomalyGroups.map((group) => (
-                    <div key={group.label}>
-                      <div className={`text-[11px] font-medium ${group.level === "danger" ? "text-destructive" : "text-warning"}`}>
-                        {group.label} ({group.items.length})
-                      </div>
-                      <ul className="text-[11px] text-muted-foreground mt-0.5 space-y-0.5 ml-3">
-                        {group.items.slice(0, 10).map((item, i) => (
-                          <li key={`${item.dealerId}-${i}`}>
-                            <span className="text-foreground">{item.dealerName}</span> — {item.detail}
-                          </li>
-                        ))}
-                        {group.items.length > 10 && (
-                          <li className="text-muted-foreground">… và {group.items.length - 10} mục khác</li>
-                        )}
-                      </ul>
-                    </div>
+                <div className="px-3 pb-3 space-y-3">
+                  <p className="text-xs text-muted-foreground">{t("payAlerts.note")}</p>
+                  {anomalyGroups.map(key => (
+                    <PayrollAlertList key={`${savedReadScope}:${key}`} label={t(`payAlerts.${key}`)}
+                      items={anomalies[key]} urgent={key==="open" || key==="capped" || key==="mismatches"} />
                   ))}
                 </div>
               )}
             </div>
           )}
 
-          {/* Summary strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
-            <MetricCard label="Tổng dealer" value={displayRows.length} sub={`FT: ${ftDealers.length} · PT: ${ptDealers.length}`} />
-            <MetricCard label="Tổng gross" value={formatVNDShort(totals.totalGross)} sub="Lương cơ bản" />
-            <MetricCard label="Tổng OT" value={formatHours(totals.totalOt)} sub={`${highOtCount} người > 20h`} variant={totals.totalOt > 0 ? "danger" : "default"} />
-            <MetricCard label="Điều chỉnh" value={formatVND(totals.totalAdjust)} sub="Tips · phạt" />
-            <MetricCard label="Thực lãnh" value={formatVNDShort(totals.totalNet)} sub="Sau khấu trừ" variant="success" />
-          </div>
-
           {/* Filter pills + search */}
           <div className="flex items-center gap-2 flex-wrap">
             <div className="flex gap-1.5 flex-wrap">
-              {FILTERS.map((f) => {
-                const count = f.key === "all"
+              {FILTERS.map((filter) => {
+                const count = filter === "all"
                   ? displayRows.length
-                  : f.key === "full_time"
+                  : filter === "full_time"
                     ? ftDealers.length
-                    : f.key === "part_time"
+                    : filter === "part_time"
                       ? ptDealers.length
-                      : displayRows.filter((r) => passesFilter(r, f.key, adjustments)).length;
-                const isActive = activeFilter === f.key;
+                      : displayRows.filter((r) => passesFilter(r, filter, adjustments)).length;
+                const isActive = activeFilter === filter;
                 return (
                   <button
-                    key={f.key}
-                    onClick={() => setActiveFilter(f.key)}
-                    className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-full border text-xs transition-colors ${
+                    key={filter}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setActiveFilter(filter)}
+                    className={`inline-flex items-center gap-1.5 min-h-11 max-w-full py-2 px-3 [overflow-wrap:anywhere] rounded-full border text-xs transition-colors ${
                       isActive
-                        ? f.danger
-                          ? "bg-destructive border-destructive text-destructive"
-                          : "bg-foreground border-foreground text-background font-medium"
-                        : f.danger
-                          ? "border-destructive text-destructive hover:bg-destructive"
-                          : "border-border text-muted-foreground hover:text-foreground hover:bg-muted"
+                        ? "bg-foreground border-foreground text-background font-medium"
+                        : "border-border text-foreground hover:bg-muted"
                     }`}
                   >
-                    {f.label}
-                    <span className={`text-[10px] rounded-full px-1.5 ${isActive ? "bg-secondary/30" : "bg-muted"}`}>
+                    {filter === "full_time" ? "FT" : filter === "part_time" ? "PT" : t(`payFilters.${filter}`)}
+                    <span className={`text-[10px] rounded-full px-1.5 ${isActive ? "bg-transparent" : "bg-muted"}`}>
                       {count}
                     </span>
                   </button>
@@ -1415,35 +1519,36 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
               })}
             </div>
             <button
+              type="button"
+              aria-pressed={costRankingOn}
               onClick={() => setCostRankingOn((v) => !v)}
-              className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-full border text-xs transition-colors ${
+              className={`inline-flex items-center gap-1.5 min-h-11 max-w-full py-2 px-3 [overflow-wrap:anywhere] rounded-full border text-xs transition-colors ${
                 costRankingOn
-                  ? "bg-success border-success text-success"
-                  : "border-border text-muted-foreground hover:text-foreground hover:bg-muted"
+                  ? "bg-foreground border-foreground text-background font-medium"
+                  : "border-border text-foreground hover:bg-muted"
               }`}
-              title="Sắp xếp theo thực lãnh cao nhất"
             >
               <TrendingUp className="w-3 h-3" />
-              Chi phí cao nhất
+              {t("payFilters.sort")}
             </button>
             <div className="flex-1" />
-            <div className="relative">
+            <div className="relative w-full min-w-0 sm:w-56">
               <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">⌕</span>
               <input
                 type="text"
-                placeholder="Tìm tên dealer..."
+                placeholder={t("payFilters.search")}
+                aria-label={t("payFilters.search")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-7 w-48 bg-card border border-border rounded-md pl-7 pr-2 text-xs text-white placeholder:text-muted-foreground focus:outline-none focus:border-success"
+                className="min-h-11 w-full bg-card border border-border rounded-md pl-7 pr-2 text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-success"
               />
             </div>
           </div>
 
           {/* Empty state when both sections filtered out */}
           {filteredFt.length === 0 && filteredPt.length === 0 && (
-            <div className="text-center text-muted-foreground text-sm py-8">
-              Không tìm thấy dealer phù hợp
-              {searchQuery && <span className="block text-xs mt-1">Từ khoá: "{searchQuery}"</span>}
+            <div className="text-center text-muted-foreground text-sm py-8" role="status">
+              {t("payFilters.none")}
             </div>
           )}
         </>
@@ -1469,175 +1574,72 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       {!loading && !error && displayRows.length === 0 && (
         <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
           <Calculator className="w-10 h-10 mb-3 opacity-40" />
-          <p className="text-sm">Chưa có dữ liệu lương cho tháng này</p>
-          <p className="text-xs mt-1">Chọn tháng và CLB, rồi nhấn "Làm mới"</p>
+          <p className="text-sm">{t("payFilters.empty")}</p>
+          <p className="text-xs mt-1">{t("payFilters.hint")}</p>
         </div>
       )}
 
       {/* Payroll tables */}
       {!loading && !error && displayRows.length > 0 && (
-        <ScrollArea className="flex-1">
-          {/* FT Section */}
-          {filteredFt.length > 0 && (
-            <div className="mb-4">
-              <div className="flex items-center gap-2 mb-2">
-                <Badge className="bg-success text-white text-[10px]">Full-time</Badge>
-                <span className="text-xs text-muted-foreground">{filteredFt.length} dealer</span>
-              </div>
-              <Table>
-                <TableHeader>
-                  <TableRow className="border-border">
-                    {COLUMNS.map((col) => (
-                      <TableHead
-                        key={col.key}
-                        className={`text-muted-foreground text-xs ${col.key === "full_name" ? "" : "text-right"} ${col.key === "employment_type" ? "w-12 text-center" : ""} ${col.key === "total_shifts" ? "w-10 text-center" : ""} ${col.hideBelow ? `hidden ${col.hideBelow}:table-cell` : ""}`}
-                      >
-                        {col.label}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredFt.map(renderRow)}
-                  <TableRow className="border-t-2 border-success/30 bg-success/5">
-                    <TableCell className="font-bold text-success text-xs" colSpan={3}>FT subtotal</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold">{formatHours(filteredFt.reduce((s, d) => s + d.total_hours, 0))}</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold">{formatHours(filteredFt.reduce((s, d) => s + d.regular_hours, 0))}</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-destructive">
-                      {(() => { const total = filteredFt.reduce((s, d) => s + d.ot_hours, 0); return total > 0 ? formatHours(total) : "—"; })()}
-                    </TableCell>
-                    <TableCell />
-                    <TableCell className="text-right font-mono text-xs font-semibold">{formatVND(filteredFt.reduce((s, d) => s + d.regular_pay_vnd, 0))}</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-destructive">
-                      {(() => { const t = filteredFt.reduce((s, d) => s + d.ot_pay_vnd, 0); return t > 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-success">{formatVND(filteredFt.reduce((s, d) => s + d.gross_pay_vnd, 0))}</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold">
-                      {(() => { const t = filteredFt.reduce((s, d) => s + d.tips_amount_vnd, 0); return t > 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-muted-foreground">
-                      {(() => { const t = filteredFt.reduce((s, d) => s + d.bhxh_deduction_vnd, 0); return t > 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-muted-foreground">
-                      {(() => { const t = filteredFt.reduce((s, d) => s + d.bhyt_deduction_vnd, 0); return t > 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-muted-foreground">
-                      {(() => { const t = filteredFt.reduce((s, d) => s + d.bhtn_deduction_vnd, 0); return t > 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-muted-foreground">
-                      {(() => { const t = filteredFt.reduce((s, d) => s + d.pit_deduction_vnd, 0); return t > 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs font-bold text-success">{formatVND(filteredFt.reduce((s, d) => s + d.net_pay_after_tax_vnd, 0))}</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold">
-                      {(() => { const t = filteredFt.reduce((s, d) => s + d.total_adjustments_vnd, 0); return t !== 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
-            </div>
+        <div className="w-full min-w-0">
+          {(filteredFt.length > 0 || filteredPt.length > 0) && (
+            <p className="mb-2 text-xs text-muted-foreground">{t("payDetail.scroll")}</p>
           )}
-
-          {/* PT Section */}
-          {filteredPt.length > 0 && (
-            <div className="mb-4">
-              <div className="flex items-center gap-2 mb-2">
-                <Badge className="bg-warning text-white text-[10px]">Part-time</Badge>
-                <span className="text-xs text-muted-foreground">{filteredPt.length} dealer</span>
-              </div>
-              <Table>
-                <TableHeader>
-                  <TableRow className="border-border">
-                    {COLUMNS.map((col) => (
-                      <TableHead
-                        key={col.key}
-                        className={`text-muted-foreground text-xs ${col.key === "full_name" ? "" : "text-right"} ${col.key === "employment_type" ? "w-12 text-center" : ""} ${col.key === "total_shifts" ? "w-10 text-center" : ""} ${col.hideBelow ? `hidden ${col.hideBelow}:table-cell` : ""}`}
-                      >
-                        {col.label}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredPt.map(renderRow)}
-                  <TableRow className="border-t-2 border-warning/30 bg-warning/5">
-                    <TableCell className="font-bold text-warning text-xs" colSpan={3}>PT subtotal</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold">{formatHours(filteredPt.reduce((s, d) => s + d.total_hours, 0))}</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold">{formatHours(filteredPt.reduce((s, d) => s + d.regular_hours, 0))}</TableCell>
-                    <TableCell />
-                    <TableCell />
-                    <TableCell className="text-right font-mono text-xs font-semibold">{formatVND(filteredPt.reduce((s, d) => s + d.regular_pay_vnd, 0))}</TableCell>
-                    <TableCell />
-                    <TableCell className="text-right font-mono text-xs font-semibold text-success">{formatVND(filteredPt.reduce((s, d) => s + d.gross_pay_vnd, 0))}</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold">
-                      {(() => { const t = filteredPt.reduce((s, d) => s + d.tips_amount_vnd, 0); return t > 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs text-muted-foreground">—</TableCell>
-                    <TableCell className="text-right font-mono text-xs text-muted-foreground">—</TableCell>
-                    <TableCell className="text-right font-mono text-xs text-muted-foreground">—</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold text-muted-foreground">
-                      {(() => { const t = filteredPt.reduce((s, d) => s + d.pit_deduction_vnd, 0); return t > 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs font-bold text-success">{formatVND(filteredPt.reduce((s, d) => s + d.net_pay_after_tax_vnd, 0))}</TableCell>
-                    <TableCell className="text-right font-mono text-xs font-semibold">
-                      {(() => { const t = filteredPt.reduce((s, d) => s + d.total_adjustments_vnd, 0); return t !== 0 ? formatVND(t) : "—"; })()}
-                    </TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
-            </div>
-          )}
+          {renderSection(filteredFt, "FT")}
+          {renderSection(filteredPt, "PT")}
 
           {/* Grand Total */}
           <div className="mt-2 p-4 rounded-lg bg-card border border-success/30">
-            <div className="grid grid-cols-4 md:grid-cols-10 gap-3 text-center">
+            <h3 className="mb-3 text-sm font-semibold">{t("payDetail.period")}</h3>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3 [overflow-wrap:anywhere] tabular-nums">
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Dealer</div>
-                <div className="text-lg font-bold text-white">{displayRows.length}</div>
+                <div className="text-xs text-muted-foreground">{t("paySummary.dealers")}</div>
+                <div className="text-lg font-bold text-foreground">{displayRows.length}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Ca</div>
-                <div className="text-lg font-bold text-white">{totals.totalShifts}</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.total_shifts")}</div>
+                <div className="text-lg font-bold text-foreground">{totals.totalShifts}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Tổng giờ</div>
-                <div className="text-lg font-bold text-white">{formatHours(totals.totalHours)}</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.total_hours")}</div>
+                <div className="text-lg font-bold text-foreground">{formatHours(totals.totalHours)}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Lương cơ bản</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.base_pay")}</div>
                 <div className="text-base font-semibold text-foreground">{formatVND(totals.totalBase)}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">OT</div>
-                <div className="text-base font-semibold text-destructive">{totals.totalOt > 0 ? formatVND(totals.totalOt) : "—"}</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.ot_pay")}</div>
+                <div className="text-base font-semibold text-foreground">{totals.totalOtPay > 0 ? formatVND(totals.totalOtPay) : "—"}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Gộp</div>
-                <div className="text-base font-semibold text-success">{formatVND(totals.totalGross)}</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.gross_pay")}</div>
+                <div className="text-base font-semibold text-foreground">{formatVND(totals.totalGross)}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Tips</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.tips")}</div>
                 <div className="text-base font-semibold text-foreground">{totals.totalTips > 0 ? formatVND(totals.totalTips) : "—"}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">BHXH</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.bhxh")}</div>
                 <div className="text-base font-semibold text-foreground">{totals.totalBhxh > 0 ? formatVND(totals.totalBhxh) : "—"}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Sau thuế</div>
-                <div className="text-base font-semibold text-success">{formatVND(totals.totalNetAfterTax)}</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.net_after_tax")}</div>
+                <div className="text-base font-semibold text-foreground">{formatVND(totals.totalNetAfterTax)}</div>
               </div>
               <div>
-                <div className="text-[10px] text-muted-foreground uppercase tracking-wider">Thực lãnh</div>
-                <div className="text-lg font-bold text-success">{formatVND(totals.totalNet)}</div>
+                <div className="text-xs text-muted-foreground">{t("payDetail.net_pay")}</div>
+                <div className="text-lg font-bold text-foreground">{formatVND(totals.totalNet)}</div>
               </div>
             </div>
           </div>
-        </ScrollArea>
+        </div>
       )}
 
       {/* Approval footer */}
       {!loading && !error && displayRows.length > 0 && savedPeriodId && (
-        <div className="border border-border rounded-lg p-3 bg-card/50 mt-2">
+        <div className="border border-border rounded-lg p-3 bg-card/50 mt-2 [overflow-wrap:anywhere]">
           <div className="flex items-start justify-between gap-4 flex-wrap">
             {/* Left: status + history */}
             <div className="flex flex-col gap-1.5 min-w-0">
@@ -1652,213 +1654,207 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                   payrollStatus === "reconciled" ? "bg-success" : "bg-muted-foreground"
                 }`} />
                 <span className="text-sm font-medium text-foreground">
-                  {payrollStatus === "draft" ? "Bản nháp" :
-                   payrollStatus === "submitted" ? "Chờ duyệt" :
-                   payrollStatus === "approved" ? "Đã duyệt" :
-                   payrollStatus === "rejected" ? "Bị từ chối" :
-                   payrollStatus === "locked" ? "Đã khoá sổ" :
-                   payrollStatus === "payment_prepared" ? "Chờ chi trả" :
-                   payrollStatus === "paid" ? "Đã chi trả" :
-                   payrollStatus === "reconciled" ? "Đã đối soát" : "—"}
+                  {periodStatusLabel}
                 </span>
               </div>
               <div className="text-[11px] text-muted-foreground space-y-0.5">
                 {submittedAtMeta && (
                   <div>
-                    Gửi duyệt bởi: <span className="text-muted-foreground">{submittedByMeta?.slice(0, 8) ?? "—"}</span>
-                    {" · "}{new Date(submittedAtMeta).toLocaleString("vi-VN")}
+                    {t("payPeriod.submittedBy")}: <span className="text-muted-foreground">{submittedByMeta?.slice(0, 8) ?? "—"}</span>
+                    {" · "}{new Date(submittedAtMeta).toLocaleString(payLocale)}
                   </div>
                 )}
                 {approvedAtMeta && (
                   <div>
-                    Phê duyệt bởi: <span className="text-muted-foreground">{approvedByMeta?.slice(0, 8) ?? "—"}</span>
-                    {" · "}{new Date(approvedAtMeta).toLocaleString("vi-VN")}
+                    {t("payPeriod.approvedBy")}: <span className="text-muted-foreground">{approvedByMeta?.slice(0, 8) ?? "—"}</span>
+                    {" · "}{new Date(approvedAtMeta).toLocaleString(payLocale)}
                   </div>
                 )}
                 {lockedAtMeta && (
                   <div>
-                    Khoá sổ bởi: <span className="text-muted-foreground">{lockedByMeta?.slice(0, 8) ?? "—"}</span>
-                    {" · "}{new Date(lockedAtMeta).toLocaleString("vi-VN")}
+                    {t("payPeriod.lockedBy")}: <span className="text-muted-foreground">{lockedByMeta?.slice(0, 8) ?? "—"}</span>
+                    {" · "}{new Date(lockedAtMeta).toLocaleString(payLocale)}
                   </div>
                 )}
                 {paymentPreparedAtMeta && (
                   <div>
-                    Chuẩn bị chi bởi: <span className="text-muted-foreground">{paymentPreparedByMeta?.slice(0, 8) ?? "—"}</span>
-                    {" · "}{new Date(paymentPreparedAtMeta).toLocaleString("vi-VN")}
+                    {t("payPeriod.preparedBy")}: <span className="text-muted-foreground">{paymentPreparedByMeta?.slice(0, 8) ?? "—"}</span>
+                    {" · "}{new Date(paymentPreparedAtMeta).toLocaleString(payLocale)}
                   </div>
                 )}
                 {paidAtMeta && (
                   <div className="text-success/80">
-                    Chi trả bởi: <span className="text-success">{paidByMeta?.slice(0, 8) ?? "—"}</span>
-                    {" · "}{new Date(paidAtMeta).toLocaleString("vi-VN")}
+                    {t("payPeriod.paidBy")}: <span className="text-success">{paidByMeta?.slice(0, 8) ?? "—"}</span>
+                    {" · "}{new Date(paidAtMeta).toLocaleString(payLocale)}
                   </div>
                 )}
                 {reconciledAtMeta && (
                   <div className="text-success/80">
-                    Đối soát bởi: <span className="text-success">{reconciledByMeta?.slice(0, 8) ?? "—"}</span>
-                    {" · "}{new Date(reconciledAtMeta).toLocaleString("vi-VN")}
+                    {t("payPeriod.reconciledBy")}: <span className="text-success">{reconciledByMeta?.slice(0, 8) ?? "—"}</span>
+                    {" · "}{new Date(reconciledAtMeta).toLocaleString(payLocale)}
                   </div>
                 )}
                 {payrollStatus === "rejected" && (
                   <div className="text-destructive">
-                    Từ chối bởi: {rejectedBy?.slice(0, 8) ?? "—"}
-                    {rejectedAt ? ` · ${new Date(rejectedAt).toLocaleString("vi-VN")}` : ""}
-                    {storedRejectionReason ? ` — Lý do: ${storedRejectionReason}` : ""}
+                    {t("payPeriod.rejectedBy")}: {rejectedBy?.slice(0, 8) ?? "—"}
+                    {rejectedAt ? ` · ${new Date(rejectedAt).toLocaleString(payLocale)}` : ""}
+                    {storedRejectionReason ? ` — ${t("payPeriod.reason")}: ${storedRejectionReason}` : ""}
                   </div>
                 )}
                 <div className="text-muted-foreground">
-                  Người xem hiện tại: {user?.id?.slice(0, 8) ?? "—"}
-                  {lastRefreshedAt ? ` · Dữ liệu cập nhật ${lastRefreshedAt.toLocaleTimeString("vi-VN")}` : ""}
+                  {t("payPeriod.viewer")}: {user?.id?.slice(0, 8) ?? "—"}
+                  {lastRefreshedAt ? ` · ${t("payPeriod.updated")} ${lastRefreshedAt.toLocaleTimeString(payLocale)}` : ""}
                 </div>
               </div>
               <button
                 onClick={openAuditLog}
                 className="text-[11px] text-success hover:text-success mt-1 w-fit"
               >
-                Xem audit log →
+                {t("payPeriod.history")} →
               </button>
 
               {paymentRecord && (
                 <div className="mt-2 rounded-md border border-border bg-card/60 px-3 py-2 text-[11px] space-y-0.5">
-                  <div className="text-foreground font-medium">Hồ sơ chi trả</div>
+                  <div className="text-foreground font-medium">{t("payPeriod.receipt")}</div>
                   <div className="text-muted-foreground">
-                    Số tiền chi: <span className="text-success">{formatVND(paymentRecord.total_net_vnd)}</span>
+                    {t("payPeriod.amount")}: <span className="text-success">{formatVND(paymentRecord.total_net_vnd)}</span>
                     {" · "}{paymentRecord.dealer_count} dealer
                   </div>
                   <div className="text-muted-foreground">
-                    Hình thức: <span className="text-muted-foreground">{paymentRecord.payment_method ?? "—"}</span>
-                    {paymentRecord.payment_ref ? <> · Mã GD: <span className="text-muted-foreground">{paymentRecord.payment_ref}</span></> : null}
+                    {t("payPeriod.method")}: <span className="text-muted-foreground">{paymentRecord.payment_method && ["cash","bank_transfer","other","e_wallet"].includes(paymentRecord.payment_method) ? t(`payPeriod.${paymentRecord.payment_method}`) : paymentRecord.payment_method ?? "—"}</span>
+                    {paymentRecord.payment_ref ? <> · {t("payPeriod.ref")}: <span className="text-muted-foreground">{paymentRecord.payment_ref}</span></> : null}
                   </div>
                   {paymentRecord.reconciliation_ref && (
-                    <div className="text-muted-foreground">Mã đối soát: <span className="text-muted-foreground">{paymentRecord.reconciliation_ref}</span></div>
+                    <div className="text-muted-foreground">{t("payPeriod.matchRef")}: <span className="text-muted-foreground">{paymentRecord.reconciliation_ref}</span></div>
                   )}
                 </div>
               )}
             </div>
 
             {/* Right: actions */}
-            <div className="flex flex-col gap-2 min-w-[240px]">
-              {payrollStatus === "draft" && (
+            <div className="flex flex-col gap-2 min-w-0 w-full sm:w-64">
+              {maySubmit && payrollStatus === "draft" && (
                 <button
                   onClick={handleSubmit}
-                  className="h-8 px-3 rounded-md bg-warning hover:bg-warning text-white text-xs font-medium"
+                  className="min-h-11 py-2 px-3 rounded-md bg-warning hover:brightness-95 text-warning-foreground text-xs font-medium"
                 >
-                  Gửi duyệt
+                  {t("payPeriod.submit")}
                 </button>
               )}
               {payrollStatus === "submitted" && (
-                hideApprovalActions ? (
+                !mayApprove ? (
                   <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-[11px] text-warning">
-                    Đã gửi — chờ chủ CLB duyệt bảng lương.
+                    {t("payPeriod.awaitApproval")}
                   </div>
                 ) : (
                 <>
                   <textarea
-                    placeholder="Nhập lý do từ chối..."
+                    aria-label={t("payPeriod.rejectReason")} placeholder={t("payPeriod.rejectReason")}
                     value={rejectionReason}
                     onChange={(e) => setRejectionReason(e.target.value)}
-                    className="h-14 text-xs bg-card border border-border rounded-md p-2 text-white placeholder:text-muted-foreground resize-none focus:outline-none focus:border-success"
+                    className="h-14 text-xs bg-card border border-border rounded-md p-2 text-foreground placeholder:text-muted-foreground resize-none focus:outline-none focus:border-success"
                   />
                   <div className="flex gap-2">
                     <button
                       onClick={() => handleReject(rejectionReason)}
-                      className="flex-1 h-8 rounded-md border border-destructive text-destructive hover:bg-destructive text-xs font-medium"
+                      className="flex-1 min-h-11 py-2 rounded-md border border-destructive text-destructive hover:bg-destructive/10 text-xs font-medium"
                     >
-                      Từ chối
+                      {t("payPeriod.reject")}
                     </button>
                     <button
                       onClick={handleApprove}
-                      className="flex-[2] h-8 rounded-md bg-success hover:bg-success text-white text-xs font-medium"
+                      className="flex-[2] min-h-11 py-2 rounded-md bg-primary hover:brightness-95 text-primary-foreground text-xs font-medium"
                     >
-                      Duyệt bảng lương
+                      {t("payPeriod.approve")}
                     </button>
                   </div>
                 </>
                 )
               )}
               {payrollStatus === "approved" && (
-                hideApprovalActions ? (
+                !mayApprove ? (
                   <div className="rounded-md border border-border bg-card px-3 py-2 text-[11px] text-muted-foreground">
-                    Đã duyệt — chờ chủ CLB khoá sổ.
+                    {t("payPeriod.awaitLock")}
                   </div>
                 ) : (
                 <button
                   onClick={handleLock}
-                  className="h-8 px-3 rounded-md bg-destructive hover:bg-destructive text-white text-xs font-medium"
+                  className="min-h-11 py-2 px-3 rounded-md bg-destructive hover:brightness-95 text-destructive-foreground text-xs font-medium"
                 >
-                  Khoá sổ
+                  {t("payPeriod.lock")}
                 </button>
                 )
               )}
-              {payrollStatus === "rejected" && (
+              {maySubmit && payrollStatus === "rejected" && (
                 <button
                   onClick={handleResubmit}
-                  className="h-8 px-3 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-medium"
+                  className="min-h-11 py-2 px-3 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-medium"
                 >
-                  Sửa lại và gửi duyệt
+                  {t("payPeriod.resubmit")}
                 </button>
               )}
-              {payrollStatus === "locked" && (
+              {mayPay && payrollStatus === "locked" && (
                 <>
                   <select
+                    aria-label={t("payPeriod.method")}
                     value={paymentMethod}
                     onChange={(e) => setPaymentMethod(e.target.value)}
-                    className="h-8 text-xs bg-card border border-border rounded-md px-2 text-white focus:outline-none focus:border-warning"
+                    className="min-h-11 min-w-0 w-full text-sm bg-card border border-border rounded-md px-2 text-foreground focus:outline-none focus:border-warning"
                   >
-                    <option value="bank_transfer">Chuyển khoản</option>
-                    <option value="cash">Tiền mặt</option>
-                    <option value="e_wallet">Ví điện tử</option>
-                    <option value="other">Khác</option>
+                    <option value="bank_transfer">{t("payPeriod.bank_transfer")}</option>
+                    <option value="cash">{t("payPeriod.cash")}</option>
+                    <option value="e_wallet">{t("payPeriod.e_wallet")}</option>
+                    <option value="other">{t("payPeriod.other")}</option>
                   </select>
                   <button
                     onClick={handlePreparePayment}
                     disabled={paymentBusy}
-                    className="h-8 px-3 rounded-md bg-warning hover:bg-warning disabled:opacity-50 text-white text-xs font-medium"
+                    className="min-h-11 py-2 px-3 rounded-md bg-warning hover:brightness-95 disabled:opacity-50 text-warning-foreground text-xs font-medium"
                   >
-                    Chuẩn bị chi trả
+                    {t("payPeriod.prepare")}
                   </button>
                 </>
               )}
-              {payrollStatus === "payment_prepared" && (
+              {mayPay && payrollStatus === "payment_prepared" && (
                 <>
                   <input
                     type="text"
-                    placeholder="Mã/tham chiếu thanh toán..."
+                    aria-label={t("payPeriod.refInput")} placeholder={t("payPeriod.refInput")}
                     value={paymentRef}
                     onChange={(e) => setPaymentRef(e.target.value)}
-                    className="h-8 text-xs bg-card border border-border rounded-md px-2 text-white placeholder:text-muted-foreground focus:outline-none focus:border-success"
+                    className="min-h-11 min-w-0 w-full text-sm bg-card border border-border rounded-md px-2 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-success"
                   />
                   <button
                     onClick={handleMarkPaid}
                     disabled={paymentBusy}
-                    className="h-8 px-3 rounded-md bg-success hover:bg-success disabled:opacity-50 text-white text-xs font-medium"
+                    className="min-h-11 py-2 px-3 rounded-md bg-primary hover:brightness-95 disabled:opacity-50 text-primary-foreground text-xs font-medium"
                   >
-                    Xác nhận đã chi trả
+                    {t("payPeriod.confirm")}
                   </button>
                 </>
               )}
-              {payrollStatus === "paid" && (
+              {mayReconcile && payrollStatus === "paid" && (
                 <>
                   <input
                     type="text"
-                    placeholder="Mã đối soát (tuỳ chọn)..."
+                    aria-label={t("payPeriod.matchInput")} placeholder={t("payPeriod.matchInput")}
                     value={reconRef}
                     onChange={(e) => setReconRef(e.target.value)}
-                    className="h-8 text-xs bg-card border border-border rounded-md px-2 text-white placeholder:text-muted-foreground focus:outline-none focus:border-success"
+                    className="min-h-11 min-w-0 w-full text-sm bg-card border border-border rounded-md px-2 text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-success"
                   />
                   <button
                     onClick={handleReconcile}
                     disabled={paymentBusy}
-                    className="h-8 px-3 rounded-md border border-success text-success hover:bg-success disabled:opacity-50 text-xs font-medium"
+                    className="min-h-11 py-2 px-3 rounded-md border border-success text-success hover:bg-success/10 disabled:opacity-50 text-xs font-medium"
                   >
-                    Đối soát
+                    {t("payPeriod.reconcile")}
                   </button>
-                  <p className="text-[10px] text-muted-foreground">Người đối soát phải khác người chi trả.</p>
+                  <p className="text-[10px] text-muted-foreground">{t("payPeriod.independent")}</p>
                 </>
               )}
               {payrollStatus === "reconciled" && (
                 <div className="text-[11px] text-success border border-success/40 rounded-md px-3 py-2 text-center">
-                  ✓ Đã hoàn tất chi trả &amp; đối soát
+                  ✓ {t("payPeriod.done")}
                 </div>
               )}
             </div>
@@ -1870,14 +1866,14 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       <Dialog open={auditLogOpen} onOpenChange={setAuditLogOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Lịch sử thay đổi</DialogTitle>
+            <DialogTitle>{t("payPeriod.historyTitle")}</DialogTitle>
             <DialogDescription>
-              Các thay đổi trên bảng lương này
+              {t("payPeriod.historyHelp")}
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-96 overflow-auto space-y-2">
             {auditLog.length === 0 ? (
-              <p className="text-xs text-muted-foreground text-center py-4">Chưa có lịch sử</p>
+              <p className="text-xs text-muted-foreground text-center py-4">{t("payPeriod.noHistory")}</p>
             ) : (
               auditLog.map((entry) => {
                 const diffs = auditFieldDiffs(entry.old_values, entry.new_values);
@@ -1885,7 +1881,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                   <div key={entry.id} className="text-xs border border-border rounded p-2 bg-card/50">
                     <div className="flex justify-between text-muted-foreground">
                       <span className="font-medium">{entry.action}</span>
-                      <span>{new Date(entry.changed_at).toLocaleString("vi-VN")}</span>
+                      <span>{new Date(entry.changed_at).toLocaleString(payLocale)}</span>
                     </div>
                     <div className="text-muted-foreground mt-1">
                       {entry.table_name} · {entry.changed_by?.slice(0, 8) ?? "—"}
@@ -1908,7 +1904,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
             )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setAuditLogOpen(false)}>Đóng</Button>
+            <Button variant="outline" onClick={() => setAuditLogOpen(false)}>{t("payPeriod.close")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

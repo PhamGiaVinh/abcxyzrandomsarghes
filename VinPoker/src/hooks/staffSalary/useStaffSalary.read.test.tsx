@@ -2,7 +2,7 @@ import {act,cleanup,renderHook,waitFor} from '@testing-library/react';
 import {onlineManager,QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import type {PropsWithChildren} from 'react';
-const f=vi.hoisted(()=>({rpc:vi.fn(),auth:{user:{id:'owner-a'},session:{access_token:'TEST_STAFF_A'},loading:false,isAdmin:false,isClubAdmin:false}}));
+const f=vi.hoisted(()=>({delegated:false,rpc:vi.fn(),auth:{user:{id:'owner-a'},session:{access_token:'TEST_STAFF_A'},loading:false,isAdmin:false,isClubAdmin:false}}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:(...args:unknown[])=>f.rpc(...args)}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>f.auth}));
 import {useStaffSalaryMonth} from './useStaffSalary';
@@ -11,7 +11,7 @@ const packet=(net=1000)=>({club_id:'club-test',period_year:2026,period_month:10,
  id:'run-test',staff_id:'staff-test',full_name:'LOCAL TEST staff',department:'fnb',employment_type:'full_time',worked_days:1,worked_minutes:null,
  gross_vnd:net,manual_bhxh_vnd:0,manual_tax_vnd:0,net_vnd:net,status:'locked'}],total_gross_vnd:net,total_net_vnd:net});
 function mount(){const client=new QueryClient({defaultOptions:{queries:{retry:false}}});clients.push(client);const wrapper=({children}:PropsWithChildren)=><QueryClientProvider client={client}>{children}</QueryClientProvider>;return renderHook(()=>useStaffSalaryMonth('live','club-test',2026,10),{wrapper});}
-beforeEach(()=>{f.rpc.mockReset();f.auth={user:{id:'owner-a'},session:{access_token:'TEST_STAFF_A'},loading:false,isAdmin:false,isClubAdmin:false};});
+beforeEach(()=>{f.delegated=false;f.rpc.mockReset();f.auth={user:{id:'owner-a'},session:{access_token:'TEST_STAFF_A'},loading:false,isAdmin:false,isClubAdmin:false};});
 afterEach(()=>{cleanup();clients.splice(0).forEach(c=>c.clear());onlineManager.setOnline(true);vi.useRealTimers();});
 it('withholds a cached salary report while its offline read is paused',async()=>{
  vi.useFakeTimers();f.rpc.mockResolvedValue({data:packet(),error:null});const view=mount();
@@ -86,3 +86,25 @@ it('masks salary while authentication is changing and blocks a captured old refe
  expect(f.rpc).toHaveBeenCalledTimes(1);
 });
 
+
+vi.mock('@/lib/featureFlags', () => ({FEATURES:{get staffMonthDelegation(){return f.delegated;}}}));
+const grant = {actor:'owner-a',club_id:'club-test',year:2026,month:10,approve:false,pay:true};
+it.each([{actor:'b'}, {club_id:'club-b'}, {year:2025}, {month:9}, {pay:'true'}, {approve:null}])(
+  'rejects mismatched or malformed monthly rights %o before retrieving payroll', async mismatch => {
+    f.delegated = true;
+    f.rpc.mockResolvedValue({data:{...grant,...mismatch},error:null});
+    const view = mount();
+    await waitFor(() => expect(view.result.current.isError).toBe(true));
+    expect(view.result.current.data).toBeUndefined();
+    expect(f.rpc.mock.calls.map(c=>c[0])).toEqual(['staff_month_actions_v1']);
+  },
+);
+it('removes the previous month view if the current grant read fails', async () => {
+  f.delegated = true;
+  f.rpc.mockResolvedValueOnce({data:grant,error:null}).mockResolvedValueOnce({data:packet(),error:null});
+  const view = mount();
+  await waitFor(() => expect(view.result.current.data?.actions).toEqual({approve:false,pay:true}));
+  f.rpc.mockResolvedValue({data:null,error:new Error('revoked')});
+  await act(async()=>{await view.result.current.refetch();});
+  await waitFor(()=>expect(view.result.current.data).toBeUndefined());
+});

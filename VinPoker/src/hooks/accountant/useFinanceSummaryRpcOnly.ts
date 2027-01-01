@@ -13,18 +13,18 @@ export interface FinanceSummaryRpc {
   revenue: {
     total: number;
     rake: number;
-    serviceFee: number;
+    serviceFee: number | null;
     stakingFees: number;
     payoutFees: number;
-    fnb: number;
+    fnb: number | null;
   };
   cost: {
     payrollNet: number;
     payrollGross: number;
-    ptWagePaid: number;
-    fnbCogs: number;
-    compCogs: number;
-    clubExpenses: number;
+    ptWagePaid: number | null;
+    fnbCogs: number | null;
+    compCogs: number | null;
+    clubExpenses: number | null;
   };
   net: number;
 }
@@ -67,18 +67,18 @@ export function useFinanceSummaryRpcOnly(clubId: string | null, from: string, to
         revenue: {
           total: rev.total,
           rake: rev.rake,
-          serviceFee: rev.serviceFee ?? 0,
+          serviceFee: rev.serviceFee ?? null,
           stakingFees: rev.stakingFees,
           payoutFees: rev.payoutFees,
-          fnb: rev.fnb ?? 0,
+          fnb: rev.fnb ?? null,
         },
         cost: {
           payrollNet: cost.payrollNet,
           payrollGross: cost.payrollGross,
-          ptWagePaid: cost.ptWagePaid ?? 0,
-          fnbCogs: cost.fnbCogs ?? 0,
-          compCogs: cost.compCogs ?? 0,
-          clubExpenses: cost.clubExpenses ?? 0,
+          ptWagePaid: cost.ptWagePaid ?? null,
+          fnbCogs: cost.fnbCogs ?? null,
+          compCogs: cost.compCogs ?? null,
+          clubExpenses: cost.clubExpenses ?? null,
         },
         net,
         ...(Object.prototype.hasOwnProperty.call(source,'staffLive')?{staffLive:parseFinanceStaffLive(source.staffLive)}:{}),
