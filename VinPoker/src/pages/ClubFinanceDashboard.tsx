@@ -100,6 +100,7 @@ const ClubFinanceDashboard = () => {
     return <Navigate to="/" replace />;
   }
 
+  const showClubBreakdown = isAdmin || isClubOwner;
   const exportXlsx = (report: "clubs" | "periods" | "pt" | "ft") => {
     if (!summary || !canExport() || error) return;
     if (report === "clubs") return exportToExcel(
@@ -178,7 +179,7 @@ const ClubFinanceDashboard = () => {
 
       <section aria-label={t("financeFilters.filters")} className="rounded-xl border border-border/70 bg-card p-3 sm:p-4">
         <div className="flex flex-wrap items-end gap-3">
-          {(isAdmin || isClubOwner) && (
+          {showClubBreakdown && (
             <div className="min-w-0 flex-1">
               <Label className="text-xs text-muted-foreground">{t("financeFilters.club")}</Label>
               <Select value={clubFilter} onValueChange={setClubFilter}>
@@ -214,7 +215,7 @@ const ClubFinanceDashboard = () => {
             <div className="min-w-0"><Label htmlFor="owner-finance-to" className="text-xs text-muted-foreground">{t("financeFilters.to")}</Label><Input id="owner-finance-to" type="date" aria-invalid={invalidDates} aria-describedby={invalidDates ? "finance-report-error" : undefined} value={to} onChange={(e) => {setRelativeRange(null);setTo(e.target.value);}} className="mt-1 h-11 min-w-0 max-w-full text-base sm:text-sm" /></div>
           </div>
         </details>
-        {user && (isAdmin || isClubOwner) && summary && !error && <SavedFinanceViews actor={user.id} clubs={clubs}
+        {user && showClubBreakdown && summary && !error && <SavedFinanceViews actor={user.id} clubs={clubs}
           current={{club:clubFilter,range:relativeRange,from,to}} apply={v=>{
             setClubFilter(v.club);
             setRelativeRange(v.range);
@@ -446,7 +447,7 @@ const ClubFinanceDashboard = () => {
               </div>
             </Card>
 
-            {(isAdmin || isClubOwner) && (
+            {showClubBreakdown && (
               <Card role="region" aria-label={t("financeDetails.byClub")} className="p-4 gradient-card border-primary/20">
                 <div className="text-sm font-semibold mb-2 flex items-center gap-2"><Building2 className="w-4 h-4 text-primary" /> {t("financeDetails.byClub")}</div>
                 <p className="text-xs text-muted-foreground mb-2">{t("financeDetails.bars")}</p>
@@ -472,8 +473,8 @@ const ClubFinanceDashboard = () => {
             )}
           </div>
 
-          {/* Per-club table (admin) */}
-          {isAdmin && summary.perClub.length > 0 && (
+          {/* Per-club table */}
+          {showClubBreakdown && summary.perClub.length > 0 && (
             <Card className="p-0 gradient-card border-primary/20 overflow-hidden">
               <div className="px-4 py-3 border-b border-border/50 text-sm font-semibold">{t("financeDetails.compare")}</div>
               <div className="overflow-x-auto">
@@ -488,8 +489,13 @@ const ClubFinanceDashboard = () => {
                   </TableHeader>
                   <TableBody>
                     {summary.perClub.map((c) => (
-                      <TableRow key={c.clubId} className={isAdmin ? "cursor-pointer" : ""} onClick={() => isAdmin && setClubFilter(c.clubId)}>
-                        <TableCell className="text-sm font-medium">{c.name}</TableCell>
+                      <TableRow key={c.clubId} className="cursor-pointer" onClick={() => setClubFilter(c.clubId)}>
+                        <TableCell className="py-0 text-sm font-medium">
+                          <button type="button" className="min-h-11 text-left underline underline-offset-4 [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring"
+                            onClick={event => { event.stopPropagation(); setClubFilter(c.clubId); }}>
+                            {c.name}
+                          </button>
+                        </TableCell>
                         <TableCell className="text-right text-xs text-primary">{formatVND(c.revenue)}</TableCell>
                         <TableCell className="text-right text-xs text-destructive">{formatVND(c.cost)}</TableCell>
                         <TableCell className="text-right text-xs font-bold">{formatVND(c.net)}</TableCell>
@@ -519,7 +525,7 @@ const ClubFinanceDashboard = () => {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    {isAdmin && <TableHead>{t("financeFilters.club")}</TableHead>}
+                    {showClubBreakdown && <TableHead>{t("financeFilters.club")}</TableHead>}
                     <TableHead>{t("financeDetails.period")}</TableHead>
                     <TableHead className="text-right">{t("financeDetails.gross")}</TableHead>
                     <TableHead className="text-right">{t("financeDetails.net")}</TableHead>
@@ -528,10 +534,10 @@ const ClubFinanceDashboard = () => {
                 </TableHeader>
                 <TableBody>
                   {summary.perPeriod.length === 0 ? (
-                    <TableRow><TableCell colSpan={isAdmin ? 5 : 4} className="text-center text-muted-foreground py-8">{t("financeDetails.noPeriods")}</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={showClubBreakdown ? 5 : 4} className="text-center text-muted-foreground py-8">{t("financeDetails.noPeriods")}</TableCell></TableRow>
                   ) : summary.perPeriod.map((p) => (
                     <TableRow key={p.id}>
-                      {isAdmin && <TableCell className="text-xs">{p.clubName}</TableCell>}
+                      {showClubBreakdown && <TableCell className="text-xs">{p.clubName}</TableCell>}
                       <TableCell className="text-sm font-medium">{p.periodKey}</TableCell>
                       <TableCell className="text-right text-xs">{formatVND(p.gross)}</TableCell>
                       <TableCell className="text-right text-xs font-bold text-primary">{formatVND(p.net)}</TableCell>
