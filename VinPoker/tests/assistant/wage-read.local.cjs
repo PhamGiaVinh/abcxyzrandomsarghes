@@ -10,8 +10,13 @@ for(const reads of captures){
  assert.equal(reads[3].args.p_revision,1);
 }
 const cross=process.argv[4] && JSON.parse(require("zlib").gunzipSync(fs.readFileSync(process.argv[4])));
-if(cross)for(const reads of captures)reads.push({name:"assistant_tour_base_days",args:reads[3].args,data:cross});
-const result=await require('esbuild').build({write:false,bundle:true,jsx:"automatic",define:{"import.meta.env":JSON.stringify({VITE_ASSISTANT_WAGE_REVIEW:"true",VITE_ASSISTANT_TOUR_BASE_DAYS:cross?"true":"false"}),"process.env.NODE_ENV":'"production"'},
+// The SQL receipt is captured later than the day-only reads. Reuse only the frozen report.
+const mixed=cross?.base && cross;
+if(mixed){
+ const reads=captures[0];
+ captures.splice(0,captures.length,[reads[0],{name:"assistant_tour_dealer_days",args:reads[3].args,data:mixed}]);
+}else if(cross)for(const reads of captures)reads.push({name:"assistant_tour_base_days",args:reads[3].args,data:cross});
+const result=await require('esbuild').build({write:false,bundle:true,jsx:"automatic",define:{"import.meta.env":JSON.stringify({VITE_ASSISTANT_TOUR_DEALER_DAYS:mixed?"true":"false",VITE_ASSISTANT_WAGE_REVIEW:"true",VITE_ASSISTANT_TOUR_BASE_DAYS:cross?"true":"false"}),"process.env.NODE_ENV":'"production"'},
  plugins:[{name:"mock",setup(b){b.onResolve({filter:/integrations\/supabase\/client$/},()=>({path:"mock",namespace:"local"}));
  b.onLoad({filter:/.*/,namespace:"local"},()=>({contents:'export const supabase={rpc:async (name,args)=>{window.requests.push({name,args});return {data:window.fixture.find(x=>x.name===name)?.data}}}'}))}}],
  stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
@@ -30,6 +35,23 @@ await p.evaluate(rows=>{window.requests=[];window.fixture=rows},reads);
 await p.addScriptTag({content:result.outputFiles[0].text});
 await p.getByRole("button",{name:"Xem báo cáo CSKH"}).click();
 await p.getByText(/1 lượt qua bot/).first().click();
+if(mixed){
+ const days=p.getByRole("region",{name:"Lương đứng bàn qua các ngày"});
+ await days.getByRole("button",{name:"Đối chiếu lương đứng bàn qua các ngày"}).click();
+ await days.getByText("Lương đứng bàn và phiếu bán thời gian · 161.000 ₫").waitFor();
+ assert.equal(await days.locator("details").count(),2);
+ for(const detail of await days.locator("summary").all())await detail.click();
+ const body=await days.innerText(),receipt=mixed.receipts[0];
+ for(const key of [receipt.id,...receipt.sessions,...receipt.assignments])assert.equal(body.split(key).length,2);
+ assert.equal(body.split("71.000 ₫").length,2);
+ for(const key of ["30 phút · 30.000 ₫","60 phút · 60.000 ₫",...mixed.base.days.map(d=>d.day)])assert.ok(body.includes(key));
+ assert.equal(body.includes("90.001 ₫"),false);
+ assert.deepEqual(await p.evaluate(()=>window.requests),reads.map(({name,args})=>({name,args})));
+ assert.ok(await days.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1));
+ console.log("PASS",width,"two daily wages, single receipt and two PT sessions, 161000, no overflow");
+ await p.close();
+ continue;
+}
 await p.getByText("Xem sổ chi theo giải trong ngày").click();
 
 await p.getByText("Đối chiếu lương cơ bản của giải").click();

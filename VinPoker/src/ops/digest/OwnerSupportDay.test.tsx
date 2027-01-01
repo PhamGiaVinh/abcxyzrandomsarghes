@@ -3014,6 +3014,41 @@ it.each(["off","ok","absent","event","mispriced","duplicate","foreign","review",
     }
   }finally{vi.unstubAllEnvs();}
 });
+it.each(["valid","overlap","duplicate","revision","wrong-day","both","mismatch","unverified","missing"])("tour mixed wages · %s",async mode=>{
+  vi.stubEnv("VITE_ASSISTANT_TOUR_BASE_DAYS","true");
+  vi.stubEnv("VITE_ASSISTANT_TOUR_DEALER_DAYS","true");
+  try{
+    render(panel());
+    const tour=crypto.randomUUID();
+    rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
+    load();
+    fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+    const button=screen.getByText("Đối chiếu lương đứng bàn qua các ngày");
+    const item={assignment:crypto.randomUUID(),session:crypto.randomUUID(),period:crypto.randomUUID(),payroll:crypto.randomUUID(),
+      us:3600000000,amount:60000};
+    const base={club:"a",day,tour,revision:1,asOf:data.generatedAt,endExclusive:data.endExclusive,
+      assignments:3,verified:1,pendingDays:0,amount:null,
+      days:[{day,revision:1,start:data.start,endExclusive:data.endExclusive,pending:0,items:[item]}]};
+    const receipt={id:crypto.randomUUID(),amount:71000,day,revision:mode==="revision"?2:1,
+      at:mode==="wrong-day"?data.endExclusive:data.start,sessions:[crypto.randomUUID(),crypto.randomUUID()],
+      assignments:[mode==="both"?item.assignment:crypto.randomUUID(),crypto.randomUUID()]};
+    rpc.mockResolvedValueOnce({data:{base,partTimeAssignments:mode==="unverified"?1:2,
+      conflict:mode==="overlap",receipts:mode==="duplicate"?[receipt,receipt]:[receipt],
+      subtotal:mode==="missing"?null:mode==="mismatch"?"202000":"131000"}});
+    fireEvent.click(button);
+    await waitFor(()=>expect(rpc).toHaveBeenLastCalledWith("assistant_tour_dealer_days",
+      {p_club:"a",p_day:day,p_revision:1,p_tour:tour}));
+    if(mode==="valid"){
+      await screen.findByText("Lương đứng bàn và phiếu bán thời gian · 131.000 ₫");
+      const section=screen.getByRole("region",{name:"Lương đứng bàn qua các ngày"});
+      for(const key of [receipt.id,...receipt.sessions,...receipt.assignments])expect(section.textContent).toContain(key);
+      expect(section.textContent).not.toContain("chưa gồm tăng ca và phiếu bán thời gian");
+    }else{
+      await screen.findByText(mode==="missing"?"Chưa đủ dữ liệu để cộng lương qua các ngày.":"Chưa xác minh được lương qua các ngày.");
+      expect(screen.queryByText(/Lương đứng bàn và phiếu bán thời gian/)).toBeNull();
+    }
+  }finally{vi.unstubAllEnvs();}
+});
 it.each(["off","days","missing","duplicate","wrong-total","different-tour","revision","pending","gap","denied"])("tour wage days · %s",async mode=>{
   vi.stubEnv("VITE_ASSISTANT_TOUR_BASE_DAYS",mode==="off"?"false":"true");
   try{

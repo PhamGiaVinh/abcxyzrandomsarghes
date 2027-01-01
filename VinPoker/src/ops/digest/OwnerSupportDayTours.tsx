@@ -598,18 +598,49 @@ const tourBaseDays=z.object({
   }).strict()),
 }).strict();
 
+const dealerDays=z.object({
+  base:tourBaseDays,partTimeAssignments:micros,conflict:z.boolean(),subtotal:tourBaseDays.shape.amount,
+  receipts:z.array(z.object({
+    id:z.string().uuid(),day:z.string().date(),revision:micros.positive(),at:dayStamp,amount:micros.positive(),
+    sessions:z.array(z.string().uuid()).min(1),assignments:z.array(z.string().uuid()),
+  }).strict()),
+}).strict();
+
+function checkDealerDays(result:z.infer<typeof dealerDays>,monthly:Map<string,unknown>,salary:bigint){
+  const {base,receipts,partTimeAssignments,conflict,subtotal}=result;
+  const ids=new Set<string>(),assignments=new Set<string>();
+  let total=salary;
+  for(const receipt of receipts){
+    const d=base.days.find(x=>x.day===receipt.day);
+    const at=Date.parse(receipt.at);
+    if(!d||receipt.revision!==d.revision||!(at>=Date.parse(d.start)&&at<Date.parse(d.endExclusive))||
+      ids.has(receipt.id)||new Set(receipt.sessions).size!==receipt.sessions.length||
+      new Set(receipt.assignments).size!==receipt.assignments.length)throw Error("receipt");
+    ids.add(receipt.id);
+    total+=BigInt(receipt.amount);
+    for(const id of receipt.assignments)assignments.add(id);
+  }
+  if(subtotal!==null&&(conflict||!base.assignments||base.pendingDays||
+    base.verified!==monthly.size||partTimeAssignments!==assignments.size||
+    base.verified+partTimeAssignments!==base.assignments||
+    receipts.some(x=>!x.assignments.length)||[...assignments].some(id=>monthly.has(id))||
+    total!==BigInt(subtotal)))throw Error("dealer subtotal");
+}
+
 function TourBaseDays({club,day,revision,tour,start,endExclusive,zone,onDenied}:Scope & {tour:string}){
-  const [result,setResult]=useState<z.infer<typeof tourBaseDays>|"loading"|"failed"|null>(null);
+  const withReceipts=import.meta.env.VITE_ASSISTANT_TOUR_DEALER_DAYS==="true";
+  const [result,setResult]=useState<(z.infer<typeof tourBaseDays>&{mixed?:z.infer<typeof dealerDays>})|"loading"|"failed"|null>(null);
   async function read(){
     setResult("loading");
     try{
       const {supabase}=await import("@/integrations/supabase/client");
-      const {data,error,status}=await supabase.rpc("assistant_tour_base_days" as never,{
+      const {data,error,status}=await supabase.rpc((withReceipts?"assistant_tour_dealer_days":"assistant_tour_base_days") as never,{
         p_club:club,p_day:day,p_revision:revision,p_tour:tour,
       } as never);
       if(status===401||status===403||error?.code==="42501")return onDenied();
       if(error)throw error;
-      const r=tourBaseDays.parse(data);
+      const mixed=withReceipts?dealerDays.parse(data):undefined;
+      const r=mixed?.base??tourBaseDays.parse(data);
       const cutoff=Date.parse(endExclusive);
       if(r.club!==club||r.tour!==tour||r.day!==day||r.revision!==revision||
         Date.parse(r.endExclusive)!==cutoff||!(Date.parse(r.asOf)>=cutoff)||r.verified>r.assignments||
@@ -630,7 +661,8 @@ function TourBaseDays({club,day,revision,tour,start,endExclusive,zone,onDenied}:
       }
       if(r.amount!==null&&(!r.assignments||r.pendingDays||r.verified!==r.assignments||
         seen.size!==r.assignments||total!==BigInt(r.amount)))throw Error("subtotal");
-      setResult(r);
+      if(mixed)checkDealerDays(mixed,seen,total);
+      setResult({...r,mixed});
     }catch{setResult("failed");}
   }
   return <section aria-label="Lương đứng bàn qua các ngày" className="space-y-2 text-sm [overflow-wrap:anywhere]">
@@ -639,17 +671,28 @@ function TourBaseDays({club,day,revision,tour,start,endExclusive,zone,onDenied}:
     </button>
     {result==="failed"&&<p role="alert">Chưa xác minh được lương qua các ngày.</p>}
     {result&&typeof result==="object"&&<>
-      <p>Đã xác minh {result.verified}/{result.assignments} phân công đến trước <ClubTime at={endExclusive} zone={zone}/> ({zone}).</p>
-      {result.amount===null?<p>Chưa đủ dữ liệu để cộng lương qua các ngày.</p>:
+      {result.mixed?<p>Đến trước <ClubTime at={endExclusive} zone={zone}/> ({zone}) · {result.assignments} phân công. Đã đối chiếu {result.verified} với lương cơ bản và {result.mixed.partTimeAssignments} với phiếu bán thời gian.</p>:
+      <p>Đã xác minh {result.verified}/{result.assignments} phân công đến trước <ClubTime at={endExclusive} zone={zone}/> ({zone}).</p>}
+      {result.mixed?<>{result.mixed.subtotal===null?<p>Chưa đủ dữ liệu để cộng lương qua các ngày.</p>:
+        <p className="font-semibold">Lương đứng bàn và phiếu bán thời gian · {BigInt(result.mixed.subtotal).toLocaleString("vi-VN")} ₫</p>}
+        {result.mixed.conflict&&<p role="alert">Cần kiểm tra phiếu trùng giờ hoặc trùng kỳ lương.</p>}
+        <p>Giờ chờ giữ ở cấp ngày. Chưa gồm tăng ca và điều chỉnh lương tháng. Không cộng lại các khoản đã tính trong ngày.</p>
+      </>:<>{result.amount===null?<p>Chưa đủ dữ liệu để cộng lương qua các ngày.</p>:
         <p className="font-semibold">Lương cơ bản đứng bàn đến hết ngày · {BigInt(result.amount).toLocaleString("vi-VN")} ₫</p>}
-      <p>Đã gồm phần của ngày đang xem. Không cộng lại vào chi phí ngày. Giờ chờ giữ ở cấp ngày, chưa gồm tăng ca và phiếu bán thời gian.</p>
+      <p>Đã gồm phần của ngày đang xem. Không cộng lại vào chi phí ngày. Giờ chờ giữ ở cấp ngày, chưa gồm tăng ca và phiếu bán thời gian.</p></>}
       {result.days.map(d=><details key={d.day}>
-        <summary className="cursor-pointer py-2">{d.day} · Bản {d.revision} · {d.items.length} phân công</summary>
+        <summary className="cursor-pointer py-2">{d.day} · Bản {d.revision} · {d.items.length} phân công lương cơ bản{result.mixed&&" · "+result.mixed.receipts.filter(r=>r.day===d.day).length+" phiếu bán thời gian"}</summary>
         {d.pending>0&&<p>Còn {d.pending} dòng lương cần đối chiếu trong ngày.</p>}
         {d.items.map(i=><div key={i.assignment} className="mb-2">
           <p>{elapsed(i.us)} · {i.amount.toLocaleString("vi-VN")} ₫</p>
           <p>Phân công {i.assignment} · Phiên bàn {i.session}</p>
           <p>Kỳ {i.period} · Dòng lương {i.payroll}</p>
+        </div>)}
+        {result.mixed?.receipts.filter(r=>r.day===d.day).map(r=><div key={r.id} className="mb-2">
+          <p>Phiếu bán thời gian · {r.amount.toLocaleString("vi-VN")} ₫ · <ClubTime at={r.at} zone={zone}/></p>
+          <p>Mã phiếu {r.id}</p>
+          {r.assignments.map(id=><p key={id}>Phân công {id}</p>)}
+          {r.sessions.map(id=><p key={id}>Phiên bàn {id}</p>)}
         </div>)}
       </details>)}
     </>}
