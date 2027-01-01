@@ -300,7 +300,73 @@ const priorExpense=z.object({
   at:z.string().datetime({offset:true}),amount:signed.refine(n=>n!==0),
 }).strict();
 
-function PriorExpense({journal,row,start,zone,onDenied}:ExpenseReviewProps & {row:ExpenseRows[number]}) {
+const expenseFamily=expenses.pick({club:true,day:true,revision:true,tour:true,asOf:true,rows:true}).extend({
+  root:z.string().uuid(),correction:z.string().uuid(),
+  paid:z.string().regex(/^(0|-?[1-9]\d*)$/),unpaid:z.string().regex(/^(0|-?[1-9]\d*)$/),
+}).strict();
+
+function ExpenseFamily({journal,row,prior,start,endExclusive,zone,onDenied}:ExpenseReviewProps & {
+  row:ExpenseRows[number];prior:z.infer<typeof priorExpense>[];
+}){
+  const [value,setValue]=useState<z.infer<typeof expenseFamily>|"loading"|"failed"|null>(null);
+  async function read(){
+    setValue("loading");
+    try{
+      const {supabase}=await import("@/integrations/supabase/client");
+      const {data,error,status}=await supabase.rpc("assistant_tour_expense_family" as never,{
+        p_club:journal.club,p_day:journal.day,p_revision:journal.revision,p_tour:journal.tour,p_correction:row.id,
+      } as never);
+      if(status===401 || status===403 || error?.code==="42501")return onDenied();
+      if(error)throw error;
+      const r=expenseFamily.parse(data);
+      const byId=new Map(r.rows.map(x=>[x.id,x]));
+      const today=new Map(journal.rows.map(x=>[x.id,x]));
+      const matches=(a:ExpenseRows[number],b:ExpenseRows[number]|undefined)=>b &&
+        a.category===b.category && a.adjusts===b.adjusts && a.amount===b.amount && a.paid===b.paid &&
+        Date.parse(a.at)===Date.parse(b.at);
+      if(r.club!==journal.club || r.tour!==journal.tour || r.day!==journal.day || r.revision!==journal.revision ||
+        r.correction!==row.id || r.root!==prior[prior.length-1].id || Date.parse(r.asOf)<Date.parse(journal.asOf) ||
+        byId.size!==r.rows.length || !matches(row,byId.get(row.id)) ||
+        prior.some(p=>!matches({...p,adjusts:p.adjusts??undefined},byId.get(p.id))))throw Error("source");
+      const reached=new Set<string>();
+      let paid=0n,unpaid=0n;
+      // Server returns ancestors before descendants. Shared ancestors appear only once.
+      for(const x of r.rows){
+        if(x.category!==row.category || Date.parse(x.at)>=Date.parse(endExclusive) ||
+          (Date.parse(x.at)>=Date.parse(start) && !matches(x,today.get(x.id))) ||
+          (x.adjusts ? !reached.has(x.adjusts) || (x.paid && !byId.get(x.adjusts)?.paid) : x.id!==r.root))
+          throw Error("receipt");
+        reached.add(x.id);
+        if(x.paid)paid+=BigInt(x.amount);else unpaid+=BigInt(x.amount);
+      }
+      if(journal.rows.some(x=>x.adjusts && reached.has(x.adjusts) && !reached.has(x.id)) ||
+        paid.toString()!==r.paid || unpaid.toString()!==r.unpaid)throw Error("incomplete");
+      setValue(r);
+    }catch{setValue("failed");}
+  }
+  return <>
+    <button className="py-3 text-left underline" type="button" disabled={value==="loading"} onClick={read}>
+      {value==="loading"?"Đang đối chiếu…":"Đối chiếu mọi điều chỉnh cùng chứng từ gốc"}
+    </button>
+    {value==="failed"&&<p role="status">Chưa đối chiếu được nhóm chứng từ. Vui lòng đọc lại sổ chi.</p>}
+    {value && typeof value==="object" && <section aria-label="Điều chỉnh qua nhiều ngày" className="space-y-1 py-2">
+      <p className="font-semibold">{EXPENSE_CATEGORY_LABELS[row.category]} · {value.rows.length} chứng từ đến hết ngày nghiệp vụ {journal.day}</p>
+      <p>Đã trả sau điều chỉnh · {BigInt(value.paid).toLocaleString("vi-VN")} ₫</p>
+      <p>Chưa trả · {BigInt(value.unpaid).toLocaleString("vi-VN")} ₫</p>
+      <p>Tra cứu lúc <ClubTime at={value.asOf} zone={zone}/>. Không cộng lại vào tổng ngày hoặc lương.</p>
+      <details>
+        <summary className="cursor-pointer py-3">Xem chứng từ và từng lần điều chỉnh</summary>
+        <ol className="divide-y divide-white/10">{value.rows.map(x=><li key={x.id} className="py-2">
+          <p>{x.adjusts?"Điều chỉnh":"Gốc"} · {x.id}</p>
+          {x.adjusts&&<p>Điều chỉnh cho {x.adjusts}</p>}
+          <p>{x.paid?"Đã trả":"Chưa trả"} · {x.amount.toLocaleString("vi-VN")} ₫ · <ClubTime at={x.at} zone={zone}/></p>
+        </li>)}</ol>
+      </details>
+    </section>}
+  </>;
+}
+
+function PriorExpense({journal,row,start,endExclusive,zone,onDenied}:ExpenseReviewProps & {row:ExpenseRows[number]}) {
   const [prior,setPrior]=useState<z.infer<typeof priorExpense>[]|"loading"|"failed"|null>(null);
   async function read() {
     setPrior("loading");
@@ -339,6 +405,7 @@ function PriorExpense({journal,row,start,zone,onDenied}:ExpenseReviewProps & {ro
           {x.category!==row.category && <p className="text-amber-200">Khác loại chi với điều chỉnh đang xem.</p>}
         </li>)}
       </ol>
+      <ExpenseFamily {...{journal,row,start,endExclusive,zone,onDenied,prior}}/>
     </div>}
   </>;
 }
@@ -377,7 +444,7 @@ function paidExpenseChains(rows:ExpenseRows,issues:Map<string,string>) {
   return {adjustments,adjusted,linked};
 }
 
-type ExpenseReviewProps={journal:z.infer<typeof expenses>;zone:string;start:string;onDenied:()=>void};
+type ExpenseReviewProps={journal:z.infer<typeof expenses>;zone:string;start:string;endExclusive:string;onDenied:()=>void};
 function ExpenseReview(props:ExpenseReviewProps) {
   const {journal,zone}=props;
   const byReceipt=new Map(journal.ptReceipts.map(w=>[w.id,w]));
@@ -645,7 +712,7 @@ function TourExpenses({club,day,revision,tour,start,endExclusive,zone,onDenied}:
       <p>Ngày nghiệp vụ {day} · Tra cứu lúc <ClubTime at={result.asOf} zone={zone} /> ({zone})</p>
       <p>Chỉ gồm chứng từ ghi riêng cho giải, loại chi chung và chi theo series. Chưa phân bổ chi phí cho AI.</p>
       <DealerBasePay journal={result} club={club} day={day} revision={revision} zone={zone} endExclusive={endExclusive} onDenied={onDenied}/>
-      <ExpenseReview journal={result} zone={zone} start={start} onDenied={onDenied} />
+      <ExpenseReview journal={result} zone={zone} start={start} endExclusive={endExclusive} onDenied={onDenied} />
       {result.rows.length===0 ? <p>Chưa có chứng từ chi riêng cho giải trong ngày.</p> : <>
         <p>Đã trả · {result.paid?.toLocaleString("vi-VN")} ₫</p>
         <p>Chưa trả · {result.unpaid?.toLocaleString("vi-VN")} ₫</p>

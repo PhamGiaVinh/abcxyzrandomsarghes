@@ -1332,6 +1332,52 @@ it.each(["split","partial","ties","combined","both","different","missingRoot","u
   expect(screen.getByText("Đã trả · 90.000 ₫")).toBeTruthy();
 });
 
+it.each(["valid","wrong total","wrong root","missing correction","gap","duplicate","late","different tour","mixed","unpaid parent","stale","extra today","denied"])(
+  "reconciles the full expense family without changing the daily ledger · %s",async mode=>{
+    render(panel());
+    const tour=crypto.randomUUID(), root=crypto.randomUUID(), correction=crypto.randomUUID();
+    const scope={club:"a",day,revision:1,tour};
+    const prior=new Date(Date.parse(data.start)-86400000).toISOString();
+    const original={id:root,category:"supplies",amount:85000,paid:true,at:prior};
+    const today={...original,id:correction,at:data.start,adjusts:root,amount:-3000};
+    const sibling={...today,id:crypto.randomUUID(),at:prior,amount:-7000};
+    const child={...sibling,id:crypto.randomUUID(),adjusts:sibling.id,amount:2000};
+    const pending={...sibling,id:crypto.randomUUID(),paid:false,amount:1500};
+    const journal={...scope,asOf:data.generatedAt,paid:-3000,unpaid:0,ptPaid:null,ptReceipts:[],rows:[today]};
+    rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}})
+      .mockResolvedValueOnce({data:journal})
+      .mockResolvedValueOnce({data:[{...scope,...original,adjusts:null,correction}]});
+    load();
+    fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+    fireEvent.click(screen.getByText("Xem sổ chi theo giải trong ngày"));
+    fireEvent.click(await screen.findByText("Tra chứng từ trước kỳ"));
+    const open=await screen.findByText("Đối chiếu mọi điều chỉnh cùng chứng từ gốc");
+    const rows=[original,sibling,child,{...today},pending];
+    if(mode==="missing correction")rows.splice(3,1);
+    if(mode==="duplicate")rows.push(pending);
+    if(mode==="late")pending.at=data.endExclusive;
+    if(mode==="gap")child.adjusts=crypto.randomUUID();
+    if(mode==="mixed")child.category="marketing";
+    if(mode==="unpaid parent")sibling.paid=false;
+    if(mode==="extra today")pending.at=data.start;
+    if(mode==="stale")rows[3].amount=-4000;
+    const family={...scope,asOf:data.generatedAt,root:mode==="wrong root"?id:root,correction,
+      tour:mode==="different tour"?id:tour,rows,paid:mode==="wrong total"?"77001":mode==="stale"?"76000":"77000",unpaid:"1500"};
+    rpc.mockResolvedValueOnce(mode==="denied"?{status:403}:{data:family});
+    fireEvent.click(open);
+    if(mode==="denied")return waitFor(()=>expect(screen.queryByText("Đã trả · -3.000 ₫")).toBeNull());
+    if(mode==="valid"){
+      await screen.findByText("Đã trả sau điều chỉnh · 77.000 ₫");
+      screen.getByText("Chưa trả · 1.500 ₫");
+      screen.getByText("Điều chỉnh · "+sibling.id);
+      screen.getByText("Điều chỉnh · "+child.id);
+      expect(rpc).toHaveBeenLastCalledWith("assistant_tour_expense_family",{p_club:"a",p_day:day,p_revision:1,p_tour:tour,p_correction:correction});
+    }else{
+      await screen.findByText("Chưa đối chiếu được nhóm chứng từ. Vui lòng đọc lại sổ chi.");
+      expect(screen.queryByText(/Đã trả sau điều chỉnh/)).toBeNull();
+    }
+    screen.getByText("Đã trả · -3.000 ₫");
+  });
 it.each(["chain","valid","loop","gap","truncated","extra","empty","current","sameDay","differentClub","differentTour","differentDay","differentRevision","differentId","differentChange","unscoped","missing"])(
   "checks the prior expense separately from daily totals · %s", async mode=>{
     render(panel());
