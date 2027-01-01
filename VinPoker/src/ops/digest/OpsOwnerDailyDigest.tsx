@@ -1,3 +1,6 @@
+import { useDigestHistory } from "./useDigestHistory";
+import { useOpsAuth } from "@/ops/auth/OpsAuthProvider";
+import OpsSupportDay from "./OpsSupportDay";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useOpsCapabilities } from "@/ops/auth/OpsCapabilityProvider";
@@ -10,6 +13,13 @@ import {
 import { useOpsWorkspace } from "@/ops/workspace/OpsWorkspaceProvider";
 
 export default function OpsOwnerDailyDigest() {
+  const { user, loading, verificationRevision } = useOpsAuth();
+  const { suspended } = useDigestHistory("ops");
+  if (!user || loading || suspended) return null;
+  return <AccountDigest key={JSON.stringify([user.id, verificationRevision])} />;
+}
+
+function AccountDigest() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const capabilities = useOpsCapabilities();
@@ -57,7 +67,8 @@ export default function OpsOwnerDailyDigest() {
 
   const clubName = capabilities.clubs.find((club) => club.id === clubId)?.name ?? "CLB đã chọn";
 
-  return (
+  const day = reportDate ?? (stateScope === readScope && state.kind === "ready" ? state.report.reportDate : null);
+  return (<>
     <OwnerDailyDigestView
       clubName={clubName}
       state={capabilities.scopeError ? { kind: "error", code: "OWNER_DIGEST_SCOPE_UNAVAILABLE" }
@@ -70,7 +81,11 @@ export default function OpsOwnerDailyDigest() {
       onRefresh={() => setRevision((value) => value + 1)}
       onChangeClub={() => navigate("/ops/daily-digest")}
     />
-  );
+    {import.meta.env.VITE_ASSISTANT_OWNER === "true" && clubId && day && dateValid &&
+      !capabilities.loading && !capabilities.scopeError &&
+      capabilities.scope.some(row => row.club_id === clubId && row.can_owner) &&
+      <OpsSupportDay key={revision} club={clubId} day={day} />}
+  </>);
 }
 
 async function resolveReadSource(): Promise<OwnerDailyDigestReadSource> {

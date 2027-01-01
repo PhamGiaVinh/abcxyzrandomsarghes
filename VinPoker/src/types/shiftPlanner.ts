@@ -74,6 +74,8 @@ export interface SchedulerDealer {
   preferredStartHours: Record<string, number>;
   /** ISO end of the dealer's previous shift, for rest-between-days check. */
   lastShiftEndAt?: string | null;
+  /** First scheduled start on a later local date, for rest after this draft. */
+  nextShiftStartAt?: string | null;
   /** Whole dates the dealer is unavailable (YYYY-MM-DD). */
   unavailableDates?: string[];
   /** Auto-fill window preference: 'som' | 'muon' | 'linh_hoat'. null/undefined =
@@ -176,6 +178,7 @@ export interface FinalShortage {
 }
 
 export type WarningKind =
+  | "insufficient_rest"
   | "coverage_gap"
   | "low_score"
   | "night_overload"

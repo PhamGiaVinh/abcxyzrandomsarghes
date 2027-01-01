@@ -32,6 +32,38 @@ describe('F&B queues never treat a failed read as a confirmed empty queue',()=>{
   rerender(<MemoryRouter><QueryClientProvider client={client}><FnbKitchenDisplay/></QueryClientProvider></MemoryRouter>);
   expect(badge()).toHaveTextContent('0');
  });
+ it("renders ordinary kitchen tickets without contacting the assistant",async()=>{
+  h.error=false;
+  h.data=[{...staleOrder,club_id:"20000000-0000-4000-8000-000000000001",client_request_id:"counter:test",table_label:"Walk in"}];
+  h.rpc.mockRejectedValue(new Error("assistant offline"));
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<MemoryRouter><QueryClientProvider client={client}><FnbKitchenDisplay/></QueryClientProvider></MemoryRouter>);
+  await screen.findByText("Walk in");
+  expect(screen.getByText(/TEST item/)).toBeInTheDocument();
+  expect(h.rpc).not.toHaveBeenCalled();
+ });
+ it("alerts the kitchen when the original seat is no longer verified without issuing a second order", async()=>{
+  h.error=false;
+  const club="20000000-0000-4000-8000-000000000001";
+  h.data=[{...staleOrder,club_id:club,client_request_id:"assistant:test",guest_seat:4},
+    {...staleOrder,id:"ordinary",club_id:club,table_label:"Walk in"}];
+  h.rpc.mockResolvedValueOnce({data:{"order-a":"current"}});
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<MemoryRouter><QueryClientProvider client={client}><FnbKitchenDisplay/></QueryClientProvider></MemoryRouter>);
+  await screen.findByText("Walk in");
+  expect(h.rpc).toHaveBeenCalledWith("assistant_kitchen_review",{p_club:club,p_orders:["order-a"]});
+  expect(screen.queryByText(/Cần điều phối lại/)).toBeNull();
+  h.rpc.mockResolvedValueOnce({data:{"order-a":"review"}});
+  await client.refetchQueries({queryKey:["assistant-kitchen-review"]});
+  await screen.findByText(/Cần điều phối lại/);
+  expect(screen.queryByText(/Ghế 4/)).toBeNull();
+  expect(h.rpc).toHaveBeenCalledTimes(2);
+  h.rpc.mockResolvedValueOnce({error:{message:"offline"}});
+  await client.refetchQueries({queryKey:["assistant-kitchen-review"]});
+  await screen.findByText(/Kiểm tra thủ công/);
+  expect(screen.getByText("Walk in")).toBeTruthy();
+  expect(h.rpc).toHaveBeenCalledTimes(3);
+ });
  for(const [name,Page] of Object.entries({serve:FnbServe,kitchen:FnbKitchenDisplay,counter:FnbCounter})){
   for(const cached of [false,true])it(`${name}: ${cached?'cached':'cold'} read error hides actionable orders, retry can recover`,()=>{
    h.data=cached?[staleOrder]:undefined;

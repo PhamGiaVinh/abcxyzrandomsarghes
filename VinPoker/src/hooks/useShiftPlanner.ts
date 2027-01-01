@@ -4,6 +4,7 @@ import {
   buildLiveScenario,
   buildMockScenario,
   generateDailyDraft,
+  localDayStartMs,
   localWeekBounds,
   type MockScenario,
 } from "@/lib/shiftPlanner";
@@ -123,7 +124,9 @@ export function useShiftPlanner({
 
       const { startMs, endMs } = localWeekBounds(workDate, CLUB_TZ_OFFSET_MINUTES);
       const weekLowIso = new Date(startMs - DAY_MS).toISOString(); // -1 day catches straddling shifts
-      const weekHighIso = new Date(endMs).toISOString();
+      // A late overnight slot may end tomorrow and require rest into the following day.
+      const restHorizon = localDayStartMs(workDate, CLUB_TZ_OFFSET_MINUTES) + 3 * DAY_MS;
+      const weekHighIso = new Date(Math.max(endMs, restHorizon)).toISOString();
 
       const [dealersRes, skillsRes, templatesRes, assignmentsRes] = await Promise.all([
         db.from("dealers")

@@ -28,9 +28,9 @@ import type {
 } from "@/types/shiftPlanner";
 import { computeCoverageByHour } from "./coverage";
 import { classifyShiftWindow, preferenceScore } from "./preference";
-import { hoursBetween, isNightShift, shiftDurationHours } from "./time";
+import { endMs, hoursBetween, isNightShift, shiftDurationHours } from "./time";
 
-export const SOLVER_VERSION = "shift-planner-v2.1";
+export const SOLVER_VERSION = "shift-planner-v2.1.2";
 
 /** A dealer must have ≥1 of the slot's required skills (none required → ok). */
 function hasRequiredSkill(dealer: SchedulerDealer, template: ShiftTemplate): boolean {
@@ -48,6 +48,14 @@ const REJECTION_DETAILS: Record<RejectionReason, string> = {
   needs_lead: "Ca yêu cầu Lead/Senior",
   inactive: "Dealer không ở trạng thái hoạt động",
 };
+
+function lacksRest(dealer: SchedulerDealer, start: string, end: string, minimum: number) {
+  const before = dealer.lastShiftEndAt ? hoursBetween(dealer.lastShiftEndAt, start) : Infinity;
+  const after = dealer.nextShiftStartAt
+    ? (Date.parse(dealer.nextShiftStartAt) - endMs(start, end)) / 3_600_000
+    : Infinity;
+  return Math.min(before, after) < Math.max(0, minimum);
+}
 
 /** All hard-reject reasons (empty array = eligible). Order is most-fundamental
  *  first so callers can show a primary reason via [0]. */
@@ -74,10 +82,7 @@ export function hardRejectReasons(
   }
   if (template.needsLead && !dealer.isLead) reasons.push("needs_lead");
 
-  if (dealer.lastShiftEndAt) {
-    const rest = hoursBetween(dealer.lastShiftEndAt, template.startAt);
-    if (rest >= 0 && rest < config.minRestHours) reasons.push("insufficient_rest");
-  }
+  if (lacksRest(dealer, template.startAt, template.endAt, config.minRestHours)) reasons.push("insufficient_rest");
 
   return reasons;
 }
@@ -170,9 +175,7 @@ export function generateDailyDraft(input: GenerateDailyDraftInput): GenerateDail
   const dealerById = new Map(dealers.map((d) => [d.id, d]));
   const alreadyAssignedToday = new Set<string>();
   const assignments: DraftAssignment[] = [];
-  const unfilled: UnfilledSlot[] = [];
   const rejections: RejectionRecord[] = [];
-  const warnings: SchedulerWarning[] = [];
   const finalShortages: FinalShortage[] = [];
 
   // Gap-fill seed: keep prior/manual assignments as-is so the solver only fills
@@ -304,38 +307,10 @@ export function generateDailyDraft(input: GenerateDailyDraftInput): GenerateDail
       });
 
       alreadyAssignedToday.add(selected.dealer.id);
-
-      if (selected.score < 20) {
-        warnings.push({
-          kind: "low_score",
-          detail: `${selected.dealer.fullName} xếp ${template.label} với điểm thấp (${selected.score}) — TD nên kiểm tra lại.`,
-        });
-      }
-      const projected = selected.dealer.assignedHoursThisWeek + duration;
-      if (projected > selected.dealer.maxHoursPerWeek * 0.9) {
-        warnings.push({
-          kind: "near_weekly_limit",
-          detail: `${selected.dealer.fullName} gần chạm giới hạn giờ/tuần (${projected.toFixed(0)}/${selected.dealer.maxHoursPerWeek}h).`,
-        });
-      }
-      if (night && selected.dealer.nightShiftsThisWeek + 1 > config.maxNightShiftsPerWeek) {
-        warnings.push({
-          kind: "night_overload",
-          detail: `${selected.dealer.fullName} nhận thêm ca đêm (${selected.dealer.nightShiftsThisWeek + 1} ca đêm/tuần).`,
-        });
-      }
-
       filled++;
     }
 
     if (filled < template.needCount) {
-      const missing = template.needCount - filled;
-      unfilled.push({
-        templateId: template.id,
-        templateLabel: template.label,
-        missing,
-        detail: `Thiếu ${missing} dealer cho ${template.label}.`,
-      });
       // Why couldn't we fill it — record hard-reject reasons for the unassigned.
       for (const dealer of dealers) {
         if (alreadyAssignedToday.has(dealer.id)) continue;
@@ -362,6 +337,69 @@ export function generateDailyDraft(input: GenerateDailyDraftInput): GenerateDail
     }
   }
 
+  return {
+    assignments,
+    rejections,
+    ...summarizeShifts(assignments, dealers, templates, config),
+    finalShortages,
+    runMeta: {
+      solverVersion: SOLVER_VERSION,
+      generatedAt: input.nowIso ?? new Date().toISOString(),
+      workDate,
+    },
+  };
+}
+
+/** Review exactly the rows on screen, without filling gaps after a manual edit. */
+export function summarizeShifts(
+  assignments: DraftAssignment[], dealers: SchedulerDealer[], templates: ShiftTemplate[], config: SchedulerConfig
+) {
+  const warnings: SchedulerWarning[] = [];
+  const unfilled: UnfilledSlot[] = [];
+  const counts = new Map<string, number>();
+  const byId = new Map(dealers.map(d => [d.id, d]));
+  for (const assignment of assignments) {
+    counts.set(assignment.templateId, (counts.get(assignment.templateId) ?? 0) + 1);
+    const dealer = byId.get(assignment.dealerId);
+    if (!dealer) continue;
+    const duration = shiftDurationHours(assignment.scheduledStartAt, assignment.scheduledEndAt);
+    if (lacksRest(dealer, assignment.scheduledStartAt, assignment.scheduledEndAt, config.minRestHours)) {
+      warnings.push({
+        kind: "insufficient_rest",
+        detail: `${dealer.fullName} chưa đủ thời gian nghỉ giữa ca ${assignment.templateLabel} và ca liền kề.`,
+      });
+    } else if (assignment.score < 20) {
+      warnings.push({
+        kind: "low_score",
+        detail: `${dealer.fullName} xếp ${assignment.templateLabel} với điểm thấp (${assignment.score}) — TD nên kiểm tra lại.`,
+      });
+    }
+    const projected = dealer.assignedHoursThisWeek + duration;
+    if (projected > dealer.maxHoursPerWeek * 0.9) {
+      warnings.push({
+        kind: "near_weekly_limit",
+        detail: `${dealer.fullName} gần chạm giới hạn giờ/tuần (${projected.toFixed(0)}/${dealer.maxHoursPerWeek}h).`,
+      });
+    }
+    if (assignment.isNightShift && dealer.nightShiftsThisWeek + 1 > config.maxNightShiftsPerWeek) {
+      warnings.push({
+        kind: "night_overload",
+        detail: `${dealer.fullName} nhận thêm ca đêm (${dealer.nightShiftsThisWeek + 1} ca đêm/tuần).`,
+      });
+    }
+  }
+  for (const template of templates) {
+    const filled = counts.get(template.id) ?? 0;
+    if (filled < template.needCount) {
+      const missing = template.needCount - filled;
+      unfilled.push({
+        templateId: template.id,
+        templateLabel: template.label,
+        missing,
+        detail: `Thiếu ${missing} dealer cho ${template.label}.`,
+      });
+    }
+  }
   const coverage: CoverageBucket[] = computeCoverageByHour(
     assignments,
     config.requirementByHour,
@@ -376,17 +414,5 @@ export function generateDailyDraft(input: GenerateDailyDraftInput): GenerateDail
     }
   }
 
-  return {
-    assignments,
-    unfilled,
-    rejections,
-    coverage,
-    warnings,
-    finalShortages,
-    runMeta: {
-      solverVersion: SOLVER_VERSION,
-      generatedAt: input.nowIso ?? new Date().toISOString(),
-      workDate,
-    },
-  };
+  return { coverage, warnings, unfilled };
 }

@@ -1,0 +1,4 @@
+{
+  "nodeModulesDir": "none",
+  "imports": { "grammy": "npm:grammy@1.38.3" }
+}

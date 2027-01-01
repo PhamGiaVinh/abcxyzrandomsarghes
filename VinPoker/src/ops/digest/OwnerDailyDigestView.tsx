@@ -105,6 +105,7 @@ export function OwnerDailyDigestView({
       {state.kind === "error" && <MessageState icon={AlertTriangle} title="Không đọc được báo cáo" body="Snapshot trả về không đúng contract hoặc không thuộc CLB đang chọn. Không dùng dữ liệu fallback." code={state.code} danger />}
       {report && (
         <>
+          {report.snapshot && <p>V2 · Bản {report.snapshot.revision} · {report.snapshot.timezone} · Dữ liệu đến {formatGeneratedAt(report.snapshot.asOf, report.snapshot.timezone)}</p>}
           <OwnerDigestMetricGrid report={report} />
           <a
             href={`/club/admin/finance?${new URLSearchParams({ club: report.clubId, from: report.reportDate, to: report.reportDate })}`}
@@ -129,11 +130,13 @@ export function OwnerDailyDigestView({
             </section>
           )}
           <section className="grid gap-3 md:grid-cols-2" aria-label="Giải thích trạng thái số tiền">
-            <Notice title="Payout đang chờ" body="Đây là khoản phải trả, không phải doanh thu của CLB." />
+            <Notice title="Payout đang chờ" body={report.snapshot
+              ? "CLB còn phải trả các khoản thưởng đã chốt trên báo cáo. Giải nhiều ngày có thể còn hạng chưa chốt dù số tiền hiển thị là 0 ₫."
+              : "Đây là khoản phải trả, không phải doanh thu của CLB."} />
             <Notice title="Lương tạm tính" body="Chưa phải lương đã chốt hoặc đã trả. Sai lệch phải đi qua quy trình duyệt riêng." />
           </section>
           <footer className="flex flex-col gap-2 rounded-2xl border border-white/7 bg-white/[0.025] px-4 py-3 text-xs text-[#7f9388] sm:flex-row sm:items-center sm:justify-between">
-            <span className="flex items-center gap-2"><Clock3 className="h-4 w-4" aria-hidden="true" /> Tạo lúc {formatGeneratedAt(report.generatedAt)}</span>
+            <span className="flex items-center gap-2"><Clock3 className="h-4 w-4" aria-hidden="true" /> Tạo lúc {formatGeneratedAt(report.generatedAt, report.snapshot?.timezone)}</span>
             <span>Mã báo cáo {maskId(report.digestId)} · Chỉ đọc</span>
           </footer>
         </>
@@ -190,8 +193,8 @@ function formatReportDate(value: string): string {
   return new Intl.DateTimeFormat("vi-VN", { dateStyle: "long", timeZone: "Asia/Bangkok" }).format(new Date(`${value}T00:00:00+07:00`));
 }
 
-function formatGeneratedAt(value: string): string {
-  return new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Bangkok" }).format(new Date(value));
+function formatGeneratedAt(value: string, timeZone = "Asia/Bangkok"): string {
+  return new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone }).format(new Date(value));
 }
 
 function maskId(value: string): string {

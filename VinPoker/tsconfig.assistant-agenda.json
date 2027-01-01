@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.app.json",
+  "include": ["src/vite-env.d.ts", "src/components/floor/AgendaReview*.tsx",
+    "src/components/floor/BulkScheduleDialog.tsx", "src/test/setup.ts"]
+}

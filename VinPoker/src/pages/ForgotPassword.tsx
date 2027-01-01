@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { digestReturnTarget } from "@/lib/digestNavigation";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
@@ -14,6 +15,9 @@ import { useTranslation, Trans } from "react-i18next";
 const ForgotPassword = () => {
   const { t } = useTranslation();
   const nav = useNavigate();
+  const candidate = useLocation().state?.report;
+  const report = typeof candidate === "string" ? digestReturnTarget(candidate) : null;
+  const login = report ? "/auth?next=" + encodeURIComponent(report) : "/auth";
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -53,7 +57,7 @@ const ForgotPassword = () => {
               </Trans>
             </p>
             <p>{t("forgotPassword.checkSpamHint")}</p>
-            <Button variant="outline" className="w-full" onClick={() => nav("/auth")}>
+            <Button variant="outline" className="w-full" onClick={() => nav(login)}>
               <ArrowLeft className="w-4 h-4 mr-2" /> {t("forgotPassword.backToLogin")}
             </Button>
           </div>
@@ -68,7 +72,7 @@ const ForgotPassword = () => {
               {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
               {t("forgotPassword.sendResetLink")}
             </Button>
-            <Link to="/auth" className="block text-xs text-center text-muted-foreground hover:text-foreground">
+            <Link to={login} className="block text-xs text-center text-muted-foreground hover:text-foreground">
               ← {t("forgotPassword.backToLogin")}
             </Link>
           </>

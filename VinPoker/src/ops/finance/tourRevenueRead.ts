@@ -59,8 +59,13 @@ export async function loadLiveTourRevenue(client: Client, clubId: string): Promi
   return { clubId, asOf: value.asOf, tours };
 }
 
+export class TourRevenueAccessDenied extends Error {}
+
 export async function loadFinalTourRevenue(client: Client, tournamentId: string): Promise<FinalTourRevenue> {
-  const { data, error } = await observeRevenueRead(client.rpc("get_tour_revenue_buy_close_v1" as never, { p_tournament_id: tournamentId } as never));
+  const { data, error, status } = await observeRevenueRead(client.rpc("get_tour_revenue_buy_close_v1" as never, { p_tournament_id: tournamentId } as never));
+  if (status === 401 || status === 403 || error?.code === "42501") {
+    throw new TourRevenueAccessDenied("TOUR_REVENUE_FINAL_UNAVAILABLE");
+  }
   if (error) throw new Error("TOUR_REVENUE_FINAL_UNAVAILABLE");
   const value: unknown = data;
   if (!record(value) || typeof value.status !== "string" || typeof value.canExport !== "boolean") throw malformed();

@@ -276,3 +276,40 @@ describe("TournamentRegisterModal payment options", () => {
     expect(onCompleted).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("reopening a previously created registration", () => {
+  const order = {registration_id:"registration-test",reference_code:"VINREGTEST",total_pay:100,
+    breakdown:{buy_in:100},status:"pending",already_registered:true,qr_code_url:"https://example.invalid/full.png",bank_name:"TEST BANK",account_number:"123456",account_holder:"TEST CLUB"};
+  const receipt: BuyinReceiptSnapshot = {
+    ...order,receipt_code:null,qr_value:null,club:{name:null,address:null,logo_url:null},
+    player_name:null,tournament_name:null,completed_at:null,completed_at_source:null,
+    table_number:null,seat_number:null,starting_stack:null,
+  };
+  it.each([
+    null,
+    {status:"confirmed",payment_state:"confirmed"},
+    {status:"refunded",payment_state:"refunded"},
+    {status:"pending",payment_state:"partial",remaining_amount:50,payment_review:true},
+    {status:"pending",payment_state:"partial",remaining_amount:null},
+    {status:"pending",payment_state:"partial",remaining_amount:40,total_pay:80},
+  ])("withholds payment details until the server verifies a payable balance %j",async state=>{
+    vi.mocked(supabase.functions.invoke).mockResolvedValueOnce({data:order,error:null});
+    vi.mocked(fetchBuyinReceipt).mockResolvedValueOnce(state ? {...receipt,...state} as BuyinReceiptSnapshot : null);
+    render(<TournamentRegisterModal tournamentId="tour-test" tournamentName="Tour A" open onClose={vi.fn()}/>);
+    await screen.findByText("tournamentRegister.paymentHold");
+    expect(screen.queryByText("TEST BANK")).toBeNull();
+    expect(screen.queryByText("tournamentRegister.cancelReg")).toBeNull();
+    expect(screen.queryByText("tournamentRegister.counterCashOnly")).toBeNull();
+  });
+  it("shows only a verified remaining balance after a delayed read",async()=>{
+    let finish!:(v:BuyinReceiptSnapshot)=>void;
+    vi.mocked(supabase.functions.invoke).mockResolvedValueOnce({data:order,error:null});
+    vi.mocked(fetchBuyinReceipt).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    render(<TournamentRegisterModal tournamentId="tour-test" tournamentName="Tour A" open onClose={vi.fn()}/>);
+    await screen.findByText("tournamentRegister.paymentHold");
+    expect(screen.queryByText("TEST BANK")).toBeNull();
+    await act(async()=>finish({...receipt,payment_state:"partial",remaining_amount:50,received_amount:50}));
+    await screen.findByText("tournamentRegister.transferRemaining");
+    expect(screen.queryByAltText("QR")).toBeNull();
+  });
+});

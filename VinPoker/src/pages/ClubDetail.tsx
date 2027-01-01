@@ -1,3 +1,4 @@
+import TelegramLink from "@/components/TelegramLink";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -105,6 +106,8 @@ const ClubDetail = () => {
           </div>
         )}
       </Card>
+
+      {club.id === id && import.meta.env.VITE_ASSISTANT_BOTS && <TelegramLink clubId={club.id} />}
 
       {(club.daily_schedule_image_url || club.weekly_schedule_image_url) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

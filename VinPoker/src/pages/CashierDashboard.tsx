@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -27,6 +27,7 @@ import { exportToExcel, formatExcelDate } from "@/lib/exportExcel";
 import CashierCounter from "@/components/admin/CashierCounter";
 import ClubQrScanDialog from "@/components/ClubQrScanDialog";
 import UnifiedLookupTab from "@/components/cashier/UnifiedLookupTab";
+import SupportInbox from "@/components/cashier/SupportInbox";
 import SyncMembersTab from "@/components/cashier/SyncMembersTab";
 import ClubCardQrTab from "@/components/cashier/ClubCardQrTab";
 import CardReissueTab from "@/components/cashier/CardReissueTab";
@@ -42,7 +43,7 @@ import { TournamentPayoutTab } from "@/components/cashier/TournamentPayoutTab";
 import { FEATURES, OPS_TOUR_CASHIER_ENABLED } from "@/lib/featureFlags";
 import { PROFILE_REVIEW_ENABLED } from "@/lib/profileReviewGate";
 import {
-  LayoutDashboard, Coins, Users as UsersIcon, FileBarChart, Loader2, CheckCircle2, XCircle,
+  Inbox, LayoutDashboard, Coins, Users as UsersIcon, FileBarChart, Loader2, CheckCircle2, XCircle,
   ScanLine, Wallet, Search, RefreshCw, Download, ImageIcon, AlertTriangle,
   Ticket, UserPlus, RotateCcw, Banknote,
 } from "lucide-react";
@@ -60,12 +61,14 @@ const refundPreviewSchema=z.object({deal_id:z.string().uuid(),club_id:z.string()
   state:z.enum(['eligible','refunded']),amount_vnd:z.number().int().nonnegative().safe(),purchase_count:z.number().int().nonnegative().safe(),request_id:z.string().uuid().nullable().optional()});
 type RefundPreview=z.infer<typeof refundPreviewSchema>;
 type RefundPreviewRead=(name:'get_staking_refund_preview_v1',args:{p_deal:string})=>{abortSignal(signal:AbortSignal):PromiseLike<{data:unknown;error:unknown}>};
-type SectionKey = "overview" | "staking" | "members" | "reports" | "tournament_registrations" | "offline_buyin" | "reentry" | "sepay_settlement" | "pt_wages" | "tournament_payouts";
+const supportEnabled = import.meta.env.VITE_ASSISTANT_INBOX === "true";
+type SectionKey = "support" | "overview" | "staking" | "members" | "reports" | "tournament_registrations" | "offline_buyin" | "reentry" | "sepay_settlement" | "pt_wages" | "tournament_payouts";
 
 export default function CashierDashboard() {
   const { user, loading, isAdmin, rolesLoading, rolesError } = useAuth();
   const userId = user?.id ?? null;
   const nav = useNavigate();
+  const location = useLocation();
   const [params, setParams] = useSearchParams();
   const section = (params.get("tab") as SectionKey) || "overview";
 
@@ -156,6 +159,7 @@ export default function CashierDashboard() {
   }, [userId, loadClubs]);
 
   const setSection = (s: SectionKey) => {
+    if (s === "support" && section === s) return;
     const p = new URLSearchParams(params); p.set("tab", s); setParams(p, { replace: true });
   };
 
@@ -227,6 +231,7 @@ export default function CashierDashboard() {
 
   const navItems: { key: SectionKey; label: string; icon: any }[] = [
     { key: "overview", label: "Tổng quan", icon: LayoutDashboard },
+    ...(supportEnabled ? [{ key: "support" as SectionKey, label: "Hộp thư CSKH", icon: Inbox }] : []),
     ...(FEATURES.prizePayoutTracking && clubIds.length > 0 ? [{ key: "tournament_payouts" as SectionKey, label: "Trả thưởng giải", icon: Banknote }] : []),
     { key: "staking", label: "Staking", icon: Coins },
     { key: "members", label: "Thành viên", icon: UsersIcon },
@@ -238,7 +243,7 @@ export default function CashierDashboard() {
     ...(showPtWages ? [{ key: "pt_wages" as SectionKey, label: "Lương PT", icon: Wallet }] : []),
   ];
 
-  const primarySections: SectionKey[] = ["overview", "offline_buyin", "reentry", "tournament_payouts"];
+  const primarySections: SectionKey[] = ["overview", "support", "offline_buyin", "reentry", "tournament_payouts"];
   const primaryItems = navItems.filter(item => primarySections.includes(item.key));
   const additionalItems = navItems.filter(item => !primarySections.includes(item.key));
 
@@ -303,6 +308,7 @@ export default function CashierDashboard() {
           {section === "tournament_payouts" && (FEATURES.prizePayoutTracking && clubIds.length > 0
             ? <TournamentPayoutTab clubIds={clubIds} />
             : <Card className="p-8 text-center text-sm text-muted-foreground">Chưa mở ghi nhận trả thưởng cho tài khoản này.</Card>)}
+          {section === "support" && supportEnabled && <SupportInbox key={userId+":"+location.key} clubs={clubs} target={location.state?.supportTarget} />}
           {section === "members" && <MembersPanel clubIds={clubIds} clubs={clubs} />}
           {section === "reports" && <ReportsPanel clubIds={clubIds} clubs={clubs} />}
           {section === "pt_wages" && (showPtWages

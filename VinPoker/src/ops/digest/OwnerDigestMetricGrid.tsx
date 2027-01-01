@@ -13,18 +13,19 @@ import type { OwnerDailyDigestReport } from "@/ops/digest/ownerDailyDigestReadAd
 
 export function OwnerDigestMetricGrid({ report }: { report: OwnerDailyDigestReport }) {
   const operations: MetricProps[] = [
-    { label: "Đăng ký", value: formatCount(report.registrations), icon: TicketCheck },
+    { label: report.snapshot ? "Người đăng ký" : "Đăng ký", value: formatCount(report.registrations), icon: TicketCheck },
     { label: "Người tham dự", value: formatCount(report.attendance), icon: UserCheck },
     { label: "Entries", value: formatCount(report.entries), icon: UsersRound },
     { label: "Nhân sự", value: formatCount(report.staffCount), icon: BriefcaseBusiness },
   ];
   const money: MetricProps[] = [
     { label: "Rake giữ lại", value: formatMoney(report.rakeAmount), icon: Coins, tone: "positive" },
-    { label: "Doanh thu F&B", value: formatMoney(report.fnbAmount), icon: UtensilsCrossed, tone: "positive" },
-    { label: "Payout đang chờ", value: formatMoney(report.outstandingPayoutAmount), icon: WalletCards, tone: "warning" },
-    { label: "Lương tạm tính", value: formatMoney(report.provisionalPayrollAmount), icon: ReceiptText, tone: "warning" },
+    { label: "Doanh thu F&B", value: formatMoney(report.fnbAmount), icon: UtensilsCrossed, tone: (report.fnbAmount ?? 0) < 0 ? "warning" : "positive" },
+    { label: report.snapshot ? "Thưởng đã chốt, chưa chi" : "Payout đang chờ", value: formatMoney(report.outstandingPayoutAmount), icon: WalletCards, tone: "warning" },
+    { label: report.snapshot ? "Lương dealer đang chờ" : "Lương tạm tính", value: formatMoney(report.provisionalPayrollAmount), icon: ReceiptText, tone: "warning" },
   ];
 
+  if (report.snapshot) money.splice(1, 0, { label: "Phí dịch vụ", value: formatMoney(report.snapshot.serviceFee), icon: ReceiptText });
   return (
     <div className="grid gap-4 xl:grid-cols-[0.86fr_1.14fr]">
       <MetricSection title="Nhịp vận hành" description="Lượng người và nguồn lực trong ngày" metrics={operations} />
@@ -79,7 +80,8 @@ function formatCount(value: number): string {
   return value.toLocaleString("vi-VN");
 }
 
-function formatMoney(value: number): string {
+function formatMoney(value: number | null): string {
+  if (value === null) return "Chưa có dữ liệu";
   return `${value.toLocaleString("vi-VN")} ₫`;
 }
 

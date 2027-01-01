@@ -98,6 +98,7 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
   const [proofUrl, setProofUrl] = useState<string | null>(null);
   const [proofSubmitted, setProofSubmitted] = useState(false);
   const [confirmedReceipt, setConfirmedReceipt] = useState<BuyinReceiptSnapshot | null>(null);
+  const [receiptUnavailable, setReceiptUnavailable] = useState(false);
   const [paymentSnapshot, setPaymentSnapshot] = useState<BuyinReceiptSnapshot | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const onCloseRef = useRef(onClose);
@@ -135,6 +136,7 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
       completionNotified.current = false;
       setConfirmedReceipt(null);
       setPaymentSnapshot(null);
+      setReceiptUnavailable(false);
       setProofUrl(null);
       setProofSubmitted(false);
       setLoading(true);
@@ -185,9 +187,15 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
     if (!open || !info?.registration_id || confirmedReceipt || bootstrapError) return;
     let current = true;
     const scope = cancelScope.current;
+    let reading = false;
     const refreshReceipt = async () => {
-      const snapshot = await fetchBuyinReceipt({ registrationId: info.registration_id });
-      if (!current || cancelScope.current !== scope || !snapshot) return;
+      if (reading) return;
+      reading = true;
+      const snapshot = await fetchBuyinReceipt({ registrationId: info.registration_id }).catch(() => null);
+      reading = false;
+      if (!current || cancelScope.current !== scope) return;
+      setReceiptUnavailable(!snapshot);
+      if (!snapshot) return;
       setPaymentSnapshot(snapshot);
       if (snapshot.status !== "confirmed" || !snapshot.receipt_code) return;
       setConfirmedReceipt(snapshot);
@@ -209,7 +217,16 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
 
 
   const transferContent = info ? `VINPoker ${info.reference_code}` : "";
-  const paidWaitingSeat = paymentSnapshot?.payment_state === "paid_waiting_seat";
+  const paidWaitingSeat = paymentSnapshot?.status === "pending" &&
+    paymentSnapshot.payment_state === "paid_waiting_seat" && !paymentSnapshot.payment_review;
+  const canShowPayment = info && info.total_pay > 0 && (!info.status || info.status === "pending") &&
+    (paymentSnapshot
+      ? !receiptUnavailable && !paymentSnapshot.payment_review && paymentSnapshot.status === "pending" &&
+        paymentSnapshot.total_pay === info.total_pay && (
+          (paymentSnapshot.payment_state === "unverified" && paymentSnapshot.received_amount === null) ||
+          (paymentSnapshot.payment_state === "partial" && (paymentSnapshot.remaining_amount ?? 0) > 0)
+        )
+      : !info.already_registered);
   const remainingToTransfer = paymentSnapshot?.remaining_amount ?? info?.total_pay ?? 0;
   const hasBankTransfer = !!info?.bank_name && !!info.account_number && !!info.account_holder;
 
@@ -218,7 +235,7 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
   // Built client-side from data the modal already has; any bad input → null → static QR fallback.
   // Deterministic (no nonce/timestamp) so the QR is stable across re-renders.
   const vietqrPayload = useMemo(() => {
-    if (!info?.bank_name || !info.account_number) return null;
+    if (!canShowPayment || !info?.bank_name || !info.account_number) return null;
     // Prefer an explicit bank_bin (Stage 2); treat blank/empty as absent so it falls through to the
     // name map (legacy/UAT) rather than hard-skipping the dynamic QR.
     const bin = (info.bank_bin && info.bank_bin.trim()) || normalizeBankNameToBin(info.bank_name);
@@ -233,7 +250,7 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
     } catch {
       return null;
     }
-  }, [info, remainingToTransfer]);
+  }, [info, remainingToTransfer, canShowPayment]);
 
   const copy = (txt: string, lbl: string) => {
     navigator.clipboard.writeText(txt);
@@ -340,6 +357,7 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
       <SeatReceiptDialog
         open={open}
         onOpenChange={(nextOpen) => { if (!nextOpen) onClose(); }}
+        paymentReview={confirmedReceipt.payment_review}
         receipt={toSeatReceiptData(confirmedReceipt)}
       />
     );
@@ -394,7 +412,7 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
             </LiquidGlassCard>
             {info.price_detail_available === false && <p className="text-xs text-muted-foreground">{t("tournamentRegister.historicPriceDetail")}</p>}
 
-            {paymentSnapshot?.payment_state === "partial" && (
+            {canShowPayment && paymentSnapshot?.payment_state === "partial" && (
               <div role="status" className="rounded-xl border border-success/40 bg-success/5 p-3 text-sm">
                 {t("tournamentRegister.partialVerified", {
                   received: formatVND(paymentSnapshot.received_amount ?? 0),
@@ -407,12 +425,17 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
                 {t("tournamentRegister.paidWaitingSeat")}
               </div>
             )}
-            {!paidWaitingSeat && hasBankTransfer && <p className="text-xs text-muted-foreground">{t("tournamentRegister.autoVerifyHint")}</p>}
-            {!paidWaitingSeat && !hasBankTransfer && <p role="status" className="rounded-xl border border-primary/30 bg-card p-3 text-sm">{t("tournamentRegister.counterCashOnly")}</p>}
+            {!canShowPayment && !paidWaitingSeat && (
+              <p role="status" className="rounded-xl border border-warning/40 p-3 text-sm">
+                {t("tournamentRegister.paymentHold")}
+              </p>
+            )}
+            {canShowPayment && hasBankTransfer && <p className="text-xs text-muted-foreground">{t("tournamentRegister.autoVerifyHint")}</p>}
+            {canShowPayment && !hasBankTransfer && <p role="status" className="rounded-xl border border-primary/30 bg-card p-3 text-sm">{t("tournamentRegister.counterCashOnly")}</p>}
 
 
             {/* Bank info */}
-            {!paidWaitingSeat && <>
+            {canShowPayment && <>
             {hasBankTransfer && <div className="rounded-xl border border-primary/30 bg-card p-3 space-y-2">
               <div className="text-xs font-semibold text-primary">{t("tournamentRegister.transferInfo")}</div>
               {remainingToTransfer !== info.total_pay && <p className="text-xs text-success">{t("tournamentRegister.transferRemaining", { amount: formatVND(remainingToTransfer) })}</p>}
@@ -436,7 +459,7 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
                   <div className="text-[10px] text-muted-foreground text-center">{t("tournamentRegister.vietqrHint")}</div>
                 </div>
               ) : (
-                info.qr_code_url && (
+                remainingToTransfer === info.total_pay && info.qr_code_url && (
                   <img src={info.qr_code_url} alt="QR" className="w-full max-w-[200px] mx-auto rounded border" />
                 )
               )}

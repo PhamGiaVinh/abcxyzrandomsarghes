@@ -1,5 +1,5 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
-import {MemoryRouter} from 'react-router-dom';
+import {MemoryRouter,Routes,Route,useLocation} from 'react-router-dom';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 const mock=vi.hoisted(()=>({reset:vi.fn(),error:vi.fn(),success:vi.fn()}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{auth:{resetPasswordForEmail:mock.reset}}}));
@@ -39,4 +39,28 @@ describe('forgot password request intent',()=>{
   expect(screen.getByRole('button',{name:/Gửi liên kết/})).toHaveProperty('disabled',false);
   expect(mock.success).not.toHaveBeenCalled();
  });
+});
+
+it.each(["","&supportRevision=4"])("preserves report scope %s on both login links without changing the email destination", async suffix => {
+  const report = "/club/admin/daily-digest?club=92000000-0000-4000-8000-000000000001&date=2026-12-01"+suffix;
+  const login = "/auth?next=" + encodeURIComponent(report);
+  function Destination() {
+    const { pathname, search } = useLocation();
+    return <p>{pathname + search}</p>;
+  }
+  mock.reset.mockResolvedValue({error:null});
+  render(<MemoryRouter initialEntries={[{pathname:"/forgot-password",state:{report}}]}>
+    <Routes>
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/auth" element={<Destination />} />
+    </Routes>
+  </MemoryRouter>);
+  expect(screen.getByRole("link")).toHaveAttribute("href", login);
+  fireEvent.change(screen.getByRole("textbox"), {target:{value:"owner@example.test"}});
+  fireEvent.click(screen.getByRole("button", {name:/Gửi liên kết/}));
+  fireEvent.click(await screen.findByRole("button", {name:/Quay lại đăng nhập/}));
+  expect(mock.reset).toHaveBeenCalledWith("owner@example.test", {
+    redirectTo: window.location.origin + "/reset-password",
+  });
+  expect(screen.getByText(login)).toBeTruthy();
 });

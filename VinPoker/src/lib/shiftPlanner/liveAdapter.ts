@@ -64,7 +64,7 @@ export interface LiveScenarioInput {
   policy?: Partial<Pick<SchedulerConfig, "weeklyTargetHours" | "weeklyMaxHours" | "minRestHours" | "maxNightShiftsPerWeek">>;
 }
 
-const DEFAULT_POLICY = {
+export const DEFAULT_POLICY = {
   weeklyTargetHours: 40,
   weeklyMaxHours: 48,
   minRestHours: 10,
@@ -196,7 +196,7 @@ export function buildLiveScenario(input: LiveScenarioInput): MockScenario {
   const dealers: SchedulerDealer[] = dealerRows.map((d) => {
     const tier = normaliseTier(d.tier);
     const merged = new Set<string>([...(d.skills ?? []), ...(skillsByDealer.get(d.id) ?? [])]);
-    const agg = aggregates[d.id] ?? { assignedHoursThisWeek: 0, nightShiftsThisWeek: 0, lastShiftEndAt: null };
+    const agg = aggregates[d.id] ?? { assignedHoursThisWeek: 0, nightShiftsThisWeek: 0, lastShiftEndAt: null, nextShiftStartAt: null };
     return {
       id: d.id,
       clubId: d.club_id,
@@ -211,6 +211,7 @@ export function buildLiveScenario(input: LiveScenarioInput): MockScenario {
       nightShiftsThisWeek: agg.nightShiftsThisWeek,
       preferredStartHours: {},
       lastShiftEndAt: agg.lastShiftEndAt,
+      nextShiftStartAt: agg.nextShiftStartAt,
       shiftPreference: d.shift_preference ?? null,
     };
   });

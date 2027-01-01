@@ -9,6 +9,7 @@ interface Props {
 const WARNING_META: Record<WarningKind, { icon: typeof Info; className: string }> = {
   coverage_gap: { icon: AlertTriangle, className: "border-destructive/30 bg-destructive/5 text-destructive" },
   night_overload: { icon: Moon, className: "border-[hsl(var(--ds-active)_/_0.3)] bg-[hsl(var(--ds-active)_/_0.05)] text-[hsl(var(--ds-active))]" },
+  insufficient_rest: { icon: AlertTriangle, className: "border-warning/30 bg-warning/5 text-warning" },
   near_weekly_limit: { icon: Gauge, className: "border-warning/30 bg-warning/5 text-warning" },
   low_score: { icon: Info, className: "border-warning/30 bg-warning/5 text-warning" },
 };

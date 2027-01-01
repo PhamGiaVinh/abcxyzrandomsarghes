@@ -1,0 +1,58 @@
+// Synthetic questions shared by the FAQ and local webhook fixtures.
+export const connectors = [" và ", " and ", "还有", " 그리고 ", "、それと", " และ "];
+export const examples = [
+  [
+    "vi",
+    "Giá bao nhiêu?",
+    "Flight nào?",
+    "Giờ chuyến bay?",
+    "Giờ thi đấu?",
+    "chuyến bay",
+    "tên giải",
+  ],
+  [
+    "en",
+    "How much?",
+    "Which flight?",
+    "When is the plane due?",
+    "When does play begin?",
+    "airline",
+    "tournament name",
+  ],
+  [
+    "zh-CN",
+    "费用多少？",
+    "哪个航班？",
+    "飞机几点到？",
+    "几点开赛？",
+    "飞机",
+    "赛事名称",
+  ],
+  [
+    "ko",
+    "얼마인가요?",
+    "어느 플라이트인가요?",
+    "비행기 도착 시간은?",
+    "경기 시작 시간은?",
+    "항공편",
+    "대회 이름",
+  ],
+  [
+    "ja",
+    "料金は？",
+    "どのフライト？",
+    "飛行機の到着時刻は？",
+    "試合開始は？",
+    "飛行機",
+    "大会名",
+  ],
+  [
+    "th",
+    "ราคาเท่าไหร่",
+    "ไฟลต์ไหน",
+    "เครื่องบินถึงกี่โมง",
+    "เริ่มแข่งกี่โมง",
+    "เที่ยวบิน",
+    "ชื่อรายการ",
+  ],
+];

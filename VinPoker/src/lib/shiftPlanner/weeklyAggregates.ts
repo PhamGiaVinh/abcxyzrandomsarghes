@@ -20,6 +20,7 @@ export interface WeeklyAggregate {
   assignedHoursThisWeek: number;
   nightShiftsThisWeek: number;
   lastShiftEndAt: string | null;
+  nextShiftStartAt: string | null;
 }
 
 function offsetStr(tzOffsetMinutes: number): string {
@@ -54,7 +55,7 @@ export function computeWeeklyAggregates(
   const dayStart = localDayStartMs(workDate, tzOffsetMinutes);
   const agg: Record<string, WeeklyAggregate> = {};
   const ensure = (id: string) =>
-    (agg[id] ??= { assignedHoursThisWeek: 0, nightShiftsThisWeek: 0, lastShiftEndAt: null });
+    (agg[id] ??= { assignedHoursThisWeek: 0, nightShiftsThisWeek: 0, lastShiftEndAt: null, nextShiftStartAt: null });
 
   for (const a of assignments) {
     const as = Date.parse(a.scheduledStartAt);
@@ -71,10 +72,13 @@ export function computeWeeklyAggregates(
       row.nightShiftsThisWeek += 1;
     }
 
-    // Most recent shift ending before the planned day → drives rest-between-days.
-    if (ae <= dayStart) {
+    // A prior day's shift can end after midnight or overlap the first planned slot.
+    if (as < dayStart) {
       const prev = row.lastShiftEndAt ? Date.parse(row.lastShiftEndAt) : -Infinity;
       if (ae > prev) row.lastShiftEndAt = new Date(ae).toISOString();
+    } else if (as >= dayStart + DAY_MS) {
+      const next = row.nextShiftStartAt ? Date.parse(row.nextShiftStartAt) : Infinity;
+      if (as < next) row.nextShiftStartAt = new Date(as).toISOString();
     }
   }
   return agg;

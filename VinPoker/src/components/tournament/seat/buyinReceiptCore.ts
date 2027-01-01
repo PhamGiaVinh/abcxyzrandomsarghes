@@ -10,6 +10,7 @@ export type BuyinReceiptSnapshot = {
   reference_code: string | null;
   status: string;
   payment_state?: "unverified" | "partial" | "paid_waiting_seat" | "confirmed" | "refunded";
+  payment_review?: boolean;
   received_amount?: number | null;
   remaining_amount?: number | null;
   club: {
@@ -38,6 +39,7 @@ const snapshotSchema=z.object({
   registration_id:text,receipt_code:text,qr_value:text,reference_code:text,
   status:z.enum(['pending','confirmed','rejected','cancelled','refunded']),
   payment_state:z.enum(['unverified','partial','paid_waiting_seat','confirmed','refunded']).optional(),
+  payment_review:z.boolean().optional(),
   received_amount:amount.optional(),remaining_amount:amount.optional(),
   club:z.object({name:text,address:text,logo_url:text}),
   player_name:text,tournament_name:text,total_pay:amount,completed_at:text,

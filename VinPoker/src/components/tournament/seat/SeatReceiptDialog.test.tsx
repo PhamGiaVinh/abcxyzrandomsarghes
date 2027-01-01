@@ -15,6 +15,14 @@ vi.mock("./buyinReceiptCore", () => ({
 }));
 
 describe("SeatReceiptDialog printing", () => {
+  it("warns about collection while keeping the seat receipt available", () => {
+    render(<SeatReceiptDialog open paymentReview onOpenChange={vi.fn()} receipt={{
+      tournamentName: "TEST", playerName: "TEST", tableNumber: 1, seatNumber: 2,
+      receiptCode: "SEAT-QR", qrValue: "SEAT-QR",
+    }} />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/Không chuyển thêm tiền/);
+    expect(screen.getByRole("button", {name: /^In$/i})).toBeInTheDocument();
+  });
   beforeEach(() => { mocks.floor.mockReset(); mocks.canvas.mockReset(); mocks.save.mockReset(); });
   afterEach(() => { vi.restoreAllMocks(); });
 

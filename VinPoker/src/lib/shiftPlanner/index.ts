@@ -4,6 +4,7 @@
 
 export {
   generateDailyDraft,
+  summarizeShifts,
   hardRejectReasons,
   scoreDealerForSlot,
   buildWeeklyHoursMap,

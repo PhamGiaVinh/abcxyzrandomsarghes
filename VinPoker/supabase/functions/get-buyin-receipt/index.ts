@@ -216,7 +216,7 @@ Deno.serve(async (req) => {
       return jsonResp(req, { error: "RECEIPT_NOT_FOUND" }, 404);
     }
 
-    const [clubResult, memberResult, profileResult, refundResult, movementResult] = await Promise.all([
+    const [clubResult, memberResult, profileResult, evidenceResult] = await Promise.all([
       admin.from("clubs").select("name, address, tv_logo_url").eq(
         "id",
         tournament.club_id,
@@ -229,38 +229,32 @@ Deno.serve(async (req) => {
       admin.from("profiles").select("display_name").eq("user_id", playerId)
         .maybeSingle(),
       registration?.id
-        ? admin.from("cashier_refund_requests").select("status,paid_at")
-          .eq("registration_id", registration.id).maybeSingle()
-        : Promise.resolve({ data: null, error: null }),
-      registration?.id
-        ? admin.from("cashier_buyin_movements").select("applied_amount")
-          .eq("registration_id", registration.id).eq("purpose", "buyin").eq("direction", "in")
+        ? admin.rpc("cashier_registration_evidence_v1", {
+          p_club: tournament.club_id, p_tournament: tournamentId,
+          p_player: playerId, p_registration: registration.id,
+        })
         : Promise.resolve({ data: null, error: null }),
     ]);
-    if (clubResult.error || memberResult.error || profileResult.error || refundResult.error || movementResult.error) {
-      throw new Error(
-        clubResult.error?.message ?? memberResult.error?.message ??
-          profileResult.error?.message ?? refundResult.error?.message ?? movementResult.error?.message,
-      );
+    if (clubResult.error || memberResult.error || profileResult.error || evidenceResult.error) {
+      throw new Error("Receipt evidence unavailable");
     }
-
+    const evidence = evidenceResult.data;
+    if (registration && (!evidence || registration.status !== evidence.registration ||
+      !["confirmed", "partial", "unverified", "paid_waiting_seat", "refunded", "paid_review"].includes(evidence.payment) ||
+      numberOrNull(registration.total_pay) !== numberOrNull(evidence.total))) {
+      return jsonResp(req, { error: "RECEIPT_LOOKUP_FAILED" }, 503);
+    }
     const memberName = (memberResult.data?.full_name ?? "").trim();
     const receiptName = (receipt?.display_name ?? "").trim();
     const profileName = (profileResult.data?.display_name ?? "").trim();
     const completedAt = registration?.confirmed_at ?? receipt?.issued_at ??
       null;
-    const movementRows = movementResult.data ?? [];
-    const receivedAmount = movementRows.length
-      ? movementRows.reduce((sum: number, row: { applied_amount: number }) => sum + Number(row.applied_amount), 0)
-      : null;
-    const totalPay = registration ? numberOrNull(registration.total_pay) : null;
-    const remainingAmount = receivedAmount === null || totalPay === null
-      ? null : Math.max(0, totalPay - receivedAmount);
-    const paymentState = refundResult.data?.status === "paid" ? "refunded"
-      : registration?.status === "confirmed" ? "confirmed"
-        : remainingAmount === null ? "unverified"
-          : remainingAmount === 0 ? "paid_waiting_seat" : "partial";
-
+    const receivedAmount = numberOrNull(evidence?.received);
+    const remainingAmount = numberOrNull(evidence?.remaining);
+    const totalPay = numberOrNull(evidence?.total);
+    const paymentReview = evidence?.payment === "paid_review" ||
+      [totalPay, receivedAmount, remainingAmount].some(n => n !== null && !Number.isSafeInteger(n));
+    const paymentState = paymentReview ? "unverified" : evidence?.payment ?? "unverified";
     return jsonResp(req, {
       receipt: {
         registration_id: registration?.id ?? receipt?.registration_id ?? null,
@@ -268,12 +262,13 @@ Deno.serve(async (req) => {
         // Do not replace this with reference_code: operations scanners already rely on receipt_code.
         qr_value: receipt?.receipt_code ?? null,
         reference_code: registration?.reference_code ?? null,
-        status: refundResult.data?.status === "paid" ? "refunded" : registration?.status ??
+        status: evidence?.payment === "refunded" ? "refunded" : registration?.status ??
           (receipt?.cancelled_at ? "cancelled" : "confirmed"),
         payment_state: paymentState,
+        payment_review: paymentReview,
         received_amount: receivedAmount,
         remaining_amount: remainingAmount,
-        refunded_at: refundResult.data?.status === "paid" ? refundResult.data.paid_at : null,
+        refunded_at: evidence?.refundedAt ?? null,
         club: {
           name: clubResult.data?.name ?? null,
           address: clubResult.data?.address ?? null,

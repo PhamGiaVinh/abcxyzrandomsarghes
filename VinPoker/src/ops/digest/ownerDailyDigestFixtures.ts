@@ -85,3 +85,27 @@ function artifact(input: {
     }),
   });
 }
+
+const hash = "68a4bd7114b17a80240228be9dce6c2c4d2ed634dad93e33d9a0c98f1537b1f0";
+const calculation_version = "owner-daily-digest-v2.0.0";
+const zero = {state:"AVAILABLE",value:0};
+export const ownerDailyDigestV2Fixture = {
+  artifact_id: OWNER_DIGEST_TEST_CLUB_B, club_id: OWNER_DIGEST_TEST_CLUB_A,
+  artifact_type:"OWNER_DAILY_DIGEST", schema_version:2, snapshot_version:3,
+  calculation_version, privacy_class:"NO_PII", sensitivity:"CLUB_CONFIDENTIAL",
+  generation_mode:"DETERMINISTIC", approval_status:"NOT_REQUIRED",
+  source_data_hash:hash, content_sha256:hash, input_hash:hash, output_hash:hash,
+  generated_at:"2026-10-03T00:05:00Z", source_as_of:"2026-10-03T00:00:00Z",
+  expires_at:"2026-10-04T00:05:00Z",
+  content_payload:{
+    business_date:"2026-10-02", calculation_version, effective_timezone:"Asia/Ho_Chi_Minh",
+    window_start_utc:"2026-10-01T23:00:00Z",window_end_utc:"2026-10-02T23:00:00Z",
+    freshness_state:"PARTIAL",money_state:"PROVISIONAL",warning_codes:[],action_codes:[],
+    metrics:{
+      registered_players:zero,attendance_players:zero,entries_count:zero,staff_count:zero,
+      rake_paid_vnd:zero,service_fee_paid_vnd:{...zero,value:123},
+      fnb_net_revenue_vnd:{...zero,value:-500},payout_outstanding_vnd:zero,
+      dealer_payroll_outstanding_vnd:{state:"UNAVAILABLE",value:null},
+    },
+  },
+};

@@ -1,7 +1,10 @@
+import { digestV2 } from "./ownerDigestV2.ts";
+import { digestSnapshotVector } from "../../../automation-platform/src/lib/digest-snapshot-vector.js";
 export type OwnerDigestMoneyState = "NONE" | "PROVISIONAL" | "CLOSED";
 export type OwnerDigestFreshnessState = "FRESH" | "PARTIAL" | "STALE";
 
 export type OwnerDailyDigestReport = {
+  snapshot?: { revision: number; timezone: string; asOf: string; start: string; endExclusive: string; serviceFee: number | null };
   digestId: string;
   clubId: string;
   reportDate: string;
@@ -12,10 +15,10 @@ export type OwnerDailyDigestReport = {
   attendance: number;
   entries: number;
   staffCount: number;
-  rakeAmount: number;
-  fnbAmount: number;
-  outstandingPayoutAmount: number;
-  provisionalPayrollAmount: number;
+  rakeAmount: number | null;
+  fnbAmount: number | null;
+  outstandingPayoutAmount: number | null;
+  provisionalPayrollAmount: number | null;
   warningCodes: string[];
   actionCodes: string[];
 };
@@ -50,11 +53,38 @@ export async function loadOwnerDailyDigestReport(
   if (input.reportDate && report.reportDate !== input.reportDate) {
     throw new OwnerDailyDigestReadError("OWNER_DIGEST_REPORT_DATE_MISMATCH");
   }
+  if (report.snapshot) {
+    const raw = asRecord(artifact, "OWNER_DIGEST_ARTIFACT_MALFORMED");
+    const bytes = new TextEncoder().encode(digestSnapshotVector(raw.content_payload));
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const expected = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+    if ([raw.source_data_hash, raw.input_hash, raw.output_hash, raw.content_sha256].some(hash => hash !== expected)) {
+      throw new OwnerDailyDigestReadError("OWNER_DIGEST_CHECKSUM_MISMATCH");
+    }
+  }
   return report;
 }
 
 export function parseOwnerDailyDigestArtifact(value: unknown): OwnerDailyDigestReport {
   const artifact = asRecord(value, "OWNER_DIGEST_ARTIFACT_MALFORMED");
+  if (artifact.schema_version === 2) {
+    const parsed = digestV2.safeParse(artifact);
+    if (!parsed.success) throw new OwnerDailyDigestReadError("OWNER_DIGEST_ARTIFACT_MALFORMED");
+    const a = parsed.data, p = a.content_payload, m = p.metrics;
+    return {
+      digestId: a.artifact_id, clubId: a.club_id, reportDate: p.business_date, generatedAt: a.generated_at,
+      snapshot: { revision: a.snapshot_version, timezone: p.effective_timezone, asOf: a.source_as_of,
+        start: p.window_start_utc, endExclusive: p.window_end_utc,
+        serviceFee: m.service_fee_paid_vnd.value },
+      moneyState: p.money_state, freshnessState: p.freshness_state,
+      registrations: m.registered_players.value, attendance: m.attendance_players.value,
+      entries: m.entries_count.value, staffCount: m.staff_count.value,
+      rakeAmount: m.rake_paid_vnd.value, fnbAmount: m.fnb_net_revenue_vnd.value,
+      outstandingPayoutAmount: m.payout_outstanding_vnd.value,
+      provisionalPayrollAmount: m.dealer_payroll_outstanding_vnd.value,
+      warningCodes: p.warning_codes, actionCodes: p.action_codes,
+    };
+  }
   if (artifact.artifact_type !== "OWNER_DAILY_DIGEST" || artifact.schema_version !== 1) {
     throw new OwnerDailyDigestReadError("OWNER_DIGEST_SCHEMA_UNSUPPORTED");
   }

@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.app.json",
+  "include": ["src/vite-env.d.ts", "src/components/marketing/PostList.tsx",
+    "src/components/marketing/MarketingStaffManager*.tsx", "src/components/marketing/CampaignReview*.tsx", "src/test/setup.ts"]
+}

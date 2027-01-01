@@ -20,66 +20,69 @@ async function tgCall(
   method: string,
   payload: Record<string, unknown>,
   arrayResult = false,
+  singleAttempt = false,
 ): Promise<AdapterResult> {
-  for (let attempt = 1; attempt <= MAX_HTTP_RETRIES; attempt++) {
+  const limit = singleAttempt ? 1 : MAX_HTTP_RETRIES;
+  for (let attempt = 1; attempt <= limit; attempt++) {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), PER_ATTEMPT_TIMEOUT_MS);
       const res = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
         method: "POST",
+        redirect: singleAttempt ? "error" : "follow",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
         signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
+      }).finally(() => clearTimeout(timeoutId));
 
       if (res.ok) {
         let externalId: string | null = null;
         try {
           const data = await res.json();
-          const r = data?.result;
+          const r = !singleAttempt || data?.ok === true ? data?.result : null;
           const msg = arrayResult ? (Array.isArray(r) ? r[0] : null) : r;
           externalId = msg?.message_id != null ? String(msg.message_id) : null;
         } catch (_) { /* delivered but body unparsable — still a success */ }
+        if (singleAttempt && !externalId) return { ok: false, error: "RECEIPT_UNKNOWN" };
         return { ok: true, externalId };
       }
 
       const errText = await res.text();
       const errMsg = `HTTP ${res.status}: ${errText.substring(0, 200)}`;
       if (res.status >= 400 && res.status < 500) return { ok: false, error: errMsg, retryable: false };
-      if (attempt === MAX_HTTP_RETRIES) return { ok: false, error: errMsg, retryable: true };
+      if (attempt === limit) return { ok: false, error: errMsg, retryable: true };
       await new Promise((r) => setTimeout(r, 200 * Math.pow(2, attempt - 1)));
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      if (attempt === MAX_HTTP_RETRIES) return { ok: false, error: `timeout/exception: ${msg}`, retryable: true };
+      if (attempt === limit) return { ok: false, error: `timeout/exception: ${msg}`, retryable: true };
       await new Promise((r) => setTimeout(r, 200 * Math.pow(2, attempt - 1)));
     }
   }
   return { ok: false, error: "exhausted_retries", retryable: true };
 }
 
-export async function sendTelegram(botToken: string, chatId: string, text: string): Promise<AdapterResult> {
+export async function sendTelegram(botToken: string, chatId: string, text: string, singleAttempt = false): Promise<AdapterResult> {
   if (!botToken) return { ok: false, error: "no_telegram_bot_token", retryable: false };
   if (!chatId) return { ok: false, error: "no_chat_id", retryable: false };
   return tgCall(botToken, "sendMessage", {
     chat_id: String(chatId), text, parse_mode: "HTML", disable_web_page_preview: true,
-  });
+  }, false, singleAttempt);
 }
 
 export async function sendTelegramPhoto(
-  botToken: string, chatId: string, photoUrl: string, caption: string,
+  botToken: string, chatId: string, photoUrl: string, caption: string, singleAttempt = false,
 ): Promise<AdapterResult> {
   if (!botToken) return { ok: false, error: "no_telegram_bot_token", retryable: false };
   if (!chatId) return { ok: false, error: "no_chat_id", retryable: false };
   if (!photoUrl) return { ok: false, error: "no_photo", retryable: false };
   const payload: Record<string, unknown> = { chat_id: String(chatId), photo: photoUrl };
   if (caption) { payload.caption = caption; payload.parse_mode = "HTML"; }
-  return tgCall(botToken, "sendPhoto", payload);
+  return tgCall(botToken, "sendPhoto", payload, false, singleAttempt);
 }
 
 // 2-10 photos as one album; caption + parse_mode on the FIRST item only (Telegram rule).
 export async function sendTelegramMediaGroup(
-  botToken: string, chatId: string, photoUrls: string[], caption: string,
+  botToken: string, chatId: string, photoUrls: string[], caption: string, singleAttempt = false,
 ): Promise<AdapterResult> {
   if (!botToken) return { ok: false, error: "no_telegram_bot_token", retryable: false };
   if (!chatId) return { ok: false, error: "no_chat_id", retryable: false };
@@ -91,7 +94,7 @@ export async function sendTelegramMediaGroup(
       : { type: "photo", media: u });
   // If a single URL in the group is bad, Telegram fails the WHOLE call — recorded as failed by the
   // caller (no silent partial send). P1-1.
-  return tgCall(botToken, "sendMediaGroup", { chat_id: String(chatId), media }, true);
+  return tgCall(botToken, "sendMediaGroup", { chat_id: String(chatId), media }, true, singleAttempt);
 }
 
 /** Full HTML post text (title + body + hashtags), escaped. sendMessage limit ~4096. */

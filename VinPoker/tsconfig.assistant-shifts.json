@@ -1,0 +1,5 @@
+{
+ "extends":"./tsconfig.app.json",
+ "include":["src/vite-env.d.ts","src/components/cashier/shift-planner-v2/ShiftPlannerV2Tab.tsx",
+ "src/components/cashier/shift-planner-v2/ShiftProposal*.tsx","src/test/setup.ts"]
+}

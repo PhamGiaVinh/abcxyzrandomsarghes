@@ -1,3 +1,4 @@
+import { ShiftProposal } from "./ShiftProposal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarRange, Sparkles, SlidersHorizontal, UserPlus, AlertTriangle, Undo2, Zap } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,6 +8,7 @@ import {
   buildWeeklySchedulePng,
   downloadDataUrl,
   generateDailyDraft,
+  summarizeShifts,
   requirementFromTemplates,
   shiftDurationHours,
   chipStates,
@@ -147,10 +149,17 @@ export default function ShiftPlannerV2Tab({
     });
   }, [data, demandOverrides, adjustedTemplates, workDate]);
 
-  const effectiveDraft = useMemo(
-    () => (baseDraft ? (overrides ? { ...baseDraft, assignments: overrides } : baseDraft) : null),
-    [baseDraft, overrides]
-  );
+  const effectiveDraft = useMemo(() => {
+    if (!baseDraft || !data || !overrides) return baseDraft;
+    const review = summarizeShifts(overrides, data.dealers, adjustedTemplates, {
+      ...data.config,
+      requirementByHour: requirementFromTemplates(adjustedTemplates, data.config.tzOffsetMinutes),
+    });
+    const gaps = new Set(review.unfilled.map(u => u.templateId));
+    const assigned = new Set(overrides.map(a => a.dealerId));
+    const rejections = baseDraft.rejections.filter(r => gaps.has(r.templateId) && !assigned.has(r.dealerId));
+    return { ...baseDraft, ...review, rejections, assignments: overrides };
+  }, [baseDraft, data, adjustedTemplates, overrides]);
   const effAssignments = useMemo(() => effectiveDraft?.assignments ?? [], [effectiveDraft]);
   const assignedDealerIds = useMemo(() => new Set(effAssignments.map((a) => a.dealerId)), [effAssignments]);
 
@@ -740,6 +749,14 @@ export default function ShiftPlannerV2Tab({
         </div>
       </div>
 
+      {live && clubIds.length === 1 && clubId && !readOnly && data?.clubId === clubId &&
+        data.workDate === workDate && effectiveDraft && (
+          <ShiftProposal onPublished={() => { refetch(); runStatus.refetch(); }}
+            payload={buildSaveRunPayload(clubId, workDate, effectiveDraft, buildRunParamsExtra({ demandOverrides, finalDesignations }))}
+            disabled={busy || loading || finalDesignationBlockers.length > 0}
+          />
+        )}
+
       {/* Week strip */}
       <WeekStrip
         workDate={workDate}
@@ -979,9 +996,20 @@ export default function ShiftPlannerV2Tab({
                         </p>
                       )}
                     </Card>
-                  ) : (
+                  ) : null}
+                  {effectiveDraft.warnings.length > 0 ? (
+                    <Card className="space-y-2 border-warning/40 bg-warning/5 p-3 text-[12.5px]">
+                      <p className="font-semibold text-warning">
+                        {effectiveDraft.unfilled.length === 0 && "Đã đủ người · "}
+                        {effectiveDraft.warnings.length} cảnh báo cần xem
+                      </p>
+                      <ul className="max-h-48 space-y-1 overflow-auto break-words">
+                        {effectiveDraft.warnings.map((w, i) => <li key={i}>{w.detail}</li>)}
+                      </ul>
+                    </Card>
+                  ) : effectiveDraft.unfilled.length === 0 && (
                     <Card className="border-success/35 bg-success/5 p-3 text-[12.5px] text-success">
-                      ✓ Lịch đầy đủ — không còn cảnh báo
+                      ✓ Lịch đầy đủ
                     </Card>
                   )}
                   <Card className="p-4">

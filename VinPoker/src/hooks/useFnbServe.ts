@@ -12,7 +12,7 @@ import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 // realtime UPDATE (status→paid) drops it off this queue. RLS-scoped reads; fnb_* untyped.
 
 export type FnbServeOrder = {
-  id: string; club_id: string; status: string; source: string;
+  id: string; club_id: string; client_request_id?: string; status: string; source: string;
   table_ref: string | null; guest_seat: number | null;
   customer_name: string | null; note: string | null;
   payment_method: string; subtotal_vnd: number; created_at: string;

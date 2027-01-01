@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.app.json",
+  "include": [
+    "src/vite-env.d.ts",
+    "src/pages/FnbServe.tsx",
+    "src/pages/FnbKitchenDisplay.tsx",
+    "src/components/fnb/KitchenTicket.tsx",
+    "src/components/fnb/ServiceLocation*.tsx",
+    "src/test/setup.ts"
+  ]
+}

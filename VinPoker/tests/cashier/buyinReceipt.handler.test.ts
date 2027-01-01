@@ -6,15 +6,19 @@ import {expect,it} from 'vitest';
 import {canReadBuyinReceipt} from '../../supabase/functions/get-buyin-receipt/access';
 
 const actor='11111111-1111-4111-8111-111111111111',reg='22222222-2222-4222-8222-222222222222';
-async function run(total:unknown,stack:unknown,seatReceipt:unknown=null,expectedStatus=200,authFailure:unknown=null){
+async function run(total:unknown,stack:unknown,seatReceipt:unknown=null,expectedStatus=200,authFailure:unknown=null,status="pending",payment="partial",sourceStatus=status){
  let handler!:(req:Request)=>Promise<Response>;
  const rows:Record<string,unknown>={
-  tournament_registrations:{id:reg,tournament_id:'tour',club_id:'club',player_id:actor,total_pay:total,status:'pending'},
+  tournament_registrations:{id:reg,tournament_id:'tour',club_id:'club',player_id:actor,total_pay:total,status},
   tournaments:{id:'tour',club_id:'club',name:'TEST',starting_stack:stack},seat_draw_receipts:seatReceipt,
-  clubs:{name:'TEST'},club_members:null,profiles:null,cashier_refund_requests:null,cashier_buyin_movements:[{applied_amount:50}],
+  clubs:{name:'TEST'},club_members:null,profiles:null,
  };
  let adminReads=0;
- const admin={from:(table:string)=>{
+ const admin={rpc:async(name:string,args:unknown)=>{
+  expect(name).toBe('cashier_registration_evidence_v1');
+  expect(args).toEqual({p_club:'club',p_tournament:'tour',p_player:actor,p_registration:reg});
+  return {data:{registration:sourceStatus,total,received:'50',remaining:payment==='partial'?'50':null,payment},error:null};
+ },from:(table:string)=>{
   adminReads++;
   const q:Record<string,unknown>={};
   for(const method of ['select','eq','is','order','limit'])q[method]=()=>q;
@@ -37,11 +41,11 @@ async function run(total:unknown,stack:unknown,seatReceipt:unknown=null,expected
  expect(response.status).toBe(expectedStatus);if(authFailure)expect(adminReads).toBe(0);return await response.json();
 }
 it.each([null,'',false])('does not turn missing receipt numbers into zero or infer fully paid (%j)',async value=>{
- const {receipt}=await run(value,value);
+ const {receipt}=await run(value,value,null,200,null,"pending","paid_review");
  expect(receipt.total_pay).toBeNull();expect(receipt.starting_stack).toBeNull();
  expect(receipt.received_amount).toBe(50);expect(receipt.remaining_amount).toBeNull();expect(receipt.payment_state).toBe('unverified');
 });
-it('retains valid numeric strings and computes the existing partial payment state',async()=>{
+it('retains valid numeric strings and reads the server partial payment state',async()=>{
  const {receipt}=await run('100','30000');
  expect(receipt.total_pay).toBe(100);expect(receipt.starting_stack).toBe(30000);
  expect(receipt.remaining_amount).toBe(50);expect(receipt.payment_state).toBe('partial');
@@ -63,4 +67,23 @@ it.each([{status:503},{status:429},{message:'unavailable'},new TypeError('offlin
 });
 it.each([400,401,403,422])('retains invalid-credential denial for Auth status %s',async status=>{
  const response=await run(100,30000,null,401,{status});expect(response.error).toBe('UNAUTHORIZED');
+});
+it.each([
+  [100,"confirmed","paid_review",true],
+  [50,"confirmed","confirmed",false],
+  [49,"pending","paid_review",true],
+  [100,"pending","paid_review",true],
+  [100,"pending","partial",false],
+] as const)("flags review for %s %s %j",async(total,status,payment,review)=>{
+  const {receipt}=await run(total,30000,null,200,null,status,payment);
+  expect(receipt.payment_review).toBe(review);
+});
+
+it('rejects a changed registration between receipt and payment reads',async()=>{
+  const result=await run(100,30000,null,503,null,'pending','confirmed','confirmed');
+  expect(result.error).toBe('RECEIPT_LOOKUP_FAILED');
+});
+it('rejects an unknown server payment state',async()=>{
+  const result=await run(100,30000,null,503,null,'pending','other');
+  expect(result.error).toBe('RECEIPT_LOOKUP_FAILED');
 });

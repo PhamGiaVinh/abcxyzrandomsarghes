@@ -10,7 +10,7 @@ const DAY_MS = 86_400_000;
 
 /** Absolute end ms, normalising the "end clock earlier than start" case
  *  (e.g. 18:00 → 02:00 stored same-date) by rolling forward one day. */
-function endMs(startAt: string, endAt: string): number {
+export function endMs(startAt: string, endAt: string): number {
   const start = Date.parse(startAt);
   let end = Date.parse(endAt);
   if (end <= start) end += DAY_MS;
