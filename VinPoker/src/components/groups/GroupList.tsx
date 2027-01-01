@@ -43,6 +43,11 @@ export const GroupList = ({ threads, marks }: { marks?: ReturnType<typeof useInb
   const [openCreate, setOpenCreate] = useState(false);
   const [openDiscover, setOpenDiscover] = useState(false);
 
+  const clearMembership = () => {
+    setGroups([]);
+    setLastMsgs({});
+    setUnread({});
+  };
   const { busy, refresh: load } = useInboxReadLane(user?.id ?? null, async signal => {
     if (!user) throw new Error("group_scope");
     const { data: mems, error } = await supabase
@@ -75,18 +80,16 @@ export const GroupList = ({ threads, marks }: { marks?: ReturnType<typeof useInb
     setUnread(result.counts);
     setFailed(false);
   }, () => {
-    setGroups([]);
-    setLastMsgs({});
-    setUnread({});
+    clearMembership();
     setFailed(true);
-  });
+  }, { resumeOnReturn: true, onSuspend: clearMembership });
 
   useEffect(() => {
     const ch = supabase.channel("groups-list")
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_group_messages" }, load)
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_group_members" }, load)
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_groups" }, load)
-      .subscribe();
+      .subscribe(status => { if (status === "SUBSCRIBED") void load(); });
     return () => { supabase.removeChannel(ch); };
     // eslint-disable-next-line
   }, [user?.id]);
