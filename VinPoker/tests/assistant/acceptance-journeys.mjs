@@ -66,6 +66,12 @@ export function traceJourneys(files, matrix, days) {
     "old meal after restart, paid order with location review, delivery and payment replies, replay and unlink");
   mealRefresh(["T289"],"same ticket partial to paid waiting, seat, duplicate food confirmation, move, kitchen review and unlink");
   mealRefresh(["T392"],"service Owner snapshots before and after replay and unlink, one account, 33 ticket and 7 food receipts");
+  const matched=suite("matched04-pg-20270101195651.log","87ddf9691",
+    "T184 · Tra tiền khi chờ ghế, phát lại và đối chiếu một tài khoản"+transport);
+  matched(["T184"],"payment waiting 1,000,000 VND direct and reply vi en zh-CN ja ko th, 12 stable receipts");
+  matched(["T289"],"same ticket partial to paid waiting, seat, duplicate food confirmation, move, kitchen review and unlink");
+  matched(["T292"],"pre-unlink ticket and food buttons and typed replies refused after unlink");
+  matched(["T392"],"service Owner snapshots before and after replay and unlink, one account, 45 ticket and 7 food receipts");
   const management=suite("reach06-pg-20270101171350.log","eafa2e89a",
     "Hành trình 3 · PostgreSQL 17, RPC phát lại, Telegram mô phỏng");
   management(["T392","T398"],
