@@ -6,7 +6,7 @@ import { LanguageQuality, qualityMatchesSources, qualitySchema } from "./OwnerSu
 import { Invitations, invitationSchema } from "./OwnerSupportDayInvitations";
 import ReplyDelivery from "./OwnerSupportDayReplyDelivery";
 import Reminders from "./OwnerSupportDayReminders";
-import SlaAtClose from "./OwnerSupportDaySla";
+import SlaAtClose, { readSlaAtClose } from "./OwnerSupportDaySla";
 import OwnerReach, { reachFields, validFollowup } from "./OwnerSupportDayReach";
 import { FlightReview, EntryCheckins, CustomerRatings, feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
 import Bundles from "./OwnerSupportDayBundles";
@@ -837,22 +837,47 @@ function hasTicketCoverage({ sources, backlog, closed }: z.infer<typeof schema>)
   const tickets = new Set([...sources.waiting, ...sources.assigned, ...sources.closed]);
   return tickets.size === backlog + closed && sources.opened.every(id => tickets.has(id));
 }
-function Backlog({ report }: { report: z.infer<typeof schema> }) {
+function Backlog({ report, deadlines, categories }: {
+  report: z.infer<typeof schema>;
+  deadlines: ReturnType<typeof readSlaAtClose>;
+  categories: ReturnType<typeof readCategories>;
+}) {
+  const [filter,setFilter]=useState("Tất cả");
   const { sources, backlog } = report;
   if (!hasTicketCoverage(report)) return <p>Phiếu tồn lúc 06:00 · Cần đối chiếu trạng thái phiếu</p>;
   const opened = new Set(sources.opened);
   const tickets = [...sources.waiting, ...sources.assigned];
   const carried = tickets.filter(id => !opened.has(id)).length;
   if (!backlog) return <strong className="text-xl">0 phiếu còn tồn lúc 06:00</strong>;
+  const waiting = new Set(sources.waiting);
+  const tabs = new Map([["Tất cả",tickets],["Chờ nhận",sources.waiting]]);
+  if (deadlines) tabs.set("Quá hạn",tickets.filter(id=>deadlines.byTicket.get(id)?.late));
+  if (categories) tabs.set("Khiếu nại",tickets.filter(id=>categories[id]?.kind==="complaint"));
+  const visible = tabs.get(filter) ?? tickets;
   return <details data-morning="backlog">
     <summary className="cursor-pointer py-2 text-xl font-semibold">{backlog} phiếu còn tồn lúc 06:00</summary>
     <p className="text-sm">Từ ngày trước · {carried} · Mở trong ngày · {backlog - carried}</p>
-    <ul className="max-h-64 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
-      {tickets.map((ticket, i) => <li key={ticket} className="py-2 text-sm">
-        {i < sources.waiting.length ? "Chờ nhận" : "Đang xử lý"} · {opened.has(ticket) ? "Mở trong ngày" : "Từ ngày trước"}
-        <span className="block text-xs text-white/80">{ticket}</span>
-      </li>)}
-    </ul>
+    <p className="my-2 text-sm">Các nhóm có thể trùng phiếu. Kiểm tra danh sách hiện tại trước khi phân công.</p>
+    <div role="group" aria-label="Lọc phiếu lúc 06:00" className="flex flex-wrap gap-2">
+      {[...tabs].map(([name,rows])=><button key={name} type="button" aria-pressed={filter===name}
+        className="min-h-11 rounded-lg border border-white/20 px-3 text-sm aria-pressed:border-emerald-300 aria-pressed:bg-emerald-300/15"
+        onClick={()=>setFilter(name)}>{name} · {rows.length}</button>)}
+    </div>
+    {!deadlines && <p className="mt-1 text-sm">Chưa đủ dữ liệu hạn phản hồi.</p>}
+    {!categories && <p className="mt-1 text-sm">Chưa đủ dữ liệu phân loại.</p>}
+    {visible.length ? <ul key={filter} className="max-h-64 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
+      {visible.map(ticket => {
+        const sla=deadlines?.byTicket.get(ticket);
+        const category=categories?.[ticket];
+        return <li key={ticket} className="space-y-1 py-2 text-sm">
+          <p>{waiting.has(ticket) ? "Chờ nhận" : "Đang xử lý"} · {opened.has(ticket) ? "Mở trong ngày" : "Từ ngày trước"}</p>
+          {sla && <p className={sla.late?"font-semibold text-amber-200":undefined}>{sla.label}
+            {sla.deadline && " · Hạn "+sla.deadline}</p>}
+          {categories && <p>{category ? (category.kind==="complaint"?"Khiếu nại":"Hỗ trợ")+" · Sự kiện "+category.event : "Chưa phân loại"}</p>}
+          <span className="block text-xs text-white/80">{ticket}</span>
+        </li>;
+      })}
+    </ul> : <p className="py-2 text-sm">Không có phiếu trong nhóm này.</p>}
   </details>;
 }
 
@@ -1019,6 +1044,9 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
       setBusy(false);
     }
   }
+  const deadlines=report && readSlaAtClose({value:report.slaAtClose,end:report.endExclusive,
+    zone:report.timezone,tickets:[...report.sources.waiting,...report.sources.assigned]});
+  const categories=report && readCategories(report.openCategories,report.sources.waiting,report.sources.assigned);
   return (
     <>
       <p className="text-sm text-emerald-100/80">
@@ -1073,10 +1101,9 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
               onClick={() => load(undefined, reason)}>Xác nhận tạo bản {report.revision + 1}</button>
           </details>}
           <div className="rounded-xl bg-emerald-300/10 p-4">
-            <Backlog report={report} />
+            <Backlog key={report.revision} report={report} deadlines={deadlines ?? null} categories={categories ?? null} />
             <StandaloneCases report={report} />
-            <SlaAtClose value={report.slaAtClose} end={report.endExclusive} zone={report.timezone}
-              tickets={[...report.sources.waiting,...report.sources.assigned]} />
+            <SlaAtClose snapshot={deadlines ?? null} />
           </div>
         </>
       )}
@@ -1096,7 +1123,7 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
                   <li key={ticket}>Phiếu {ticket} · Gốc {root}</li>)}
               </ul>
             </details> : <p>Chưa có dữ liệu yêu cầu gốc của phiếu nhân viên.</p>}
-            <OpenCategories value={report.openCategories} waiting={report.sources.waiting} assigned={report.sources.assigned} />
+            <OpenCategories categories={categories ?? null} waiting={report.sources.waiting} />
             {report.staffReopen7 === undefined
               ? <p>Mở lại trong 7 ngày · Bản báo cáo này chưa có dữ liệu</p>
               : <StaffReopenWindow value={report.staffReopen7} />}
@@ -1367,20 +1394,26 @@ const classification = z.record(ids.element, z.object({
   event: z.string().regex(/^[1-9]\d*$/),
 }).nullable());
 
-function OpenCategories({ value, waiting, assigned }: { value: unknown; waiting: string[]; assigned: string[] }) {
+function readCategories(value: unknown, waiting: string[], assigned: string[]): z.infer<typeof classification> | null {
   const parsed = classification.safeParse(value);
-  const missing = <p>Chưa đủ dữ liệu phân loại phiếu còn mở</p>;
+  const missing = null;
   if (!parsed.success) return missing;
   const entries = Object.entries(parsed.data);
   const open = new Set([...waiting, ...assigned]);
   const events = entries.flatMap(([, item]) => item ? [item.event] : []);
   if (entries.length !== open.size || entries.some(([id]) => !open.has(id)) ||
       events.length !== new Set(events).size) return missing;
+  return parsed.data;
+}
+
+function OpenCategories({ categories, waiting }: { categories: ReturnType<typeof readCategories>; waiting: string[] }) {
+  if (!categories) return <p>Chưa đủ dữ liệu phân loại phiếu còn mở</p>;
+  const entries=Object.entries(categories);
   const pending = new Set(waiting);
   const complaints = entries.filter(([, item]) => item?.kind === "complaint");
   return <details>
     <summary className="cursor-pointer py-2">
-      Khiếu nại còn mở lúc 06:00 · {complaints.length} · Chờ nhận {complaints.filter(([id]) => pending.has(id)).length} · Chưa phân loại {open.size - events.length}
+      Khiếu nại còn mở lúc 06:00 · {complaints.length} · Chờ nhận {complaints.filter(([id]) => pending.has(id)).length} · Chưa phân loại {entries.filter(([,item])=>!item).length}
     </summary>
     <p className="text-sm">Chỉ đếm khiếu nại đã xác định. Số chưa phân loại tính trên tất cả phiếu còn mở.</p>
     <ul className="max-h-40 overflow-auto break-all text-xs">

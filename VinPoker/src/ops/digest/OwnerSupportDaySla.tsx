@@ -19,10 +19,10 @@ function status(row: Ticket, end: number) {
   return instant(row.due) < end ? "late" : "within";
 }
 
-export default function SlaAtClose({value,tickets,end,zone}:{
+export function readSlaAtClose({value,tickets,end,zone}:{
   value:unknown; tickets:string[]; end:string; zone:string;
 }) {
-  const missing = <p>Chưa đủ dữ liệu hạn phản hồi lúc 06:00.</p>;
+  const missing: null = null;
   const parsed = schema.safeParse(value);
   if (!parsed.success) return missing;
   const {counts,cases} = parsed.data;
@@ -53,7 +53,18 @@ export default function SlaAtClose({value,tickets,end,zone}:{
   try {
     clock = new Intl.DateTimeFormat("vi-VN",{dateStyle:"short",timeStyle:"medium",timeZone:zone});
   } catch { return missing; }
-  if (!cases.length) return <p>Không có phiếu nhân viên còn mở lúc 06:00.</p>;
+  const byTicket = new Map(cases.map(row => {
+    const state = status(row,cutoff);
+    return [row.id,{late:state==="late",label:departments[row.dept]+" · "+labels[state],
+      deadline:row.due ? clock.format(Date.parse(row.due)) : null}] as const;
+  }));
+  return { byTicket, counts, groups, clock, cutoff };
+}
+
+export default function SlaAtClose({snapshot}:{snapshot:ReturnType<typeof readSlaAtClose>}) {
+  if (!snapshot) return <p>Chưa đủ dữ liệu hạn phản hồi lúc 06:00.</p>;
+  const {groups,counts,clock,cutoff}=snapshot;
+  if (!groups.size) return <p>Không có phiếu nhân viên còn mở lúc 06:00.</p>;
   return <section className="space-y-2 border-t border-white/10 py-3">
     <h3 className="font-semibold">Hạn phản hồi lúc 06:00</h3>
     <p className="text-sm">Chỉ tính phiếu nhân viên còn mở khi chốt ngày. Hạn theo lịch áp dụng lúc mở phiếu.

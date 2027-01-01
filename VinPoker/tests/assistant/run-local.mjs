@@ -610,7 +610,11 @@ try {
         const { httpFixture } = await import("./http-fixture.mjs");
         await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"reminder",archivedOwner});
         console.log(sql("\\i tests/assistant/reminder-report.pg17.sql",db));
-        console.log(sql("\\i tests/assistant/owner-reminders.pg17.sql",db));
+        const reminderResults=sql("\\i tests/assistant/owner-reminders.pg17.sql",db).split(/\r?\n/);
+        const snapshots=reminderResults.filter(line=>line.startsWith("TEST_BACKLOG="));
+        if(snapshots.length!==1) throw Error("Expected one TEST backlog");
+        writeFileSync(join(dir,"backlog.json"),JSON.stringify(JSON.parse(snapshots[0].slice(13))),{flag:"wx"});
+        console.log(reminderResults.filter(line=>line.startsWith("PASS")).join("\n"));
         // Compete with a receipt writer. Its uncommitted send must be skipped,
         // then become unknown after a simulated disconnect rolls the writer back.
         sql(`INSERT INTO public.assistant_reminders(binding,registration,command,sent_at,starts_at,locale,

@@ -105,7 +105,7 @@ ROLLBACK TO followup_work;
 SELECT 'PASS same-day and prior-day followups, independent request, missing sample, rework, claim and frozen evidence';
 -- Frozen SLA test. A route or receipt at exactly 06:00 is outside this day.
 DO $$
-DECLARE a uuid; u uuid; hi timestamptz; opened timestamptz; ticket uuid;
+DECLARE a uuid; u uuid; hi timestamptz; opened timestamptz; ticket uuid; assignment_id bigint;
 BEGIN
  SELECT c.id,c.owner_id,((now() AT TIME ZONE s.timezone)::date+time '06:00') AT TIME ZONE s.timezone
  INTO STRICT a,u,hi FROM public.clubs c JOIN public.club_settings s ON s.club_id=c.id;
@@ -122,6 +122,15 @@ BEGIN
    VALUES(a,422,900+i,'422:'||i,'422:'||(i+10),opened) RETURNING id INTO ticket;
    INSERT INTO public.assistant_sla_routes(case_id,dept,actor,routed_at)
    VALUES(ticket,'cashier',u,CASE WHEN i=3 THEN hi ELSE opened+interval '1 minute' END);
+   IF i IN (1,2) THEN
+     INSERT INTO public.assistant_case_events(case_id,actor,action,happened_at)
+     VALUES(ticket,u,'take',opened+interval '2 minutes') RETURNING id INTO assignment_id;
+     INSERT INTO public.assistant_case_categories(ticket,assignment,actor,category,recorded_at)
+     VALUES(ticket,assignment_id,u,'complaint',opened+interval '3 minutes'),
+           (ticket,assignment_id,u,'support',hi);
+     INSERT INTO public.assistant_case_events(case_id,actor,action,happened_at)
+     VALUES(ticket,u,'return',hi+interval '1 minute');
+   END IF;
    IF i IN (4,5) THEN
      INSERT INTO public.assistant_staff_outbox(request_id,case_id,actor,queued_at,state,finished_at,message_id)
      VALUES(gen_random_uuid(),ticket,u,opened+interval '5 minutes','accepted',
@@ -202,9 +211,17 @@ ROLLBACK TO tour_delivery;
 SELECT 'PASS previous-day booking, distinct daily orders, disabled V2 after snapshot and before send, V1 fallback, single claim';
 SELECT public.assistant_run_daily();
 DO $$
-DECLARE a uuid; job jsonb; snap jsonb; d date;
+DECLARE a uuid; job jsonb; snap jsonb; d date; viewer uuid;
 BEGIN
  SELECT club_id,report,business_day INTO STRICT a,snap,d FROM public.assistant_owner_support_days;
+ SELECT owner_id INTO STRICT viewer FROM public.clubs WHERE id=a;
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub',viewer::text,true);
+ IF public.assistant_support_version(a,d,1) IS DISTINCT FROM snap THEN RAISE EXCEPTION 'owner version mismatch'; END IF;
+ RESET ROLE;
+ IF (SELECT count(*) FROM jsonb_each(snap->'openCategories') v WHERE v.value->>'kind'='complaint')<>2
+   OR jsonb_array_length(snap#>'{sources,assigned}')<>2 THEN RAISE EXCEPTION 'complaints at cutoff'; END IF;
+ PERFORM set_config('fixture.backlog',jsonb_build_object('club',a,'viewer',viewer,'report',snap)::text,true);
  IF jsonb_array_length(snap->'reminderDelivery') IS DISTINCT FROM 10
  OR has_function_privilege('service_role','public.assistant_claim_before_sla_cutoff(uuid,bigint)','EXECUTE')
  OR has_function_privilege('service_role','public.assistant_claim_before_reminders(uuid,bigint)','EXECUTE')
@@ -239,5 +256,6 @@ BEGIN
  OR EXISTS(SELECT FROM jsonb_array_elements(snap->'reminderDelivery') r WHERE strpos(job::text,r->>'id')>0)
  THEN RAISE EXCEPTION 'wrong aggregate, source leak or replay'; END IF;
 END $$;
+SELECT 'TEST_BACKLOG='||current_setting('fixture.backlog');
 ROLLBACK;
 SELECT 'PASS frozen owner totals, SLA rules, carryover, exact cutoff, protected source keys, subscription, wrong bot and replay';

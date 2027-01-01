@@ -1782,6 +1782,50 @@ it.each(["duplicate","orphan","overlap","self","reuse"])("withholds incoherent r
   expect(screen.getByText("1 phiếu còn tồn lúc 06:00")).toBeTruthy();
 });
 
+it.each(["ok","bad deadlines","bad categories","legacy"])("filters frozen backlog by verified evidence · %s",async variant=>{
+  const assigned=crypto.randomUUID(), answered=crypto.randomUUID();
+  const row={id,dept:"cashier",opened:"2026-11-30T09:00:00Z",due:"2026-12-01T22:59:59.999999Z",revision:1,reply:null,at:null};
+  const slaAtClose={counts:{cashier:{late:1,within:1,replied:1,unrated:0}},cases:[
+    {...row,id:answered,reply:crypto.randomUUID(),at:"2026-12-01T22:59:59Z"},
+    {...row,id:assigned,due:data.endExclusive},
+    {...row,id:variant==="bad deadlines"?crypto.randomUUID():id}]};
+  const openCategories={[id]:null,[assigned]:{kind:"complaint",event:"204"},
+    [answered]:{kind:"support",event:variant==="bad categories"?"204":"205"}};
+  rpc.mockResolvedValueOnce({data:{...data,opened:2,assigned:2,backlog:3,
+    sources:{...data.sources,assigned:[assigned,answered],opened:[assigned,answered]},
+    ...(variant==="legacy"?{}:{slaAtClose,openCategories})}});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup="backlog"/>);
+  const box=(await screen.findByText("3 phiếu còn tồn lúc 06:00")).closest("details")!;
+  const pane=within(box);
+  const rows=()=>pane.getAllByRole("listitem").map(el=>el.textContent);
+  expect(rows()).toHaveLength(3);
+  fireEvent.click(pane.getByRole("button",{name:"Chờ nhận · 1"}));
+  expect(rows()).toHaveLength(1);
+  expect(rows()[0]).toContain(id);
+  if(variant==="bad deadlines" || variant==="legacy"){
+    expect(pane.queryByText(/Quá hạn/)).toBeNull();
+    pane.getByText("Chưa đủ dữ liệu hạn phản hồi.");
+  }else{
+    fireEvent.click(pane.getByRole("button",{name:"Quá hạn · 1"}));
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toContain("Thu ngân · Quá hạn");
+    expect(rows()[0]).toContain("Từ ngày trước");
+  }
+  if(variant==="bad categories" || variant==="legacy"){
+    expect(pane.queryByText(/Khiếu nại/)).toBeNull();
+    pane.getByText("Chưa đủ dữ liệu phân loại.");
+  }else{
+    fireEvent.click(pane.getByRole("button",{name:"Khiếu nại · 1"}));
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toContain(assigned);
+    expect(rows()[0]).toContain("Khiếu nại · Sự kiện 204");
+    if(variant==="ok") expect(rows()[0]).toContain("Thu ngân · Còn hạn");
+  }
+  fireEvent.click(pane.getByRole("button",{name:"Tất cả · 3"}));
+  expect(rows()).toHaveLength(3);
+  expect(rpc).toHaveBeenCalledTimes(1);
+});
+
 it("shows complaint sources only for open cases at cutoff", async () => {
   rpc.mockResolvedValueOnce({data:{...data,openCategories:{[id]:{kind:"complaint",event:"201"}}}});
   render(panel());
@@ -2202,8 +2246,8 @@ it("compares only cutoff tickets to the current queue and preserves all frozen c
   const header=await screen.findByText("2 phiếu còn tồn lúc 06:00");
   fireEvent.click(header);
   const list=within(header.closest("details")!);
-  expect(list.getByText("Chờ nhận · Từ ngày trước").textContent).toContain(id);
-  expect(list.getByText("Đang xử lý · Mở trong ngày").textContent).toContain(assigned);
+  expect(list.getByText("Chờ nhận · Từ ngày trước").closest("li")?.textContent).toContain(id);
+  expect(list.getByText("Đang xử lý · Mở trong ngày").closest("li")?.textContent).toContain(assigned);
   fireEvent.click(screen.getByText(compareLabel));
   await screen.findByText("Còn chờ phản hồi đầu tiên · 1/2 phiếu tồn lúc 06:00 · Bản 1");
   expect(rpc).toHaveBeenLastCalledWith("assistant_sla_queue",{p_club:"a"});

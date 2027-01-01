@@ -8,8 +8,11 @@ const assert = require("node:assert/strict");
 const out = mkdtempSync(join(tmpdir(), "vp-owner-route-"));
 console.log(out);
 const origin = "http://127.0.0.1:56485", api = "http://127.0.0.1:56484";
-const club = "92000000-0000-4000-8000-000000000001";
-const id = "91000000-0000-4000-8000-000000000001";
+// Only the synthetic owner-reminders snapshot. Authentication and RPC are intercepted.
+const backlogFixture = require.main===module && process.env.VINPOKER_TEST_BACKLOG
+  ? JSON.parse(readFileSync(process.env.VINPOKER_TEST_BACKLOG,"utf8")) : null;
+const club = backlogFixture?.club ?? "92000000-0000-4000-8000-000000000001";
+const id = backlogFixture?.viewer ?? "91000000-0000-4000-8000-000000000001";
 const ticket = "93000000-0000-4000-8000-000000000001";
 const day = "2026-12-01", path = "/club/admin/daily-digest";
 const target = path + "?club=" + club + "&date=" + day + "&supportRevision=2";
@@ -579,6 +582,39 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.screenshot({path:join(out,group+"-source-"+width+".png")});
       console.log("PASS Telegram to matching PostgREST snapshot",group,width);
+      return;
+    }
+    if(backlogFixture && group==="backlog"){
+      const panel=page.locator('details[open][data-morning="backlog"]');
+      await panel.locator("summary").waitFor();
+      const report=backlogFixture.report;
+      const buttons=panel.getByRole("group",{name:"Lọc phiếu lúc 06:00"});
+      const all=[...report.sources.waiting,...report.sources.assigned];
+      assert.equal(all.length,5);
+      const late=report.slaAtClose.cases.filter(row=>!row.reply && row.due && Date.parse(row.due)<Date.parse(report.endExclusive)).map(row=>row.id);
+      const complaints=all.filter(ticket=>report.openCategories[ticket]?.kind==="complaint");
+      assert.equal(late.length,2);
+      assert.equal(complaints.length,2);
+      assert.equal(late.filter(key=>complaints.includes(key)).length,1);
+      for(const [name,expected] of [["Chờ nhận",report.sources.waiting],["Quá hạn",late],["Khiếu nại",complaints],["Tất cả",all]]){
+        const button=buttons.getByRole("button",{name:name+" · "+expected.length,exact:true});
+        await button.click();
+        assert.equal(await button.getAttribute("aria-pressed"),"true");
+        const rows=panel.locator("li");
+        assert.deepEqual((await rows.locator("span").allTextContents()).sort(),[...expected].sort());
+        if(name==="Quá hạn") assert.ok((await rows.allTextContents()).every(line=>line.includes("Thu ngân · Quá hạn")));
+        if(name==="Khiếu nại"){
+          const lines=await rows.allTextContents();
+          for(const key of complaints) assert.ok(lines.some(line=>line.includes(key) && line.includes("Khiếu nại · Sự kiện "+report.openCategories[key].event)));
+          assert.ok(lines.some(line=>line.includes("Từ ngày trước") && line.includes("Quá hạn")));
+          assert.ok(lines.some(line=>line.includes("Mở trong ngày") && line.includes("Còn hạn")));
+          assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth));
+          await panel.screenshot({path:join(out,"complaints-"+width+".png")});
+        }
+      }
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
+      console.log("PASS 5 open, 3 waiting, 2 overdue, 2 complaints, 1 overlapping, one snapshot read",width);
       return;
     }
     if(local?.windowCheck){
@@ -2118,6 +2154,16 @@ async function checkRoute(directory, local) {
   );
   const browser = await chromium.launch({ headless: true });
   try {
+    if(backlogFixture){
+      const report=backlogFixture.report;
+      assert.equal(report.revision,1);
+      for(const width of [390,820,1440]) await run(browser,width,root,{
+        day:report.day,revision:report.revision,
+        destination:path+"?club="+club+"&date="+report.day+"&supportRevision=1&supportGroup=backlog#support-day",
+        read:async method=>method==="assistant_support_version"?{status:200,data:report}:{status:400,data:null},
+      },"owner","backlog");
+      return;
+    }
     if(!local && process.env.VINPOKER_OWNER_WINDOWS){
       await require("./owner-window-route.local.cjs")(process.env.VINPOKER_OWNER_WINDOWS,
         (width,report,windowCheck)=>run(browser,width,root,{
