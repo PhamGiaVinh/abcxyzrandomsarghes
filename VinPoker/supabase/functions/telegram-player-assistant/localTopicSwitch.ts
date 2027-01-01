@@ -28,8 +28,10 @@ function offline(id: number, start = 101, loseReceipt = false) {
     },
   });
   const sent: { chat: number; text: string; message: number; markup?: unknown }[] = [];
+  const acknowledgments: string[] = [];
   bot.api.config.use((_prev, method, payload) => {
     if (method === "answerCallbackQuery") {
+      acknowledgments.push("text" in payload ? String(payload.text) : "");
       return Promise.resolve({ ok: true, result: true }) as never;
     }
     if (
@@ -46,7 +48,7 @@ function offline(id: number, start = 101, loseReceipt = false) {
       result: { chat: { type: "private", id: chat }, message_id: message },
     }) as never;
   });
-  return { bot, sent };
+  return { bot, sent, acknowledgments };
 }
 if (Deno.args[0] === "selector") {
   const { invalid } = await import("./selectorExamples.ts");
@@ -121,6 +123,7 @@ if (Deno.args[0] === "selector") {
 } else if (Deno.args[0] === "service") {
   const { connectors } = await import("./conversationExamples.ts");
   const { cases, scripts } = await import("./serviceExamples.ts");
+  const { feedbackAck } = await import("./feedback.ts");
   const { createClubTransport } = await import("./clubTransport.ts");
   const { createServerWebhook } = await import("./serverWebhook.ts");
   const { createReplyWorker } = await import("./replyWorker.ts");
@@ -144,11 +147,11 @@ if (Deno.args[0] === "selector") {
       const number = i * 30 + n, chat = { id: 30000 + number, type: "private" };
       const ticket = "T" + String(number).padStart(3, "0");
       const base = 30000 + number * 10 + (joined || partial ? 4 : 0);
-      const { bot, sent } = offline(716, base + 1);
+      const { bot, sent, acknowledgments } = offline(716, base + 1);
       let reads = 0;
       const handle = createServerWebhook({ bot, clubId: club(1), secret: config.secret }, (path, init) => {
         if (!["assistant_read_faq", "assistant_route_inbound", "assistant_pending_question", "assistant_reply_context",
-          "assistant_queue_reply", "assistant_support_decision"].includes(path.split("/").pop()!)) {
+          "assistant_queue_reply", "assistant_support_decision", "assistant_feedback"].includes(path.split("/").pop()!)) {
           throw Error(ticket + " unexpected service call " + path.split("/").pop());
         }
         // Replay the pre-withdrawal projection only for selection. All rechecks use PostgREST.
@@ -186,6 +189,32 @@ if (Deno.args[0] === "selector") {
         const parts = answer.split("\n\n");
         if (n >= 28 && !parts.pop()?.endsWith(prompts[i])) throw Error(ticket + " handoff");
         if (JSON.stringify(parts) !== JSON.stringify(answers[n-25])) throw Error(ticket + " service answer");
+        if (n === 25 || n === 27 || joined) {
+          const answer = sent[0];
+          const buttons = (answer.markup as {inline_keyboard:{callback_data:string}[][]}).inline_keyboard.flat();
+          const votes = joined ? ["yes"] : n === 25 ? ["yes","5"] : ["no","2"];
+          for (const [index,vote] of votes.entries()) {
+            const other = vote==="yes" ? "no" : vote==="no" ? "yes" : "1";
+            for (const [attempt,value] of [vote,vote,other].entries()) {
+              const choices = buttons.filter(b=>b.callback_data==="vp_feedback:"+value);
+              if (choices.length!==1) throw Error(ticket+" feedback button");
+              const id = base + 100000 + index*2 + Number(attempt===2);
+              const update = {update_id:id,callback_query:{
+                id:String(id),chat_instance:"local",data:choices[0].callback_data,
+                from:{id:chat.id,is_bot:false,language_code:locale},
+                message:{chat,from:bot.botInfo,message_id:answer.message,date:Math.floor(Date.now()/1000)},
+              }};
+              const response = await handle(new Request("http://127.0.0.1:56485", {
+                method:"POST",headers:{"X-Telegram-Bot-Api-Secret-Token":"offline"},body:JSON.stringify(update),
+              }));
+              if (!response.ok || acknowledgments.length!==index*3+attempt+1 ||
+                acknowledgments.at(-1)!==feedbackAck(locale as Parameters<typeof feedbackAck>[0],attempt===0))
+                throw Error(ticket+" feedback receipt "+vote+"/"+attempt);
+            }
+          }
+          if(sent.length!==1 || await worker.dispatchOne()!=="empty") throw Error(ticket+" feedback delivery");
+          console.log("PASS",ticket,locale,"feedback",base,votes.join(","),"replay and changed choice retained first");
+        }
         if (partial) {
           if (sent[0].markup) throw Error(ticket + " partial feedback");
           const accepted = await send(cases[i][1], true);
@@ -722,6 +751,7 @@ if (Deno.args[0] === "selector") {
   for (const line of [
     "Telegram đã nhận phản hồi CSKH cho 72 tài khoản",
     "Yêu cầu độc lập qua Telegram: 84",
+    "CSAT · 3,5/5 · 12 lượt đánh giá theo ngày chấm",
     "AI giải quyết có xác nhận: 12 (14,3%) · Chuyển nhân viên: 18 (21,4%)",
     "Còn mở phía AI: 54 (64,3%) · Chưa phân loại: 0 (0%)",
     "Trong nhóm đã chuyển: Còn mở 15 · Đã đóng 3",
@@ -736,7 +766,9 @@ if (Deno.args[0] === "selector") {
     const matches = buttons.filter(b => b.url === link.replace("#", "&supportGroup=" + group + "#"));
     if (matches.length !== 1 || !matches[0].text.endsWith(" · " + count)) throw Error("service link " + group);
   }
-  console.log("PASS Owner V1, 69 known open requests, 16 outstanding tickets, 4 revision links and delivery replay");
+  const scores=buttons.filter(b=>b.url===link.replace("#","&supportGroup=ratings#"));
+  if(scores.length!==1 || scores[0].text!=="CSAT · 3,5/5 · 12 lượt") throw Error("service rating link");
+  console.log("PASS Owner V1, 69 known open requests, 16 outstanding tickets, 5 revision links and delivery replay");
 } else if (Deno.args[0] === "staff-owner") {
   const { bot, sent } = offline(723);
   const owner = ownerService({

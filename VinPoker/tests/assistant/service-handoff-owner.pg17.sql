@@ -3,7 +3,7 @@ DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';
  owner_id uuid:='91000000-0000-4000-8000-000000000001';
- inbox jsonb; other_inbox jsonb; ticket record; item jsonb; pos int; msg bigint;
+ inbox jsonb; other_inbox jsonb; ticket record; item jsonb; msg bigint;
 BEGIN
  IF current_database()<>'vp_ai_00' OR current_user<>'vp_fixture' OR inet_server_port()<>56483
  OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet OR EXISTS(SELECT FROM pg_extension WHERE extname='pg_net')
@@ -40,14 +40,21 @@ BEGIN
  IF NOT public.assistant_owner_subscribe(a,717,87,true,101,716,ceil(extract(epoch FROM clock_timestamp()))::bigint)
  THEN RAISE EXCEPTION 'owner subscription'; END IF;
  FOR i IN 0..5 LOOP
-   FOREACH pos IN ARRAY ARRAY[25,26,30] LOOP
-     msg:=30000+(30*i+pos)*10+CASE WHEN pos=25 THEN 1 ELSE 5 END;
-     IF public.assistant_feedback(a,716,30000+30*i+pos,msg,'yes') IS DISTINCT FROM (pos<>30)
-       OR public.assistant_feedback(a,716,30000+30*i+pos,msg,'yes')
-     THEN RAISE EXCEPTION 'feedback T%',30*i+pos; END IF;
-   END LOOP;
+   -- Only the handoff has no feedback keyboard. Real button callbacks ran through PostgREST.
+   msg:=30000+(30*i+30)*10+5;
+   IF public.assistant_feedback(a,716,30000+30*i+30,msg,'yes') IS DISTINCT FROM false
+   THEN RAISE EXCEPTION 'handoff feedback T%',30*i+30; END IF;
  END LOOP;
  RESET ROLE;
+ IF (SELECT count(*) FROM public.assistant_feedback_events WHERE event_key LIKE '716:%')<>30
+ OR EXISTS (
+   SELECT FROM generate_series(0,5) i CROSS JOIN (VALUES
+     (250,'resolution',1),(250,'rating',5),(264,'resolution',1),(270,'resolution',0),(270,'rating',2)
+   ) expected(offset_id,kind,score)
+   LEFT JOIN public.assistant_feedback_events f ON f.event_key='716:'||(30000+300*i+offset_id)
+     AND f.kind=expected.kind
+   WHERE f.value IS DISTINCT FROM expected.score
+ ) THEN RAISE EXCEPTION 'feedback callback receipts'; END IF;
  UPDATE public.assistant_support_cases SET opened_at=opened_at-interval '24 hours',closed_at=closed_at-interval '24 hours' WHERE bot_id=716;
  UPDATE public.assistant_case_events SET happened_at=happened_at-interval '24 hours'
  WHERE case_id IN (SELECT id FROM public.assistant_support_cases WHERE bot_id=716);
@@ -96,6 +103,12 @@ BEGIN
  THEN RAISE EXCEPTION 'service totals %',q; END IF;
  IF jsonb_array_length(snap->'supportAccepted') IS DISTINCT FROM 72
  OR jsonb_array_length(snap#>'{feedback,resolved}') IS DISTINCT FROM 12
+ OR jsonb_array_length(snap#>'{feedback,unresolved}') IS DISTINCT FROM 6
+ OR (snap#>>'{feedback,csat}')::numeric IS DISTINCT FROM 3.5
+ OR (SELECT count(*) FROM jsonb_object_keys(snap#>'{feedback,ratings}'))<>12
+ OR EXISTS(SELECT FROM public.assistant_feedback_events f WHERE f.event_key LIKE '716:%' AND
+   CASE WHEN f.kind='rating' THEN (snap#>ARRAY['feedback','ratings',f.event_key]) IS DISTINCT FROM to_jsonb(f.value)
+   ELSE (snap->'feedback'->(CASE WHEN f.value=1 THEN 'resolved' ELSE 'unresolved' END) ? f.event_key) IS NOT TRUE END)
  OR (snap @> '{"opened":18,"closed":3,"assigned":3,"waiting":13,"backlog":16}') IS NOT TRUE
  OR NOT EXISTS(SELECT FROM public.assistant_support_cases WHERE decision_key='422:2'
    AND snap#>'{sources,waiting}' ? id::text AND NOT (snap#>'{sources,opened}' ? id::text))
@@ -121,4 +134,5 @@ BEGIN
    END IF;
  END LOOP;
 END $$;
+SELECT 'PASS 30 webhook votes, 12 resolved, 6 unresolved, 12 ratings, CSAT 3.5 by event';
 SELECT 'PASS service sources 72 peers, 84 requests, 12 verified, 0 unknown, 54 open, 18 staff including 3 closed, 3 assigned, 12 waiting plus 1 carried';
