@@ -173,6 +173,27 @@ registrationTrace("rebundle-http-","reentry-bundle",[
   [214,"recovered room and full price from second entry"],[215,"one room one reentry unchanged rake and movements"],
 ],["PASS removed read-only quote lookup"]);
 assert.equal(turns.size,253);
+const ticketApi = new Map();
+const scopePath = log("tscope-http-",["PASS Owner six accepted tickets one account unchanged Cashier"]);
+const scopeLines = files.get(scopePath).split(/\r?\n/);
+const scopeLabels = [
+  "cancelled without refund","bound reply and three exclusions","no coordinates without proof",
+  "current session and seat agree","actor denied without coordinates","actor denied without coordinates",
+  "prior seat rejected and new seat shown","owner excluded from personal view","closed session suppresses seat",
+  "unlinked receipt withheld","future timestamp rejected","malformed code requests correction",
+  "unknown code withheld","no timestamp no ticket","prior binding unavailable after relink",
+];
+assert.equal(scopeLines.filter(l=>/^PASS T\d{3} ticket /.test(l)).length,scopeLabels.length);
+scopeLabels.forEach((label,i)=>{
+  const n=216+i, id="T"+n, apiOnly=[220,221,223].includes(n);
+  const expected="PASS "+id+" ticket "+(apiOnly?"rpc":"webhook")+" "+label;
+  const line=scopeLines.indexOf(expected);
+  assert(line>=0 && line===scopeLines.lastIndexOf(expected) && !turns.has(id),id);
+  assert.equal(matrix.data[n-1]["Bộ chạy"],"--reentry + --ticket-scope-http");
+  (apiOnly?ticketApi:turns).set(id,{path:scopePath,line:"L"+(line+1)});
+});
+assert.equal(turns.size,265);
+assert.equal(ticketApi.size,3);
 
 // Eight distinct assertions per frozen Owner day. Check actual outputs independently of SQL.
 const days = [
@@ -237,7 +258,9 @@ const result = matrix.data.map((row, i) => {
   return { ...row, "Lớp bằng chứng":layer, "Tệp":path, "Vị trí":pointer,
     "SHA256":pins[path], "Bằng chứng nhóm":shared, "SHA256 nhóm":pins[shared] ?? "",
     "Webhook hội thoại":turns.get(id)?.path??"", "Dòng webhook":turns.get(id)?.line??"",
-    "SHA256 webhook":turns.has(id)?pins[turns.get(id).path]:"" };
+    "SHA256 webhook":turns.has(id)?pins[turns.get(id).path]:"",
+    "API vé riêng":ticketApi.get(id)?.path??"", "Dòng API vé":ticketApi.get(id)?.line??"",
+    "SHA256 API vé":ticketApi.has(id)?pins[scopePath]:"" };
 });
 writeFileSync(output, "\uFEFF" + Papa.unparse(result, {escapeFormulae:true}), {flag:"wx"});
 console.log("Evidence references", result.length, "shared supplements", result.filter(r=>r["Bằng chứng nhóm"]).length,

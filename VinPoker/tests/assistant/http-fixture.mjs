@@ -31,12 +31,12 @@ export async function httpFixture(
     ]
       .filter((key) => process.env[key]).map((key) => [key, process.env[key]]),
   );
-  if(trip===true || registration){
+  if(trip===true || registration || ticketMode==="scope"){
     // Load the snapshot table without the unrelated support inbox dependencies.
     const schema=readFileSync(join(root,"supabase/pending-migrations/20270129000013_assistant_owner_support.sql"),"utf8");
     const table=schema.match(/CREATE TABLE public\.assistant_owner_support_days\([\s\S]*?\);/);
     if(!table) throw Error("missing owner snapshot schema");
-    const setup = registration ? String.raw`\i supabase/pending-migrations/20270129000016_assistant_daily_schedule.sql
+    const setup = registration || ticketMode==="scope" ? String.raw`\i supabase/pending-migrations/20270129000016_assistant_daily_schedule.sql
 \i supabase/pending-migrations/20270129000018_assistant_owner_delivery.sql
 \i supabase/pending-migrations/20270130000015_assistant_lookup_receipts.sql` : String.raw`\i tests/assistant/trip-owner-schema.pg17.sql`;
     sql(table[0]+"\n"+setup);
@@ -488,6 +488,11 @@ export async function httpFixture(
         if (args[0] === "--ticket" && args[4]) console.log("PASS bundle matches ticket", args[2]);
         return result.stdout.trim();
       };
+      if (ticketMode === "scope") {
+        const { ticketScope } = await import("./ticket-scope.mjs");
+        await ticketScope(sql,check,food,sign);
+        return;
+      }
       if (ticketMode) {
         const web = process.env.VINPOKER_NATIVE_BROWSER === "1"
           ? (await import("./ticket-web.mjs")).webReceipt(sql) : null;

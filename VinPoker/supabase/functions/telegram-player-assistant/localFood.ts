@@ -4,7 +4,7 @@ const token = Deno.env.get("FIXTURE_TOKEN");
 if (!token) throw Error("isolated only");
 const bot = new Bot("fixture", {
   botInfo: {
-    id: 111,
+    id: Deno.args[0] === "--ticket" && Deno.args[2] === "different-bot" ? 112 : 111,
     is_bot: true,
     first_name: "Fixture",
     username: "fixture_bot",
@@ -17,7 +17,7 @@ const bot = new Bot("fixture", {
 });
 let rows: { callback_data: string; copy_text?: {text:string} }[][] = [];
 let text = "";
-let deliveries = 0, deleteQuote = false;
+let deliveries = 0, deleteQuote = false, replyId = 123;
 bot.api.config.use((_prev, method, payload) => {
   const p = JSON.parse(JSON.stringify(payload));
   if (deleteQuote && method === "editMessageText") {
@@ -39,7 +39,7 @@ bot.api.config.use((_prev, method, payload) => {
   if (p.text) text = p.text;
   return Promise.resolve({
     ok: true,
-    result: method === "sendMessage" ? { message_id: 123, chat: { id: p.chat_id, type: "private" } } : true,
+    result: method === "sendMessage" ? { message_id: replyId, chat: { id: p.chat_id, type: "private" } } : true,
   }) as never;
 });
 const tripMode = ["--recent-trip", "--trip", "--recover-trip", "--confirm-trip", "--replace-ride", "--recover-ride"].includes(Deno.args[0]);
@@ -304,10 +304,13 @@ if (tripMode) {
 if (Deno.args[0] === "--ticket") {
   const [, code, state, update] = Deno.args;
   const id = state === "other" ? 82 : 81;
+  if (Deno.args[5] === "scope") replyId = 5000 + Number(update);
   await send(Number(update), {
     message: {
       ...message,
       message_id: Number(update),
+      date: state === "undated" ? undefined : state === "future" ? date+60 :
+        state === "before-link" ? date-60 : date,
       from: { ...from, id },
       chat: { ...chat, id },
       ...(state === "revoked" ? {
@@ -349,6 +352,14 @@ if (Deno.args[0] === "--ticket") {
       "Không xác minh được vé. Kiểm tra liên kết tài khoản và mã đăng ký.",
     ],
   ]);
+  expected.set("scope-cancelled",expected.get("cancelled")!);
+  expected.set("scope-moved",expected.get("moved")!);
+  for (const denied of ["before-link","future","different-bot","unknown"]) {
+    expected.set(denied,expected.get("other")!);
+  }
+  for (const invalid of ["malformed","undated"]) {
+    expected.set(invalid,"Trả lời tin xác nhận có dòng /ticket hoặc gửi /ticket kèm mã VINREG hoặc REENTRY- của bạn.");
+  }
   if (deliveries !== 1 || text !== expected.get(state)) throw Error("ticket mismatch " + state);
   const states = ["partial", "waiting", "moved", "refunded", "cancelled", "hold", "cleared"];
   const index = states.indexOf(state);
