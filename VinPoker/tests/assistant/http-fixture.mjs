@@ -405,6 +405,7 @@ export async function httpFixture(
           if(archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="basepay"){
             sql(String.raw`\i tests/assistant/base-pay.pg17.sql`);
             sql(String.raw`\i tests/assistant/tour-funding.pg17.sql`);
+            console.log("PASS native Finance and four paid receipts, three confirmed quotes, signed balance after GTD");
             console.log("PASS split refund and five invalid refund states, missing/covered/short GTD, Cashier drift, ACL and replay");
             console.log("PASS base salary, day cutoff, rounding, assignment, idle, hours drift and replay");
           }

@@ -76,8 +76,12 @@ const funding = z.object({
   state:z.literal("verified"), capturedAt:z.string().datetime({offset:true}),
   paidBuys:units.positive(), refundedBuys:units, uniquePlayers:units, waitingSeatBuys:units,
   playerFunded:units, collected:units, rake:units, serviceFee:units, platformFee:units,
-  guarantee:money, subsidy:money,
-  receipts:z.array(z.object({id:z.string().uuid(), refunded:z.boolean(), movements:z.array(z.string().uuid()).min(1)})),
+  guarantee:money, subsidy:money, feeRevenue:units, botFee:units, botCount:units,
+  afterSubsidy:z.number().int().safe().nullable(),
+  receipts:z.array(z.object({
+    id:z.string().uuid(), refunded:z.boolean(), movements:z.array(z.string().uuid()).min(1), fee:units,
+    confirmation:z.object({kind:z.enum(["initial","reentry"]),at:z.string().datetime({offset:true})}).nullable(),
+  })),
 });
 function TourFunding({club, day, revision, tour, zone, onDenied}:Scope & {tour:string}) {
   const [result,setResult]=useState<(z.infer<typeof funding> & {asOf:string})|"loading"|"review"|"event"|null>(null);
@@ -95,7 +99,13 @@ function TourFunding({club, day, revision, tour, zone, onDenied}:Scope & {tour:s
       if(scope.state==="event")return setResult("event");
       const r=funding.parse(data);
       const movements=r.receipts.flatMap(x=>x.movements);
-      if(new Set(movements).size!==movements.length || new Set(r.receipts.map(x=>x.id)).size!==r.receipts.length ||
+      const attributed=r.receipts.filter(x=>x.confirmation);
+      if(r.receipts.some(x=>x.refunded && (x.fee!==0 || x.confirmation!==null || x.movements.length<2)) ||
+        attributed.some(x=>Date.parse(x.confirmation!.at)>Date.parse(r.capturedAt)) ||
+        attributed.length!==r.botCount || attributed.reduce((sum,x)=>sum+x.fee,0)!==r.botFee ||
+        r.receipts.reduce((sum,x)=>sum+x.fee,0)!==r.feeRevenue || r.feeRevenue!==r.rake+r.serviceFee ||
+        r.afterSubsidy!==(r.subsidy===null?null:r.feeRevenue-r.subsidy) ||
+        new Set(movements).size!==movements.length || new Set(r.receipts.map(x=>x.id)).size!==r.receipts.length ||
         r.receipts.length!==r.paidBuys+r.refundedBuys || r.receipts.filter(x=>x.refunded).length!==r.refundedBuys ||
         r.uniquePlayers>r.paidBuys || r.waitingSeatBuys>r.paidBuys || Date.parse(r.capturedAt)>Date.parse(scope.asOf) ||
         r.playerFunded+r.rake+r.serviceFee+r.platformFee!==r.collected ||
@@ -122,10 +132,18 @@ function TourFunding({club, day, revision, tour, zone, onDenied}:Scope & {tour:s
       <p>Rake · {row.rake.toLocaleString("vi-VN")} ₫</p>
       <p>Phí dịch vụ · {row.serviceFee.toLocaleString("vi-VN")} ₫</p>
       <p>Phí nền tảng · {row.platformFee.toLocaleString("vi-VN")} ₫</p>
-      <p>Chưa xác định phần CLB giữ lại. Không cộng lại phí qua bot.</p>
+      <p className="font-semibold">Doanh thu phí toàn giải · {row.feeRevenue.toLocaleString("vi-VN")} ₫</p>
+      <p>Trong đó qua bot · {row.botCount} lượt · {row.botFee.toLocaleString("vi-VN")} ₫</p>
+      <p>Gồm rake và phí dịch vụ. Không cộng phí nền tảng hoặc cộng lại phần qua bot.</p>
+      {row.afterSubsidy!==null && <p className="font-semibold">Phí sau bù quỹ · {row.afterSubsidy.toLocaleString("vi-VN")} ₫</p>}
+      <p>Tạm tính, chưa tính thu khác, lương và chi phí trực tiếp của giải.</p>
       <details className="break-all"><summary className="py-2 cursor-pointer">Chứng từ Cashier ({row.receipts.length} đăng ký)</summary>
         {row.receipts.map(r=><div key={r.id} className="mb-2">
           <p>{r.refunded?"Đã hoàn":"Đã thu"} · {r.id}</p>
+          {!r.refunded && <p className="break-normal">
+            {r.confirmation?<>{r.confirmation.kind==="initial"?"Đăng ký qua bot":"Re-entry qua bot"} · <ClubTime at={r.confirmation.at} zone={zone} /></>:"Chưa quy cho bot"}
+            {" · Phí "}{r.fee.toLocaleString("vi-VN")} ₫
+          </p>}
           {r.movements.map(m=><p key={m}>{m}</p>)}
         </div>)}
       </details>

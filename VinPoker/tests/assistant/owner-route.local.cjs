@@ -1382,7 +1382,17 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
           await page.getByText("Đăng nhập thành công!",{exact:true}).waitFor({state:"hidden"});
           await region.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
           await region.screenshot({path:join(out,"funding-net-"+width+".png")});
+          for(const text of ["Doanh thu phí toàn giải · 68.000 ₫","Trong đó qua bot · 3 lượt · 51.000 ₫","Phí sau bù quỹ · 18.000 ₫"]){
+            await region.getByText(text,{exact:true}).waitFor();
+          }
           await region.getByText("Chứng từ Cashier (5 đăng ký)").click();
+          for(const [i,reg] of local.feeReceipts.entries()){
+            const receipt=region.getByText("Đã thu · "+reg.order,{exact:true}).locator("..");
+            await receipt.getByText(i===3?/Chưa quy cho bot/:i===2?/Re-entry qua bot/:/Đăng ký qua bot/).waitFor();
+            if(i!==3)assert.equal(Date.parse(await receipt.locator("time").getAttribute("datetime")),Date.parse(reg.at));
+            assert.ok((await receipt.innerText()).includes("Phí 17.000 ₫"));
+          }
+          console.log("PASS fee revenue, bot subset, prior day, reentry, manual and signed fee balance",width);
           const refunds=responses.at(-1).data.receipts.filter(x=>x.refunded);
           assert.equal(refunds.length,1);
           assert.equal(refunds[0].movements.length,3);
