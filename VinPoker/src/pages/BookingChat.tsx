@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { isThreadShortcut } from "@/lib/threadKeyboard";
 import { bookingImageMatches } from "@/lib/bookingMedia";
 import {bookingDraftKey,threadFrame,useThreadViewport,useThreadDraft} from '@/hooks/useThreadScreen';
@@ -86,6 +87,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   const [chatActionPending,setChatActionPending]=useState(false);
   const messageFlight=useRef(false);
   const verifying=useRef(false);
+  const [restoring,setRestoring]=useState(false);
   const [checkingChat,setCheckingChat]=useState(false);
   const chatVersion=useRef(0);
   const [messageError,setMessageError]=useState<string|null>(null);
@@ -304,14 +306,15 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
     if (!chat?.id||setupError||(personalBookingReads&&loading)) return;
     const chatId=chat.id;
     let alive=true,pending:AbortController|undefined;
+    let cached=false;
     let interrupted=false;
     let timer:number|undefined;
     const schedule=()=>{
-      if(!alive || !interrupted || !personalBookingReads || pending || document.hidden || !navigator.onLine || timer!==undefined)return;
+      if(cached || !alive || !interrupted || !personalBookingReads || pending || document.hidden || !navigator.onLine || timer!==undefined)return;
       timer=window.setTimeout(()=>{timer=undefined;void recover();},30_000);
     };
     const recover=async()=>{
-      if(!personalBookingReads||!alive||document.hidden||!navigator.onLine)return;
+      if(cached||!personalBookingReads||!alive||document.hidden||!navigator.onLine)return;
       window.clearTimeout(timer);
       timer=undefined;
       pending?.abort();
@@ -357,6 +360,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
         const {rows}=batch;
         if(previous&&!rows.some(row=>row.id===previous.id))throw new Error('booking_missing_history');
         if(!previous)setMore(batch.more);
+        setRestoring(false);
         lastPage.current=rows.at(-1);
         rememberReader();
         setMessages(existing=>{
@@ -376,6 +380,28 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
         }
       }
     };
+    // A page restored from history may receive neither online nor visibilitychange.
+    // Conceal it before the browser freezes the document, including the draft.
+    const hide=(event:PageTransitionEvent)=>{
+      if(!personalBookingReads || !event.persisted)return;
+      cached=true;
+      window.clearTimeout(timer);
+      timer=undefined;
+      pending?.abort();
+      pending=undefined;
+      verifying.current=true;
+      flushSync(()=>{
+        setCheckingChat(true);
+        setRestoring(true);
+      });
+    };
+    const show=(event:PageTransitionEvent)=>{
+      if(!event.persisted || !cached)return;
+      cached=false;
+      void recover();
+    };
+    window.addEventListener('pagehide',hide);
+    window.addEventListener('pageshow',show);
     window.addEventListener('online',recover);
     document.addEventListener('visibilitychange',recover);
     const ch = supabase.channel(`chat-${chat.id}`)
@@ -417,6 +443,8 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
       pending?.abort();
       verifying.current=false;
       setCheckingChat(false);
+      window.removeEventListener('pagehide',hide);
+      window.removeEventListener('pageshow',show);
       window.removeEventListener('online',recover);
       document.removeEventListener('visibilitychange',recover);
       supabase.removeChannel(ch);
@@ -647,7 +675,11 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   const playerPhone = profiles[chat?.player_id]?.phone;
 
   return (
-    <div ref={frame} className={threadFrame+" max-lg:!mt-0 px-3 lg:p-4"}>
+    <>
+    {restoring && <p role="status" className="p-4 text-muted-foreground">
+      {t(navigator.onLine ? 'dmResume.loading' : 'dmResume.disconnected')}
+    </p>}
+    <div ref={frame} style={restoring ? {display:'none'} : undefined} className={threadFrame+" max-lg:!mt-0 px-3 lg:p-4"}>
       <div className="relative flex min-h-11 shrink-0 items-center">
       <button onClick={() => nav(-1)} className="flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="w-4 h-4" /> {t("bookingChat.back")}
@@ -820,6 +852,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
         </Button>
       </div>
     </div>
+    </>
   );
 };
 
