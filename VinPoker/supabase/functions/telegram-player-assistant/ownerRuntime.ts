@@ -401,6 +401,8 @@ export function createOwnerRuntime(
         url: link.replace("#support-day","&supportGroup=campaign#support-day") }]] : [];
       const ratingRow = rating.button ? [[{ text: rating.button,
         url: link.replace("#support-day","&supportGroup=ratings#support-day") }]] : [];
+      const lookupRow = lookupLines.length ? [[{ text: "Tra cứu riêng · " + lookupCount + " lượt",
+        url: link.replace("#support-day","&supportGroup=lookups#support-day") }]] : [];
       const reachRow = "button" in reach && reach.button ? [[{ text: reach.button.text,
         url: link.replace("#support-day","&supportGroup=" + reach.button.group + "#support-day") }]] : [];
       let message = null;
@@ -419,7 +421,7 @@ export function createOwnerRuntime(
               link_preview_options: { is_disabled: true },
               reply_markup: {
                 inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []),
-                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...effortRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratingRow, ...campaignRow],
+                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...lookupRow, ...effortRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratingRow, ...campaignRow],
               },
             },
           );

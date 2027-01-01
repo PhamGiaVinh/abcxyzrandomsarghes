@@ -154,7 +154,7 @@ function PrivateLookups({ value }: { value: unknown }) {
   const parsed = lookupSchema.safeParse(value);
   if (!parsed.success) return <p>Tra cứu riêng · Cần đối soát mã sự kiện.</p>;
   const data = parsed.data;
-  return <section aria-label="Tra cứu riêng" className="space-y-2 rounded-lg border border-white/10 p-3">
+  return <section data-morning="lookups" tabIndex={-1} aria-label="Tra cứu riêng" className="space-y-2 rounded-lg border border-white/10 p-3">
     <h4 className="font-semibold">Tra cứu riêng đã ghi nhận</h4>
     <p className="text-sm text-emerald-100/80">
       Mỗi tài khoản có một mã đại diện. Các lượt bên dưới đã được Telegram nhận.
@@ -910,6 +910,8 @@ function Morning({club,report,onDenied,sourceGroup}:{sourceGroup?:SupportGroup;c
   const seats=report.registrations && verifiedSeats(report.registrations);
   const waiting=seats && Object.values(seats.data.states).filter(s=>s==="waiting").length;
   const review=seats && Object.values(seats.data.states).filter(s=>s==="review").length;
+  const lookup = lookupSchema.safeParse(report.privateLookups);
+  const lookupCount = lookup.success ? lookup.data.ticket.length + lookup.data.food.length + lookup.data.journey.length : 0;
   const nav = useRef<HTMLElement>(null);
   useEffect(()=>{
     if (nav.current && sourceGroup) jump(nav.current,sourceGroup);
@@ -917,12 +919,12 @@ function Morning({club,report,onDenied,sourceGroup}:{sourceGroup?:SupportGroup;c
   function jump(button:HTMLElement,key:string) {
     const target=button.closest("[data-support-panel]")?.querySelector<HTMLElement>(`[data-morning="${key}"]`);
     if (!target) return;
-    if (((key==="served" || key==="ratings" || key==="campaign") && button===nav.current) || key==="food-bot" || key==="food-staff") target.querySelectorAll("details").forEach(d=>{d.open=true;});
+    if (((key==="served" || key==="ratings" || key==="campaign") && button===nav.current) || key==="lookups" || key==="food-bot" || key==="food-staff") target.querySelectorAll("details").forEach(d=>{d.open=true;});
     if (key==="cases") target.querySelectorAll<HTMLDetailsElement>("details[data-morning^='case-']").forEach(d=>{d.open=true;});
     if (target instanceof HTMLDetailsElement) target.open=true;
     const focus=target instanceof HTMLDetailsElement ? target.querySelector("summary") : target;
     focus?.focus({preventScroll:true});
-    const anchor = key==="food-bot" || key==="food-staff" ? target.querySelector("h4") : focus;
+    const anchor = key==="lookups" || key==="food-bot" || key==="food-staff" ? target.querySelector("h4") : focus;
     (anchor ?? target).scrollIntoView?.({block:key==="cases" || key==="ratings" || key==="campaign"?"start":"center",behavior:"instant"});
   }
   function metric(label:string,value:number|null|undefined,key:string,attention=false) {
@@ -945,6 +947,7 @@ function Morning({club,report,onDenied,sourceGroup}:{sourceGroup?:SupportGroup;c
       {metric("Thu đủ, chờ ghế",waiting,"seat-waiting",true)}
     </div>
     <div className="flex flex-wrap gap-x-4 text-sm">
+      {!!lookupCount && <button className="min-h-11 underline" type="button" onClick={e=>jump(e.currentTarget,"lookups")}>Tra cứu riêng · {lookupCount} lượt</button>}
       {!!count("staff") && <button className="min-h-11 underline" type="button" onClick={e=>jump(e.currentTarget,"case-staff")}>Chuyển người · {count("staff")}</button>}
       {!!count("unknown") && <button className="min-h-11 text-amber-200 underline" type="button" onClick={e=>jump(e.currentTarget,"case-unknown")}>Chưa phân loại · {count("unknown")}</button>}
       {!!review && <button className="min-h-11 text-amber-200 underline" type="button" onClick={e=>jump(e.currentTarget,"seat-review")}>Cần kiểm tra ghế · {review}</button>}

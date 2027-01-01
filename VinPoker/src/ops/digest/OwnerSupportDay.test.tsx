@@ -1862,6 +1862,28 @@ it("keeps seven-day cohorts separate from today's replies and rejects reused del
   await screen.findByText("Chưa xác minh được số liệu. Vui lòng thử lại.");
 });
 
+it.each([false,true])("Telegram shortcut separates private lookups from accounts, conflicting sources %s",async conflict=>{
+  const meal=crypto.randomUUID(),trip=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,privateLookups:{
+    accounts:[id,trip],ticket:[id],food:[conflict?id:meal],journey:[trip],
+  }}});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup="lookups"/>);
+  if(conflict) {
+    await screen.findByText("Tra cứu riêng · Cần đối soát mã sự kiện.");
+    expect(screen.queryByRole("button",{name:/Tra cứu riêng/})).toBeNull();
+    return;
+  }
+  const panel=await screen.findByRole("region",{name:"Tra cứu riêng"});
+  await waitFor(()=>expect(document.activeElement).toBe(panel));
+  const groups=[...panel.querySelectorAll("details")];
+  expect(groups.map(row=>row.open)).toEqual([true,true,true,true]);
+  expect(groups.map(row=>[...row.querySelectorAll("li")].map(el=>el.textContent))).toEqual([[id,trip],[id],[meal],[trip]]);
+  groups.forEach(row=>{row.open=false});
+  fireEvent.click(screen.getByRole("button",{name:"Tra cứu riêng · 3 lượt"}));
+  expect(groups.every(row=>row.open)).toBe(true);
+  expect(rpc.mock.calls).toEqual([["assistant_support_version",{p_club:"a",p_day:day,p_revision:1}]]);
+});
+
 it.each(["served","support"] as const)("Telegram shortcut distinguishes %s receipt sources",async sourceGroup=>{
   const lookup=crypto.randomUUID(),shared=crypto.randomUUID();
   rpc.mockResolvedValueOnce({data:{...data,

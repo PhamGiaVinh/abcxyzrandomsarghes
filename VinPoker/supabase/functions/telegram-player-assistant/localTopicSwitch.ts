@@ -772,6 +772,11 @@ if (Deno.args[0] === "selector") {
     if (reached.length !== 1 || reached[0].url !== expected.href) throw Error("wrong served cohort");
     const actual = new URL(reached[0].url);
     console.log("SERVED_PATH " + actual.pathname + actual.search + actual.hash);
+    const lookups = buttons.filter(button=>button.text==="Tra cứu riêng · 3 lượt");
+    expected.searchParams.set("supportGroup","lookups");
+    if (lookups.length!==1 || lookups[0].url!==expected.href) throw Error("lookup source shortcut");
+    const lookupLink = new URL(lookups[0].url);
+    console.log("LOOKUP_PATH " + lookupLink.pathname + lookupLink.search + lookupLink.hash);
     const work = buttons.filter(button=>button.text==="Thiếu số đo · 9/10 phiếu");
     expected.searchParams.set("supportGroup","work");
     if (work.length!==1 || work[0].url!==expected.href) throw Error("partial effort shortcut");

@@ -448,9 +448,11 @@ try {
       const beforeFollowup = claimDefinition(), beforeWork = workDefinition();
       sql("\\i supabase/pending-migrations/" + followupEffort,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
-      sql("\\i supabase/pending-migrations/"+finalChanges[6],db);
+      // This checkpoint precedes the full tail, including in the timing fixture.
+      const catalogReaders=finalChanges.filter(file=>file.endsWith("_journey_recent.sql") || file.endsWith("_service_zone.sql"));
+      for(const file of catalogReaders) sql("\\i supabase/pending-migrations/"+file,db);
       checkToolCatalog(query => sql(query, db));
-      sql("\\i supabase/pending-migrations/ROLLBACK_"+finalChanges[6],db);
+      for(const file of catalogReaders.toReversed()) sql("\\i supabase/pending-migrations/ROLLBACK_"+file,db);
       const netDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_food_revenue(jsonb)'::regprocedure)",db);
       const beforeBreakdown = netDefinition();
       sql("\\i supabase/pending-migrations/" + foodReversals,db);

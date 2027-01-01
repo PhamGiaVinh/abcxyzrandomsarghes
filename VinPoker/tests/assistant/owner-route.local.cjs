@@ -133,7 +133,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries","ratings","campaign"].includes(scenario) ? scenario : null;
+  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","lookups","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries","ratings","campaign"].includes(scenario) ? scenario : null;
   const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
     : scoped) + (group ? "&supportGroup="+group : "");
@@ -544,6 +544,40 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       }
       await panel.screenshot({path:join(out,"receipt-"+width+".png")});
       console.log("PASS frozen effort receipt",local.archivedOwner?"partial 1/10":"negative with two samples",width);
+      return;
+    }
+    if(group==="lookups") {
+      const panel=page.locator('[data-morning="lookups"]');
+      await panel.waitFor();
+      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
+      const report=responses[0].data;
+      assert.equal(report.day,reportDay);
+      assert.equal(report.revision,revision);
+      const source=report.privateLookups;
+      assert.equal(source.accounts.length,2);
+      assert.deepEqual(new Set(source.accounts),new Set([...source.ticket,...source.journey]));
+      const shortcut=page.getByRole("button",{name:"Tra cứu riêng · 3 lượt",exact:true});
+      await shortcut.waitFor();
+      for (const action of ["telegram","summary"]) {
+        if(action==="summary") {
+          await panel.locator("details").evaluateAll(rows=>rows.forEach(row=>row.open=false));
+          await shortcut.click();
+        }
+        await page.waitForTimeout(600);
+        assert.equal(await panel.evaluate(el=>el===document.activeElement),true);
+        const heading=await panel.locator("h4").boundingBox();
+        assert.ok(heading && heading.y>=65 && heading.y<=630,JSON.stringify(heading));
+        assert.equal(await panel.locator("details[open]").count(),4);
+        for (const [i,key] of ["accounts","ticket","food","journey"].entries()) {
+          const row=panel.locator("details").nth(i);
+          assert.equal(await row.locator("summary strong").innerText(),String(source[key].length));
+          assert.deepEqual(await row.locator("li:visible").allTextContents(),source[key]);
+        }
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      }
+      assert.equal(calls.length,1);
+      await panel.screenshot({path:join(out,"lookup-link-"+width+".png")});
+      console.log("PASS pinned lookups after login and summary, 2 accounts, 3 receipts",width);
       return;
     }
     if(group==="served" || group==="support") {
@@ -2297,6 +2331,13 @@ async function checkRoute(directory, local) {
     if (local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="foodreceipts") {
       for(const width of [390,820,1440]) await run(browser,width,root,{...local,day:local.supportDay,revision:1,supportOnly:true,
         destination:path+"?club="+club+"&date="+local.supportDay+"&supportRevision=1&supportGroup=food-bot#support-day"},"owner","food-bot");
+      return;
+    }
+    if (local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="lookups") {
+      assert.ok(local.lookupPath);
+      for (const width of [390,820,1440]) {
+        await run(browser,width,root,{...local,destination:local.lookupPath},"owner","lookups");
+      }
       return;
     }
     if (local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="peers") {
