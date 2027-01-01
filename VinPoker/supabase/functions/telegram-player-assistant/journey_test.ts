@@ -26,7 +26,7 @@ Deno.test("only verified stock loss offers reselection, in all six languages", (
   const draft = { id, orders: [ride], status: "DRAFT", confirmed_total: 0, currency: "VND" };
   for (const code of ["vi", "en", "ja", "ko", "th", "zh-CN"]) {
     const lines = receipt(draft, id, code);
-    if (!lines[0].includes(ride.id) || !lines[0].includes("/book") || !lines[1]?.includes("0 VND")) {
+    if (lines[0].includes("VND") || !lines[0].includes(ride.id) || !lines[0].includes("/book") || !lines[1]?.includes("0 VND")) {
       throw Error(code);
     }
     for (const patch of [{ status: "NEEDS_REVIEW" }, { orders: [{ ...ride, reason: null }] },
@@ -74,6 +74,7 @@ Deno.test("six locales, partial recovery and mismatched totals", () => {
     const lines = receipt(r, id, locale);
     if (
       lines.length !== 3 || !lines[2].endsWith("500 VND") ||
+      !lines[0].includes("🏨 500 VND") || lines[1].includes("VND") ||
       !lines[0].includes("2030-01-01 00:00 UTC") ||
       !lines[0].includes("2030-01-02 00:00 UTC") ||
       !lines[1].includes("2030-01-01 01:00 UTC") || !lines[1].includes(r.orders[1].id)
@@ -120,6 +121,7 @@ Deno.test("room cancellation retains the ride and verifies server totals in all 
     const lines = receipt(v, id, code);
     if (
       lines.length !== 3 || lines[0].includes("/cancelservice") ||
+      lines[0].includes("VND") || !lines[1].includes("🚐 80 VND") ||
       !lines[1].includes("/arrival " + ride) || !lines[2].endsWith("80 VND")
     ) throw Error(code);
     seen.add(lines[0]);

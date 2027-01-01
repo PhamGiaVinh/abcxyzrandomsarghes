@@ -19,6 +19,9 @@ export function raceChannel(sql,runWebhook,player) {
     assert.ok(text.includes("Twin · "+roomState+"\n"+room+"\n"),"room receipt "+seq);
     assert.ok(text.includes("Airport · "+rideState+"\n"+ride+"\n"),"ride receipt "+seq);
     assert.ok(text.includes("Giá trị đặt chỗ, chưa xác minh thanh toán · "+amount+" VND"),"booking amount "+seq);
+    assert.equal(text.includes("🏨 1,001 VND"),amount==="1,081");
+    assert.equal(text.includes("🚐 80 VND"),amount!=="0");
+    assert.equal(text.split("/journey "+receipt.id).length,2);
     assert.equal(text.includes("/cancelservice "+room),roomState==="Đã đặt");
     assert.equal(text.includes("/arrival "+ride),rideState==="Đã đặt");
     assert.equal(text.includes("/cancelservice "+ride),rideState==="Đã đặt");

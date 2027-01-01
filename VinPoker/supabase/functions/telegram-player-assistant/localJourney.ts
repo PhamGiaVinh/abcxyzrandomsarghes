@@ -138,6 +138,22 @@ if (Deno.args[0] === "--recent") {
   const command = rows.flat().find(b => b.copy_text?.text === "/journey " + Deno.args[1]);
   if (!command?.copy_text) throw Error("missing journey command");
   await send(41, {message:{...message,message_id:41,text:command.copy_text.text}});
+  const original = text;
+  for (const [i, [language_code, question]] of [
+    ["en", "When is my pickup?"], ["zh-CN", "房间订好了吗？"], ["ja", "迎えは何時ですか？"],
+    ["ko", "객실 예약됐나요?"], ["th", "รถมารับกี่โมง"], ["vi", "Đã đặt phòng chưa?"],
+  ].entries()) {
+    const seq = 50 + 2 * i;
+    const parent = { ...message, from: bot.botInfo, text, message_id: seq - 1, has_protected_content: true };
+    text = "";
+    await send(seq, {message: { ...message, from: { ...from, language_code },
+      message_id: seq, text: question, reply_to_message: parent }});
+    if (!text.includes(command.copy_text.text) || !text.includes("🏨 1,001 VND") ||
+        text.includes("🚐 80 VND") || !text.includes("/book") || !text.includes("/triphelp " + Deno.args[1])) {
+      throw Error("lost partial status " + language_code);
+    }
+  }
+  if (text !== original) throw Error("changed journey after follow-up");
   console.log(JSON.stringify(text));
   Deno.exit(0);
 }
@@ -406,7 +422,9 @@ text = "";
 await send(16, {
   message: { ...message, message_id: 15, text: "/journey " + id },
 });
-if (text !== confirmed.split("\n/journey ")[0]) throw Error("status mismatch");
+if (text !== confirmed || !text.includes("🏨 1,001 VND") || !text.includes("🚐 80 VND")) {
+  throw Error("status or per-order amount mismatch");
+}
 const ride = /\/arrival ([a-f0-9-]{36})/.exec(text)?.[1];
 if (!ride) throw Error("ride missing");
 const arrival = "/arrival " + ride + " VN123 ";

@@ -1028,10 +1028,11 @@ export async function httpFixture(
           throw Error("stale button changed booking or stock");
       }
       const recovered = restart("--lost-edit",JSON.stringify(no));
-      if (recovered !== receipt.replace("\n/journey " + journeyId, "") || evidence() !== before)
+      if (recovered !== receipt || evidence() !== before)
         throw Error("lost edit changed receipt or stock");
       if (restart("--recent",journeyId) !== recovered || evidence() !== before)
         throw Error("recent lookup changed receipt or stock");
+      console.log("PASS six chained replies after /journeys recovery preserve only the booked room amount, orders and stock");
       console.log("PASS T237 journey webhook repeat read preserves receipt after restart");
       console.log("PASS T238 journey webhook two nights retained after lost response and sold out ride");
       if (!restart("--empty")) throw Error("sold out");

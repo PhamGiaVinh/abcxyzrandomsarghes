@@ -43,6 +43,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     markup = { inline_keyboard: [] as { callback_data: string }[][] },
     text = "";
   const calls: string[] = [];
+  const pages: string[] = [];
   let editFailure = "";
   const recovery: string[] = [];
   bot.api.config.use((_prev, method, payload) => {
@@ -54,6 +55,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
       if (!p.protect_content || !p.disable_notification || p.reply_markup) throw Error("unsafe recovery");
       recovery.push(p.text);
     }
+    if (method === "sendMessage" && p.protect_content && p.disable_notification) pages.push(p.text);
     if (p.reply_markup) markup = p.reply_markup;
     if (p.text) text = p.text;
     return Promise.resolve({ ok: true, result: true }) as never;
@@ -210,6 +212,40 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     !text.includes("1 VND") || !text.includes(orders[1].id) ||
     calls.slice(beforeReceipt).join() !== "status,status,status"
   ) throw Error("receipt " + calls.join());
+
+  const startFollowup = calls.length;
+  const follow = (language_code: string, question: string, seq: number) =>
+    send({ message: { ...message, from: { ...from, language_code }, message_id: seq, text: question,
+      reply_to_message: { ...message, from: bot.botInfo, has_protected_content: true,
+        message_id: seq - 1, text } } });
+  for (const [i, [locale, question]] of [
+    ["vi", "Xe đón lúc mấy giờ?"], ["en", "Is my room booked?"], ["zh-CN", "几点接我？"],
+    ["ja", "部屋は予約できましたか？"], ["ko", "픽업은 몇 시인가요?"], ["th", "จองห้องแล้วหรือยัง"],
+  ].entries()) {
+    if (!text.includes("/journey " + id)) throw Error("lost follow-up reference");
+    await follow(locale, question, 500 + 2 * i);
+    if (calls.at(-1) !== "status" || calls.length !== startFollowup + i + 1 ||
+        !text.includes(orders[0].id) || !text.includes(orders[1].id) ||
+        !text.includes("🏨 1 VND") || text.includes("🚐 2 VND")) throw Error("follow-up " + locale);
+  }
+  const many = Array.from({ length: 16 }, (_, i) => ({
+    ...orders[0], id: crypto.randomUUID(), label: "Hotel " + i + " " + "x".repeat(100),
+    slots: [{ ...slots[0], id: crypto.randomUUID() }],
+  }));
+  afterLoss = { id, orders: many, status: "CONFIRMED", confirmed_total: 16, currency: "VND" };
+  pages.length = 0;
+  await send({ message: { ...message, text: "/journey " + id } });
+  if (pages.length < 2 || pages.some(page => page.length > 4096 ||
+      page.split("/journey " + id).length !== 2 || !page.includes("🏨 1 VND")) ||
+      many.some(o => pages.filter(page => page.includes(o.id)).length !== 1) ||
+      pages.join().split("16 VND").length !== 2) throw Error("split receipt");
+  afterLoss = undefined;
+  linked = false;
+  text = pages[0];
+  await follow("vi", "Kiểm tra hành trình", 600);
+  if (text.includes(id) || text.includes("VND") || calls.at(-1) !== "status" ||
+    calls.length !== startFollowup + 8) throw Error("stale booking after unlink");
+  linked = true;
 
   markup = buttons;
   const startRetry = calls.length;

@@ -262,17 +262,18 @@ export function bindBooking(
     }
     const lines = receipt(value, id, code);
     if (!id) lines[0] += "\n/journeys";
-    if (lines.length > 1) {
-      lines[lines.length - 1] += helpLink(
-        value.status,
-        id,
-        value.keep_state,
-        m.from.language_code,
-      );
-    }
     const hasOrders = lines.length > 1;
+    // A reply to any page must be able to re-read this journey. Keep the total
+    // beside the final order and record a single lookup after the last send.
+    const total = hasOrders ? "\n" + lines.pop() : "";
     while (lines.length && enabled()) {
-      const response = await ctx.reply(lines.splice(0, 8).join("\n"), {
+      let page = lines.splice(0, 8).join("\n");
+      if (hasOrders) {
+        if (!lines.length) page += total;
+        page += "\n/journey " + id;
+        if (!lines.length) page += helpLink(value.status, id, value.keep_state, code);
+      }
+      const response = await ctx.reply(page, {
         disable_notification: true,
         protect_content: true,
       });

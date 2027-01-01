@@ -166,6 +166,9 @@ export function receipt(value: unknown, id: string, code: string) {
     lines.push(
       o.label + " · " + (o.reason === "SOLD_OUT" ? soldOut[language(code)] : change ?? c[o.status === "CONFIRMED" ? 2 : 3]) + "\n" +
         o.id + "\n" + o.slots.map((s: { start: number }) => time(s.start)).join(" · ") +
+        (o.status === "CONFIRMED" && o.cancellation !== "CANCELLED"
+          ? "\n" + (o.kind === "room" ? "🏨 " : "🚐 ") + o.price.toLocaleString("en-US") + " VND"
+          : "") +
         (o.status === "CONFIRMED" && !change
           ? "\n/cancelservice " + o.id
           : "") +
