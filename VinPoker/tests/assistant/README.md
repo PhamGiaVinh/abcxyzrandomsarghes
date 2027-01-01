@@ -5332,3 +5332,10 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Deno ownerRuntime_test.ts 1 lỗi mới trước sửa, 100/100 đạt sau sửa, localTopicSwitch.ts kiểm kiểu đạt. Hai ca thứ tự và SHA SQL đạt.
 - --archived-owner-margin với PostgreSQL 17 và PostgREST 14 cục bộ, Telegram giả lập. CLB 1 có 1 đơn tặng và 1 đơn dưới giá vốn, CLB 2 có 0 và 0. Hai worker đồng thời và thử lại chỉ gửi một lần mỗi CLB. Giữ hai biên nhận qua hoàn tác. Đạt kiểm tra phê duyệt khoản chi thuộc lương của chủ CLB, xung đột và truy vết.
 - --archived-off kiểm tra luồng gốc trước và sau 263 migration khi khóa 70 bảng AI. Cả hai DB TEST đã dừng, nén NTFS và xác minh SHA-256. D:/wt/vp-ai-deno-cache/continue-1230/evidence-2e655c649.sha256. Chưa UAT T001–T500, chưa phát hành hay kích hoạt trên production.
+
+## VP-AI-07 · 2a228c817a9eb0af420c5beaabf2a52e2b1d1677 · 02/01/2027 · Đối chiếu đơn F&B trên web
+
+- Báo cáo Owner theo ngày hiển thị hai số đếm từ các mã đơn đã khớp với chứng từ và phiên bản. Mở danh sách để xem mã đơn, trạng thái ghi nhận hay hủy, giá vốn ban đầu, hoàn trong ngày và mã dòng. Không nhân đôi đơn thu và hủy cùng ngày, không phân bổ vào giải. Không đổi DB, Edge hay cờ.
+- Vitest ban đầu thiếu số đếm trong 5 ca, sau đó thiếu mô tả riêng cho 3 ca tặng. OwnerSupportDay.test.tsx cuối cùng đạt 566/566, gồm dữ liệu trống, báo cáo cũ, hoàn toàn bộ, hoàn một phần và chứng từ sai. TypeScript tsconfig.assistant-owner.json đạt.
+- Vite build riêng OwnerSupportDay và CSS trong bộ nhớ. Chromium cục bộ với dữ liệu giả ở 390/820/1440 px mở danh sách, kiểm tra 1 đơn tặng và 1 đơn hủy kỳ trước, hai mã dòng và không tràn ngang. Chưa kiểm trên thiết bị thực hoặc qua Telegram thật.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-2a228c817.sha256. Không tạo DB TEST hoặc dist mới. Chưa UAT T001–T500 hoặc phát hành production.
