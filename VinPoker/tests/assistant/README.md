@@ -5424,3 +5424,10 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Deno bundle_test.ts tái hiện thiếu lần đọc rồi đạt, gồm mất phản hồi hủy, re-entry, phòng đã đặt, F&B cần kiểm tra, đọc lỗi, chưa ghi nhận, đổi bàn và tắt thành phần. Kiểm tra kiểu localFood.ts và cú pháp http-fixture.mjs đạt.
 - --trip-loss-http với PostgreSQL 17 và PostgREST cô lập, Telegram mô phỏng. Bỏ phản hồi sau khi server ghi, kiểm tra ngay biên nhận từng phần trước khi bấm lại. Một lệnh xác nhận, không thêm KPI tra cứu. Một đăng ký, hai đêm giữ nguyên, xe thay thế một chỗ. Đọc lại hai biên nhận sau khởi động và kiểm tra ba lượt tra ổn định.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-b41245596.sha256 gồm auto05-trip-loss-20270102021233.log và chỉ mục nén DB TEST. Chưa thử nhà cung ứng thật hoặc UAT. Chưa triển khai dịch vụ, không thay migration, cờ hoặc production.
+
+## VP-AI-05 · 0d326b0bc263d46eee427e2e8641174618a195ca · 02/01/2027 · Tra cứu phòng và xe sau khi mất hai phản hồi
+
+- Nếu lệnh xác nhận hoặc hủy báo giá riêng bị lỗi và lần đọc kế tiếp không cho kết quả xác minh được, gửi cảnh báo riêng có nút chỉ đọc và lệnh /journey. Tra cứu lại dùng liên kết hiện tại, đọc lại trước mỗi trang và chỉ ghi KPI khi gửi xong biên nhận có đơn. Không mở nút ghi cho báo giá còn chờ.
+- Deno booking_test.ts tái hiện thiếu cảnh báo rồi đạt với sáu ngôn ngữ, gỡ liên kết, báo giá còn chờ, biên nhận từng phần. Kiểm tra kiểu localFood.ts và cú pháp http-fixture.mjs đạt.
+- --trip-loss-http trên PostgreSQL 17, PostgREST cô lập và Telegram mô phỏng. Bỏ phản hồi xác nhận xe thay thế và phản hồi tra cứu tự động khi cả hai đã trả về xác nhận 95 VND. Sau khởi động lại, bấm nút trên tin cũ, đối chiếu mã đơn. Gửi lại update 978 với message_id khác vẫn giữ biên nhận 778. Không cộng lần tự tra. Một đăng ký, hai đêm và một chỗ xe thay thế.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-0d326b0bc.sha256 gồm check05-trip-loss-20270102021556.log và chỉ mục DB TEST đã nén. Chưa thử kênh thật, UAT hay production. Không đổi cờ hoặc migration.
