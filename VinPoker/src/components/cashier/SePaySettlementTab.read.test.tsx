@@ -306,3 +306,25 @@ it.each([{content:{invalid:true}},{occurred_at:'not-a-date'},{settlement_created
  expect(screen.queryByRole('button',{name:'Xác nhận'})).not.toBeInTheDocument();
  expect(rpc.mock.calls.every(call=>call[0]==='sepay_cashier_settlement_worklist')).toBe(true);
 });
+
+it.each([
+ ['FNB-B97B5B44', 'amount=50000 expected=60000', true, true],
+ ['FNB-B97B5B44', 'amount=40000 expected=60000', true, false],
+ ['FNB-B97B5B44', 'amount=50000 expected=9007199254740993', true, false],
+ ['TOUR-12345678', 'amount=50000 expected=60000', false, false],
+] as const)('shows the F&B review hint for %s with %s', async (reference_code, settlement_reason, fnb, expected) => {
+ const row = {
+  bank_transaction_id: 'bank-a', club_id: 'club-a', created_at: '2026-10-21T00:00:00Z',
+  bt_status: 'unmatched', reg_match_count: 0, registration_id: null, amount: 50000,
+  reg_total_pay: null, amount_delta: null, reference_code,
+  settlement_outcome: 'flagged_amount_mismatch', settlement_reason,
+ };
+ rpc.mockReturnValue(query(Promise.resolve({ data: [row], error: null })));
+ render(<SePaySettlementTab clubIds={['club-a']} />);
+ await screen.findByText(reference_code);
+ expect(!!screen.queryByText(/Đối chiếu mã này tại quầy F&B/)).toBe(fnb);
+ expect(!!screen.queryByText(/Không tìm thấy đăng ký khớp mã/)).toBe(!fnb);
+ expect(!!screen.queryByText(/Số tiền trên đơn.*60[.,]000/)).toBe(expected);
+ expect(!!screen.queryByText(/flagged_amount_mismatch/)).toBe(!fnb);
+ expect(screen.getByRole('button', { name: 'Xác nhận' })).toBeDisabled();
+});
