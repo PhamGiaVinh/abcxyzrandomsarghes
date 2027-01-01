@@ -136,7 +136,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","model-costs","lookups","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries","ratings","campaign"].includes(scenario) ? scenario : null;
+  const group = ["guests","club-open","backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","model-costs","lookups","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries","ratings","campaign"].includes(scenario) ? scenario : null;
   const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
     : scoped) + (group ? "&supportGroup="+group : "");
@@ -148,7 +148,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   await context.routeWebSocket("**/*", (socket) => socket.close());
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
-  const calls = [], errors = [];
+  const calls = [], errors = [], workReads = [];
   page.on("pageerror", (e) => errors.push(e.name));
   let denied = false, logins = 0, disconnected = false;
   const attempts = [];
@@ -163,6 +163,14 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     const req = route.request(), url = new URL(req.url());
     const p = url.pathname;
     if (url.origin === origin) {
+      if (root instanceof Map) {
+        const name=req.resourceType()==="document"?"index.html":p.slice(1);
+        const body=root.get(name);
+        if (!body) return route.abort();
+        const type={html:"text/html",css:"text/css",js:"application/javascript",json:"application/json",
+          svg:"image/svg+xml",woff2:"font/woff2",png:"image/png"}[name.split(".").pop()];
+        return route.fulfill({body,contentType:type??"application/octet-stream"});
+      }
       const file = join(
         root,
         req.resourceType() === "document" ? "index.html" : p,
@@ -231,6 +239,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       return send([{ club_id: club, club_name: "VinPoker TEST" }]);
     }
     if (!local && ["/rest/v1/rpc/assistant_effort_receipt","/rest/v1/rpc/assistant_work_report"].includes(p)) {
+      workReads.push([p.split("/").at(-1),req.postDataJSON()]);
       const median=p.endsWith("assistant_effort_receipt")?100:150;
       const sample="98000000-0000-4000-8000-000000000003";
       const group={locale:"vi",kind:"faq",complexity:2};
@@ -585,6 +594,35 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"overflow");
       await page.screenshot({path:join(out,"food-bot-"+width+".png")});
       console.log("PASS prior period food receipts",width);
+      return;
+    }
+    if (group==="guests" || group==="club-open") {
+      const panel=page.locator('details[open][data-morning="'+group+'"]');
+      const summary=panel.locator(":scope > summary");
+      await summary.waitFor();
+      await page.waitForFunction(g=>document.activeElement?.parentElement?.dataset.morning===g,group);
+      assert.equal(page.url().split("#")[0],origin+destination);
+      assert.equal(logins,1);
+      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:day,p_revision:2}]]);
+      assert.ok(await summary.evaluate(el=>el.getBoundingClientRect().top>=0 &&
+        el.getBoundingClientRect().bottom<=innerHeight));
+      if (group==="guests") {
+        await panel.getByText("Tài khoản VinPoker đã phục vụ · 1").waitFor();
+        await panel.getByText("882:1 · 882:3 · 882:4",{exact:true}).waitFor();
+        await panel.getByText("Telegram có lượt chưa ghép · 1").waitFor();
+        await panel.getByText("882:2",{exact:true}).waitFor();
+      } else {
+        await panel.getByText("Tồn toàn CLB lúc 06:00 · 2").waitFor();
+        await panel.getByText(ticket,{exact:true}).waitFor();
+        await panel.getByText(other+" · 882:2",{exact:true}).waitFor();
+        await panel.getByRole("button",{name:"Cần kiểm tra riêng · 1"}).click();
+        await panel.getByText(/882:10$/).waitFor();
+        assert.equal(await panel.getByText(ticket,{exact:true}).count(),0);
+      }
+      assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1));
+      assert.deepEqual(errors,[]);
+      await panel.screenshot({path:join(out,group+"-"+width+".png")});
+      console.log("PASS morning link after sign-in",group,width);
       return;
     }
     if(group==="work") {
@@ -2173,12 +2211,16 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         return el.scrollWidth<=el.clientWidth && el.contains(document.elementFromPoint(r.left+r.width/2,r.bottom-4));
       }),true);
       await card.screenshot({path:join(out,"previous-"+width+".png")});
+      const scope={p_club:club,p_day:day,p_revision:2};
+      assert.deepEqual(workReads,[["assistant_effort_receipt",scope]]);
       const updated=page.locator('details[data-morning="work"]');
       await updated.locator(":scope > summary").click();
       await updated.getByText("Đối chiếu thời gian",{exact:true}).click();
       await updated.getByText("Tiết kiệm 30 giây",{exact:true}).waitFor();
       await note.locator("..").getByText("Tốn thêm 20 giây",{exact:true}).waitFor();
       await frozen.getByText(/Thủ công ước tính 100 giây/).waitFor();
+      assert.deepEqual(workReads,[["assistant_effort_receipt",scope],
+        ["assistant_work_report",{...scope,p_from:"2026-11-01",p_until:"2026-11-30"}]]);
       console.log("PASS follow-up cost, previous case and morning estimate",width);
       const linked=page.getByRole("region",{name:"Chi phí gồm lượt hỏi tiếp"});
       await linked.getByText("Bình quân trên 2 yêu cầu · 0,000005 USD",{exact:true}).waitFor();
@@ -2566,13 +2608,32 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   }
 }
 async function checkRoute(directory, local) {
-  const root = resolve(directory);
+  const root = directory instanceof Map ? directory : resolve(directory);
   assert.match(
-    readFileSync(join(root, "index.html"), "utf8"),
+    root instanceof Map ? root.get("index.html").toString() : readFileSync(join(root, "index.html"), "utf8"),
     /assets\/player-/,
   );
   const browser = await chromium.launch({ headless: true });
   try {
+    if (!local && process.env.VINPOKER_TEST_SHORTCUTS==="morning") {
+      const report={...snap,supportAccepted:["882:1"],
+        guestReach:{linked:[["882:1","882:3","882:4"]],unlinked:[["882:2"]]},
+        aiBacklog:{[other]:{source:"882:2",carried:false,status:"open"},
+          ["97000000-0000-4000-8000-000000000009"]:{source:"882:10",carried:true,status:"review"}}};
+      await run(browser,390,root,null,"unconfirmed","guests");
+      await run(browser,390,root,null,"foreign","club-open");
+      for(const width of [390,820,1440]) {
+        for(const group of ["guests","club-open"]) await run(browser,width,root,{
+          destination:target+"&supportGroup="+group+"#support-day",
+          read:async method=>{
+            assert.equal(method,"assistant_support_version");
+            return {status:200,data:report};
+          },
+        },"owner",group);
+        await run(browser,width,root,null);
+      }
+      return;
+    }
     if ((!local || local.intake) && process.env.VINPOKER_TEST_SHORTCUTS==="model-costs") {
       for (const width of [390,820,1440]) await run(browser,width,root,local ?? {
         day,revision:1,destination:path+"?club="+club+"&date="+day+"&supportRevision=1&supportGroup=model-costs#support-day",
