@@ -338,6 +338,13 @@ if (Deno.args[0] === "selector") {
     buttons.includes("supportGroup=case-staff") || buttons.includes("supportGroup=case-unknown")) {
     throw Error("Owner intake order or source links");
   }
+  const markup = sent[0].markup as { inline_keyboard: { text: string; url: string }[][] };
+  const costs = markup.inline_keyboard.flat().filter(button => button.text === "Chi phí model · 6 yêu cầu");
+  const expected = new URL(link);
+  expected.searchParams.set("supportGroup", "model-costs");
+  if (costs.length !== 1 || costs[0].url !== expected.href) throw Error("wrong model cost shortcut");
+  const actual = new URL(costs[0].url);
+  console.log("COST_PATH " + actual.pathname + actual.search + actual.hash);
   console.log("PASS morning intake before registrations and same-revision open and verified links");
   console.log(
     "PASS owner delivery once, 12 peers served in support, 13 queued, 6 independent requests, 3 confirmed and 3 open",

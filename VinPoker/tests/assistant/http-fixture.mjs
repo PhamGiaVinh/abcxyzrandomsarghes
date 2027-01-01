@@ -311,6 +311,23 @@ export async function httpFixture(
         if (run.error) throw Error("topic " + phase + " process " + run.error.code);
         if (run.status !== 0) throw Error((run.stderr || "topic switch stopped").replaceAll(token,"[hidden]").slice(-1000));
         console.log(run.stdout.trim());
+        if (phase==="owner" && process.env.VINPOKER_TEST_SHORTCUTS==="model-costs") {
+          const destination=run.stdout.split(/\r?\n/).find(line=>line.startsWith("COST_PATH "))?.slice(10);
+          if(!destination || !process.env.VINPOKER_OWNER_BUILD) throw Error("missing model cost link or build");
+          const intake=JSON.parse(sql("SELECT report FROM public.assistant_owner_support_days WHERE report ? 'intakeUsage' AND revision=1"));
+          const {default:checkRoute}=await import("./owner-route.local.cjs");
+          await checkRoute(process.env.VINPOKER_OWNER_BUILD,{
+            destination,intake,day:intake.day,revision:1,club:"92000000-0000-4000-8000-000000000002",
+            read:async(method,payload)=>{
+              if(method!=="assistant_support_version") throw Error("unexpected cost RPC");
+              const result=await fetch("http://127.0.0.1:56484/rpc/"+method,{
+                method:"POST",redirect:"error",body:JSON.stringify(payload),
+                headers:{"Content-Type":"application/json",Authorization:"Bearer "+sign("authenticated","91000000-0000-4000-8000-000000000001")},
+              });
+              return {status:result.status,data:await result.json()};
+            },
+          });
+        }
         if (phase==="staff-owner" && process.env.VINPOKER_OWNER_BUILD) {
           const destination = run.stdout.split(/\r?\n/).find(line=>line.startsWith("FIXTURE_PATH "))?.slice(13);
           const staffLinks = process.env.VINPOKER_TEST_SHORTCUTS === "handoffs"

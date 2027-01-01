@@ -115,7 +115,8 @@ async function generatedDigest(revision) {
   const event = materializeSnapshotCreatedEvent({club:tenant,scheduled,snapshot});
   return buildDigestArtifactFromCanonicalSnapshot({event,club:{...tenant,canonical_snapshot:snapshot}});
 }
-async function run(browser, width, root, local, mode = "owner", scenario = "matching") {
+async function run(browser, width, root, local, mode = "owner", scenario = "matching", clubId = local?.club ?? club) {
+  const club = clubId;
   const changedTotal = scenario === "changed";
   const stale = scenario === "stale";
   const v2 = !local && mode === "owner" && process.env.VINPOKER_TEST_DIGEST_V2==="1"
@@ -195,7 +196,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       });
     }
     if (p === "/auth/v1/user") return send(account);
-    if (p === "/rest/v1/clubs") return send([{ id: club,name:"AI TEST A" }]);
+    if (p === "/rest/v1/clubs") return send([{ id: club,name:local?.intake?"AI TEST B":"AI TEST A" }]);
     if (local?.inboxTarget && p === "/rest/v1/rpc/cashier_club_ids") {
       assert.deepEqual(req.postDataJSON(),{_user_id:id});
       const scope = await local.read("cashier_club_ids",req.postDataJSON(),false);
@@ -563,7 +564,25 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await page.waitForFunction(()=>document.activeElement?.getAttribute("data-morning")==="model-costs");
       assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
       assert.equal(await panel.locator("details[open]").count(),3);
-      for(const label of ["Bình quân trên 1 hội thoại Telegram · 0,000009 USD",
+      const intake=local?.intake;
+      const turns=intake?Object.values(intake.directTurns):[];
+      if(intake){
+        assert.deepEqual(responses,[{status:200,data:intake}]);
+        assert.equal(turns.length,2);
+        assert.equal(Object.keys(intake.intakeUsage).length,6);
+        const charges=[...Object.values(intake.intakeUsage),...turns].filter(row=>row.day);
+        const shown=await panel.getByText(/^Mã đối soát · /).allTextContents();
+        assert.deepEqual(shown.sort(),charges.map(row=>"Mã đối soát · "+row.request).sort());
+        for(const [event,row] of Object.entries(intake.directTurns)){
+          const line=panel.getByText(event+" · Trả lời "+row.parent,{exact:true}).locator("..");
+          await line.getByText("Mã đối soát · "+row.request,{exact:true}).waitFor();
+        }
+      }
+      for(const label of intake?["Bình quân trên 6 hội thoại Telegram · 0,000004 USD",
+        "Bình quân trên 6 yêu cầu · 0,000004 USD",
+        "Bình quân trên 3 yêu cầu khách xác nhận AI đã giải quyết · 0,000003 USD",
+        "Không gọi model trong cả yêu cầu · 4/6 (66,7%)",
+        "Cả yêu cầu · 0,000014 USD"]:["Bình quân trên 1 hội thoại Telegram · 0,000009 USD",
         "Bình quân trên 2 yêu cầu · 0,000005 USD",
         "Bình quân trên 1 yêu cầu khách xác nhận AI đã giải quyết · 0,000009 USD",
         "Không gọi model trong cả yêu cầu · 1/2 (50%)",
@@ -575,7 +594,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.ok(heading && heading.y>=65 && heading.y<250,JSON.stringify(heading));
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.screenshot({path:join(out,"cost-start-"+width+".png")});
-      const last=panel.getByText("Mã đối soát · "+charge(4),{exact:true});
+      const last=panel.getByText("Mã đối soát · "+(intake?turns[1].request:charge(4)),{exact:true});
       assert.ok(await last.evaluate(el=>{
         el.scrollIntoView({block:"center",behavior:"instant"});
         const b=el.getBoundingClientRect();
@@ -583,7 +602,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       }));
       assert.deepEqual(errors,[]);
       await page.screenshot({path:join(out,"cost-turn-"+width+".png")});
-      console.log("PASS model cost shortcut after login, one chat, two cases, two linked charges, one confirmed",width);
+      console.log(intake?"PASS Telegram cost link, pinned PG snapshot, six cases, three confirmed, two follow-ups and all charge IDs":"PASS model cost shortcut after login, one chat, two cases, two linked charges, one confirmed",width);
       return;
     }
     if (local?.netPayTest) {
@@ -2347,8 +2366,8 @@ async function checkRoute(directory, local) {
   );
   const browser = await chromium.launch({ headless: true });
   try {
-    if (!local && process.env.VINPOKER_TEST_SHORTCUTS==="model-costs") {
-      for (const width of [390,820,1440]) await run(browser,width,root,{
+    if ((!local || local.intake) && process.env.VINPOKER_TEST_SHORTCUTS==="model-costs") {
+      for (const width of [390,820,1440]) await run(browser,width,root,local ?? {
         day,revision:1,destination:path+"?club="+club+"&date="+day+"&supportRevision=1&supportGroup=model-costs#support-day",
         read:async method=>method==="assistant_support_version"?{status:200,data:{...snap,revision:1}}:{status:400,data:null},
       },"owner","model-costs");
