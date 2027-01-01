@@ -459,6 +459,7 @@ export default function TournamentLivePanel({ clubIds, clubs, mode = "full", onS
             { value: "queue", icon: ListOrdered, label: "Hàng chờ", render: () => (
               <>
                 <RegistrationQueuePanel
+                  clubId={mode === "floor" ? selectedTournament.club_id : undefined}
                   tournamentId={selectedTournament.id}
                   tournamentName={selectedTournament.name}
                   tournamentDate={(selectedTournament as Tournament & { start_time?: string | null }).start_time ?? null}

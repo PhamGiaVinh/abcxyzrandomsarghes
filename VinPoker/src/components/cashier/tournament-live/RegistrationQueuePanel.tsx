@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import FloorPaidSeatReview from "@/ops/floor/FloorPaidSeatReview";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { observeTrackerContextRead } from '@/lib/tournament/observeTrackerContextRead';
@@ -90,12 +91,13 @@ export function RegistrationQueuePanel(props: Parameters<typeof ScopedRegistrati
   // A different actor/tournament must not inherit rows or open mutation dialogs.
   if (!user) return <Card className="p-4" role="alert">Đăng nhập để tải hàng chờ.</Card>;
   const ended = ["completed", "finished", "cancelled"].includes(props.tournamentStatus ?? "");
-  return <ScopedRegistrationQueuePanel key={JSON.stringify([user.id,props.tournamentId,sessionReadEpoch(session),ended])} {...props} />;
+  return <ScopedRegistrationQueuePanel key={JSON.stringify([user.id,props.clubId,props.tournamentId,sessionReadEpoch(session),ended])} {...props} />;
 }
 
 function ScopedRegistrationQueuePanel({
-  tournamentId, tournamentName, tournamentDate, refreshTrigger, tournamentStatus,
+  clubId, tournamentId, tournamentName, tournamentDate, refreshTrigger, tournamentStatus,
 }: {
+  clubId?: string | null;
   tournamentId: string;
   tournamentName: string;
   tournamentDate: string | null;
@@ -332,7 +334,12 @@ function ScopedRegistrationQueuePanel({
       {rows === null && readError ? null : rows === null ? (
         <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-16" />)}</div>
       ) : rows.length === 0 ? (
-        <div className="text-center text-sm text-muted-foreground py-10">Chưa có đăng ký nào cho giải này.</div>
+        <>
+          <div className="text-center text-sm text-muted-foreground py-6">{clubId ? "Không có lượt nào trong danh sách bốc thăm." : "Chưa có đăng ký nào cho giải này."}</div>
+          {clubId && !tournamentEnded && !readError && (
+            <FloorPaidSeatReview clubId={clubId} tournamentId={tournamentId} />
+          )}
+        </>
       ) : (
         <div className="space-y-2">
           {rows.map((r) => {

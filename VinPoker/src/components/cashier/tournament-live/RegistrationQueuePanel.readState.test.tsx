@@ -163,3 +163,26 @@ it.each([null,'entry'])('shows bagged qualifiers read-only with historical recei
  expect(screen.queryByRole('button',{name:'Bốc thăm chỗ'})).toBeNull();
  if(receipt)expect(screen.getByRole('button',{name:'Xem phiếu'})).toBeEnabled();
 });
+
+const reviewClient = vi.hoisted(() => ({ rpc: vi.fn() }));
+vi.mock("@/integrations/supabase/SupabaseClientContext", () => ({ useSupabaseClient: () => reviewClient }));
+
+it("shows a paid seat exception without offering an unverified draw when the queue is empty", async () => {
+  const clubId = "11111111-1111-4111-8111-111111111111";
+  const tournamentId = "22222222-2222-4222-8222-222222222222";
+  fixture.pending = Promise.resolve({ data: [], error: null });
+  reviewClient.rpc.mockReturnValue({ abortSignal: async () => ({
+    data: { club_id: clubId, tournament_id: tournamentId, items: [{
+      registration_id: "33333333-3333-4333-8333-333333333333",
+      reference_code: "VIN-PAID", player_name: "TEST", reason: "seating_failed",
+    }] }, error: null,
+  }) });
+  render(<RegistrationQueuePanel {...props} clubId={clubId} tournamentId={tournamentId} />);
+  await screen.findByText("VIN-PAID");
+  expect(reviewClient.rpc).toHaveBeenCalledWith("get_floor_paid_seat_review_v1", {
+    p_club_id: clubId, p_tournament_id: tournamentId,
+  });
+  expect(screen.getByText(/Không thu lại tiền/)).toBeInTheDocument();
+  expect(screen.queryByText("Chưa có đăng ký nào cho giải này.")).toBeNull();
+  expect(screen.getByRole("button", { name: /Bốc thăm tất cả/ })).toBeDisabled();
+});
