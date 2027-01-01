@@ -19,6 +19,7 @@ type Keyboard = { inline_keyboard: { callback_data: string }[][] };
 let markup: Keyboard = { inline_keyboard: [] }, shown = "";
 const refs: string[] = [];
 let edited = "", lookup = "";
+let missingEdit = Deno.args[0] === "--missing-edit", deliveries = 0;
 bot.api.config.use((_prev, method, payload) => {
   if (method === "sendMessage" && "reply_markup" in payload) {
     if (!payload.reply_markup || !("inline_keyboard" in payload.reply_markup)) throw Error("missing keyboard");
@@ -26,10 +27,18 @@ bot.api.config.use((_prev, method, payload) => {
     if ("text" in payload) shown = String(payload.text);
   }
   if (method === "editMessageText" && "text" in payload) {
+    if (missingEdit) {
+      return Promise.resolve({ok:false,error_code:400,description:"Bad Request: message to edit not found"}) as never;
+    }
     edited = String(payload.text);
     refs.push(String(payload.text).match(/(?:VINREG|REENTRY-)[A-F0-9]{8}/)?.[0] ?? "");
   }
   if (method === "sendMessage" && "text" in payload && "protect_content" in payload && payload.protect_content) {
+    if (missingEdit) {
+      if (!("disable_notification" in payload && payload.disable_notification) ||
+        payload.chat_id !== 81 || "reply_markup" in payload) throw Error("unsafe receipt recovery");
+      deliveries++;
+    }
     lookup = String(payload.text);
   }
   return Promise.resolve({ ok: true, result: true }) as never;
@@ -81,7 +90,7 @@ if (Deno.args[0] === "--check") {
   } else if (status !== expected[Deno.args[2]] + "\n/ticket " + ref) throw Error("wrong " + Deno.args[2] + " lookup");
   Deno.exit(0);
 }
-if (Deno.args[0] === "--replay") {
+if (missingEdit || Deno.args[0] === "--replay") {
   const {data, shown, markup, ref} = JSON.parse(Deno.args[1]);
   const revoked = Deno.args[2] === "revoked";
   await send(5, {callback_query: {
@@ -89,6 +98,23 @@ if (Deno.args[0] === "--replay") {
     message: {chat, message_id: 3, text: shown, date: 123,
       from: {id: 12, is_bot: true}, reply_markup: markup},
   }});
+  if (missingEdit) {
+    if (deliveries !== 1 || edited) throw Error("missing fallback");
+    if (revoked || Deno.args[2] === "relinked") {
+      if (!lookup.includes("thu ngân") || lookup.includes(ref) || lookup.includes("/ticket")) throw Error("old link");
+    } else {
+      if (lookup !== "/ticket " + ref) throw Error("wrong private command");
+      missingEdit = false;
+      await send(8,{message:{from,chat,message_id:8,date:Math.floor(Date.now()/1000),text:lookup}});
+      const expected: Record<string,string> = {
+        pending:"Chưa xác minh được thanh toán.",
+        paid:"Đã nhận đủ tiền, đang chờ ghế. Không cần thanh toán thêm.",
+        cancelled:"Đã hoàn tiền.",
+      };
+      if (lookup !== expected[Deno.args[2]]) throw Error("wrong recovered ticket " + Deno.args[2]);
+    }
+    Deno.exit(0);
+  }
   if (refs.length !== 1) throw Error("missing edit");
   if (revoked) {
     if (refs[0] || edited.includes("/ticket") || !edited.includes("Không thể xác nhận")) {

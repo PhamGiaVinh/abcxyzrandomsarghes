@@ -45,6 +45,7 @@ for (const modeName of ["register", "reentry"] as const) {
         mode = "lost",
         now = Date.parse("2030-01-01T00:59:59Z");
       const seen: string[] = [], edits: string[] = [], calls: string[] = [];
+      let editError = "";
       bot.api.config.use((_prev, method, payload) => {
         if (method === "answerCallbackQuery" && mode === "revoke-on-ack") {
           mode = "revoked";
@@ -54,6 +55,9 @@ for (const modeName of ["register", "reentry"] as const) {
         }
         if (method === "answerCallbackQuery" && mode === "delay") now += 1000;
         if (method === "sendMessage") seen.push(JSON.stringify(payload));
+        if (method === "editMessageText" && editError) {
+          return Promise.resolve({ ok: false, error_code: 400, description: "Bad Request: " + editError }) as never;
+        }
         if (method === "editMessageText") edits.push(JSON.stringify(payload));
         return Promise.resolve({ ok: true, result: true }) as never;
       });
@@ -93,6 +97,7 @@ for (const modeName of ["register", "reentry"] as const) {
         if (path.endsWith("/assistant_quote_ticket")) {
           if (b.p_quote !== id || b.p_reentry !== (modeName === "reentry")) throw Error("wrong recovery");
           if (mode === "read-stop") enabled = false;
+          if (mode === "read-unlinked") return Promise.resolve(Response.json(null));
           if (mode === "read-down") throw Error("unavailable");
           return Promise.resolve(Response.json({
             reference: modeName === "register" ? "VINREG12345678" : "REENTRY-12345678",
@@ -269,6 +274,32 @@ for (const modeName of ["register", "reentry"] as const) {
       await send({ callback_query: { ...cb, data } });
       if (seen.length !== sentBeforeStop || enabled) throw Error("read after shutdown");
       enabled = true;
+      for (const state of ["read-ok", "read-unlinked", "read-down", "ticket-off", "read-stop"]) {
+        mode = state;
+        editError = state === "read-ok" ? "message to edit not found" : "message can't be edited";
+        const start = calls.length, count = seen.length;
+        const res = await send({ callback_query: cb });
+        const operations = calls.slice(start).map(path => path.split("assistant_")[1]);
+        const expected = modeName + "_confirm" + (state === "ticket-off" ? "" : ",quote_ticket");
+        if (!res.ok || operations.join() !== expected) throw Error("deleted quote recovery");
+        if (state === "read-stop") {
+          if (enabled || seen.length !== count) throw Error("sent after shutdown");
+          enabled = true;
+        } else {
+          const reply = JSON.parse(seen.at(-1)!);
+          const ref = modeName === "register" ? "VINREG12345678" : "REENTRY-12345678";
+          if (seen.length !== count + 1 || !reply.protect_content || !reply.disable_notification ||
+            reply.reply_markup || (state === "read-ok" ? reply.text !== "/ticket " + ref :
+              reply.text.includes("12345678") || !reply.text.includes("thu ngân"))) throw Error("unsafe recovery");
+        }
+      }
+      mode = "read-ok";
+      const beforeNoEdit = seen.length;
+      editError = "message is not modified";
+      if (!(await send({ callback_query: cb })).ok || seen.length !== beforeNoEdit) throw Error("duplicate reply");
+      editError = "unexpected error";
+      if ((await send({ callback_query: cb })).status !== 503 || seen.length !== beforeNoEdit) throw Error("hidden error");
+      editError = "";
       mode = "delay";
       const pick = (modeName === "register" ? "vp_pick:" : "vp_repick:") + tour;
       const before = seen.length;

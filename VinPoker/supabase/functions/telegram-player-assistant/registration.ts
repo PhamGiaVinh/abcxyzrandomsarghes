@@ -1,3 +1,4 @@
+import { editBookingReceipt } from "./receiptEdit.ts";
 import { cashierLookup, ticketText, ticketUnavailable } from "./ticket.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
@@ -325,11 +326,12 @@ export function bindRegistration(
       return;
     }
     const locale = language(q.from.language_code || "vi");
-    const text = r && typeof r.reference === "string" &&
+    const recorded = r && typeof r.reference === "string" &&
         (reentry ? /^REENTRY-[A-F0-9]{8}$/ : /^VINREG[A-Z0-9]{8}$/).test(
           r.reference,
         ) &&
-        ["pending", "confirmed", "cancelled"].includes(r.status)
+        ["pending", "confirmed", "cancelled"].includes(r.status);
+    const text = recorded
       ? (r.status === "cancelled" ? ticketText(locale, { registration: r.status, reentry }) + "\n" : "") +
         c[8] + " · " + r.reference + "\n" +
         (ticketEnabled?.() === true
@@ -338,14 +340,18 @@ export function bindRegistration(
         (!reentry && r.status !== "cancelled" && remindersEnabled?.() === true
           ? "\n" + reminderHint(locale, r.reference) : "")
       : c[7];
-    try {
-      await ctx.editMessageText(text, {
-        reply_markup: { inline_keyboard: [] },
-      });
-    } catch (e) {
-      if (
-        !(e instanceof Error && e.message.includes("message is not modified"))
-      ) throw Error("receipt unavailable");
-    }
+    await editBookingReceipt(ctx, text, async () => {
+      // The link may have changed while Telegram was trying to edit the quote.
+      // Verify the same receipt again without replaying confirmation.
+      if (recorded && ticketEnabled?.() === true) {
+        try {
+          const current = await rpc("quote_ticket", m.chat.id, { p_quote: id, p_reentry: reentry });
+          if (ticketEnabled() && current?.ticket?.reentry === reentry && current.reference === r.reference) {
+            return "/ticket " + current.reference;
+          }
+        } catch { /* A missing read must not cause another confirmation. */ }
+      }
+      return ticketUnavailable[locale];
+    }, enabled);
   });
 }

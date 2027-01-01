@@ -926,6 +926,10 @@ export async function httpFixture(
         const read = runWebhook("--check",result.stdout.trim(),stage,mode);
         if (read.status !== 0) throw Error((read.stderr || "lookup failed").replaceAll(token,"[hidden]").slice(-900));
         if (saved !== snapshot()) throw Error("lookup changed Cashier evidence");
+        const deleted = runWebhook("--missing-edit", result.stdout.trim(), stage, mode);
+        if (deleted.status !== 0) throw Error((deleted.stderr || "missing edit").replaceAll(token,"[hidden]").slice(-900));
+        if (saved !== snapshot()) throw Error("deleted quote changed Cashier evidence");
+        console.log("PASS "+mode+" deleted quote after restart, "+stage+" with unchanged entries, rake and Cashier");
       };
       const checkScope = sql(`WITH q AS (
         SELECT id FROM public.assistant_registration_quotes WHERE registration_id=(
