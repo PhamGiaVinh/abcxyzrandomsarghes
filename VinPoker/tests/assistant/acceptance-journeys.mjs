@@ -201,6 +201,8 @@ export function traceJourneys(files, matrix, days) {
       "group","direct","private","reaction","followup","cost","link"],
     steps:["claim","authorize","sendMessage","finish"],
   });
+  const invitations=suite("invite07c-browser2.log","a75a2592e",
+    "Owner · liên kết lời mời, Chromium 662259c00, dữ liệu PG17 đã lưu, Auth và RPC mô phỏng");
   const votes=suite("vote07-windows.log","1804efd99",
     "Owner · dữ liệu phản hồi PG17 đã lưu, RPC và Telegram mô phỏng");
   for (const [i,[zone,,,hours]] of days.entries()) {
@@ -209,6 +211,10 @@ export function traceJourneys(files, matrix, days) {
     votes(["T"+n,"T"+(n+1)],"T"+n+" T"+(n+1)+" "+tag+"2/3 ratings, CSAT 3.5");
     votes(["T"+(n+2)],"T"+(n+2)+" "+tag+"0/1 ratings, one outside, CSAT 1");
     votes(["T"+(n+3)],"T"+(n+3)+" "+tag+"unchanged text and links");
+    for(const [step,phase] of ["original","following","reread"].entries()){
+      const id="T"+(n+[0,2,3][step]);
+      invitations([id],"invitations "+id+" "+tag+phase+" "+[390,820,1440][(i+step)%3]);
+    }
   }
   const fallback=suite("guard-reminder-20261230182213.log","1601a39c4","Digest V2 tắt · V1 · TEST");
   fallback(["T398"],"previous-day booking, distinct daily orders, disabled V2 after snapshot and before send, V1 fallback, single claim");

@@ -47,7 +47,7 @@ test("Retested cases keep individual receipts separate from shared Owner checks"
 test("Journey trace verifies language, source, replay and management revision", () => {
   const matrix=Papa.parse(readFileSync(new URL("./acceptance.csv",import.meta.url),"utf8"),
     {header:true,skipEmptyLines:true}).data;
-  const files=new Map(Object.keys(pins).filter(p=>/meal05-food-flow|joined01-|recover05-|bunread05-|rideagain05-|service04-|again0[45]-pg-|matched04-pg-|location05-final-pg-|compact05-pg-|pages05-pg-|four05-pg-|choice06-pg-|unlink06-pg-|vote07-windows|reach06-|guard-reminder-|management-eafa2e89a/.test(p))
+  const files=new Map(Object.keys(pins).filter(p=>/meal05-food-flow|joined01-|recover05-|bunread05-|rideagain05-|service04-|again0[45]-pg-|matched04-pg-|location05-final-pg-|compact05-pg-|pages05-pg-|four05-pg-|choice06-pg-|unlink06-pg-|vote07-windows|invite07c-browser2|reach06-|guard-reminder-|management-eafa2e89a/.test(p))
     .map(p=>[p,readFileSync(join(process.argv[2],p),"utf8")]));
   const refs=traceJourneys(files,matrix,days);
   assert.equal(refs.size,114);
@@ -60,7 +60,7 @@ test("Journey trace verifies language, source, replay and management revision", 
   assert.equal(refs.get("T184").at(-2).revision,"87ddf9691");
   for(const id of ["T181","T184","T185","T236","T237","T276","T277","T278","T282","T288","T289"])
     assert.equal(refs.get(id).at(-1).revision,"3475d474b");
-  assert.deepEqual(refs.get("T398").map(r=>r.revision),["eafa2e89a","1804efd99","1601a39c4"]);
+  assert.deepEqual(refs.get("T398").map(r=>r.revision),["eafa2e89a","1804efd99","a75a2592e","1601a39c4"]);
   for (const incomplete of [days.slice(0,-1),days.toReversed()]) {
     assert.throws(()=>traceJourneys(files,matrix,incomplete),assert.AssertionError);
   }
@@ -95,6 +95,8 @@ test("Journey trace verifies language, source, replay and management revision", 
     ["matched04-pg","12 stable receipts","13 stable receipts"],
     ["matched04-pg","45 ticket and 7 food","44 ticket and 8 food"],
     ["matched04-pg","1,000,000 VND","999,999 VND"],
+    ["invite07c-browser2","T429 America/New_York 25 following 1440","T429 America/New_York 25 original 1440"],
+    ["invite07c-browser2","T395 Asia/Ho_Chi_Minh 24 original 390","T395 Asia/Ho_Chi_Minh 24 original 820"],
     ["vote07-windows","America/New_York 25 2/3","America/New_York 24 2/3"],
     ["reach06","group excluded","group counted"],
     ["guard-reminder","V1 fallback","no fallback"],

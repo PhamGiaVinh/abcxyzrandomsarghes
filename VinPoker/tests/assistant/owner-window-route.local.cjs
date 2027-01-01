@@ -49,6 +49,11 @@ module.exports=async function checkWindows(root,visit,out,shortcut="ratings"){
           await text(panel,next?"Xác nhận đã giải quyết · 0/1 · 0%":"Xác nhận đã giải quyết · 1/3 · 33,3%");
           assert.equal(await scope.locator('[data-morning="ratings"] details[open]').count(),0);
           assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth));
+          await page.getByText("Đăng nhập thành công!",{exact:true}).first().waitFor({state:"hidden",timeout:12000});
+          assert.ok(await panel.locator("h3").evaluate(el=>{
+            const r=el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+          }));
           await panel.screenshot({path:join(out,"invitations-"+n+"-"+phase+"-"+width+".png")});
           return;
         }

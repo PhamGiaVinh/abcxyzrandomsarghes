@@ -5558,3 +5558,10 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Khi còn chỗ sau cảnh báo và chi phí, hiển thị cùng một dòng số lời mời đã gửi trong ngày, số và tỷ lệ xác nhận đã giải quyết, số và tỷ lệ chấm sao trước 06:00. Không lấy tổng phản hồi của ngày làm tử số. Không suy đoán tỷ lệ khi mẫu số thiếu hoặc bằng 0.
 - Windows Deno 2.8.0 --allow-env --cached-only --frozen, ownerRuntime_test.ts. Tái hiện thiếu tỷ lệ, sau sửa 106/106 đạt với Telegram mô phỏng. Kiểm thêm ca tin dài với mẫu số 0, âm và thiếu. Liên quan cách trình bày T395–T397, chưa kiểm lại dữ liệu PostgreSQL và chưa UAT. Không đổi DB, không gửi thật, chưa triển khai Edge.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-fd83f9dde.sha256 và survey07b-results.zip (đối chiếu SHA-256 từng log).
+
+## VP-AI-07 · 662259c0081fee6bd943b124f1dce25e6f4dda0c · 02/01/2027 · Đối chiếu lời mời
+
+- Nút Lời mời đánh giá giữ CLB, ngày, phiên bản và mở danh sách lời mời sau đăng nhập. CSAT mở theo ngày chấm. Giữ riêng biên nhận chưa xác minh. Không đổi DB hoặc cờ triển khai.
+- Windows Deno 2.8.0 ownerRuntime_test.ts 107/107, Vitest 3.2.4 33/33 ca chọn, tsc tsconfig.assistant-owner.json đạt, Vite player 403 tệp nén trực tiếp. Telegram mô phỏng. Chromium 390/820/1440, Auth và RPC mô phỏng từ owner-windows.json PG17 TEST đã đối chiếu SHA. Mỗi lượt chỉ đọc một phiên bản. Chưa UAT trên thiết bị thật.
+- a75a2592e đo tiêu đề hiển thị và tiêu điểm thay cho mép trên khối, 15 lượt đạt. Bổ sung vào 15 mã đã có (T395,397,398 và các nhóm tương ứng đến T430). 43 kiểm chứng chỉ mục đạt. 500 mã chưa xác minh UAT. Kiểm riêng ảnh sau khi hết thông báo đăng nhập, đủ 15 tiêu đề và danh sách, không cộng thêm ca.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-662259c00.sha256, invite07c-results.zip, invite07c-matrix.csv.gz, invite07c-player.gz và vp-owner-route-qd1z5I. Còn cổng duyệt Edge và phát hành.
