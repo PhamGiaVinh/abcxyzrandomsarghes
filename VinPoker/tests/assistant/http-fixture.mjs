@@ -1313,18 +1313,39 @@ export async function httpFixture(
       if(lost.status!==0) throw Error("double loss fixture "+(lost.stderr?.match(/dual fixture checks [0-9a-z,]+|update failed [0-9]+/)?.[0]??lost.status));
       if(committed!==snapshot()) throw Error("double loss changed Cashier");
       if(events()) throw Error("double loss counted automatic recovery");
+      // Telegram can redeliver an update even when the first answer was accepted.
+      // Preserve the first receipt and count only successful private lookups.
+      const expectedUpdates = [];
+      const checkEvents = (before, update, stage) => {
+        const current = events();
+        if (stage === "revoked" || stage === "relinked") {
+          if (before !== current) throw Error("stale lookup counted "+stage);
+          return;
+        }
+        expectedUpdates.push(update);
+        const expected = [...expectedUpdates].sort((a,b)=>a-b).map(id=>id+"|"+(id+500));
+        const rows = current.split(/\r?\n/);
+        if (rows.length !== expected.length || rows.some((row,i)=>row.slice(row.indexOf("|")+1)!==expected[i]) ||
+          (before && before.split(/\r?\n/).some(row=>!rows.includes(row)))) throw Error("wrong lookup receipts "+stage);
+      };
       const lookup = stage => {
+        const index = ["pending","paid","cancelled","revoked","relinked"].indexOf(stage);
         const prior=snapshot(),metrics=events();
         const recovery=runWebhook("--recover-loss",lost.stdout.trim(),stage,mode);
-        if(recovery.status!==0 || prior!==snapshot() || metrics!==events()) throw Error("double loss recovery "+stage);
+        if(recovery.status!==0 || prior!==snapshot()) throw Error("double loss recovery "+stage);
+        checkEvents(metrics,201+index,stage);
+        const recovered = events();
+        if (stage==="paid") {
+          const retry = runWebhook("--recover-loss",lost.stdout.trim(),stage,mode,"retry");
+          if (retry.status!==0 || events()!==recovered || prior!==snapshot()) throw Error("recovery replay changed evidence");
+          console.log("PASS "+mode+" recovery replay kept first message and lookup receipt");
+        }
         console.log("PASS "+mode+" read-only recovery after both replies lost, "+stage+" after restart, unchanged Cashier and rake");
         const saved = snapshot();
         const read = runWebhook("--check",result.stdout.trim(),stage,mode);
         if (read.status !== 0) throw Error((read.stderr || "lookup failed").replaceAll(token,"[hidden]").slice(-900));
+        checkEvents(recovered,101+index,stage);
         const accepted = events();
-        const count = Math.min(3,1+["pending","paid","cancelled","revoked","relinked"].indexOf(stage));
-        if (accepted.split(/\r?\n/).length!==count || !accepted.endsWith("|"+(100+count)+"|"+(600+count)))
-          throw Error("wrong button metrics "+stage);
         if (stage==="paid") {
           const retry = runWebhook("--check",result.stdout.trim(),stage,mode);
           if (retry.status!==0 || events()!==accepted) throw Error("lookup replay changed receipts");
@@ -1367,18 +1388,18 @@ export async function httpFixture(
           SELECT jsonb_agg(e.id ORDER BY e.id) INTO ids FROM public.assistant_lookup_receipts e
           JOIN public.assistant_links l ON l.id=e.binding AND l.club_id=e.club_id AND l.bot=e.bot
           WHERE e.club_id=c AND e.kind='ticket' AND l.bot=12 AND l.chat=81 AND l.revoked_at IS NOT NULL
-            AND l.actor='91000000-0000-4000-8000-000000000001' AND e.update_id BETWEEN 101 AND 103
+            AND l.actor='91000000-0000-4000-8000-000000000001' AND (e.update_id BETWEEN 101 AND 103 OR e.update_id BETWEEN 201 AND 203)
             AND e.message_id=e.update_id+500;
           INSERT INTO public.assistant_owner_support_days(club_id,business_day,report)
           VALUES(c,current_date-1,jsonb_build_object('start',now()-interval '1 day','endExclusive',now()))
           RETURNING report->'privateLookups' INTO snap;
-          IF jsonb_array_length(ids) IS DISTINCT FROM 3 OR snap->'ticket' IS DISTINCT FROM ids
+          IF jsonb_array_length(ids) IS DISTINCT FROM 6 OR snap->'ticket' IS DISTINCT FROM ids
             OR jsonb_array_length(snap->'accounts') IS DISTINCT FROM 1
             OR NOT (ids @> (snap->'accounts')) OR snap->'food' IS DISTINCT FROM '[]'::jsonb
             OR snap->'journey' IS DISTINCT FROM '[]'::jsonb
           THEN RAISE EXCEPTION 'ticket lookup sources after relink'; END IF;
         END $$;`);
-      console.log("PASS "+mode+" Owner snapshot, 3 accepted button lookups, 1 original account after replay and relink");
+      console.log("PASS "+mode+" Owner snapshot, 3 accepted button lookups from quote plus 3 from recovery, 1 original account after replay and relink");
       console.log("PASS quote recovery before confirm, pending, paid waiting, refunded, revoked, relinked to another player, tenant and mode isolation without ledger writes");
       console.log("PASS cancelled confirmation after restart, protected refund lookup and unlink without ledger changes");
       return;

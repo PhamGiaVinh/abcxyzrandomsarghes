@@ -20,7 +20,8 @@ let markup: Keyboard = { inline_keyboard: [] }, shown = "";
 const edits: string[] = [];
 const refs: string[] = [];
 let edited = "", lookup = "";
-const buttonUpdate = 101 + ["pending","paid","cancelled","revoked","relinked"].indexOf(Deno.args[2]);
+const recovering = Deno.args[0] === "--recover-loss";
+const buttonUpdate = (recovering ? 201 : 101) + ["pending","paid","cancelled","revoked","relinked"].indexOf(Deno.args[2]);
 let missingEdit = Deno.args[0] === "--missing-edit", deliveries = 0;
 bot.api.config.use((_prev, method, payload) => {
   if (method === "sendMessage" && "reply_markup" in payload && payload.reply_markup !== undefined) {
@@ -45,10 +46,10 @@ bot.api.config.use((_prev, method, payload) => {
     lookup = String(payload.text);
   }
   const result = method === "sendMessage"
-    ? { message_id: 500 + buttonUpdate, chat: { id: 81, type: "private" } } : true;
+    ? { message_id: (recovering && Deno.args[4] === "retry" ? 800 : 500) + buttonUpdate, chat: { id: 81, type: "private" } } : true;
   return Promise.resolve({ ok: true, result }) as never;
 });
-const reentry = Deno.args.at(-1) === "reentry";
+const reentry = (recovering ? Deno.args[3] : Deno.args.at(-1)) === "reentry";
 const joint = ["--ambiguous","--joint","--separate","--commit-joint","--recover-joint"].includes(Deno.args[0]);
 const app = createCustomerRuntime({
   bot,
@@ -63,7 +64,7 @@ const app = createCustomerRuntime({
   journeyEnabled: () => joint,
   ticketEnabled: () => true,
   // Measure button answers independently of text commands in the other fixtures.
-  lookupMetricsEnabled: () => !Deno.args[0].startsWith("--") || Deno.args[0] === "--check",
+  lookupMetricsEnabled: () => !Deno.args[0].startsWith("--") || Deno.args[0] === "--check" || recovering || Deno.args[0] === "--double-loss",
 });
 const from = { id: 81, is_bot: false }, chat = { type: "private", id: 81 };
 async function send(update_id: number, data: object) {
@@ -77,7 +78,7 @@ async function send(update_id: number, data: object) {
   if (!res.ok) throw Error("update failed " + update_id);
 }
 async function checkQuote(keyboard: Keyboard, text: string) {
-  const data = keyboard.inline_keyboard[Deno.args[0]==="--recover-loss"?0:1]?.[0]?.callback_data;
+  const data = keyboard.inline_keyboard[recovering ? 0 : 1]?.[0]?.callback_data;
   if (!data?.startsWith(reentry ? "vp_recheck:" : "vp_check:")) throw Error("missing lookup");
   lookup = "";
   await send(buttonUpdate, { callback_query: {
@@ -160,7 +161,7 @@ if (Deno.args[0] === "--double-loss") {
   console.log(JSON.stringify({shown,markup,ref:original.ref}));
   Deno.exit(0);
 }
-if (Deno.args[0] === "--check" || Deno.args[0] === "--recover-loss") {
+if (Deno.args[0] === "--check" || recovering) {
   const {shown, markup, ref} = JSON.parse(Deno.args[1]);
   const status = await checkQuote(markup, shown);
   const expected: Record<string, string> = {
