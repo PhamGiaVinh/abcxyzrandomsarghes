@@ -95,6 +95,22 @@ for (const mode of ["arrival", "withdraw", "cancel"]) {
       if (!prompt || methods.join() !== "sendMessage") {
         throw Error("missing consent");
       }
+      if (stop === "none") {
+        const data = prompt.reply_markup.inline_keyboard[0][0].callback_data;
+        if (data.length>64) throw Error("oversized callback");
+        const shown = {...message,...prompt,message_id:11,from:bot.botInfo};
+        await send(31,{callback_query:{from,id:"forward",data,message:{...shown,forward_origin:{}}}});
+        if (writes) throw Error("forwarded consent");
+        if (mode === "arrival") {
+          for (const [i,text] of [
+            prompt.text.replace("VN123","VN456"),prompt.text.replace("12:30","13:00"),
+            prompt.text.replace("Airport","Hotel"),prompt.text.replace(id,crypto.randomUUID()),"",
+          ].entries()) {
+            await send(40+i,{callback_query:{from,id:"changed"+i,data,message:{...shown,text}}});
+            if (writes || methods.includes("editMessageText")) throw Error("changed arrival confirmed");
+          }
+        }
+      }
       stage = "verify";
       methods.length = 0;
       await send(2, {

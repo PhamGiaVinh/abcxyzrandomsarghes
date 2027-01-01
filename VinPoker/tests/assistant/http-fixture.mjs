@@ -908,6 +908,8 @@ export async function httpFixture(
       if (Number(inventory())!==initial+3 || count()!==base+2 || evidence()!==before ||
         sql("SELECT reserved FROM public.assistant_inventory WHERE id='"+foreign+"'").trim()!=="0") throw Error("inventory delta");
       console.log("PASS T240 journey webhook exactly three additional reservations");
+      const { arrivalChecks } = await import("./arrival-checks.mjs");
+      await arrivalChecks({sql,restart,club,slot,ride,player,pickupList});
       const { journeyInputs } = await import("./journey-inputs.mjs");
       journeyInputs(sql,restart);
       console.log("PASS recent list after restart recovered identical partial receipt and stock");

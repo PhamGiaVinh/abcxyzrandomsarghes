@@ -15,6 +15,7 @@ const bot = new Bot("fixture", {
     has_main_web_app: false,
   },
 });
+const alerts: boolean[] = [];
 let rows: { callback_data: string; copy_text?: { text: string } }[][] = [];
 let text = "", active = true, stopAfterAck = false, lateEdits = 0;
 bot.api.config.use((_prev, method, payload) => {
@@ -24,11 +25,12 @@ bot.api.config.use((_prev, method, payload) => {
     return Promise.resolve({ok:false, error_code:400, description:"Bad Request: message to edit not found"}) as never;
   }
   if (stopAfterAck && method === "answerCallbackQuery") active = false;
+  if (method === "answerCallbackQuery") alerts.push(p.show_alert===true);
   if (p.reply_markup) rows = p.reply_markup.inline_keyboard;
   if (method === "sendMessage" && !p.protect_content) {
     throw Error("unprotected reply");
   }
-  if (p.text) text = p.text;
+  if (p.text && (method !== "answerCallbackQuery" || Deno.args[0]!=="--eta-tap")) text = p.text;
   return Promise.resolve({ ok: true, result: true }) as never;
 });
 const app = createCustomerRuntime({
@@ -40,7 +42,7 @@ const app = createCustomerRuntime({
   enabled: () => true,
   journeyEnabled: () => active,
 });
-const peer = ["--ride-only","--peer-preview"].includes(Deno.args[0]) ? 82 : 81;
+const peer = ["--ride-only","--peer-preview","--eta-peer"].includes(Deno.args[0]) ? 82 : 81;
 const from = { id: peer, is_bot: false }, chat = { type: "private", id: peer };
 async function send(update_id: number, data: object) {
   const res = await app.webhook(
@@ -54,6 +56,37 @@ async function send(update_id: number, data: object) {
 }
 const date = Math.floor(Date.now() / 1000);
 const message = { from, chat, date, message_id: 9, text: "/book" };
+if (Deno.args[0]?.startsWith("--eta-")) {
+  const [mode, input, seq, eta] = Deno.args;
+  const n = Number(seq);
+  if (mode==="--eta-tap") {
+    const callback = JSON.parse(input);
+    await send(n,callback);
+    if (alerts.length!==1 || rows.length) throw Error("arrival button result");
+    console.log(JSON.stringify({text,alert:alerts[0]}));
+  } else {
+    const cancel = mode.startsWith("--eta-cancel");
+    const command = cancel ? "/cancelservice "+input : "/arrival "+input+" VN456 "+eta;
+    await send(n,{message:{...message,message_id:n,text:command}});
+    if (mode==="--eta-peer") {
+      if (text!=="Kiểm tra lại mã đơn xe và giờ đến." || rows.length) throw Error("peer details");
+      console.log("true");
+    } else if (mode==="--eta-cancelled") {
+      if (!text.startsWith("Đã hủy") || !text.includes(input) || rows.length) throw Error("cancelled state");
+      console.log("true");
+    } else {
+      if (rows.length!==1 || !text.includes(input) || !text.includes("Airport")) throw Error("missing service preview");
+      const action = click(0);
+      action.callback_query.message.message_id = n+1;
+      if (cancel) {
+        if (action.callback_query.data!=="cancel_one:"+input || !text.includes("Không tự hoàn tiền")) throw Error("cancel preview");
+      } else if (!text.includes("VN456 · "+eta) || !action.callback_query.data.startsWith("eta:") ||
+        text.includes("liên hệ CLB") !== (mode==="--eta-late")) throw Error("arrival preview");
+      console.log(JSON.stringify(action));
+    }
+  }
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--recent") {
   await send(40, {message:{...message,message_id:40,text:"/journeys"}});
   const command = rows.flat().find(b => b.copy_text?.text === "/journey " + Deno.args[1]);

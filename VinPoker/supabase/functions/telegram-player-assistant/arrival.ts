@@ -72,6 +72,13 @@ const withdrawal = {
   ],
 };
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+// Display consistency only. The server checks the linked draft, current ride and latest request.
+async function arrivalButton(id: string, text: string) {
+  const prefix = "eta:" + id;
+  const input = new TextEncoder().encode(prefix + "\n" + text);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", input));
+  return prefix + ":" + btoa(String.fromCharCode(...digest.slice(0, 10))).replace(/=+$/, "");
+}
 function validDate(s: string) {
   if (
     !/^\d{4}-\d\d-\d\dT\d\d:\d\d(Z|[+-]\d\d:\d\d)$/.test(s) ||
@@ -128,9 +135,10 @@ export function bindArrival(
       });
       return;
     }
-    const v = uuid.test(id) &&
-        /^(?=[A-Z0-9]{0,1}[A-Z])[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(flight) &&
-        validDate(eta) && !rest.length
+    const valid = uuid.test(id) &&
+      /^(?=[A-Z0-9]{0,1}[A-Z])[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(flight) &&
+      validDate(eta) && !rest.length;
+    const v = valid
       ? await rpc("preview", m.chat.id, {
         p_ride: id,
         p_request: m.message_id,
@@ -147,7 +155,7 @@ export function bindArrival(
       /[\r\n]/.test(v.route)
     ) {
       await ctx.reply(
-        c[2] + "\n/arrival " + (uuid.test(id) ? id : "<ID>") +
+        valid ? c[2] : c[2] + "\n/arrival " + (uuid.test(id) ? id : "<ID>") +
           " VN123 YYYY-MM-DDTHH:mm+07:00" +
           (uuid.test(id) ? "\n/arrival " + id + " clear" : ""),
         { protect_content: true },
@@ -155,20 +163,18 @@ export function bindArrival(
       return;
     }
     const late = Date.parse(eta) >= Date.parse(v.pickup);
-    await ctx.reply(
-      [
-        "✈ " + flight + " · " + eta,
-        "🚐 " + v.route + " · " + new Date(v.pickup).toISOString(),
-        id,
-        ...(late ? [c[3]] : []),
-      ].join("\n"),
-      {
-        protect_content: true,
-        reply_markup: {
-          inline_keyboard: [[{ text: c[0], callback_data: "eta:" + v.id }]],
-        },
-      },
-    );
+    const text = [
+      "✈ " + flight + " · " + eta,
+      "🚐 " + v.route + " · " + new Date(v.pickup).toISOString(),
+      id,
+      ...(late ? [c[3]] : []),
+    ].join("\n");
+    const data = await arrivalButton(v.id, text);
+    if (!enabled()) return;
+    await ctx.reply(text, {
+      protect_content: true,
+      reply_markup: { inline_keyboard: [[{ text: c[0], callback_data: data }]] },
+    });
   });
   bot.on("callback_query:data", async (ctx, next) => {
     const q = ctx.callbackQuery, m = q.message;
@@ -176,7 +182,7 @@ export function bindArrival(
     if (!remove && !q.data.startsWith("eta:")) return next();
     const [requestId, id, ...extra] = remove
       ? q.data.slice(6).split(":")
-      : ["", q.data.slice(4)];
+      : ["", q.data.slice(4).split(":")[0]];
     if (
       extra.length ||
       remove &&
@@ -184,7 +190,7 @@ export function bindArrival(
           !Number.isSafeInteger(Number(requestId)))
     ) return;
     if (
-      !enabled() || !uuid.test(id) || !m || m.chat.type !== "private" ||
+      !enabled() || !uuid.test(id) || !m || m.forward_origin || m.chat.type !== "private" ||
       m.chat.id !== q.from.id || q.from.is_bot !== false ||
       m.from?.id !== bot.botInfo.id ||
       !m.reply_markup?.inline_keyboard.flat().some((b) =>
@@ -212,6 +218,11 @@ export function bindArrival(
       }
       return;
     }
+    if (!m.text || q.data !== await arrivalButton(id, m.text)) {
+      if (enabled()) await ctx.answerCallbackQuery({ text: c[2], show_alert: true }).catch(() => undefined);
+      return;
+    }
+    if (!enabled()) return;
     const ok = await rpc("confirm", m.chat.id, { p_id: id }) === true;
     if (!enabled()) return;
     await ctx.answerCallbackQuery({ text: ok ? c[1] : c[2], show_alert: !ok })

@@ -141,7 +141,7 @@ export function bindServiceCancellation(
     if (!q.data.startsWith("cancel_one:")) return next();
     const id = q.data.slice(11);
     if (
-      !enabled() || !uuid.test(id) || !m || m.chat.type !== "private" ||
+      !enabled() || !uuid.test(id) || !m || m.forward_origin || m.chat.type !== "private" ||
       m.chat.id !== q.from.id || q.from.is_bot !== false ||
       m.from?.id !== bot.botInfo.id ||
       !m.reply_markup?.inline_keyboard.flat().some((b) =>

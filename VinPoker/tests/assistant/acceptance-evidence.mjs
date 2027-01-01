@@ -207,7 +207,7 @@ scopeLabels.forEach((label,i)=>{
 });
 assert.equal(turns.size,265);
 assert.equal(ticketApi.size,3);
-const journeyPath = log("jinputs-http-",[
+const journeyPath = log("etaflow-http-",[
   "PASS recent list after restart recovered identical partial receipt and stock",
   "PASS private booking, concurrent retries, stored receipt, inventory and status via PostgREST",
   "PASS recent journey scope, stale request, revoke, fresh link and rollback",
@@ -233,6 +233,25 @@ bookingLabels.forEach((label,i)=>{
   turns.set(id,{path:journeyPath,line:"L"+(line+1)});
 });
 assert.equal(turns.size,287);
+const dispatchApi = new Map();
+const arrivalLabels = [
+  "other chat withheld","one unconfirmed arrival draft","draft absent from pickup list and manifest",
+  "other club denied","replayed consent one current arrival","edited and superseded consent refused",
+  "previous ETA retained until new consent","revised ETA confirmed for same ride",
+  "only latest arrival flagged for review","manifest agrees without moving pickup",
+  "pending cancellation retains ride","approved cancellation releases one ride and removes arrival",
+];
+assert.equal(journeyLines.filter(l=>/^PASS T\d{3} arrival /.test(l)).length,arrivalLabels.length);
+arrivalLabels.forEach((label,i)=>{
+  const n=253+i, id="T"+n, apiOnly=[255,256,259,261,262].includes(n);
+  const marker="PASS "+id+" arrival "+(apiOnly?"rpc":"webhook")+" "+label;
+  const line=journeyLines.indexOf(marker);
+  assert(line>=0 && line===journeyLines.lastIndexOf(marker) && !turns.has(id),id);
+  assert.equal(matrix.data[n-1]["Bộ chạy"],"--journey + --journey-http");
+  (apiOnly?dispatchApi:turns).set(id,{path:journeyPath,line:"L"+(line+1)});
+});
+assert.equal(turns.size,294);
+assert.equal(dispatchApi.size,5);
 
 // Eight distinct assertions per frozen Owner day. Check actual outputs independently of SQL.
 const days = [
@@ -300,6 +319,8 @@ const result = matrix.data.map((row, i) => {
     "SHA256 webhook":turns.has(id)?pins[turns.get(id).path]:"",
     "API vé riêng":ticketApi.get(id)?.path??"", "Dòng API vé":ticketApi.get(id)?.line??"",
     "SHA256 API vé":ticketApi.has(id)?pins[scopePath]:"",
+    "API điều phối":dispatchApi.get(id)?.path??"", "Dòng API điều phối":dispatchApi.get(id)?.line??"",
+    "SHA256 API điều phối":dispatchApi.has(id)?pins[journeyPath]:"",
     "SQL đăng ký":registrationSql.get(id)?.path??"", "Dòng SQL đăng ký":registrationSql.get(id)?.line??"",
     "SHA256 SQL đăng ký":registrationSql.has(id)?pins[registrationSql.get(id).path]:"" };
 });
