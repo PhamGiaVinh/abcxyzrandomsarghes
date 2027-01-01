@@ -443,6 +443,37 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       console.log("PASS period work receipts and revocation",width);
       return;
     }
+    if(local?.periodPeers){
+      await page.getByText("Tổng hợp CSKH theo kỳ",{exact:true}).click();
+      await page.getByLabel("Từ ngày",{exact:true}).fill("2024-04-30");
+      await page.getByLabel("Đến ngày",{exact:true}).fill("2024-05-01");
+      await page.getByText("Xem kỳ đã chọn",{exact:true}).click();
+      const panel=page.getByRole("region",{name:"Tài khoản Telegram trong kỳ"});
+      await panel.getByText("3 tài khoản Telegram đã có phản hồi").waitFor();
+      await panel.getByText("Đối chiếu từng tài khoản").click();
+      const rows=panel.getByRole("listitem");
+      assert.equal(await rows.count(),3);
+      const paired=rows.filter({hasText:"Cả hai"});
+      const show=paired.getByText("Xem mã sự kiện");
+      await show.click();
+      await paired.getByText("998:0",{exact:true}).waitFor();
+      const revisions=[["2024-05-01",1],["2024-04-30",2]];
+      assert.deepEqual(calls.slice(-2),revisions.map(([p_day,p_revision])=>
+        ["assistant_support_version",{p_club:club,p_day,p_revision}]));
+      const receipt=responses.at(-1).data.privateLookups.journey[0];
+      await paired.getByText(receipt,{exact:true}).waitFor();
+      assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth));
+      await panel.screenshot({path:join(out,"period-peers-"+width+".png")});
+      await paired.getByText("Ẩn mã sự kiện").click();
+      denied=true;
+      await show.click();
+      await page.getByText("Quyền xem báo cáo đã thay đổi. Vui lòng kiểm tra tài khoản.").waitFor();
+      assert.equal(responses.at(-1).status,403);
+      assert.equal(await panel.count(),0);
+      assert.deepEqual(errors,[]);
+      console.log("PASS cross-month peer, pinned answer and corrected lookup, revoked read",width);
+      return;
+    }
     if(local?.periodOrders){
       await page.getByText("Tổng hợp CSKH theo kỳ",{exact:true}).click();
       await page.getByText("Xem kỳ đã chọn",{exact:true}).click();
@@ -2473,6 +2504,8 @@ async function checkRoute(directory, local) {
       assert.equal(prior.status,200);
       assert.equal(prior.data.registrations.bot.length,2);
       console.log("PASS non-owner and other club denied on both reads, original day remains at two entries");
+      for(const width of [390,820,1440]) await run(browser,width,root,{...local,periodPeers:true,
+        day:date,revision:1,destination:path+"?club="+club+"&date="+date+"&supportRevision=1#support-day"});
       for(const width of [390,820,1440]) for(const orderIndex of [0,1]){
         await run(browser,width,root,{...local,orderIndex,day:date,revision:1,
           destination:path+"?club="+club+"&date="+date+"&supportRevision=1#support-day"});

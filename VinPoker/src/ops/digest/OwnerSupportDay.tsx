@@ -10,7 +10,7 @@ import SlaAtClose, { readSlaAtClose } from "./OwnerSupportDaySla";
 import OwnerReach, { reachFields, validFollowup } from "./OwnerSupportDayReach";
 import { FlightReview, EntryCheckins, CustomerRatings, feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
 import Bundles from "./OwnerSupportDayBundles";
-import OwnerSupportDayPeriod from "./OwnerSupportDayPeriod";
+import OwnerSupportDayPeriod, { type PeerRef } from "./OwnerSupportDayPeriod";
 import BotTours, { DealerBasePay } from "./OwnerSupportDayTours";
 import FoodSales,{MorningFood} from "./OwnerSupportDayFoodSales";
 import Queue, { Policy } from "./OwnerSupportDayQueue";
@@ -886,6 +886,15 @@ function workIds(report:z.infer<typeof schema>) {
     ...Object.keys(report.verifiedCases ?? {})];
 }
 
+function periodPeerSource(data:unknown,club:string,r:PeerRef) {
+  const value=schema.parse(data);
+  if(value.day!==r.day || value.revision!==r.revision || !matchesCrmSource(club,value) ||
+     !validClubDay(r.day,value.timezone,value.start,value.endExclusive,value.generatedAt)) return;
+  if(r.kind==="ticket" || r.kind==="food" || r.kind==="journey")
+    return lookupSchema.parse(value.privateLookups)[r.kind][r.position-1];
+  return value.activity?.[r.kind][r.position-1];
+}
+
 function periodWorkSource(data:unknown, club:string, day:string, revision:number) {
   const value = schema.parse(data);
   if (value.day !== day || value.revision !== revision || !value.verifiedCases ||
@@ -1341,7 +1350,7 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
             : <p>Bản báo cáo này chưa có dữ liệu bot.</p>}
         </>
       )}
-      {!busy && <OwnerSupportDayPeriod workSource={periodWorkSource} onDenied={onDenied} club={club} day={day} />}
+      {!busy && <OwnerSupportDayPeriod peerSource={periodPeerSource} workSource={periodWorkSource} onDenied={onDenied} club={club} day={day} />}
     </>
   );
 }

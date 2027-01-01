@@ -40,9 +40,12 @@ ALTER TABLE public.assistant_support_cases ADD COLUMN closed_for_relink boolean 
 \i supabase/pending-migrations/20270130000059_assistant_chat_day.sql
 \i supabase/pending-migrations/20270130000065_assistant_period_intake_costs.sql
 \i supabase/pending-migrations/20270130000093_assistant_period_orders.sql
+SELECT set_config('fixture.before_peers',replace(pg_get_functiondef('public.assistant_period_before_food(uuid,date,text)'::regprocedure),chr(13),''),false) IS NOT NULL;
+\i supabase/pending-migrations/20270130000097_assistant_period_peers.sql
 DO $$ BEGIN
  IF EXISTS(SELECT FROM unnest(ARRAY['anon','authenticated','service_role']) actor
-   WHERE has_function_privilege(actor,'public.assistant_period_before_orders(uuid,date,text)','EXECUTE')
+   WHERE has_function_privilege(actor,'public.assistant_period_before_food(uuid,date,text)','EXECUTE')
+   OR has_function_privilege(actor,'public.assistant_period_before_orders(uuid,date,text)','EXECUTE')
    OR has_function_privilege(actor,'public.assistant_owner_period(uuid,date,text)','EXECUTE') IS DISTINCT FROM (actor='authenticated'))
  THEN RAISE EXCEPTION 'period order grants'; END IF;
 END $$;
@@ -249,6 +252,17 @@ BEGIN
  OR r->'sources' IS DISTINCT FROM '[{"day":"2024-04-30","revision":2},{"day":"2024-05-01","revision":1}]'::jsonb
  OR r->'intake' IS DISTINCT FROM '{"total":2,"verified":1,"staff":0,"open":1,"unknown":0}'::jsonb
  THEN RAISE EXCEPTION 'cross-month range'; END IF;
+ -- Peer 51 used both channels on different days. The corrected lookup belongs to revision 2.
+ IF jsonb_array_length(r->'servedSources') IS DISTINCT FROM 3 OR
+   (r->'servedSources' @> '[
+    {"support":{"day":"2024-04-30","revision":2,"kind":"answers","position":1}},
+    {"support":{"day":"2024-05-01","revision":1,"kind":"answers","position":1},
+     "lookup":{"day":"2024-04-30","revision":2,"kind":"journey","position":1}},
+    {"lookup":{"day":"2024-05-01","revision":1,"kind":"ticket","position":1}}
+   ]'::jsonb) IS DISTINCT FROM true OR
+   (SELECT sum(jsonb_array_length(jsonb_path_query_array(x,'$.*'))) FROM jsonb_array_elements(r->'servedSources') x)<>4
+   OR (r->'servedSources')::text ~ '(chat|actor|binding|998:|[a-f0-9]{8}-)'
+ THEN RAISE EXCEPTION 'unexpected peer sources %',r->'servedSources'; END IF;
  r:=public.assistant_owner_period(a,d,'month');
  IF r->>'from' IS DISTINCT FROM '2024-05-01' OR r#>>'{metrics,contacts}' IS DISTINCT FROM '1'
  OR r#>>'{intake,total}' IS DISTINCT FROM '1' OR r#>>'{intake,open}' IS DISTINCT FROM '1'
@@ -280,7 +294,7 @@ BEGIN
    SET LOCAL ROLE authenticated;
    PERFORM public.assistant_correct_support_day(a,d+1,1,gen_random_uuid(),'source_fix');
    r:=public.assistant_owner_period(a,d+1,'month');
-   IF r ? 'served' OR r ? 'intake' OR r#>>'{metrics,answers}' IS DISTINCT FROM '2'
+   IF r ? 'served' OR r ? 'servedSources' OR r ? 'intake' OR r#>>'{metrics,answers}' IS DISTINCT FROM '2'
      OR r#>>'{sources,1,revision}' IS DISTINCT FROM '2'
    THEN RAISE EXCEPTION 'source repeated across days'; END IF;
    RAISE EXCEPTION 'undo simulated correction' USING ERRCODE='P0501';
@@ -330,7 +344,16 @@ BEGIN
 END $$;
 SELECT 'PASS period scope, missing days, repeated account, month boundary, latest revision and timezone drift';
 SELECT 'TEST_ORDERS='||current_setting('fixture.period_orders');
+\i supabase/pending-migrations/ROLLBACK_20270130000097_assistant_period_peers.sql
+DO $$ BEGIN
+ IF replace(pg_get_functiondef('public.assistant_period_before_food(uuid,date,text)'::regprocedure),chr(13),'')
+   IS DISTINCT FROM current_setting('fixture.before_peers') OR
+   has_function_privilege('authenticated','public.assistant_period_before_food(uuid,date,text)','EXECUTE')
+ THEN RAISE EXCEPTION 'peer reader rollback drift'; END IF;
+END $$;
+SELECT 'PASS representative sources across two days, corrected receipt, withheld duplicate, private reader and rollback';
 \if :{?period_http}
+\i supabase/pending-migrations/20270130000097_assistant_period_peers.sql
 -- The shared FAQ fixture starts with one owner for both clubs.
 UPDATE public.clubs SET owner_id='91000000-0000-4000-8000-000000000002'
  WHERE id='92000000-0000-4000-8000-000000000002';

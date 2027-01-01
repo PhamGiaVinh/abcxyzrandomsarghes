@@ -264,6 +264,44 @@ it("rejects a server response that changes the requested range",async()=>{
 });
 
 const served = {total:3,supportOnly:1,lookupOnly:1,both:1,ticket:2,food:1,journey:0,days:1};
+const support={...report.sources[0],kind:"answers",position:1};
+const lookup={...report.sources[1],kind:"ticket",position:1};
+const sources=[{support,lookup},{support:{...support,position:2}},{lookup:{...lookup,position:2}}];
+async function peers(rows:unknown){
+  rpc.mockReset().mockResolvedValueOnce({data:{...report,served,servedSources:rows}});
+  const denied=vi.fn();
+  render(<Period club="a" day={day} onDenied={denied} peerSource={v=>String(v)}/>);
+  fireEvent.click(screen.getByText("Tổng hợp CSKH theo kỳ"));
+  fireEvent.click(screen.getByText("Từ thứ Hai"));
+  await screen.findByText("3 tài khoản Telegram đã có phản hồi");
+  return denied;
+}
+it.each([[],[...sources,sources[0]],[sources[0],sources[1],sources[0]],
+  [{support:{...support,revision:2},lookup},...sources.slice(1)],
+  [{support:{...support,kind:"unconfirmed"},lookup},...sources.slice(1)],
+  [{support,lookup:{...lookup,position:0}},...sources.slice(1)],
+  [{support},...sources.slice(1)]].map(rows=>({rows})))("period peer rejects inconsistent pairs %#",async({rows})=>{
+  await peers(rows);
+  expect(screen.getByText("Chưa đối chiếu được nguồn từng tài khoản.")).toBeTruthy();
+  expect(screen.queryByText("Xem mã sự kiện")).toBeNull();
+});
+it.each([200,403])("period peer pairs pinned days and withholds partial evidence %i",async status=>{
+  const denied=await peers(sources);
+  fireEvent.click(screen.getByText("Đối chiếu từng tài khoản"));
+  rpc.mockResolvedValueOnce({data:"998:1"}).mockResolvedValueOnce({status,data:"receipt"});
+  fireEvent.click(screen.getAllByText("Xem mã sự kiện")[0]);
+  if(status===403){
+    await vi.waitFor(()=>expect(denied).toHaveBeenCalledOnce());
+    expect(screen.queryByText("998:1")).toBeNull();
+  }else{
+    await screen.findByText("998:1");
+    expect(screen.getByText("receipt")).toBeTruthy();
+    fireEvent.click(screen.getByText("Ẩn mã sự kiện"));
+    expect(screen.queryByText("998:1")).toBeNull();
+  }
+  expect(rpc.mock.calls.slice(1)).toEqual(report.sources.map(s=>["assistant_support_version",
+    {p_club:"a",p_day:s.day,p_revision:s.revision}]));
+});
 it("separates accepted accounts from queued contacts and shows lookup coverage",async()=>{
   open({...report,served});
   await screen.findByText("3 tài khoản Telegram đã có phản hồi");

@@ -26,6 +26,7 @@ const schema = z.object({
   orderDays: z.unknown().optional(),
   intake: intakeSchema.optional(),
   served: z.unknown().optional(),
+  servedSources: z.unknown().optional(),
   foodRevenue: z.unknown().optional(),
   effort: z.unknown().optional(),
   intakeCosts: z.unknown().optional(),
@@ -99,7 +100,7 @@ function PeriodOrders({report}:{report:z.infer<typeof schema>}) {
 
 type WorkSource = (data:unknown, club:string, day:string, revision:number) =>
   {ids:string[]; verified:Record<string,string>};
-type WorkOptions = {workSource?:WorkSource; onDenied?:()=>void};
+type WorkOptions = {peerSource?:(data:unknown,club:string,r:PeerRef)=>string|undefined; workSource?:WorkSource; onDenied?:()=>void};
 type WorkDay = z.infer<typeof effortSchema>["days"][number];
 
 function PeriodEffort({report,workSource,onDenied}:{report:z.infer<typeof schema>} & WorkOptions) {
@@ -324,7 +325,97 @@ function PeriodFood({data}:{data:unknown}) {
   </section>;
 }
 
-function Served({data,contacts,days}:{data:unknown;contacts:number|null;days:number}) {
+const ref = z.object({day:z.string().date(),revision:measured.positive(),position:measured.positive()});
+const peerRows=z.array(z.object({
+  support:ref.extend({kind:z.enum(["answers","offers","clarifications","decisions"])}).strict().optional(),
+  lookup:ref.extend({kind:z.enum(["ticket","food","journey"])}).strict().optional(),
+}).strict().refine(row=>row.support || row.lookup));
+type PeerRow=z.infer<typeof peerRows>[number];
+export type PeerRef=NonNullable<PeerRow[keyof PeerRow]>;
+const kinds={answers:"Trả lời",offers:"Đề nghị hỗ trợ",clarifications:"Hỏi thêm",decisions:"Quyết định",
+  ticket:"Vé và ghế",food:"F&B",journey:"Hành trình"};
+function peerEvidence(report:z.infer<typeof schema>,s:z.infer<typeof servedSchema>) {
+  const parsed=peerRows.safeParse(report.servedSources);
+  if(!parsed.success || parsed.data.length!==s.total) return;
+  const versions=new Map(report.sources.map(x=>[x.day,x.revision]));
+  const seen=new Set<string>();
+  let support=0,lookup=0;
+  const remaining={ticket:s.ticket,food:s.food,journey:s.journey};
+  for(const row of parsed.data){
+    if(row.support) support++;
+    if(row.lookup){
+      lookup++;
+      if(--remaining[row.lookup.kind]<0 || row.lookup.position>s[row.lookup.kind]) return;
+    }
+    for(const r of [row.support,row.lookup]){
+      if(!r) continue;
+      const key=[r.day,r.kind,r.position].join("/");
+      if(versions.get(r.day)!==r.revision || seen.has(key)) return;
+      seen.add(key);
+    }
+  }
+  if(support===s.supportOnly+s.both && lookup===s.lookupOnly+s.both) return parsed.data;
+}
+function PeerSources({rows,club,peerSource,onDenied}:{rows:PeerRow[];club:string} & WorkOptions){
+  const [page,setPage]=useState(0);
+  const [active,setActive]=useState<{index:number;ids?:string[];failed?:boolean}>();
+  const loading=active && !active.ids && !active.failed;
+  const size=20;
+  async function inspect(index:number,refs:PeerRef[]){
+    if(!peerSource || loading) return;
+    if(active?.index===index && active.ids) return setActive(undefined);
+    setActive({index});
+    try{
+      const {supabase}=await import("@/integrations/supabase/client");
+      const days=new Map<string,unknown>();
+      const ids=[];
+      for(const r of refs){
+        if(!days.has(r.day)){
+          const {data,error,status}=await supabase.rpc("assistant_support_version" as never,
+            {p_club:club,p_day:r.day,p_revision:r.revision} as never);
+          if(onDenied && (status===401 || status===403 || error?.code==="42501")) return onDenied();
+          if(error) throw error;
+          days.set(r.day,data);
+        }
+        const id=peerSource(days.get(r.day),club,r);
+        if(!id) throw Error();
+        ids.push(id);
+      }
+      setActive({index,ids});
+    }catch{setActive({index,failed:true});}
+  }
+  function move(next:number){setActive(undefined);setPage(next);}
+  return <details>
+    <summary className="cursor-pointer py-3">Đối chiếu từng tài khoản</summary>
+    <p className="text-sm">Mỗi dòng đại diện một tài khoản trong kỳ. Hai nguồn trên cùng dòng chỉ tính một lần.</p>
+    <ol key={page} className="max-h-80 overflow-auto">
+      {rows.slice(page*size,(page+1)*size).map((row,i)=>{
+        const index=page*size+i;
+        const refs=[row.support,row.lookup].filter((x):x is PeerRef=>!!x);
+        const detail=active?.index===index ? active : undefined;
+        return <li key={index} className="border-t border-white/10 py-2 text-sm">
+          <strong>{index+1}. {refs.length===2?"Cả hai":row.support?"Chỉ CSKH":"Chỉ tra cứu"}</strong>
+          {refs.map((r,j)=><div key={r.kind}>
+            <p>{kinds[r.kind]} · {date(r.day)} · Bản {r.revision}</p>
+            {detail?.ids && <p className="break-all font-mono">{detail.ids[j]}</p>}
+          </div>)}
+          <button type="button" className="min-h-11 text-emerald-200 underline" disabled={!!loading}
+            aria-expanded={!!detail?.ids} onClick={()=>inspect(index,refs)}>
+            {detail?.ids?"Ẩn mã sự kiện":detail?.failed?"Thử lại":detail?"Đang tải…":"Xem mã sự kiện"}
+          </button>
+          {detail?.failed && <p role="alert">Chưa xác minh được nguồn của tài khoản này.</p>}
+        </li>;
+      })}
+    </ol>
+    {rows.length>size && <div className="flex items-center justify-between">
+      <button type="button" disabled={!!loading || !page} onClick={()=>move(page-1)}>Trước</button>
+      <span>{page+1}/{Math.ceil(rows.length/size)}</span>
+      <button type="button" disabled={!!loading || (page+1)*size>=rows.length} onClick={()=>move(page+1)}>Sau</button>
+    </div>}
+  </details>;
+}
+function Served({report,peerSource,onDenied}:{report:z.infer<typeof schema>} & WorkOptions) {
+  const data=report.served,contacts=report.metrics?.contacts??null,days=report.sources.length;
   const value = servedSchema.safeParse(data);
   const missing = <p className="my-2 text-sm">Chưa đủ dữ liệu để đối chiếu tài khoản đã có phản hồi.</p>;
   if (!value.success || contacts===null) return missing;
@@ -333,14 +424,17 @@ function Served({data,contacts,days}:{data:unknown;contacts:number|null;days:num
   if (s.total!==s.supportOnly+s.lookupOnly+s.both || s.supportOnly+s.both>contacts ||
       !Number.isSafeInteger(receipts) || s.days<1 || s.days>days || s.days>receipts ||
       s.lookupOnly+s.both<1 || s.lookupOnly+s.both>receipts) return missing;
+  const rows=peerEvidence(report,s);
   const n = (v:number)=>v.toLocaleString("vi-VN");
-  return <section className="my-3 rounded-xl border border-white/10 p-3">
+  return <section aria-label="Tài khoản Telegram trong kỳ" className="my-3 rounded-xl border border-white/10 p-3">
     <strong>{n(s.total)} tài khoản Telegram đã có phản hồi</strong>
     <p>Chỉ CSKH {n(s.supportOnly)} · Chỉ tra cứu {n(s.lookupOnly)} · Cả hai {n(s.both)}</p>
     <p>Tra cứu riêng · Vé {n(s.ticket)} · Món {n(s.food)} · Hành trình {n(s.journey)}</p>
     <p className="text-sm">Có biên nhận tra cứu trong {s.days}/{days} ngày.
       {s.days<days && " Những ngày còn lại chưa xác định được số lượt tra cứu."}</p>
     <p className="text-sm">Mỗi tài khoản tính một lần trong kỳ. Telegram đã nhận tin, chưa biết khách đã đọc hay chưa.</p>
+    {peerSource && (rows ? <PeerSources rows={rows} club={report.club} peerSource={peerSource} onDenied={onDenied}/>
+      : <p>Chưa đối chiếu được nguồn từng tài khoản.</p>)}
   </section>;
 }
 
@@ -382,7 +476,7 @@ function StaffReopen({data}:{data:unknown}) {
 
 const date = (day: string) => day.split("-").reverse().join("/");
 
-export default function OwnerSupportDayPeriod({club,day,onDenied,workSource}:{club:string;day:string} & WorkOptions) {
+export default function OwnerSupportDayPeriod({club,day,onDenied,workSource,peerSource}:{club:string;day:string} & WorkOptions) {
   const [report,setReport] = useState<z.infer<typeof schema>>();
   const [busy,setBusy] = useState(false);
   const [failed,setFailed] = useState(false);
@@ -460,7 +554,7 @@ export default function OwnerSupportDayPeriod({club,day,onDenied,workSource}:{cl
     {failed && <p role="alert">Chưa xác minh được báo cáo theo kỳ.</p>}
     {report && <>
       <strong>{date(report.from)} – {date(report.until)}</strong>
-      {report.metrics && <Served data={report.served} contacts={report.metrics.contacts} days={report.sources.length}/>}
+      {report.metrics && <Served report={report} peerSource={peerSource} onDenied={onDenied}/>}
       {report.metrics && <PeriodOrders report={report}/>}
       {report.metrics && (report.intake ? <Intake data={report.intake}/> :
         <p className="my-2 text-sm">Chưa đủ dữ liệu để tính yêu cầu độc lập qua Telegram cho cả kỳ.</p>)}
