@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+
+export const managementFile = "continue-1230/management-eafa2e89a.json";
+
+// Supplemental records only. A shared journey is not an independent rerun of each case.
+export function traceJourneys(files, matrix) {
+  const refs = new Map();
+  function suite(name, revision, layer) {
+    const path = "continue-1230/" + name;
+    const lines = files.get(path).split(/\r?\n/);
+    return (ids, ...checks) => {
+      const positions = checks.map(check => {
+        const hits = lines.flatMap((line,i) =>
+          (typeof check==="string" ? line==="PASS "+check : check.test(line)) ? ["L"+(i+1)] : []);
+        assert.equal(hits.length,1,String(check));
+        return hits[0];
+      });
+      for(const id of ids) {
+        assert.equal(matrix[Number(id.slice(1))-1]["Mã"],id);
+        const row = refs.get(id) ?? [];
+        assert(!row.some(r=>r.path===path),id);
+        row.push({path,revision,layer,line:positions.join(", ")});
+        refs.set(id,row);
+      }
+    };
+  }
+  const unit = suite("joined01-regress.log","948b8eeef","Deno");
+  const web = suite("joined01-pg-20270101170155.log","948b8eeef","PostgREST TEST · Telegram mô phỏng");
+  unit([],/^ok \| 158 passed \| 0 failed /);
+  web([],"72 conversation outcomes, 54 context receipts, 6 locales, two clubs");
+  for(let i=0;i<6;i++) {
+    const locale=["vi","en","zh-CN","ko","ja","th"][i];
+    for(let n=1;n<=12;n++) {
+      const id="T"+String(30*i+n).padStart(3,"0");
+      assert.equal(matrix[30*i+n-1]["Điều kiện TEST"].split(" ")[0],locale,id);
+      const ok = prefix => new RegExp("^"+prefix+" "+locale+" .*\\.\\.\\. ok \\([^)]+\\)$");
+      unit([id],ok(id),...(n===5?[ok("joined public questions")]:[]));
+      web([id],id+" "+locale+" webhook and replay",
+        ...(n===5?["6 additional joined questions, reversed sources and replay"]:[]));
+    }
+  }
+  const transport = " · PostgreSQL 17, PostgREST TEST, Telegram mô phỏng";
+  const trip=suite("recover05-pg-20270101170731.log","58548572d","Hành trình 1"+transport);
+  trip(["T237","T238","T240"],
+    "recent partial bundle and standalone replacement after restart, three stable lookup receipts",
+    "webhook partial trip, ride-only replacement, both receipts recovered after restart");
+  const meal=suite("service04-pg-20270101171034.log","77c7e4fa8","Hành trình 2"+transport);
+  meal(["T182"],"receipt partial vi en zh-CN ja ko th");
+  meal(["T184"],"receipt waiting vi en zh-CN ja ko th");
+  meal(["T185","T276","T277","T278","T288","T289"],
+    "duplicate lost responses recovered, paid replay before and after move, no changed order, quote or lines",
+    "same ticket partial to paid waiting, seat, duplicate food confirmation, move, kitchen review and unlink");
+  meal(["T292"],"pre-unlink ticket and food buttons and typed replies refused after unlink");
+  meal(["T392"],"service Owner snapshots before and after replay and unlink, one account, 30 ticket and 4 food receipts");
+  const management=suite("reach06-pg-20270101171350.log","eafa2e89a",
+    "Hành trình 3 · PostgreSQL 17, RPC phát lại, Telegram mô phỏng");
+  management(["T392","T398"],
+    "shared registration balance, food fulfillment and verified sale on correction",
+    "shared owner revision for approved shift, publication, partial booking, staff actions, work and linked charge",
+    "06/07 daily gate, late cost settlement, group excluded, accepted receipts, unique account, immutable revision and replay",
+    "campaign claim replay through protected owner message and receipt");
+  assert.deepEqual(JSON.parse(files.get(managementFile)),{
+    day:"2026-12-31",revision:1,delivery:"intercepted",rpc:"replayed",
+    checks:["version","closed","effort","registration","payment","botPayment","booking","review","food",
+      "group","direct","private","reaction","followup","cost","link"],
+    steps:["claim","authorize","sendMessage","finish"],
+  });
+  const fallback=suite("guard-reminder-20261230182213.log","1601a39c4","Digest V2 tắt · V1 · TEST");
+  fallback(["T398"],"previous-day booking, distinct daily orders, disabled V2 after snapshot and before send, V1 fallback, single claim");
+  return refs;
+}

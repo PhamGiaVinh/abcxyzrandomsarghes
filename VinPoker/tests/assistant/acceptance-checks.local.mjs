@@ -6,9 +6,41 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { checkRecovery, checkTransactions, checkJourney, checkTenant, checkCrm, checkSla } from "./acceptance-checks.mjs";
 
+import Papa from "papaparse";
+import { managementFile, traceJourneys } from "./acceptance-journeys.mjs";
 import { traceOwnerAndCrm } from "./acceptance-owner-crm.mjs";
 
 const pins = JSON.parse(readFileSync(new URL("./acceptance-evidence.json", import.meta.url)));
+test("Journey trace verifies language, source, replay and management revision", () => {
+  const matrix=Papa.parse(readFileSync(new URL("./acceptance.csv",import.meta.url),"utf8"),
+    {header:true,skipEmptyLines:true}).data;
+  const files=new Map(Object.keys(pins).filter(p=>/joined01-|recover05-|service04-|reach06-|guard-reminder-|management-eafa2e89a/.test(p))
+    .map(p=>[p,readFileSync(join(process.argv[2],p),"utf8")]));
+  const refs=traceJourneys(files,matrix);
+  assert.equal(refs.size,86);
+  assert.equal(refs.get("T005").length,2);
+  assert.equal(refs.get("T392").length,2);
+  for(const [prefix,before,after] of [
+    ["joined01-pg","T005 vi","T005 en"],
+    ["joined01-regress","joined public questions ko","joined public questions ja"],
+    ["recover05","three stable lookup receipts","one receipt"],
+    ["service04","one account, 30 ticket","two accounts, 30 ticket"],
+    ["reach06","group excluded","group counted"],
+    ["guard-reminder","V1 fallback","no fallback"],
+  ]){
+    const path=[...files.keys()].find(p=>p.includes(prefix));
+    const copy=new Map(files);
+    copy.set(path,files.get(path).replace(before,after));
+    assert.throws(()=>traceJourneys(copy,matrix),assert.AssertionError,prefix);
+  }
+  const claim=JSON.parse(files.get(managementFile));
+  for(const change of [{revision:2},{checks:claim.checks.filter(k=>k!=="group")},{delivery:"live"}]){
+    const copy=new Map(files);
+    copy.set(managementFile,JSON.stringify({...claim,...change}));
+    assert.throws(()=>traceJourneys(copy,matrix),assert.AssertionError);
+  }
+});
+
 test("Owner and CRM trace rejects missing or duplicate markers and missing group photos", () => {
   const windowPath = Object.keys(pins).find(p => p.endsWith("/owner-windows.json"));
   const days = JSON.parse(readFileSync(join(process.argv[2],windowPath))).map(({original:r}) =>

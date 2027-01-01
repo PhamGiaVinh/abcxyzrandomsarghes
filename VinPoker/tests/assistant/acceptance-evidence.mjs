@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import Papa from "papaparse";
+import { managementFile, traceJourneys } from "./acceptance-journeys.mjs";
 import { traceOwnerAndCrm } from "./acceptance-owner-crm.mjs";
 import { checkTransactions, checkRecovery, checkJourney, checkTenant, checkCrm, checkSla } from "./acceptance-checks.mjs";
 
@@ -398,7 +399,7 @@ function checkWindow({ n, original: r, reread, following: next }, i, path) {
 }
 
 for (const [path, text] of files) {
-  if (!path.endsWith(".json") || path===recoveryFile || path===raceFile) continue;
+  if (!path.endsWith(".json") || path===managementFile || path===recoveryFile || path===raceFile) continue;
   const rows = JSON.parse(text);
   if (path.endsWith("/owner-windows.json")) {
     assert.equal(rows.length, days.length);
@@ -419,11 +420,14 @@ for (const [path, text] of files) {
 assert.equal(validators.size, 0);
 assert.equal(records.size, 500);
 const ownerAndCrm=traceOwnerAndCrm(files,days);
+const journeys=traceJourneys(files,matrix.data);
 const result = matrix.data.map((row, i) => {
   const id = "T" + String(i + 1).padStart(3, "0");
   assert.equal(row["Mã"], id);
   const {path, pointer, layer, shared} = records.get(id);
   const detail=ownerAndCrm.get(id);
+  const extra=journeys.get(id)??[];
+  const claim=extra.some(r=>r.revision==="eafa2e89a")?managementFile:"";
   const ref = row["Tham chiếu bằng chứng"];
   if (path.endsWith(".json")) assert(path.endsWith(ref), id);
   assert(row.UAT?.trim(), id);
@@ -447,7 +451,12 @@ const result = matrix.data.map((row, i) => {
     "API F&B":mealApi.get(id)?.path??"", "Dòng API F&B":mealApi.get(id)?.line??"",
     "SHA256 API F&B":mealApi.has(id)?pins[mealPath]:"",
     "SQL đăng ký":registrationSql.get(id)?.path??"", "Dòng SQL đăng ký":registrationSql.get(id)?.line??"",
-    "SHA256 SQL đăng ký":registrationSql.has(id)?pins[registrationSql.get(id).path]:"" };
+    "SHA256 SQL đăng ký":registrationSql.has(id)?pins[registrationSql.get(id).path]:"",
+    "Kiểm tra liên quan":extra.map(r=>r.layer).join("\n"),
+    "Revision liên quan":extra.map(r=>r.revision).join("\n"),
+    "Tệp và dòng liên quan":extra.map(r=>r.path+" · "+r.line).join("\n"),
+    "SHA256 liên quan":extra.map(r=>pins[r.path]).join("\n"),
+    "Bản tin quản lý mô phỏng":claim,"SHA256 bản tin":pins[claim]??"" };
 });
 writeFileSync(output, "\uFEFF" + Papa.unparse(result, {escapeFormulae:true}), {flag:"wx"});
 console.log("Evidence references", result.length, "shared supplements", result.filter(r=>r["Bằng chứng nhóm"]).length,
