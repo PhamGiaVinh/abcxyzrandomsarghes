@@ -661,7 +661,13 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
       assert.deepEqual(errors,[]);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-      await alert.locator("..").screenshot({path:join(out,"mismatch-"+width+".png")});
+      await page.getByText("Đăng nhập thành công!",{exact:true}).first().waitFor({state:"hidden",timeout:12000});
+      await alert.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+      assert.ok(await alert.evaluate(el=>{
+        const box=el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));
+      }));
+      await page.screenshot({path:join(out,"mismatch-"+width+".png")});
       console.log("PASS conflicting guests and AI queue withheld, staff ticket retained",width);
       return;
     }

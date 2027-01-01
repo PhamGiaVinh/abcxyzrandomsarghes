@@ -5565,3 +5565,9 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Windows Deno 2.8.0 ownerRuntime_test.ts 107/107, Vitest 3.2.4 33/33 ca chọn, tsc tsconfig.assistant-owner.json đạt, Vite player 403 tệp nén trực tiếp. Telegram mô phỏng. Chromium 390/820/1440, Auth và RPC mô phỏng từ owner-windows.json PG17 TEST đã đối chiếu SHA. Mỗi lượt chỉ đọc một phiên bản. Chưa UAT trên thiết bị thật.
 - a75a2592e đo tiêu đề hiển thị và tiêu điểm thay cho mép trên khối, 15 lượt đạt. Bổ sung vào 15 mã đã có (T395,397,398 và các nhóm tương ứng đến T430). 43 kiểm chứng chỉ mục đạt. 500 mã chưa xác minh UAT. Kiểm riêng ảnh sau khi hết thông báo đăng nhập, đủ 15 tiêu đề và danh sách, không cộng thêm ca.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-662259c00.sha256, invite07c-results.zip, invite07c-matrix.csv.gz, invite07c-player.gz và vp-owner-route-qd1z5I. Còn cổng duyệt Edge và phát hành.
+
+## VP-AI-07 · f2385aa7de507a9c753eed4b10df9109b2aed74a · 02/01/2027 · Đối chiếu số khách và tồn AI
+
+- Bot tách biên nhận tra cứu trùng tài khoản khỏi phản hồi CSKH có thể chứng minh khách mới. Không cộng tài khoản chưa ghép. Báo cần đối soát nếu số việc còn mở mới vượt tổng tồn AI. Web đối chiếu ID, nguồn, trạng thái và ngày phát sinh giữa yêu cầu mới và tồn AI. Khi dữ liệu mâu thuẫn vẫn đọc được phiếu nhân viên.
+- Windows Deno 2.8.0 ownerRuntime_test.ts 110/110, Vitest 3.2.4 30/30 ca chọn, tsc tsconfig.assistant-owner.json đạt, Vite player 403 tệp nén trực tiếp. Chromium 390/820/1440 kiểm tra dữ liệu khớp và mâu thuẫn. Telegram, Auth và RPC mô phỏng. Không tạo DB hoặc gửi tin thật, chưa UAT hoặc triển khai.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-f2385aa7d.sha256, guest07d-results.zip và guest07d-player.gz. Giữ cổng duyệt Edge và phát hành.
