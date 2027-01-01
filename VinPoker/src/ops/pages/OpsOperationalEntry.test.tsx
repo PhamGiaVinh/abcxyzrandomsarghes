@@ -12,6 +12,7 @@ vi.mock("@/lib/featureFlags", async importOriginal => ({ ...await importOriginal
 vi.mock("@/ops/auth/OpsCapabilityProvider", () => ({ useOpsCapabilities: () => ({
   loading: h.loading, scopeError: h.scopeError, availableModules: h.allowed
     ? ["cashier", "tracker", "dealer-control", "fnb", "marketing", "chip-ops", "accountant", "series"].map(id => getOpsModule(id as OpsModuleId)) : [],
+  clubs: h.clubs.map(id => ({ id, name: id })),
   moduleClubIds: () => h.clubs, isSuperAdmin: h.superAdmin, verifySuperAdminClub: h.verify,
 }) }));
 vi.mock("@/ops/workspace/OpsWorkspaceProvider", () => ({ useOpsWorkspace: () => h.workspace }));
@@ -35,7 +36,7 @@ function mount(id: OpsModuleId, path = getOpsModule(id).route) {
 describe("operational module document entry", () => {
   it.each([
     ["cashier", "/cashier"], ["tracker", "/tracker"], ["dealer-control", "/dealer-swing"],
-    ["fnb", "/fnb/hub"], ["marketing", "/marketing"], ["chip-ops", "/chip-ops"],
+    ["fnb", "/fnb/hub?club=club-a"], ["marketing", "/marketing?club=club-a"], ["chip-ops", "/chip-ops"],
     ["accountant", "/accountant"], ["series", "/club/admin/series-intelligence"],
   ] as const)("opens %s through its existing operational document", (id, target) => {
     mount(id); expect(replace).toHaveBeenCalledOnce();
@@ -43,7 +44,7 @@ describe("operational module document entry", () => {
     expect(screen.queryByText("child workspace")).not.toBeInTheDocument();
   });
   it.each([
-    ["counter", "/fnb"], ["serve", "/fnb/serve"], ["kitchen", "/fnb/kitchen?club=club-a"], ["admin", "/fnb/admin"],
+    ["counter", "/fnb?club=club-a"], ["serve", "/fnb/serve?club=club-a"], ["kitchen", "/fnb/kitchen?club=club-a"], ["admin", "/fnb/admin?club=club-a"],
   ])("retains the F&B %s destination without granting its facet", (facet, target) => {
     mount("fnb", "/ops/fnb/" + facet);
     expect(replace).toHaveBeenCalledWith("https://vinpoker.vercel.app" + target);
@@ -83,4 +84,13 @@ it("keeps the kitchen destination after login without a club query", () => {
     <OpsModuleGate capability="fnb" />
   </MemoryRouter>);
   expect(replace).toHaveBeenCalledWith("https://vinpoker.vercel.app/fnb/kitchen?club=club-a");
+});
+
+it("never forwards the first of conflicting F&B club parameters", () => {
+  h.clubs = ["club-a", "club-b"];
+  render(<MemoryRouter initialEntries={["/ops/fnb/counter?club=club-a&club=club-b"]}>
+    <OpsModuleGate capability="fnb" />
+  </MemoryRouter>);
+  expect(screen.getByRole("button", { name: /club-b/ })).toBeVisible();
+  expect(replace).not.toHaveBeenCalled();
 });
