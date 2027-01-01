@@ -6,8 +6,8 @@ import {authorizeInternalTrigger,getIdempotencyKey,parsePushPayload,isUuid} from
 
 const id='22222222-2222-4222-8222-222222222222';
 const jobKey='33333333-3333-4333-8333-333333333333';
-async function run({body:providerBody={id,recipients:1},status=200,secret='LOCAL_INTERNAL',configured=true,key=jobKey,throws=false,provider}:
- {body?:unknown;status?:number;secret?:string;configured?:boolean;key?:string;throws?:boolean;provider?:(url:string,options:RequestInit)=>Promise<Response>}={}){
+async function run({body:providerBody={id,recipients:1},status=200,secret='LOCAL_INTERNAL',configured=true,key=jobKey,throws=false,provider,notification}:
+ {notification?:{heading:string;message:string;url?:string};body?:unknown;status?:number;secret?:string;configured?:boolean;key?:string;throws?:boolean;provider?:(url:string,options:RequestInit)=>Promise<Response>}={}){
  let handler!:(request:Request)=>Promise<Response>;
  const fetch=vi.fn(async(url:string,options:RequestInit)=>{if(provider)return provider(url,options);if(throws)throw new Error('SYNTHETIC_PRIVATE_PROVIDER_DETAIL');return new Response(JSON.stringify(providerBody),{status});});
  const source=readFileSync('supabase/functions/send-push-notification/index.ts','utf8').replace(/^import[\s\S]*?from\s+["'][^"']+["'];\s*/gm,'');
@@ -17,10 +17,40 @@ async function run({body:providerBody={id,recipients:1},status=200,secret='LOCAL
   Deno:{env:{get:(name:string)=>({ONESIGNAL_APP_ID:'LOCAL_APP',ONESIGNAL_REST_API_KEY:'LOCAL_PROVIDER'})[name]},serve:(fn:typeof handler)=>{handler=fn;}},
  });
  const response=await handler(new Request('http://local.invalid/send-push',{method:'POST',headers:{'content-type':'application/json','x-vinpoker-internal-secret':secret,'x-idempotency-key':key},
-  body:JSON.stringify({user_id:'11111111-1111-4111-8111-111111111111',heading:'TEST',message:'LOCAL TEST ONLY',url:'/tournaments'})}));
+  body:JSON.stringify({user_id:'11111111-1111-4111-8111-111111111111',heading:'TEST',message:'LOCAL TEST ONLY',url:'/tournaments',...notification})}));
  return {status:response.status,body:await response.json(),fetch};
 }
 describe('actual push handler acknowledgement boundary (provider mocked)',()=>{
+ it.each([
+  {heading:'PAYROLL_TEST',message:'SALARY_TEST 987654321',url:'/notifications',destination:`/notifications#push=${jobKey}`},
+  {heading:'GUEST_TEST',message:'BOOKING_TEST 0912345678',url:'/inbox?club=123&phone=0912345678',destination:`/notifications#push=${jobKey}`},
+  {heading:'GROUP_TEST',message:'GROUP_TEST',url:'/chat/groups/GROUP_TEST',destination:`/notifications#push=${jobKey}`},
+  {heading:'PAY_TEST',message:'SALARY_TEST',url:'/notifications#987654321',destination:`/notifications#push=${jobKey}`},
+  {heading:'OTHER_TEST',message:'GUEST_TEST',url:'/unknown/GUEST_TEST',destination:`/notifications#push=${jobKey}`},
+  {heading:'CHAT_TEST',message:'CHAT_TEST',url:'/inbox',destination:'/inbox'},
+  {heading:'EVENT_TEST',message:'EVENT_TEST',url:'/tournaments',destination:'/tournaments'},
+  {heading:'NEW_KIND_TEST',message:'UNCLASSIFIED_TEST',url:undefined,destination:undefined},
+ ])('keeps private text off lock screens for $heading and sends no original deep link',async ({destination,...notification})=>{
+  const result=await run({notification});
+  expect(result.status).toBe(200);
+  const sent=JSON.parse(result.fetch.mock.calls[0][1].body as string);
+  expect(sent.url).toBe(destination);
+  expect(sent.headings).toEqual({en:'VBacker'});
+  expect(Object.keys(sent.contents).sort()).toEqual(['en','ja','ko','th','vi','zh-Hans']);
+  expect(sent.contents.vi).toBe('Bạn có thông báo mới. Mở ứng dụng để xem.');
+  for(const text of Object.values(sent.contents))expect(text).toEqual(expect.stringMatching(/\S/));
+  expect(JSON.stringify(sent)).not.toMatch(/_TEST|987654321|0912345678/);
+ });
+ it('uses the same opaque reference after retry, independent of private path changes', async()=>{
+  const key='55555555-5555-4555-8555-555555555555';
+  for(const url of ['/chat/groups/PRIVATE_TEST','/inbox?club=PRIVATE_TEST']){
+   const result=await run({key,notification:{heading:'TEST',message:'TEST',url}});
+   const sent=JSON.parse(result.fetch.mock.calls[0][1].body as string);
+   expect(sent.url).toBe('/notifications#push='+key);
+   expect(sent.idempotency_key).toBe(key);
+   expect(JSON.stringify(sent)).not.toContain('PRIVATE_TEST');
+  }
+ });
  it('passes the exact durable UUID job key through the documented provider contract',async()=>{
   const result=await run();const [url,options]=result.fetch.mock.calls[0];
   expect(url).toBe('https://api.onesignal.com/notifications?c=push');
