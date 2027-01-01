@@ -5552,3 +5552,9 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Khi bản tin vượt 4.096 ký tự, giữ tổng tài khoản và tồn toàn CLB đã đối soát, hiển thị riêng số cần kiểm tra. Thiếu tồn AI thì giữ trạng thái phiếu nhân viên. Các phân tích chi tiết chỉ hiện khi còn chỗ.
 - Windows Deno 2.8.0 --cached-only --frozen --allow-env, ownerRuntime_test.ts. Tái hiện mất tổng tồn, sau sửa đạt 106/106. Mở rộng riêng ca tin dài đạt cả bốn tổ hợp có/thiếu tồn AI và có/thiếu số liệu tài chính bổ sung. Kiểm tra cảnh báo, hạn, liên kết đúng phiên bản và một lần gửi mô phỏng. Không tạo DB, không gửi thật, chưa UAT T001–T500 hoặc phát hành. Giữ cổng Edge.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-0d82e1dbb.sha256 và brief07a-results.zip (đối chiếu SHA-256 từng log).
+
+## VP-AI-07 · fd83f9dde0c5157ff2d9c4917d7faccda52dfb72 · 02/01/2027 · Khảo sát trong bản tin ngắn
+
+- Khi còn chỗ sau cảnh báo và chi phí, hiển thị cùng một dòng số lời mời đã gửi trong ngày, số và tỷ lệ xác nhận đã giải quyết, số và tỷ lệ chấm sao trước 06:00. Không lấy tổng phản hồi của ngày làm tử số. Không suy đoán tỷ lệ khi mẫu số thiếu hoặc bằng 0.
+- Windows Deno 2.8.0 --allow-env --cached-only --frozen, ownerRuntime_test.ts. Tái hiện thiếu tỷ lệ, sau sửa 106/106 đạt với Telegram mô phỏng. Kiểm thêm ca tin dài với mẫu số 0, âm và thiếu. Liên quan cách trình bày T395–T397, chưa kiểm lại dữ liệu PostgreSQL và chưa UAT. Không đổi DB, không gửi thật, chưa triển khai Edge.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-fd83f9dde.sha256 và survey07b-results.zip (đối chiếu SHA-256 từng log).
