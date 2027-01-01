@@ -35,8 +35,8 @@ BEGIN
  WHERE post_id=current_setting('test.post')::uuid AND approved_at IS NOT NULL;
  INSERT INTO public.assistant_links(id,club_id,actor,bot,chat,confirmed_at)
  VALUES(x,a,u,411,81,now()),(y,a,v,411,82,now());
- FOR i IN 3..5 LOOP
-   guest:=gen_random_uuid();
+ FOR i IN 3..6 LOOP
+   guest:=CASE WHEN i=6 THEN '91000000-0000-4000-8000-000000000086'::uuid ELSE gen_random_uuid() END;
    link_id:=('93000000-0000-4000-8000-00000000000'||i)::uuid;
    INSERT INTO auth.users(id) VALUES(guest);
    INSERT INTO public.assistant_links(id,club_id,actor,bot,chat,confirmed_at)
@@ -68,7 +68,7 @@ BEGIN
    THEN RAISE EXCEPTION 'changed plain approval'; END IF;
    RAISE SQLSTATE 'ZX005';
  EXCEPTION WHEN SQLSTATE 'ZX005' THEN NULL; END;
- IF preview->>'recipients' IS DISTINCT FROM '5' OR
+ IF preview->>'recipients' IS DISTINCT FROM '6' OR
  public.assistant_private_approve_reaction(a,(preview->>'batch')::uuid) IS NOT TRUE OR
  public.assistant_private_approve_reaction(a,(preview->>'batch')::uuid) IS NOT TRUE THEN
    RAISE EXCEPTION 'private audience or approval';
@@ -94,7 +94,7 @@ BEGIN
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM public.assistant_private_stop(b.club_id,b.id);
  PERFORM public.assistant_private_stop(b.club_id,b.id);
- IF public.assistant_private_summary(b.club_id,b.id)->>'stopped' IS DISTINCT FROM '4'
+ IF public.assistant_private_summary(b.club_id,b.id)->>'stopped' IS DISTINCT FROM '5'
  THEN RAISE EXCEPTION 'stop replay'; END IF;
  RESET ROLE;
  IF public.assistant_private_authorize(b.club_id,b.bot,second_id,82,'test') IS DISTINCT FROM false
@@ -105,9 +105,9 @@ BEGIN
  OR has_function_privilege('service_role','public.assistant_private_authorize_before_stop(uuid,bigint,uuid,bigint,text)','EXECUTE')
  OR has_function_privilege('authenticated','public.assistant_private_authorize(uuid,bigint,uuid,bigint,text)','EXECUTE')
  OR public.assistant_private_claim(b.club_id,b.id,b.bot) IS NOT NULL
- OR (SELECT count(*) FROM public.assistant_private_recipients WHERE batch=b.id AND state='suppressed')<>4
+ OR (SELECT count(*) FROM public.assistant_private_recipients WHERE batch=b.id AND state='suppressed')<>5
  OR NOT EXISTS(SELECT FROM public.assistant_private_recipients WHERE attempt=first_id AND state='sending')
- OR NOT EXISTS(SELECT FROM public.assistant_private_stops WHERE batch=b.id AND actor=b.owner_id AND suppressed=4)
+ OR NOT EXISTS(SELECT FROM public.assistant_private_stops WHERE batch=b.id AND actor=b.owner_id AND suppressed=5)
  THEN RAISE EXCEPTION 'wrong recipient states'; END IF;
 END $$;
 ROLLBACK;

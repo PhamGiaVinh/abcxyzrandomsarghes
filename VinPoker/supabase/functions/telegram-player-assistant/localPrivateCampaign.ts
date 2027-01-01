@@ -54,7 +54,7 @@ bot.api.config.use((_prev, method, payload) => {
   }) as never;
 });
 const original = globalThis.fetch;
-let track = true;
+let track = true, unlinked = false;
 const attribution: boolean[] = [];
 let routed = 0;
 try {
@@ -116,6 +116,29 @@ try {
       }
       withdrawn = true;
     }
+    if (mode === "send" && dropped && !unlinked &&
+      String(input) === origin + "/rpc/assistant_private_claim") {
+      const job = await res.clone().json();
+      const recipient = Deno.env.get("FIXTURE_RECIPIENT");
+      if (!recipient || !res.ok || job.chat !== 86 || !job.attempt) throw Error("unlink claim");
+      const unlink = async () => {
+        const result = await original(origin + "/rpc/assistant_unlink", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + recipient,
+          },
+          body: JSON.stringify({
+            p_club: clubId,
+            p_binding: "93000000-0000-4000-8000-000000000006",
+          }),
+        });
+        if (!result.ok) throw Error("unlink unavailable");
+        return result.json();
+      };
+      if (await unlink() !== true || await unlink() !== false) throw Error("unlink replay");
+      unlinked = true;
+    }
     return res;
   };
   const app = createCustomerRuntime({
@@ -146,6 +169,8 @@ try {
       !dropped || lost !== "private campaign storage unavailable" ||
       Number(sends) !== 3
     ) throw Error("authorization loss");
+    if (await app.dispatchPrivateOne(batch) !== "suppressed" || !unlinked ||
+      Number(sends) !== 3) throw Error("unlinked recipient");
     const summary = async () => {
       const res = await original(origin + "/rpc/assistant_private_summary", {
         method: "POST",
@@ -196,8 +221,8 @@ try {
     if (
       !history.ok || !Array.isArray(rows) || rows.map((row) =>
           row.state
-        ).join() !== "suppressed,accepted,unknown,failed,sending" ||
-      new Set(rows.map((row) => row.attempt)).size !== 5 || rows.some((row) =>
+        ).join() !== "suppressed,accepted,unknown,failed,sending,suppressed" ||
+      new Set(rows.map((row) => row.attempt)).size !== 6 || rows.some((row) =>
         !row.attempt || row.chat || row.body || row.actor ||
         (row.state === "accepted"
           ? row.message_id !== 701
@@ -236,7 +261,7 @@ try {
     await reply(85, 850);
     const before = await summary();
     if (
-      before.total !== 5 || before.accepted !== 1 || before.responded !== 0 ||
+      before.total !== 6 || before.accepted !== 1 || before.responded !== 0 ||
       before.evidence.length !== 0
     ) {
       throw Error("unrelated response attributed");
@@ -257,7 +282,7 @@ try {
     }
     const after = await summary();
     if (
-      after.batch !== batch || after.total !== 5 || after.accepted !== 1 ||
+      after.batch !== batch || after.total !== 6 || after.accepted !== 1 ||
       after.responded !== 1 || after.evidence.length !== 1 ||
       Number(sends) !== 3 || after.evidence[0] !== rows[1].attempt
     ) {
