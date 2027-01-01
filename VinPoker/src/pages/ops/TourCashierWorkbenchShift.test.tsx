@@ -76,7 +76,7 @@ vi.mock("@/lib/featureFlags", async (importOriginal) => ({
   OPS_TOUR_CASHIER_ENABLED: true,
   isCashierManualBankEnabled:()=>mock.manualBank,
 }));
-vi.mock("@/components/tournament/seat/SeatReceiptDialog", () => ({ SeatReceiptDialog: () => null }));
+vi.mock("@/components/tournament/seat/SeatReceiptDialog", () => ({ SeatReceiptDialog: ({receipt}: {receipt: unknown}) => receipt ? <output data-testid="preview-data">{JSON.stringify(receipt)}</output> : null }));
 
 import TourCashierWorkbench from "./TourCashierWorkbench";
 const cashClub='e1120000-0000-4000-8000-000000000002',cashTour='e1120000-0000-4000-8000-000000000003',cashRegistration='e1120000-0000-4000-8000-000000000004';
@@ -248,6 +248,12 @@ describe("closed Cashier shift correction", () => {
     render(<TourCashierWorkbench/>);
     fireEvent.click(await screen.findByRole('button',{name:'Tất cả · 1'}));
     expect(await screen.findByText(/Phiếu lịch sử: bàn 31, ghế 9/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/Phiếu lịch sử: bàn 31, ghế 9/));
+    fireEvent.click(await screen.findByText('Xem / in lại phiếu'));
+    expect(JSON.parse(screen.getByTestId('preview-data').textContent!)).toMatchObject({
+      registrationId: cashRegistration, receiptCode: 'TEST-OLD-RECEIPT', seatHistory: true,
+      cashierScope: { clubId: cashClub, tournamentId: cashTour },
+    });
   });
 
   it('retains genuine permission denial after a successful scope read confirms no Cashier role',()=>{
