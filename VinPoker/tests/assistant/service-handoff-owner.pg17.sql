@@ -91,7 +91,7 @@ BEGIN
  SELECT (statement_timestamp() AT TIME ZONE timezone)::date-1 INTO STRICT d FROM public.club_settings WHERE club_id=a;
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id,feedback_invited)
  SELECT '719:'||i,CASE WHEN i=4 THEN '92000000-0000-4000-8000-000000000002'::uuid ELSE a END,
-   41000+i,'vi','[]',false,CASE WHEN i=2 THEN 'unknown' ELSE 'accepted' END,
+   41000+i,'vi','[{"id":"svc-menu","version":1}]',false,CASE WHEN i=2 THEN 'unknown' ELSE 'accepted' END,
    now()-interval '3 days',now()-interval '3 days'+interval '1 second',nullif(i,2),i<>2
  FROM generate_series(1,4) i;
  INSERT INTO public.assistant_request_intake(event_key) SELECT '719:'||i FROM generate_series(1,4) i;
