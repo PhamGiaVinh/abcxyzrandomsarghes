@@ -54,3 +54,15 @@ it('does not list clubs for a club admin without a payroll membership',async()=>
  expect(f.read).toHaveBeenCalledWith('clubs',{owner_id:'owner-a'});
  expect(f.read).toHaveBeenCalledTimes(2);
 });
+it('recognises only verified ownership in a Super Admin recovery list', async () => {
+  f.read.mockResolvedValue({data:[
+    {...rows[0], owner_id:'owner-a'},
+    {id:'club-b', name:'Other TEST', owner_id:'owner-b'},
+  ], error:null});
+  const v = mount();
+  await waitFor(() => expect(v.result.current.isSuccess).toBe(true));
+  expect(v.result.current.data).toEqual([
+    {...rows[0], role:'owner'},
+    {id:'club-b', name:'Other TEST', role:'admin'},
+  ]);
+});

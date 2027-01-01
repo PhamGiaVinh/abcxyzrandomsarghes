@@ -61,7 +61,7 @@ export function useSalaryClubs(source: StaffSalarySource, requested: boolean) {
   const enabled=requested&&!authLoading&&(source==='mock'||(!!user?.id&&!!session?.access_token));
   const scope=JSON.stringify([source,user?.id,epoch,authLoading,isAdmin,isClubAdmin,requested]);
   const context=useMemo(()=>({scope}),[scope]),active=useRef(context);active.current=context;
-  const clubsSchema=z.array(z.object({id:z.string().min(1),name:z.string().min(1)}));
+  const clubsSchema=z.array(z.object({id:z.string().min(1),name:z.string().min(1),owner_id:z.string().nullish()}));
   const clubs=(data:unknown)=>{
     const rows=clubsSchema.parse(data);
     if(new Set(rows.map(c=>c.id)).size!==rows.length)throw Error('STAFF_SALARY_CLUBS_DUPLICATED');
@@ -83,8 +83,8 @@ export function useSalaryClubs(source: StaffSalarySource, requested: boolean) {
       // Only Super Admin has the recovery roster. A club_admin may own A
       // and be an accountant at B. Resolve each membership independently.
       if(isAdmin){
-        return clubs(await read(db.from('clubs').select('id,name').order('name').limit(50)))
-          .map(c=>({id:c.id,name:c.name,role:'admin' as const}));
+        return clubs(await read(db.from('clubs').select('id,name,owner_id').order('name').limit(50)))
+          .map(c=>({id:c.id,name:c.name,role:c.owner_id===user.id?'owner' as const:'admin' as const}));
       }
       const [owned,memberships]=await Promise.all([
         read(db.from('clubs').select('id,name').eq('owner_id',user.id)),
