@@ -279,3 +279,22 @@ describe("Gemini audio boundary after manual action",()=>{
     expect(capture.advance()).toBe(false);
   });
 });
+
+describe("long-running Voice isolation",()=>{
+  it("rearms one retry only after a minute of delivered audio",()=>{
+    const b=new GeminiCaptureBoundary();
+    b.sent(959999);
+    expect(b.stable).toBe(false);
+    b.sent(1);
+    expect(b.stable).toBe(true);
+  });
+  it("rejects an entire timed result with a later word from a previous turn",()=>{
+    const b=new GeminiCaptureBoundary();
+    b.sent(16000);
+    const msg=(...times:string[])=>({serverContent:{inputTranscription:{text:"seat five call",words:times.map(startOffset=>({startOffset}))}}});
+    b.accepts(msg("0s"));expect(b.advance()).toBe(true);b.sent(16000);
+    expect(b.accepts(msg("1.1s","0.3s"))).toBe(false);
+    expect(b.accepts(msg("1.1s","2.3s"))).toBe(false);
+    expect(b.accepts(msg("1.1s","1.3s"))).toBe(true);
+  });
+});

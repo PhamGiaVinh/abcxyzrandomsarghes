@@ -215,3 +215,42 @@ it("cancels the pending group by voice and ignores a late confirmation",()=>{
   q.answer(event("xác nhận","late"),context,16700,"a");
   expect(q.take()).toBeUndefined();
 });
+
+it("cannot accept a final confirmation that lost its spoken negation",()=>{
+  const q=new SpeechQueue(),c=river(5);
+  q.receive(event("seat 6 check"));
+  q.prepareWager(c,16700,"a","a");
+  q.preview("không xác nhận");
+  q.answer(event("xác nhận","bad"),c,16700,"a");
+  q.answer(event("xác nhận","repeat"),c,16700,"a");
+  expect(q.take()).toBeUndefined();
+  expect(q.review?.reply).toBeUndefined();
+});
+
+it("reads back a fresh explicit action after conflicting hypotheses and drops dependent calls",()=>{
+  const q=new SpeechQueue(),c=river(5);
+  q.preview("ghế 5 bet 12000");
+  q.receive(event("ghế 5 bet 120000"));
+  q.receive(event("ghế 6 call","later"));
+  q.prepareWager(c,16700,"a","a");
+  expect(q.review?.prompt).toContain("Ghế 5, vui lòng đọc lại");
+  q.answer(event("xác nhận","no"),c,16700,"a");
+  expect(q.take()).toBeUndefined();
+  q.answer(event("ghế 5 bet 12000","retry"),c,16700,"a");
+  expect(q.review?.total).toBe(12000);
+  q.answer(event("xác nhận","confirm"),c,16700,"a");
+  expect(q.take()?.text).toBe("ghế 5 bet 12000");
+  expect(q.items).toHaveLength(1);
+});
+it("cannot confirm an action from another speaker by saying only yes",()=>{
+  const q=new SpeechQueue(),c=river(5);
+  q.receive({...event("ghế 5 check"),speakerUncertain:true});
+  q.prepareWager(c,16700,"a","a");
+  expect(q.review?.reply).toBeUndefined();
+  q.answer(event("xác nhận","wrong"),c,16700,"a");
+  expect(q.take()).toBeUndefined();
+  q.answer(event("ghế 5 check","retry"),c,16700,"a");
+  q.answer({...event("xác nhận","other"),speakerUncertain:true},c,16700,"a");
+  expect(q.take()).toBeUndefined();
+  expect(q.review?.reply).toBeUndefined();
+});

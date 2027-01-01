@@ -53,6 +53,8 @@ export interface VoiceTranscriptEvent {
   transcript: string;
   isFinal: boolean;
   providerConfidence?: number;
+  /** Optional signal from source separation. Absence does not verify identity. */
+  speakerUncertain?: boolean;
   capturedAt: string;
 }
 

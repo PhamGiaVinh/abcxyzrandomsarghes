@@ -1793,3 +1793,62 @@ describe('Voice split amounts across interrupted capture',()=>{
   expect(validate).not.toHaveBeenCalled();
  });
 });
+
+describe("Voice V4 final safety before routing",()=>{
+  it.each(["ghế 3 đừng call","không"])("does not validate a final stripped of %s",async draft=>{
+    const provider=new MockRealtimeTranscriptionProvider();
+    const validate=vi.fn(async()=>validatedReceipt);
+    render(<TrackerVoicePanel compact hook={hookFixture()} providerOverride={provider} runtimeOverride={runtimeFixture} validateEventOverride={validate}/>);
+    fireEvent.click(screen.getByRole("button",{name:"Cho phép microphone"}));
+    await screen.findByText("Microphone đã kết nối");
+    act(()=>provider.emit(draft,{final:false}));
+    act(()=>provider.emit("seat three call"));
+    expect(validate).not.toHaveBeenCalled();
+    await screen.findByText(/Chưa chắc lời dealer/);
+    act(()=>provider.emit("seat three call"));
+    await screen.findByRole("button",{name:"Xác nhận action"});
+    expect(validate).toHaveBeenCalledOnce();
+  });
+});
+
+it("batches six rapid untimed manual turns into one fresh Voice connection",async()=>{
+  const generation={current:0},provider=new MockRealtimeTranscriptionProvider();
+  const connect=vi.spyOn(provider,"connect");
+  const view=()=> <TrackerVoicePanel compact hook={{...hookFixture(),manualActionGenerationRef:generation}}
+    providerOverride={provider} runtimeOverride={runtimeFixture}/>;
+  const page=render(view());
+  fireEvent.click(screen.getByRole("button",{name:"Cho phép microphone"}));
+  await screen.findByText("Microphone đã kết nối");
+  for(let n=0;n<6;n++){
+    generation.current++;
+    await act(async()=>{page.rerender(view())});
+  }
+  await waitFor(()=>expect(connect).toHaveBeenCalledTimes(2));
+  await screen.findByText("Microphone đã kết nối");
+});
+
+it("holds conflicting Call/Fold until the dealer explicitly rereads and confirms the active seat",async()=>{
+  vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+  try{
+    const provider=new MockRealtimeTranscriptionProvider();
+    const runtime={...handsFreeRuntimeFixture,config:{...handsFreeRuntimeFixture.config,amount_unit_confirmed:true}};
+    const validate=vi.fn(async()=>({...validatedReceipt,turn_assist:true,execution_mode:"assist" as const}));
+    const base=hookFixture();
+    render(<TrackerVoicePanel compact turnAssist confirmOnly hook={{...base,potSize:6000,
+      players:[base.actorPlayer!,{...base.actorPlayer!,seat_number:4,player_id:"p4"}],
+      handleVoiceAction:vi.fn(async()=>true)} as StandaloneHandInput} providerOverride={provider}
+      runtimeOverride={runtime} validateEventOverride={validate}/>);
+    await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+    act(()=>provider.emit("ghế 3 call",{final:false}));
+    act(()=>provider.emit("ghế 3 fold"));
+    await screen.findByText("Ghế 3, vui lòng đọc lại hành động.");
+    act(()=>provider.emit("xác nhận"));
+    expect(validate).not.toHaveBeenCalled();
+    act(()=>provider.emit("ghế 3 call"));
+    await screen.findByText("Ghế 3 Call đúng không?");
+    expect(validate).not.toHaveBeenCalled();
+    act(()=>provider.emit("xác nhận"));
+    await waitFor(()=>expect(validate).toHaveBeenCalledOnce());
+    expect(JSON.stringify(validate.mock.calls)).not.toMatch(/fold/i);
+  }finally{vi.unstubAllEnvs()}
+});

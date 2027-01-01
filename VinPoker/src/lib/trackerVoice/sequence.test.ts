@@ -228,3 +228,51 @@ describe("V4 spoken boundaries", () => {
     expect(q.take()).toBeFalsy();
   });
 });
+
+describe("V4 contradicting hypotheses",()=>{
+  it.each([
+    ["ghế 5 call","ghế 5 fold"],
+    ["ghế 5 đừng","fold"],
+    ["ghế 5 bet 12000","ghế 5 bet 120000"],
+    ["ghế 7 check","ghế 8 check"],
+    ["ghế 5 fold ghế 7 check","ghế 5 call ghế 7 check"],
+  ])("holds %s when final changes to %s",(draft,final)=>{
+    const q=new SpeechQueue();
+    q.preview(draft);
+    q.receive(say(final));
+    expect(q.take()).toBeUndefined();
+    expect(q.paused).toBe(true);
+    expect(q.items[0]?.problem).toBeTruthy();
+    q.skip();q.resume();
+    expect(q.take()).toBeUndefined();
+  });
+  it("accepts a growing amount and keeps two identical checks",()=>{
+    const q=new SpeechQueue();
+    q.preview("ghế 5 bet 12");
+    q.receive(say("ghế 5 bet 12000"));
+    expect(q.take()?.text).toBe("ghế 5 bet 12000");
+    const two=new SpeechQueue();
+    two.preview("check");two.receive(say("check check"));
+    expect(two.items.map(x=>x.text)).toEqual(["check","check"]);
+  });
+  it("keeps an interim board conflict across later interim revisions",()=>{
+    const q=new SpeechQueue();
+    q.preview("turn át bích");q.preview("turn át tép");q.receive(say("turn át tép"));
+    expect(q.take()).toBeUndefined();
+  });
+});
+
+it("does not run a control command when the provider split off its negation",()=>{
+  const q=new SpeechQueue();
+  q.receive(say("ghế 3 đừng"));
+  q.take();
+  q.receive(say("bỏ lệnh","control"));
+  expect(q.items).toHaveLength(1);
+  expect(q.take()).toBeUndefined();
+});
+it("will not revive a prior seat when the final omits the number",()=>{
+  const q=new SpeechQueue();
+  q.preview("ghế 7 check");
+  q.receive(say("check"));
+  expect(q.take()).toBeUndefined();
+});

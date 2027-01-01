@@ -166,3 +166,35 @@ it("ignores a duplicate restore from the preceding prompt", async () => {
   expect(transport.send).toHaveBeenCalledTimes(1);
   await provider.disconnect();
 });
+
+it("starts new audio on successive healthy rollovers and refuses late finals",async()=>{
+  const { provider, tone, received, status }=await capture();
+  for(let i=0;i<3;i++){
+    tone(960000);
+    const old=transport.receive;
+    old({goAway:{}});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(transport.receive).not.toBe(old);
+    old({serverContent:{inputTranscription:{text:"fold"}}});
+    expect(received).not.toHaveBeenCalled();
+  }
+  transport.receive({goAway:{}});
+  await vi.advanceTimersByTimeAsync(1);
+  expect(status.mock.calls.at(-1)?.[0]).toBe("offline");
+  await provider.disconnect();
+});
+it("invalidates a microphone request that resolves after disconnect",async()=>{
+  const {provider}=await capture();
+  await provider.disconnect();
+  let resolve!:(s:MediaStream)=>void;
+  const late=new Promise<MediaStream>(ok=>{resolve=ok});
+  const stop=vi.fn();
+  vi.spyOn(navigator.mediaDevices,"getUserMedia").mockReturnValueOnce(late);
+  const open=provider.connect({onStatus:vi.fn(),onTranscript:vi.fn()});
+  await provider.disconnect();
+  await provider.connect({onStatus:vi.fn(),onTranscript:vi.fn()});
+  resolve({getTracks:()=>[{stop}]} as unknown as MediaStream);
+  await open;
+  await provider.disconnect();
+  expect(stop).toHaveBeenCalledTimes(1);
+});

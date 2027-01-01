@@ -27,12 +27,16 @@ export function classify(text:string):Part {
   return {text,problem:incomplete?"Đọc số chip":"Đọc lại lệnh",incomplete};
 }
 
+export function hasVoiceNegation(sentence:string) {
+  return /\b(?:dung|chua|khoan|khong(?! tram\b)|not|never|don['’]?t|no)\b/.test(sentence);
+}
+
 // Keep original tokens for the server's strict parser (including risk markers).
 export function splitSpeech(raw:string):Part[]|null {
   // Never separate a negation from the action it qualifies. Otherwise
   // skipping the rejected prefix can leave a valid action in the queue.
   const sentence = normalize(raw);
-  if (/\b(?:dung|chua|khoan|khong(?! tram\b)|not|never|don['’]?t|no)\b/.test(sentence)) {
+  if (hasVoiceNegation(sentence)) {
     return [{text:raw, problem:"Có lời phủ định. Bỏ câu này và đọc lại hành động."}];
   }
   // "bỏ qua" is a single instruction to skip, never Fold followed by Check.
