@@ -129,9 +129,11 @@ BEGIN
  FOR i IN 1..4 LOOP
    peer:=42000+least(i,3);
    finished:=deadline-interval '168 hours'+CASE WHEN i=4 THEN interval '2 hours' ELSE interval '0' END;
-   INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id,feedback_invited)
+   INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id,feedback_invited,support_outcome,offer_key)
    SELECT '720:'||(10*i+n),a,peer,'vi','[]',n=1,'accepted',finished-interval '32 minutes'+n*interval '10 seconds',
-     finished-interval '31 minutes'+n*interval '10 seconds',10*i+n,false FROM generate_series(1,2) n;
+     finished-interval '31 minutes'+n*interval '10 seconds',10*i+n,false,
+     CASE WHEN n=2 THEN 'waiting' END,CASE WHEN n=2 THEN '720:'||(10*i+1) END
+   FROM generate_series(1,2) n;
    INSERT INTO public.assistant_support_cases(club_id,bot_id,chat_id,offer_key,decision_key,opened_at,state,closed_at)
    VALUES(a,720,peer,'720:'||(10*i+1),'720:'||(10*i+2),finished-interval '30 minutes','closed',finished)
    RETURNING id INTO current_ticket;
