@@ -78,7 +78,7 @@ export function DealerSalaryScreen() {
   const { user,session, loading } = useAuth();
   const access = useForegroundAccess(link.source === "live");
   if (link.source === "live" && loading) return <Skeleton className="h-40 w-full rounded-2xl" />;
-  if (link.source === "live" && !user) return <p role="alert">{t("dealer.salary.login", "Đăng nhập để xem lương của bạn.")}</p>;
+  if (link.source === "live" && (!user || !session)) return <p role="alert">{t("dealer.salary.login", "Đăng nhập để xem lương của bạn.")}</p>;
   if (link.source === "live" && !access.visible) return null;
   if (link.source === "live" && !access.online) return (
     <div role="alert" className="rounded-2xl border border-border bg-card p-4 text-sm">
@@ -86,6 +86,15 @@ export function DealerSalaryScreen() {
       <p className="mt-2 text-muted-foreground">{t("dealer.salary.offline", "Mất kết nối. Lương sẽ tự cập nhật khi có mạng.")}</p>
     </div>
   );
+  if (link.source === "live" && (link.unavailable || link.selectionLost ||
+      (link.dealer && link.dealer.userId !== user?.id))) {
+    return <div role="alert" className="rounded-2xl border border-border bg-card p-4 text-sm">
+      {t("dispatch.linkFailed")}
+      <button type="button" className="ms-2 min-h-11 underline" onClick={() => void link.retry()}>
+        {t("dispatch.retryLink")}
+      </button>
+    </div>;
+  }
   return <ScopedDealerSalaryScreen key={JSON.stringify([access.epoch,user?.id,sessionReadEpoch(session),link.source,link.dealer?.dealerId,link.dealer?.clubId])} link={link} />;
 }
 
