@@ -1,3 +1,4 @@
+import {useLocation,useNavigate} from 'react-router-dom';
 import {flushSync} from "react-dom";
 import {recipientLabels} from '@/lib/recipientLabels';
 import {bookingWindow,checkBookingPage} from '@/lib/bookingHistory';
@@ -172,6 +173,9 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
   const [query,setQuery]=useState('');
   const [data,setData]=useState<Queue & {checkingRevision?:boolean}>();
   const [selected,select]=useState('');
+  const location=useLocation(),navigate=useNavigate();
+  const visit=useRef<{id:string;from:string;token:string;top:number}>();
+  const returnRow=useRef<HTMLButtonElement>(null);
   const [messages,setMessages]=useState<Message[]>([]);
   // This ref only exists when the server grants recipients in the active club.
   // The action targets the existing booking form and never receives the guest payload.
@@ -338,7 +342,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
       window.removeEventListener('online',check);window.removeEventListener('offline',check);
       document.removeEventListener('visibilitychange',check)};
   },[refresh,visible,embedded]);
-  function open(chat:string){
+  const open=useCallback((chat:string)=>{
     if(locked.current)return;
     if(selected&&body.trim()&&item?.mine){
       drafts.current.set(selected,{body,command:pendingReply.current});
@@ -351,7 +355,37 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
     retry.current={payload:'',key:''};
     epoch.current++;lastPage.current=undefined;anchor.current=null;pinned.current=true;
     setUnseen(false);select(chat);setMessages([]);setHandoff(undefined);setBody(draft?.body??'');setChanged(false);setOlder(false);
+  },[body,item?.mine,selected]);
+  function enter(chat:string,row:HTMLButtonElement){
+    if(locked.current)return;
+    // History carries only an opaque handle. The ticket stays in this actor/club instance.
+    const token=crypto.randomUUID();
+    visit.current={id:chat,from:location.key,token,top:row.getBoundingClientRect().top};
+    navigate({pathname:location.pathname,search:location.search,hash:location.hash},
+      {state:{...location.state,supportVisit:token},preventScrollReset:true});
+    open(chat);
   }
+  function back(){
+    if(visit.current&&location.state?.supportVisit===visit.current.token)navigate(-1);
+    else open('');
+  }
+  useLayoutEffect(()=>{
+    const origin=visit.current;
+    if(!origin||location.key!==origin.from||busy)return;
+    // Browser Back must follow the same draft and request cleanup as the header.
+    if(selected){open('');return}
+    if(!visible||!data||failed)return;
+    const row=returnRow.current;
+    if(!row){visit.current=undefined;return}
+    row.focus({preventScroll:true});
+    const frame=requestAnimationFrame(()=>{
+      if(!row.isConnected||visit.current!==origin)return;
+      visit.current=undefined;
+      const delta=row.getBoundingClientRect().top-origin.top;
+      if(Math.abs(delta)>1)window.scrollBy(0,delta);
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[location.key,selected,busy,visible,data,failed,open]);
   async function mutate(action:Action|'grant',agent?:Queue['agents'][number]){
     if(locked.current||data?.checkingRevision||(!item&&!agent))return;
     historyRead.current=undefined;
@@ -466,7 +500,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
       })}
     </div>}
     {rows.length===0&&<p className="text-sm text-muted-foreground">{t(search?'bookingSupport.noMatch':'bookingSupport.empty')}</p>}
-    <div className="divide-y">{rows.map(i=><button key={i.id} className="flex w-full items-center justify-between gap-2 py-3 text-left hover:bg-muted/40" onClick={()=>open(i.id)}>
+    <div className="divide-y">{rows.map(i=><button key={i.id} className="flex w-full items-center justify-between gap-2 py-3 text-left hover:bg-muted/40" ref={visit.current?.id===i.id?returnRow:undefined} onClick={event=>enter(i.id,event.currentTarget)}>
       <span className="min-w-0 break-words"><strong>{i.guest||t('bookingChat.defaultPlayer')}</strong>{' '}
           <bdi className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{codes.get(i.id)}</bdi><span className="block text-sm text-muted-foreground">{i.tour}</span>
         <span className="text-sm">{t('bookingSupport.'+i.state)}{i.assignee&&' · '+(i.mine?t('bookingSupport.mine'):agentName(i.assignee)||t('bookingSupport.manager'))}</span></span>
@@ -477,7 +511,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
         <Button disabled={busy} variant="outline" onClick={()=>void mutate('grant',a)}>{t(a.enabled?'bookingSupport.revoke':'bookingSupport.grant')}</Button></div>)}</details>}
     </>:<>
       <div className="relative flex min-h-11 items-center gap-1">
-        <Button disabled={busy} variant="ghost" aria-label={t('common.back')} className="size-11 shrink-0 p-0" onClick={()=>open('')}>
+        <Button disabled={busy} variant="ghost" aria-label={t('common.back')} className="size-11 shrink-0 p-0" onClick={back}>
           <ChevronLeft className="size-4"/>
         </Button>
         <h3 className="min-w-0 [overflow-wrap:anywhere]">

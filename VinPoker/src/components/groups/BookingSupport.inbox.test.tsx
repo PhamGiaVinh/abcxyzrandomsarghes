@@ -1,3 +1,4 @@
+import {MemoryRouter} from 'react-router-dom';
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {beforeEach,expect,it,vi} from 'vitest';
 import {BookingSupport} from './BookingSupport';
@@ -26,7 +27,7 @@ beforeEach(()=>{
   });
 });
 async function start(){
-  const view=render(<BookingSupport actor={id(90)}/>);
+  const view=render(<BookingSupport actor={id(90)}/>,{wrapper:MemoryRouter});
   fireEvent.click(await screen.findByText('Lotus'));
   await screen.findByText('Lan');
   return view;

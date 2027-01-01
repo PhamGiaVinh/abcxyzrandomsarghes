@@ -1,4 +1,5 @@
-import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {MemoryRouter,useLocation,useNavigate} from 'react-router-dom';
+import {act,fireEvent,render as mount,screen,waitFor} from '@testing-library/react';
 import {beforeEach,expect,it,vi} from 'vitest';
 import {BookingSupport} from './BookingSupport';
 
@@ -7,6 +8,7 @@ vi.mock('@/hooks/useBookingSeen',async original=>{
   const actual=await original<typeof import('@/hooks/useBookingSeen')>();
   return {...actual,useBookingSeen:vi.fn(actual.useBookingSeen)};
 });
+const render=(ui:React.ReactElement)=>mount(ui,{wrapper:MemoryRouter});
 const rpc=vi.hoisted(()=>vi.fn());
 vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc}}));
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
@@ -580,4 +582,65 @@ it.each([false,true])('requires fresh club access after history restore, embedde
  expect(screen.getByText('River')).toHaveAttribute('aria-pressed','false');
  expect(screen.queryByText('Test guest')).toBeNull();
  expect(rpc).toHaveBeenCalledTimes(1);
+});
+it.each(['button','browser'])('returns to the same filtered ticket after reorder via %s Back',async mode=>{
+ const original=rpc.getMockImplementation()!;
+ let reordered=false;
+ rpc.mockImplementation(async(name,args)=>{
+   const result=await original(name,args);
+   if(name==='booking_support_queue_v1'){
+     const second={...result.data.items[0],id:other,guest:'Lan B'};
+     if(reordered)result.data.items.unshift(second);
+     else result.data.items.push(second);
+   }
+   return result;
+ });
+ let goBack!:()=>void;
+ function BackControl(){
+   const navigate=useNavigate();
+   goBack=()=>navigate(-1);
+   return null;
+ }
+ const scroll=vi.spyOn(window,'scrollBy').mockImplementation(()=>{});
+ const box=vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockImplementation(function(this:HTMLElement){
+   return {top:this.matches('button')&&this.textContent?.includes('Lan B')?(reordered?130:330):0} as DOMRect;
+ });
+ try{
+   render(<><BackControl/><BookingSupport/></>);
+   fireEvent.click(await screen.findByText('Lotus'));
+   fireEvent.change(await screen.findByRole('searchbox'),{target:{value:'lan'}});
+   fireEvent.click(screen.getByText('Lan B'));
+   await screen.findByText('Test guest');
+   reordered=true;
+   await act(async()=>{window.dispatchEvent(new Event('online'))});
+   if(mode==='button')fireEvent.click(screen.getByRole('button',{name:'common.back'}));
+   else act(()=>goBack());
+   await waitFor(()=>expect(screen.getByRole('searchbox')).toHaveValue('lan'));
+   await waitFor(()=>expect(screen.getByText('Lan B').closest('button')).toHaveFocus());
+   await waitFor(()=>expect(scroll).toHaveBeenCalledWith(0,-200));
+   expect(rpc.mock.calls.some(([name])=>name==='booking_support_act_v1')).toBe(false);
+ }finally{scroll.mockRestore();box.mockRestore()}
+});
+it('keeps the current staff draft on browser Back without putting ticket data in history',async()=>{
+ revision=1;
+ let goBack!:()=>void;
+ let state:unknown;
+ function Controls(){
+   const navigate=useNavigate();
+   goBack=()=>navigate(-1);
+   state=useLocation().state;
+   return null;
+ }
+ render(<><Controls/><BookingSupport/></>);
+ fireEvent.click(await screen.findByText('Lotus'));
+ fireEvent.click(await screen.findByText('Lan'));
+ const field=await screen.findByRole('textbox');
+ fireEvent.change(field,{target:{value:'Chờ kiểm tra'}});
+ expect(state).toEqual({supportVisit:expect.any(String)});
+ expect(JSON.stringify(state)).not.toContain(club);
+ act(()=>goBack());
+ await screen.findByRole('searchbox');
+ fireEvent.click(screen.getByText('Lan'));
+ expect(await screen.findByRole('textbox')).toHaveValue('Chờ kiểm tra');
+ expect(rpc.mock.calls.some(([name])=>name==='booking_support_act_v1')).toBe(false);
 });
