@@ -203,11 +203,30 @@ export function paymentButtons(source: string, locale: Locale, tickets: boolean,
   return buttons.length ? { inline_keyboard: [buttons] } : undefined;
 }
 
+const mealLabels: Record<Locale, string> = {
+  vi: "Kiểm tra đơn món", en: "Check food order", "zh-CN": "查看餐饮订单",
+  ja: "料理の注文を確認", ko: "음식 주문 확인", th: "ตรวจสอบคำสั่งอาหาร",
+};
+
+export function mealButton(locale: Locale, quote: string) {
+  return { inline_keyboard: [[{ text: mealLabels[locale], callback_data: "vp_meal:" + quote }]] };
+}
+
 // Telegram may omit a keyboard on older replies. Never guess the last order.
 export function paymentChoice(ctx: Context) {
   const q = ctx.callbackQuery, m = protectedButtonMessage(ctx);
   const source = m?.text;
   if (!source || !m?.reply_markup) return;
+  const keyboard = m.reply_markup.inline_keyboard;
+  const item = keyboard[0]?.[0];
+  if (keyboard.length === 1 && keyboard[0].length === 1 && item && "callback_data" in item &&
+    item.callback_data.startsWith("vp_meal:") && Object.values(mealLabels).includes(item.text)) {
+    const id = /^vp_meal:([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/.exec(item.callback_data)?.[1];
+    if (!id || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/m.test(source) ||
+      (q ? q.data !== item.callback_data : !matchesQuestion(ctx.message?.text ?? "", serviceQuestions.food) &&
+        !isPaymentQuestion(ctx.message?.text ?? ""))) return;
+    return { kind: "food", id, sent: q ? m.date : ctx.message?.date, chat: m.chat.id };
+  }
   const locale = (Object.keys(paymentScope) as Locale[]).find(key => paymentScope[key] === source);
   if (!locale) return;
   const rows = m.reply_markup.inline_keyboard.flat();

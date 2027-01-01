@@ -1,5 +1,5 @@
 import type { LookupRecorder } from "./webhook.ts";
-import { serviceReply } from "./ticket.ts";
+import { mealButton, serviceReply } from "./ticket.ts";
 import { editBookingReceipt } from "./receiptEdit.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
@@ -92,7 +92,8 @@ export function bindMenu(
     const code = language(m.from.language_code || "vi");
     const { text, recorded } = await readFoodStatus(request, club, bot.botInfo.id, m.chat.id, extra.length ? "" : id, code);
     if (enabled()) {
-      const response = await ctx.reply(text, { protect_content: true, disable_notification: true });
+      const response = await ctx.reply(text, { protect_content: true, disable_notification: true,
+        reply_markup: recorded ? mealButton(code, id) : undefined });
       if (recorded) await recordLookup(ctx, "food", response);
     }
   });

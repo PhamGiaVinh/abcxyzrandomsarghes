@@ -111,6 +111,28 @@ async function selectPayment(seq: number, kind: string, expected: string) {
     text: kind === "food" ? "tiền món" : "tiền vé", reply_to_message: prompt } });
   if (text !== expected) throw Error("wrong typed payment " + kind);
 }
+if (Deno.args[0] === "--meal-repeat") {
+  const old = JSON.parse(Deno.args[1]);
+  const [button] = old.reply_markup.inline_keyboard.flat();
+  if (!old.text.includes("Ghế 4") || !old.text.includes("Đang chờ thanh toán") ||
+    !button?.callback_data.startsWith("vp_meal:")) throw Error("missing meal action");
+  old.date = date - 600;
+  for (const [i, question] of ["", "Món đã giao chưa?", "Đã thanh toán chưa?"].entries()) {
+    const seq = (Deno.args[2] === "unlinked" ? 980 : 970) + i;
+    replyId = 5000 + seq;
+    text = "";
+    rows = [];
+    await send(seq, question
+      ? { message:{...message,message_id:seq,text:question,reply_to_message:old} }
+      : { callback_query:{id:String(seq),from,data:button.callback_data,message:old} });
+    if (Deno.args[2] === "unlinked") {
+      if (String(text) !== "Chưa xác minh được. Hỏi nhân viên trước khi đặt lại." || rows.length) throw Error("revoked meal");
+    } else if (text !== "Đã thanh toán\n" + old.text.split("\n")[1] +
+      "\n40,000 VND\nLiên hệ nhân viên để xác minh vị trí." ||
+      rows.flat()[0]?.callback_data !== button.callback_data) throw Error("stale repeat meal " + i);
+  }
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--ticket-repeat") {
   const old = JSON.parse(Deno.args[1]);
   const [status, payment] = old.reply_markup.inline_keyboard[0];
@@ -960,4 +982,6 @@ if (closed && !text.includes("Liên hệ nhân viên")) {
   throw Error("location review");
 }
 if (!closed && recovered !== text + "\n/food " + quote) throw Error("recovery differs from status");
-console.log(Deno.args[1] === "--capture-food" ? JSON.stringify({ quote, replay }) : quote);
+console.log(Deno.args[1] === "--capture-food" ? JSON.stringify({ quote, replay, meal: {
+  ...message, message_id: replyId, from: bot.botInfo, has_protected_content: true, text, reply_markup: { inline_keyboard: rows },
+} }) : quote);

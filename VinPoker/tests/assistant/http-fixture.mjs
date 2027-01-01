@@ -613,7 +613,8 @@ export async function httpFixture(
           const ref = "VINREGWAIT0001";
           sql(String.raw`\i tests/assistant/service-seat.pg17.sql`);
           const oldTicket = check("--ticket", ref, "service", "901", ...pause);
-          const { quote, replay } = JSON.parse(check(ref, "--capture-food"));
+          const { quote, replay, meal } = JSON.parse(check(ref, "--capture-food"));
+          const repeatMeal = state => check("--meal-repeat", JSON.stringify(meal), state);
           if (!/^[a-f0-9-]{36}$/.test(quote)) throw Error("service quote");
           const kitchen = () => sql(`
             SELECT set_config('request.jwt.claim.sub',owner_id::text,false) FROM public.clubs
@@ -658,7 +659,9 @@ export async function httpFixture(
           check("--bill-linked",oldBill);
           check("--ticket-repeat", oldTicket, "moved");
           const snapshot = revision => sql("SET fixture.service_revision='"+revision+"';\n\\i tests/assistant/service-owner.pg17.sql");
+          repeatMeal("moved");
           snapshot(1);
+          repeatMeal("moved");
           check("--bill-linked",oldBill);
           check("--ticket-repeat", oldTicket, "moved");
           const unlinked = sql(`SELECT set_config('request.jwt.claim.sub',actor::text,false),club_id,id
@@ -670,13 +673,15 @@ export async function httpFixture(
           check("--service-status", quote, "revoked", "905");
           check("--bill-after-unlink", oldBill);
           check("--ticket-repeat", oldTicket, "unlinked");
+          repeatMeal("unlinked");
+          console.log("PASS old meal after restart, paid order with location review, delivery and payment replies, replay and unlink");
           console.log("PASS seat 4 protected message after restart, seat 6 and split payment, reply, replay and unlink");
           console.log("PASS pre-unlink ticket and food buttons and typed replies refused after unlink");
           check("--stale-confirm", pending);
           if (sql(`SELECT count(*) FROM public.assistant_fnb_quotes WHERE id='${pendingId}' AND order_id IS NULL AND expires_at>now()`).trim() !== "1") throw Error("stale quote committed or expired");
           if (kitchen() !== "review" || original !== foodEvidence()) throw Error("lost kitchen review");
           snapshot(2);
-          console.log("PASS service Owner snapshots before and after replay and unlink, one account, 33 ticket and 4 food receipts");
+          console.log("PASS service Owner snapshots before and after replay and unlink, one account, 33 ticket and 7 food receipts");
           console.log("PASS same ticket partial to paid waiting, seat, duplicate food confirmation, move, kitchen review and unlink");
           return;
         }

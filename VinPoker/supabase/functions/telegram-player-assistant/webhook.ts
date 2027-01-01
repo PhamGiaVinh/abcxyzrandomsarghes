@@ -1,4 +1,4 @@
-import { ticketButtons, ticketRefresh, expiredTicketButton, ticketPayment, paymentButtons, paymentChoice, ambiguousPayment, paymentScope, protectedReceipt, containsTicketMaterial, isPaymentQuestion, isRefundQuestion, isTicketQuestion, receiptReference, ticketReference, ticketText, ticketUnavailable } from "./ticket.ts";
+import { mealButton, ticketButtons, ticketRefresh, expiredTicketButton, ticketPayment, paymentButtons, paymentChoice, ambiguousPayment, paymentScope, protectedReceipt, containsTicketMaterial, isPaymentQuestion, isRefundQuestion, isTicketQuestion, receiptReference, ticketReference, ticketText, ticketUnavailable } from "./ticket.ts";
 import { feedbackAck } from "./feedback.ts";
 import { supportChoice } from "./support.ts";
 import { type ScheduleReader, verifySchedule } from "./schedule.ts";
@@ -91,6 +91,7 @@ export function createCustomerWebhook(config: Config) {
     const enabled = kind === "ticket" ? config.ticketEnabled : config.menuEnabled;
     if (enabled?.() !== true || typeof sent !== "number" || !Number.isSafeInteger(sent)) return true;
     const locale = language(ctx.from?.language_code || "vi");
+    const mealTap = kind === "food" && ctx.callbackQuery ? Math.floor(now() / 1000) : undefined;
     let answer: string, found = false;
     if (kind === "ticket" && config.ticket) {
       // The ticket RPC checks the original Telegram timestamp. Never refresh it on a tap.
@@ -113,14 +114,14 @@ export function createCustomerWebhook(config: Config) {
     } else return true;
     if (enabled()) {
       const response = await ctx.reply(answer, { protect_content: true, disable_notification: true,
-        reply_markup: found && kind === "ticket" ? ticketButtons(locale, id) : undefined });
-      if (found) await config.recordLookup?.(ctx, kind === "ticket" ? "ticket" : "food", response);
+        reply_markup: !found ? undefined : kind === "ticket" ? ticketButtons(locale, id) : mealButton(locale, id) });
+      if (found) await config.recordLookup?.(ctx, kind === "ticket" ? "ticket" : "food", response, mealTap);
     }
     return true;
   }
   bot.on("callback_query:data", async (ctx) => {
     const q = ctx.callbackQuery, m = q.message;
-    if (q.data.startsWith("vp_bill:") || q.data.startsWith("vp_ticket:")) {
+    if (q.data.startsWith("vp_meal:") || q.data.startsWith("vp_bill:") || q.data.startsWith("vp_ticket:")) {
       try { await ctx.answerCallbackQuery(); } catch { /* Acknowledgement may expire. */ }
       await answerReceiptChoice(ctx);
       return;

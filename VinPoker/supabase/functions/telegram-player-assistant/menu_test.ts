@@ -1,5 +1,67 @@
 import { createServerWebhook } from "./serverWebhook.ts";
 import { Bot } from "grammy";
+for (const [locale, question] of [
+  ["vi","Món đã giao chưa?"], ["en","Where is my food?"], ["zh-CN","我的餐在哪里？"],
+  ["ja","料理はどこですか？"], ["ko","음식은 어디에 있나요?"], ["th","อาหารอยู่ไหน"],
+]) {
+  Deno.test("repeat food status follows the original meal after a move " + locale, async () => {
+    const bot = new Bot("fixture", { botInfo: { id:12, is_bot:true, first_name:"Fixture", username:"fixture_bot",
+      can_join_groups:false, can_read_all_group_messages:false, supports_inline_queries:false,
+      can_connect_to_business:false, has_main_web_app:false } });
+    const now = 1800000000, chat = { id:81, type:"private" }, from = { id:81, is_bot:false, language_code:locale };
+    const quote = crypto.randomUUID(), order = crypto.randomUUID();
+    let update = 0, reads = 0, live = true, linked = true;
+    const metrics: number[] = [];
+    const replies: { text:string; reply_markup?:{inline_keyboard:{text:string;callback_data:string}[][]} }[] = [];
+    bot.api.config.use((_prev, method, payload) => {
+      if (method === "answerCallbackQuery") return Promise.resolve({ok:true,result:true}) as never;
+      if (method !== "sendMessage" || !("protect_content" in payload) || !payload.protect_content ||
+        !("disable_notification" in payload) || !payload.disable_notification) throw Error("private receipt");
+      replies.push(JSON.parse(JSON.stringify(payload)));
+      return Promise.resolve({ok:true,result:{chat,message_id:100+update}}) as never;
+    });
+    const handle = createServerWebhook({bot, clubId:"A", secret:"fixture", now:()=>now*1000,
+      menuEnabled:()=>live, foodOrdersEnabled:()=>false, lookupMetricsEnabled:()=>true}, (path,init)=>{
+      const p = JSON.parse(String(init.body));
+      if (p.p_club !== "A" || p.p_bot !== 12 || p.p_chat !== 81) throw Error("wrong scope");
+      if (path.endsWith("assistant_lookup_accepted")) {
+        if (p.p_kind !== "food" || p.p_sent !== now || p.p_message !== 100+update) throw Error("wrong receipt");
+        metrics.push(p.p_update);
+        return Promise.resolve(Response.json(true));
+      }
+      if (!path.endsWith("assistant_fnb_status") || p.p_quote !== quote) throw Error("unexpected operation");
+      reads++;
+      return Promise.resolve(Response.json(!linked ? null : {order,total:40000,status:reads===1?"pending":"paid",
+        destination:reads===1?"current":"review",tableNumber:37,seatNumber:14}));
+    });
+    const send = async (data:object)=>{
+      const res = await handle(new Request("http://localhost",{method:"POST",
+        headers:{"X-Telegram-Bot-Api-Secret-Token":"fixture"},body:JSON.stringify({update_id:++update,...data})}));
+      if (!res.ok) throw Error("update");
+    };
+    const message = {chat,from,date:now,message_id:300};
+    await send({message:{...message,text:"/food "+quote}});
+    const parent = (i:number)=>({...replies[i],chat,from:bot.botInfo,message_id:101+i,date:now-600,has_protected_content:true});
+    const button = parent(0).reply_markup?.inline_keyboard[0][0];
+    if (!button || !button.text || button.callback_data.length>64 || !replies[0].text.includes("37") ||
+      replies[0].text.includes(quote)) throw Error("missing meal action");
+    const tap = (patch:object={})=>send({callback_query:{id:"check",from,
+      message:{...parent(0),...patch},data:button.callback_data}});
+    await tap();
+    await send({message:{...message,text:question,reply_to_message:parent(1)}});
+    if (replies.length!==3 || replies.slice(1).some(r=>!r.text.includes(order) || !r.text.includes("40,000 VND") ||
+      r.text.replace(order,"").includes("37") || !r.reply_markup)) throw Error("stale meal");
+    await tap({has_protected_content:false});
+    live = false;
+    await tap();
+    live = true;
+    linked = false;
+    await tap();
+    if (reads!==4 || metrics.join()!=="1,2,3" || Number(replies.length)!==4 ||
+      replies[3].text.includes(order) || replies[3].reply_markup) throw Error("food lookup after stop or unlink");
+  });
+}
+
 Deno.test("menu requires private player, enabled channel and verified seat", async () => {
   const bot = new Bot("fixture", {
     botInfo: {
