@@ -13,7 +13,7 @@ vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:h.actor},session:h.sessio
 vi.mock('@/hooks/useFnbClubs',()=>({useFnbClubs:()=>({loading:false,clubs:[{id:h.club,name:'TEST'}],error:null,reload:vi.fn()})}));
 vi.mock('@/hooks/useFnbServe',()=>({useFnbServeQueue:()=>({data:[order],isLoading:false,isError:false,refetch:vi.fn()})}));
 vi.mock('@/hooks/useFnbLinkTargets',()=>({useFnbLinkTargets:()=>({data:undefined})}));
-vi.mock('@/hooks/useFnbOrders',()=>({useFnbOrders:()=>({data:[order],isLoading:false,isError:false,refetch:vi.fn()})}));
+vi.mock('@/hooks/useFnbOrders',()=>({useFnbOrders:(_club:string,[status]:string[])=>({data:[{...order,status}],isLoading:false,isError:false,refetch:vi.fn()})}));
 vi.mock('@/components/fnb/OrderEntryPanel',()=>({OrderEntryPanel:({resetKey,onSubmit,onSubmitComp,submitting}:{resetKey:number;onSubmit:(o:unknown)=>void;onSubmitComp:(o:unknown)=>void;submitting:boolean})=>{
  const cart={table_label:'TEST',customer_name:null,note:null,client_request_id:'30000000-0000-4000-8000-000000000001',items:[{menu_item_id:'40000000-0000-4000-8000-000000000001',qty:1,name_snapshot:'TEST coffee',unit_price_snapshot:50000}],subtotal_vnd:50000};
  return <><button disabled={submitting} onClick={()=>onSubmit(cart)}>Create cart {resetKey}</button><button onClick={()=>onSubmitComp(cart)}>Comp cart {resetKey}</button></>;
