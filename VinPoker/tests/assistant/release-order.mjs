@@ -25,7 +25,7 @@ export function reviewSequence(files, catalog, digest) {
     return list;
   };
   const january = sequence("20270129",162);
-  const extensions = sequence("20270130",102);
+  const extensions = sequence("20270130",103);
   const rollbacks = extensions.toReversed().map(name=>"ROLLBACK_"+name);
   if (rollbacks.some(name=>!pins[name])) throw Error("Missing rollback");
   const excluded = [17,48,85].map(n=>january[n-1]);
