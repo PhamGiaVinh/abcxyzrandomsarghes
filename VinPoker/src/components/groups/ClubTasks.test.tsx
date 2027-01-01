@@ -718,3 +718,20 @@ it('keeps the deadline preview, reviewed instant and submitted UTC value aligned
  await waitFor(()=>expect(preview()).toBeNull());
  expect(rpc).toHaveBeenCalledWith('club_task_create_v2',expect.objectContaining({p_due:new Date(next).toISOString()}));
 });
+
+it('shows only pending dealer assignments for the current membership and removes accepted work',async()=>{
+ const own={...taskRow(21,'assigned',true),dept:'dealer'};
+ const tasks=[own,{...own,id:booking,member:booking,description:'Other membership'},
+   {...own,...taskRow(22,'assigned',false,true),dept:'dealer'},taskRow(23,'assigned',true),
+   {...taskRow(24,'accepted',true),dept:'dealer'}];
+ rpc.mockResolvedValue({data:{...data,people:[],tasks}});
+ render(<TaskWorkspace club={club} pendingDealer={club}/>);
+ await screen.findByText(own.description);
+ expect(screen.getAllByRole('article')).toHaveLength(1);
+ expect(screen.getByRole('button',{name:/clubTasks.pendingDealer 1/})).toHaveAttribute('aria-pressed','true');
+ rpc.mockResolvedValue({data:{...data,people:[],tasks:[{...own,state:'accepted',revision:2}]}});
+ await act(async()=>{fireEvent(window,new Event('online'))});
+ expect(screen.queryByRole('article')).toBeNull();
+ await toggleFilter('myTasks');
+ expect(screen.getByText(own.description)).toBeVisible();
+});

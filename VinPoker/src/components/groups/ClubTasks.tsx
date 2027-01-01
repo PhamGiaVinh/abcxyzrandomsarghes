@@ -124,13 +124,13 @@ export type TaskDraftSlot={
   creates?:{room?:string;requests:Map<string,string>};
   draft?:{club:string;booking?:string;origin?:Origin;description:string;priority:string;due:string};
 };
-type WorkspaceProps={renderChat?:(people:WorkRecipient[])=>React.ReactNode;draftSlot?:TaskDraftSlot;club:string;booking?:string;bookingCode?:string;bookingSource?:{id:string;at:string};clearSource?:()=>void;origin?:Origin;composerRef?:React.RefCallback<HTMLDetailsElement>};
+type WorkspaceProps={pendingDealer?:string;renderChat?:(people:WorkRecipient[])=>React.ReactNode;draftSlot?:TaskDraftSlot;club:string;booking?:string;bookingCode?:string;bookingSource?:{id:string;at:string};clearSource?:()=>void;origin?:Origin;composerRef?:React.RefCallback<HTMLDetailsElement>};
 export function TaskWorkspace(props:WorkspaceProps){
-  const scope=JSON.stringify([props.club,props.booking,props.origin?.room,props.origin?.seq]);
+  const scope=JSON.stringify([props.club,props.booking,props.origin?.room,props.origin?.seq,props.pendingDealer]);
   return <ScopedTasks key={scope} {...props}/>;
 }
 
-function ScopedTasks({renderChat,club,booking,bookingCode,origin,composerRef,bookingSource,clearSource,draftSlot}:WorkspaceProps){
+function ScopedTasks({pendingDealer,renderChat,club,booking,bookingCode,origin,composerRef,bookingSource,clearSource,draftSlot}:WorkspaceProps){
   const localDraft=useRef<TaskDraftSlot>({});
   const slot=draftSlot??localDraft.current;
   const label=useLabels();
@@ -229,7 +229,7 @@ function ScopedTasks({renderChat,club,booking,bookingCode,origin,composerRef,boo
     {!booking&&!origin&&<>
       {data.owner&&<LeadSettings people={data.people} run={run}/>}
       {!data.tasks.length&&<p className="text-sm text-muted-foreground">{label('empty')}</p>}
-      {data.tasks.length>0&&<TaskList notes={notes.current} tasks={data.tasks} people={data.people} run={run}/>}
+      {data.tasks.length>0&&<TaskList pendingDealer={pendingDealer} notes={notes.current} tasks={data.tasks} people={data.people} run={run}/>}
     </>}
   </fieldset>;
   return <>{renderChat?.(data?.people??[])}{controls}</>;
@@ -451,10 +451,10 @@ function taskKey(task:Task){
 function needsHandoff(task:Task){
   return task.manager&&!task.mine&&task.name===null&&['assigned','accepted','working','help'].includes(task.state);
 }
-function TaskList({tasks,people,run,notes}:Controls&{tasks:Task[];notes:Map<string,string>}){
+function TaskList({pendingDealer,tasks,people,run,notes}:Controls&{pendingDealer?:string;tasks:Task[];notes:Map<string,string>}){
   const label=useLabels();
   const [query,setQuery]=useState('');
-  const [filter,choose]=useState('openTasks');
+  const [filter,choose]=useState(pendingDealer?'pendingDealer':'openTasks');
   const now=Date.now(); // Display only. The board refreshes every 15 seconds.
   const overdue=(task:Task)=>!!task.due&&Date.parse(task.due)<now&&['assigned','accepted','working','help'].includes(task.state);
   const match=foldChatSearch(query.trim());
@@ -463,6 +463,8 @@ function TaskList({tasks,people,run,notes}:Controls&{tasks:Task[];notes:Map<stri
   ].join(' ')).includes(match)):tasks;
   const open=found.filter(task=>task.state!=='closed');
   const groups:Record<string,Task[]>={
+    ...(pendingDealer?{pendingDealer:open.filter(task=>task.state==='assigned'&&task.mine&&
+      task.dept==='dealer'&&task.member===pendingDealer)}:{}),
     openTasks:open,
     myTasks:open.filter(task=>task.mine),
     overdue:open.filter(overdue),
