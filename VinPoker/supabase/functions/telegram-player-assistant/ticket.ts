@@ -143,10 +143,14 @@ const refreshLabels: Record<Locale, [string, string, string]> = {
 };
 
 export function ticketButtons(locale: Locale, ref: string) {
+  return ticketStatusButtons(locale, "vp_ticket:seat:" + ref, "vp_ticket:payment:" + ref);
+}
+
+export function ticketStatusButtons(locale: Locale, seatData: string, paymentData: string) {
   const [seat, payment] = refreshLabels[locale];
   return { inline_keyboard: [[
-    { text: seat, callback_data: "vp_ticket:seat:" + ref },
-    { text: payment, callback_data: "vp_ticket:payment:" + ref },
+    { text: seat, callback_data: seatData },
+    { text: payment, callback_data: paymentData },
   ]] };
 }
 

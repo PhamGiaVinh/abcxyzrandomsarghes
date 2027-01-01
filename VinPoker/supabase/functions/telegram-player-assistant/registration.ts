@@ -1,7 +1,7 @@
 import { clubTime } from "./clubTime.ts";
 import type { LookupRecorder } from "./webhook.ts";
 import { editBookingReceipt } from "./receiptEdit.ts";
-import { cashierLookup, ticketText, ticketUnavailable } from "./ticket.ts";
+import { cashierLookup, ticketPayment, ticketStatusButtons, ticketText, ticketUnavailable } from "./ticket.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
 import { reminderHint } from "./reminder.ts";
@@ -115,6 +115,7 @@ export function bindRegistration(
 ) {
   const reentry = mode === "reentry";
   const pick = reentry ? "vp_repick:" : "vp_pick:",
+    paymentCheck = reentry ? "vp_rebill:" : "vp_qbill:",
     check = reentry ? "vp_recheck:" : "vp_check:",
     confirm = reentry ? "vp_reconfirm:" : "vp_confirm:";
   const command = "/" + mode;
@@ -279,7 +280,8 @@ export function bindRegistration(
   bot.on("callback_query:data", async (ctx, next) => {
     const q = ctx.callbackQuery, m = q.message;
     const selecting = q.data.startsWith(pick);
-    const checking = q.data.startsWith(check);
+    const payment = q.data.startsWith(paymentCheck);
+    const checking = payment || q.data.startsWith(check);
     if (!selecting && !checking && !q.data.startsWith(confirm)) return next();
     const id = selecting ? q.data.slice(pick.length) : q.data.split(":")[1];
     if (
@@ -326,8 +328,8 @@ export function bindRegistration(
       });
     };
     if (checking) {
-      if (ticketEnabled?.() !== true || !m.text ||
-          confirm + q.data.slice(check.length) !== await confirmationData(id, m.text) ||
+      if (ticketEnabled?.() !== true || !m.text || (payment && !m.has_protected_content) ||
+          confirm + q.data.slice(payment ? paymentCheck.length : check.length) !== await confirmationData(id, m.text) ||
           !enabled() || !ticketEnabled()) return;
       // A lookup must never retry Cashier, consume the quote or replace its keyboard.
       // Telegram dates the original quote, not the tap. Capture the start before
@@ -339,11 +341,16 @@ export function bindRegistration(
         if (result === null) text = noReceipt[locale];
         else if (result) {
           found = true;
-          text = ticketText(locale, result.ticket) + "\n/ticket " + result.reference;
+          text = (payment ? ticketPayment : ticketText)(locale, result.ticket) + "\n/ticket " + result.reference;
         }
       } catch { return retryReceipt(); }
       if (enabled() && ticketEnabled()) {
-        const response = await ctx.reply(text, { protect_content: true, disable_notification: true });
+        // Keep both actions bound to this quote even if the account is relinked later.
+        const suffix = found ? (await confirmationData(id, text)).slice(confirm.length) : null;
+        if (!enabled() || !ticketEnabled()) return;
+        const response = await ctx.reply(text, { protect_content: true, disable_notification: true,
+          reply_markup: suffix ? ticketStatusButtons(locale, check + suffix, paymentCheck + suffix) : undefined,
+        });
         if (found) await recordLookup?.(ctx, "ticket", response, startedAt);
       }
       return;

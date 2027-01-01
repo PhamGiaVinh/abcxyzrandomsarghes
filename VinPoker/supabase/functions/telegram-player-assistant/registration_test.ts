@@ -305,8 +305,25 @@ for (const modeName of ["register", "reentry"] as const) {
         mode="read-ok";
         await send({callback_query:{...cb,data:buttons[0].callback_data,from:{...from,language_code},
           message:{...message,text:hint.text,reply_markup:hint.reply_markup}}});
+        const restored=JSON.parse(seen.at(-1)!);
+        const actions=restored.reply_markup?.inline_keyboard?.flat();
+        if(actions?.length!==2 || actions.some((b:{callback_data:string})=>b.callback_data.length>64) ||
+          actions[0].callback_data===actions[1].callback_data || restored.text.includes("VND")) throw Error("missing separate status actions");
         if(calls.length!==start+4 || !calls.at(-1)?.endsWith("_quote_ticket") ||
             !seen.at(-1)?.includes("/ticket ") || edits.length!==count || receipts.length) throw Error("recovery wrote again");
+        const tapStatus=(i:number,patch:object={})=>send({callback_query:{...cb,data:actions[i].callback_data,
+          from:{...from,language_code},message:{...message,text:restored.text,has_protected_content:true,
+            reply_markup:restored.reply_markup,...patch}}});
+        await tapStatus(1);
+        const paid=JSON.parse(seen.at(-1)!);
+        if (!paid.protect_content || !paid.disable_notification || !paid.text.includes("1,100,000 VND") ||
+          !paid.text.endsWith(restored.text)) throw Error("amount not from current receipt");
+        await tapStatus(0);
+        if(JSON.parse(seen.at(-1)!).text!==restored.text) throw Error("seat read included payment details");
+        await tapStatus(1,{text:restored.text+" changed"});
+        await tapStatus(1,{forward_origin:{}});
+        if (calls.length!==start+6 || calls.slice(start+4).some(p=>!p.endsWith("_quote_ticket")) ||
+          seen.length!==replies+5 || edits.length!==count || receipts.length) throw Error("unexpected status write");
       }
       if(warnings.size!==6)throw Error("untranslated fallback");
       mode="read-lost-network-stop";

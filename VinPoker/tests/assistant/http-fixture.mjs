@@ -1369,12 +1369,21 @@ export async function httpFixture(
         if (rows.length !== expected.length || rows.some((row,i)=>row.slice(row.indexOf("|")+1)!==expected[i]) ||
           (before && before.split(/\r?\n/).some(row=>!rows.includes(row)))) throw Error("wrong lookup receipts "+stage);
       };
+      let pendingReceipt;
       const lookup = stage => {
         const index = ["pending","paid","cancelled","revoked","relinked"].indexOf(stage);
         const prior=snapshot(),metrics=events();
         const recovery=runWebhook("--recover-loss",delayed.stdout.trim(),stage,mode);
         if(recovery.status!==0 || prior!==snapshot()) throw Error("double loss recovery "+stage);
         checkEvents(metrics,201+index,stage);
+        if (stage==="pending") pendingReceipt=recovery.stdout.trim();
+        else {
+          const beforeTap=events();
+          const tap=runWebhook("--status-tap",pendingReceipt,stage,mode);
+          if (tap.status!==0 || prior!==snapshot()) throw Error("status tap "+stage+" "+(tap.stderr||"").replaceAll(token,"[hidden]").slice(-450));
+          checkEvents(beforeTap,301+index,stage);
+          console.log("PASS "+mode+" original pending receipt, "+stage+" status tap, unchanged Cashier and rake");
+        }
         const recovered = events();
         if (stage==="paid") {
           const retry = runWebhook("--recover-loss",delayed.stdout.trim(),stage,mode,"retry");
@@ -1429,18 +1438,18 @@ export async function httpFixture(
           SELECT jsonb_agg(e.id ORDER BY e.id) INTO ids FROM public.assistant_lookup_receipts e
           JOIN public.assistant_links l ON l.id=e.binding AND l.club_id=e.club_id AND l.bot=e.bot
           WHERE e.club_id=c AND e.kind='ticket' AND l.bot=12 AND l.chat=81 AND l.revoked_at IS NOT NULL
-            AND l.actor='91000000-0000-4000-8000-000000000001' AND (e.update_id BETWEEN 101 AND 103 OR e.update_id BETWEEN 201 AND 203)
+            AND l.actor='91000000-0000-4000-8000-000000000001' AND (e.update_id BETWEEN 101 AND 103 OR e.update_id BETWEEN 201 AND 203 OR e.update_id IN (302,303))
             AND e.message_id=e.update_id+500;
           INSERT INTO public.assistant_owner_support_days(club_id,business_day,report)
           VALUES(c,current_date-1,jsonb_build_object('start',now()-interval '1 day','endExclusive',now()))
           RETURNING report->'privateLookups' INTO snap;
-          IF jsonb_array_length(ids) IS DISTINCT FROM 6 OR snap->'ticket' IS DISTINCT FROM ids
+          IF jsonb_array_length(ids) IS DISTINCT FROM 8 OR snap->'ticket' IS DISTINCT FROM ids
             OR jsonb_array_length(snap->'accounts') IS DISTINCT FROM 1
             OR NOT (ids @> (snap->'accounts')) OR snap->'food' IS DISTINCT FROM '[]'::jsonb
             OR snap->'journey' IS DISTINCT FROM '[]'::jsonb
           THEN RAISE EXCEPTION 'ticket lookup sources after relink'; END IF;
         END $$;`);
-      console.log("PASS "+mode+" Owner snapshot, 3 accepted button lookups from quote plus 3 from recovery, 1 original account after replay and relink");
+      console.log("PASS "+mode+" Owner snapshot, 3 accepted button lookups from quote plus 3 from recovery and 2 from refreshed status, 1 original account after replay and relink");
       console.log("PASS quote recovery before confirm, pending, paid waiting, refunded, revoked, relinked to another player, tenant and mode isolation without ledger writes");
       console.log("PASS cancelled confirmation after restart, protected refund lookup and unlink without ledger changes");
       return;

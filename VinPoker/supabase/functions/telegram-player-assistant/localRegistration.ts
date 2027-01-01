@@ -21,7 +21,8 @@ const edits: string[] = [];
 const refs: string[] = [];
 let edited = "", lookup = "";
 const recovering = Deno.args[0] === "--recover-loss";
-const buttonUpdate = (recovering ? 201 : 101) + ["pending","paid","cancelled","revoked","relinked"].indexOf(Deno.args[2]);
+const statusTap = Deno.args[0] === "--status-tap";
+const buttonUpdate = (statusTap ? 301 : recovering ? 201 : 101) + ["pending","paid","cancelled","revoked","relinked"].indexOf(Deno.args[2]);
 let missingEdit = Deno.args[0] === "--missing-edit", deliveries = 0;
 bot.api.config.use((_prev, method, payload) => {
   if (method === "sendMessage" && "reply_markup" in payload && payload.reply_markup !== undefined) {
@@ -64,7 +65,7 @@ const app = createCustomerRuntime({
   journeyEnabled: () => joint,
   ticketEnabled: () => true,
   // Measure button answers independently of text commands in the other fixtures.
-  lookupMetricsEnabled: () => !Deno.args[0].startsWith("--") || Deno.args[0] === "--check" || recovering || Deno.args[0] === "--double-loss",
+  lookupMetricsEnabled: () => !Deno.args[0].startsWith("--") || Deno.args[0] === "--check" || recovering || statusTap || Deno.args[0] === "--double-loss",
 });
 const from = { id: 81, is_bot: false }, chat = { type: "private", id: 81 };
 async function send(update_id: number, data: object) {
@@ -165,9 +166,26 @@ if (Deno.args[0] === "--double-loss" || Deno.args[0] === "--read-loss") {
   console.log(JSON.stringify({shown,markup,ref:original.ref}));
   Deno.exit(0);
 }
+if (statusTap) {
+  const receipt = JSON.parse(Deno.args[1]);
+  const state = Deno.args[2];
+  const data = receipt.markup.inline_keyboard[0][state === "cancelled" ? 0 : 1].callback_data;
+  await send(buttonUpdate,{callback_query:{id:"status-tap",from,data,
+    message:{chat,from:bot.botInfo,message_id:701,text:receipt.shown,date:123,
+      has_protected_content:true,reply_markup:receipt.markup}}});
+  const paid = "Đã nhận " + (reentry ? "1,100,000" : "1,150,000") + " VND\nĐã nhận đủ tiền, đang chờ ghế. Không cần thanh toán thêm.";
+  if (edits.length) throw Error("status edited quote");
+  if (state==="revoked" || state==="relinked") {
+    if (!lookup.includes("thu ngân") || lookup.includes(receipt.ref) || lookup.includes("VND") || markup.inline_keyboard.length)
+      throw Error("old status after unlink");
+  } else if (lookup !== (state==="paid"?paid:"Đã hoàn tiền.")+"\n/ticket "+receipt.ref ||
+    markup.inline_keyboard.flat().length!==2) throw Error("stale quote status "+state);
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--check" || recovering) {
-  const {shown, markup, ref} = JSON.parse(Deno.args[1]);
-  const status = await checkQuote(markup, shown);
+  const original = JSON.parse(Deno.args[1]);
+  const {ref} = original;
+  const status = await checkQuote(original.markup, original.shown);
   const expected: Record<string, string> = {
     pending: "Chưa xác minh được thanh toán.",
     paid: "Đã nhận đủ tiền, đang chờ ghế. Không cần thanh toán thêm.",
@@ -176,6 +194,10 @@ if (Deno.args[0] === "--check" || recovering) {
   if (Deno.args[2] === "revoked" || Deno.args[2] === "relinked") {
     if (status.includes(ref) || status.includes("/ticket") || !status.includes("thu ngân")) throw Error("stale receipt");
   } else if (status !== expected[Deno.args[2]] + "\n/ticket " + ref) throw Error("wrong " + Deno.args[2] + " lookup");
+  if (recovering && Deno.args[2]==="pending") {
+    if (markup.inline_keyboard.flat().length!==2 || lookup!==shown) throw Error("missing receipt actions");
+    console.log(JSON.stringify({shown,markup,ref}));
+  }
   Deno.exit(0);
 }
 if (missingEdit || Deno.args[0] === "--replay") {
