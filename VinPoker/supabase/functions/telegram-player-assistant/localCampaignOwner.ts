@@ -93,6 +93,8 @@ const checks = {
   booking: "Bot đặt phòng: 1 đơn · 2 đêm · Đơn xe: 0",
   review: "Đơn cần kiểm tra khi xác nhận: 1",
   food: "F&B · Bot tạo 1 đơn · Đã thu 1 · Đã giao 1 · Đã hủy 0",
+  group: "Bài đăng nhóm hoặc kênh · 1",
+  direct: "Bot trả lời riêng · 2 tin cho 1 tài khoản Telegram",
   private: "Chiến dịch gửi riêng · 1 tin cho 1 tài khoản VinPoker",
   reaction: "Phản hồi trực tiếp trước 06:00 · 1/1",
   followup: previous + " · 1/1 · 100% · Đang theo dõi",
@@ -107,7 +109,7 @@ for (const [field, expected] of Object.entries(checks)) {
 }
 if (
   body.length > 4096 ||
-  /[\da-f]{8}-[\da-f]{4}-|411:1|local-test/i.test(body.replace(link, ""))
+  /[\da-f]{8}-[\da-f]{4}-|411:[13]|TEST-GROUP-1|local-test/i.test(body.replace(link, ""))
 ) {
   throw Error("digest size or private identifier");
 }

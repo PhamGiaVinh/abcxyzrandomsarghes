@@ -22,6 +22,9 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i supabase/pending-migrations/20270129000116_assistant_model_cost_snapshot.sql
 \i supabase/pending-migrations/20270129000082_assistant_support_corrections.sql
 \i supabase/pending-migrations/20270129000088_assistant_private_campaign_digest.sql
+-- This fixture creates the channel table before the reconciliation schema.
+-- Include club_id while the daily trigger is active, then roll it back with the test.
+\i supabase/pending-migrations/20270129000083_assistant_telegram_reach.sql
 \i tests/assistant/management-setup.pg17.sql
 \i supabase/pending-migrations/20270129000034_assistant_bundle.sql
 \i supabase/pending-migrations/20270129000123_assistant_bundle_digest.sql
@@ -31,6 +34,7 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i supabase/pending-migrations/20270129000152_assistant_private_reaction.sql
 \i supabase/pending-migrations/20270129000153_assistant_private_response_consent.sql
 BEGIN;
+ALTER TABLE public.post_channel_status ADD COLUMN club_id uuid;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  u uuid:='91000000-0000-4000-8000-000000000001'; v uuid:='91000000-0000-4000-8000-000000000002';
@@ -274,8 +278,13 @@ BEGIN
  THEN RAISE EXCEPTION 'approved group post blocked'; END IF;
  RESET ROLE;
  -- Synthetic group receipt in the same reporting window, with no private recipient.
- INSERT INTO public.post_channel_status(post_id,channel,status,sent_at,external_message_id)
- VALUES(post,'telegram','sent',lo+interval '30 minutes','TEST-GROUP-1');
+ INSERT INTO public.post_channel_status(post_id,club_id,channel,status,sent_at,external_message_id)
+ VALUES(post,a,'telegram','sent',lo+interval '30 minutes','TEST-GROUP-1');
+ -- Two accepted replies to one peer. A second peer at the cutoff belongs to the next day.
+ UPDATE public.assistant_replies SET queued_at=lo,claimed_at=lo,finished_at=lo WHERE event_key='411:1';
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,claimed_at,finished_at,message_id)
+ VALUES('411:3',a,81,'vi','[]',true,'accepted',lo,lo,lo+interval '1 hour',12),
+       ('411:4',a,82,'vi','[]',true,'accepted',lo,lo,lo+interval '24 hours',13);
  UPDATE public.assistant_private_recipients SET finished_at=lo WHERE attempt=token;
  UPDATE public.assistant_private_responses SET recorded_at=lo+interval '1 hour' WHERE attempt=token;
  -- Yesterday's private message receives a reply in today's window.
@@ -318,6 +327,10 @@ BEGIN
  IF original->'bookings' IS DISTINCT FROM bookings
  OR original#>'{modelCosts,links}' IS DISTINCT FROM jsonb_build_object(call_id,jsonb_build_object('caseId',ticket,'event','411:1'))
  OR original#>'{modelCosts,calls}' IS DISTINCT FROM expected_calls THEN RAISE EXCEPTION 'pending cost scope'; END IF;
+ IF original->'telegramReach' IS DISTINCT FROM jsonb_build_object(
+   'channelPosts',jsonb_build_array(post),'privatePeers','["411:1"]'::jsonb,
+   'privateReplies','["411:1","411:3"]'::jsonb)
+ THEN RAISE EXCEPTION 'group post and direct replies not attributed to their sources'; END IF;
  IF original->'privateCampaigns' IS DISTINCT FROM jsonb_build_object('accepted',jsonb_build_array(token),
   'accounts',jsonb_build_array(token),'responded',jsonb_build_array(token))
  OR (original->>'start')::timestamptz IS DISTINCT FROM lo
@@ -340,6 +353,7 @@ BEGIN
     'seatCheck',jsonb_build_object('botPaid',0,'waiting',0,'seated',0),
     'orders',1,'players',1,'botOrders',1,'paidOrders',0,'foodCreated',1,'foodPaid',1,'foodShipped',1,
     'rooms',1,'nights',2,'rides',0,'bookingReview',1,'closed',1,
+    'telegramReach',jsonb_build_object('channelPosts',1,'privatePeers',1,'privateReplies',2),
     'privateCampaigns',jsonb_build_object('accepted',1,'accounts',1,'responded',1),
     'effort',jsonb_build_object('savedSeconds',60,'cases',1,'samples',1))) IS NOT TRUE
  OR job ?| ARRAY['assignments','shiftActivity','sources']
@@ -371,6 +385,8 @@ BEGIN
  OR corrected#>'{foodSales,sources}' IS DISTINCT FROM jsonb_build_array(jsonb_build_object(
     'order',meal,'payment',payment,'sale',true,'cancel',NULL,'amount',40000))
  THEN RAISE EXCEPTION 'reconciled buy-in or F&B evidence mismatch'; END IF;
+ IF corrected->'telegramReach' IS DISTINCT FROM original->'telegramReach'
+ THEN RAISE EXCEPTION 'private campaign correction changed group or direct reach'; END IF;
  IF corrected->'bookings' IS DISTINCT FROM bookings
  OR corrected#>'{modelCosts,links}' IS DISTINCT FROM original#>'{modelCosts,links}'
  OR corrected->'shiftActivity' IS DISTINCT FROM original->'shiftActivity'
