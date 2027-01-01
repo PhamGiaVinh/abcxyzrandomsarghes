@@ -252,3 +252,16 @@ it('rejects stale dealer downloads on click even before the freshness timer rend
  fireEvent.click(pt);
  expect(f.export).not.toHaveBeenCalled();
 });
+
+it('identifies identical payroll months by club and lets the owner drill into the exported scope',()=>{
+ const perClub=['A','B'].map(clubId=>({clubId,name:'CLB '+clubId,revenue:0,cost:50000,net:-50000}));
+ const perPeriod=perClub.map(c=>({id:'p'+c.clubId,clubId:c.clubId,clubName:c.name,periodKey:'2026-10',gross:55000,net:50000,status:'approved'}));
+ f.summary={...dealerSummary(),perClub,perPeriod};
+ mount();
+ const rows=screen.getAllByText('2026-10').map(cell=>cell.closest('tr')!);
+ expect(rows.map(row=>row.cells[0].textContent)).toEqual(['CLB A','CLB B']);
+ fireEvent.click(screen.getByRole('button',{name:'Xuất Excel kỳ lương'}));
+ expect(f.export.mock.calls[0][0].map((row:{clubName:string})=>row.clubName)).toEqual(['CLB A','CLB B']);
+ fireEvent.click(screen.getByRole('button',{name:'CLB B'}));
+ expect(f.read).toHaveBeenLastCalledWith({clubFilter:'B',from:'2026-10-03',to:'2026-11-01'});
+});
