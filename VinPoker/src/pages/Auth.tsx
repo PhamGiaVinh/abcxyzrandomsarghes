@@ -40,12 +40,15 @@ const Auth = () => {
 
   const opsReturnTarget = safeOpsDocumentTarget(searchParams.get("next"));
 
+  // Only restore a portal. The destination rechecks membership in the new session.
+  const chatTarget = state?.chatPortal === "player" ? "/inbox"
+    : state?.chatPortal === "staff" && FEATURES.staffApp && FEATURES.workChat ? "/staff/messages" : null;
   const pushJob = FEATURES.pushNoticeResume && !opsReturnTarget ? pushJobFromHash(state?.pushHash) : undefined;
 
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
   if (user) {
     if (pushJob) return <Navigate to={`/notifications#push=${pushJob}`} replace />;
-    return opsReturnTarget ? <DocumentRedirect to={opsReturnTarget} preserveCurrentLocation={false} /> : <Navigate to="/account" replace />;
+    return opsReturnTarget ? <DocumentRedirect to={opsReturnTarget} preserveCurrentLocation={false} /> : <Navigate to={chatTarget ?? "/account"} replace />;
   }
 
   const signIn = async () => {
@@ -65,8 +68,8 @@ const Auth = () => {
       window.location.assign(opsReturnTarget);
       return;
     }
-    // Wait for the session provider before restoring a private notification.
-    if (!pushJob) nav("/");
+    // Wait for the session provider before restoring a private destination.
+    if (!pushJob && !chatTarget) nav("/");
   };
 
   const signUp = async () => {

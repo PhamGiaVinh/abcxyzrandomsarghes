@@ -1,7 +1,7 @@
 import { WorkDraftScope, useWorkDraftScope } from "@/components/groups/WorkDraftScope";
 import { ClubMembershipPicker } from "@/components/ClubMembershipPicker";
 import { useTranslation } from "react-i18next";
-import { Navigate, Outlet, useSearchParams } from "react-router-dom";
+import { Navigate, Outlet, useMatch, useSearchParams } from "react-router-dom";
 import { IdCard } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useStaffLink } from "@/hooks/staff/useStaffLink";
@@ -21,11 +21,15 @@ export default function StaffAppShell() {
   const drafts = useWorkDraftScope(user?.id, session, source === "live" ? staff : null,
     authLoading || loading || !!error);
   const [searchParams] = useSearchParams();
+  const messages = useMatch("/staff/messages");
   const mockPreview = !FEATURES.staffApp && searchParams.get("preview") === "mock";
   const allowPreview = isAdmin || isClubOwner || mockPreview;
 
   if (authLoading || loading) return <RouteLoader />;
-  if (source === "live" && !user) return <Navigate to="/auth" replace />;
+  if (source === "live" && !user) {
+    const resume = messages && FEATURES.staffApp && FEATURES.workChat;
+    return <Navigate to="/auth" replace state={resume ? { chatPortal: "staff" } : undefined} />;
+  }
   if (!FEATURES.staffApp && !allowPreview) return <StaffComingSoon />;
   if(error)return <div role="alert" className="mx-auto max-w-md space-y-3 p-4">
     <h1 className="font-bold">{t("staffTime.profileError")}</h1>
