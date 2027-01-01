@@ -655,12 +655,14 @@ if (Deno.args[0] === "selector") {
       throw Error("wrong subsequent registration cohort in club "+n);
     console.log("PASS same-day campaign registrations in private digest",n,n===1?"one account, two bookings":"no responders");
     const required=n===1 ? [
-      "Bot tạo · Thu 0 ₫ · Hủy 70.000 ₫ · Trong đó thu kỳ trước 70.000 ₫ · Còn −70.000 ₫",
-      "Nhân viên tạo có AI hỗ trợ · Thu 30.000 ₫ · Hủy 0 ₫ · Trong đó thu kỳ trước 0 ₫ · Còn 30.000 ₫",
+      "Bot tạo · Thu 0 đơn 0 ₫ · Hủy 1 đơn 70.000 ₫ · Trong đó thu kỳ trước 1 đơn 70.000 ₫ · Còn −70.000 ₫",
+      "Nhân viên tạo có AI hỗ trợ · Thu 1 đơn 30.000 ₫ · Hủy 0 đơn 0 ₫ · Trong đó thu kỳ trước 0 đơn 0 ₫ · Còn 30.000 ₫",
       "Bot tạo · Giá vốn sau hoàn −10.000 ₫ · Chênh lệch −60.000 ₫",
       "Nhân viên tạo có AI hỗ trợ · Giá vốn sau hoàn 19.000 ₫ · Chênh lệch 11.000 ₫",
       "Hủy đơn chưa xác nhận đã hoàn tiền",
     ] : [
+      "Bot tạo · Thu 0 đơn 0 ₫ · Hủy 0 đơn 0 ₫ · Trong đó thu kỳ trước 0 đơn 0 ₫",
+      "Nhân viên tạo có AI hỗ trợ · Thu 0 đơn 0 ₫ · Hủy 0 đơn 0 ₫ · Trong đó thu kỳ trước 0 đơn 0 ₫",
       "Bot tạo · Giá vốn sau hoàn 0 ₫ · Chênh lệch 0 ₫",
       "Nhân viên tạo có AI hỗ trợ · Giá vốn sau hoàn 0 ₫ · Chênh lệch 0 ₫",
     ];
@@ -709,7 +711,7 @@ if (Deno.args[0] === "selector") {
     if (!text.includes("Tra cứu riêng đã ghi nhận · 2 tài khoản VinPoker · Vé 1 · Món 1 · Hành trình 1")) {
       throw Error("missing linked lookup cohort");
     }
-    const emptyFood = " · Thu 0 ₫ · Hủy 0 ₫ · Trong đó thu kỳ trước 0 ₫ · Còn 0 ₫";
+    const emptyFood = " · Thu 0 đơn 0 ₫ · Hủy 0 đơn 0 ₫ · Trong đó thu kỳ trước 0 đơn 0 ₫ · Còn 0 ₫";
     if (!text.includes("Doanh thu F&B theo nguồn tạo đơn\nBot tạo" + emptyFood +
       "\nNhân viên tạo có AI hỗ trợ" + emptyFood) ||
       text.includes("Chưa có số đối soát trong bản tin")) throw Error("missing verified F&B totals");

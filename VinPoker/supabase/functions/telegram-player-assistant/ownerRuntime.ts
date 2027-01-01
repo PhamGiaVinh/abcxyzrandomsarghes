@@ -333,7 +333,8 @@ export function createOwnerRuntime(
         "&supportRevision=" + job.revision + "#support-day";
       // Keep each alert with its cohort and cutoff when the daily summary alone exceeds Telegram's limit.
       // In the short version reserve space for the response deadline before optional breakdowns.
-      const brief = [...heading, ...core, sla, contribution];
+      // Preserve financial amounts and operational alerts before per-source order counts.
+      const brief = [...heading, ...core, sla, foodRevenueLine(job.foodRevenue, job.foodMargins, true)];
       const priority = [
         requests.join("\n"), ...complaints, uncertain, seating.join("\n"), flight,
         ...serviceWork, bundleWork, reminders, backlog, registrationDetails.join("\n"),
@@ -681,11 +682,14 @@ export function costLine(
     (row.held === "0" ? "" : " · Đang giữ " + usd(row.held));
 }
 
-type FoodAmounts = { sales: number; reversals: number; priorPeriodReversals: number };
+type FoodAmounts = {
+  sales: number; reversals: number; priorPeriodReversals: number;
+  orders?: { paid: number; cancelled: number; prior: number };
+};
 type FoodMargin = { cost: number; difference: number };
 function foodRevenueLine(revenue?: {
   bot: number; assisted: number; breakdown?: { bot: FoodAmounts; assisted: FoodAmounts };
-}, margins?: { bot: FoodMargin; assisted: FoodMargin }) {
+}, margins?: { bot: FoodMargin; assisted: FoodMargin }, compact = false) {
   const missing = "Đóng góp tài chính · Chưa có số đối soát trong bản tin";
   if (!revenue || !Number.isSafeInteger(revenue.bot) || !Number.isSafeInteger(revenue.assisted)) return missing;
   const money = (v: number) => (v < 0 ? "−" : "") + Math.abs(v).toLocaleString("vi-VN") + " ₫";
@@ -697,13 +701,25 @@ function foodRevenueLine(revenue?: {
   const matches = (row: FoodAmounts, net: number) => {
     if (!row) return false;
     const { sales, reversals, priorPeriodReversals: prior } = row;
+    if (row.orders !== undefined) {
+      if (!row.orders) return false;
+      const { paid, cancelled, prior: earlier } = row.orders;
+      const sameDay = cancelled - earlier;
+      // Zero-value orders are valid. Positive amounts always need source orders.
+      if (![paid,cancelled,earlier].every(n => Number.isSafeInteger(n) && n >= 0) ||
+        sameDay < 0 || sameDay > paid || (!paid && sales) || (!earlier && prior) ||
+        (!sameDay && reversals !== prior) || (sameDay === paid && reversals - prior !== sales)) return false;
+    }
     return [sales, reversals, prior].every(n => Number.isSafeInteger(n) && n >= 0) &&
       prior <= reversals && reversals - prior <= sales && sales - reversals === net;
   };
   if (!breakdown || !matches(breakdown.bot, bot) || !matches(breakdown.assisted, assisted)) return missing;
+  if ((breakdown.bot.orders === undefined) !== (breakdown.assisted.orders === undefined)) return missing;
+  const amount = (value: number, orders?: number) =>
+    (compact || orders === undefined ? "" : orders + " đơn ") + money(value);
   const line = (row: FoodAmounts, net: number) =>
-    " · Thu " + money(row.sales) + " · Hủy " + money(row.reversals) +
-    " · Trong đó thu kỳ trước " + money(row.priorPeriodReversals) + " · Còn " + money(net);
+    " · Thu " + amount(row.sales, row.orders?.paid) + " · Hủy " + amount(row.reversals, row.orders?.cancelled) +
+    " · Trong đó thu kỳ trước " + amount(row.priorPeriodReversals, row.orders?.prior) + " · Còn " + money(net);
   const verified = (row: FoodMargin, net: number) => row && Number.isSafeInteger(row.cost) &&
     Number.isSafeInteger(row.difference) && BigInt(net) - BigInt(row.cost) === BigInt(row.difference);
   const marginLine = (row: FoodMargin) =>

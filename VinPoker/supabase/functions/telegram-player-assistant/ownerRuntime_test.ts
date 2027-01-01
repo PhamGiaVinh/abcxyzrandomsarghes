@@ -420,7 +420,7 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     cancellations: { opening: n, received: 2 * n, approved: n, declined: n, pending: n, nights: n, rides: 0 },
     foodCreated: n, foodPaid: n, foodShipped: n, foodCancelled: n, csat: 4.5, ratingCount: n,
   };
-  const amounts = { sales: n, reversals: n, priorPeriodReversals: n };
+  const amounts = { sales: n, reversals: n, priorPeriodReversals: n, orders:{paid:n,cancelled:n,prior:n} };
   const margin = { cost: n, difference: -n };
   const measured = {
     tourCohort: { guests: n, registrations: n, attended: n },
@@ -518,6 +518,29 @@ Deno.test("Owner keeps tournament start cohorts separate from daily orders and w
     if (expected ? text.split(label + expected).length !== 2 : text.includes(label)) throw Error("tour coverage");
     if (!text.includes("Lượt đăng ký tạo trong ngày (kể cả hủy): 1") ||
       !text.endsWith("&supportRevision=1#support-day")) throw Error("daily cohort drift");
+  }
+});
+
+Deno.test("F&B order counts separate prior cancellations, same-day reversals and new sales", async () => {
+  const bot = {sales: 40000, reversals: 110000, priorPeriodReversals: 70000,
+    orders:{paid:1,cancelled:2,prior:1}};
+  const assisted = {sales:30000,reversals:0,priorPeriodReversals:0,
+    orders:{paid:1,cancelled:0,prior:0}};
+  const send = async (orders:unknown) => {
+    const f = fixture("ok", {foodRevenue:{bot:-70000,assisted:30000,
+      breakdown:{bot:{...bot,orders},assisted}}});
+    f.enable();
+    if (await f.runtime.dispatch() !== "accepted") throw Error("dispatch");
+    return f.sends[0];
+  };
+  const text = await send(bot.orders);
+  if (!text.includes("Bot tạo · Thu 1 đơn 40.000 ₫ · Hủy 2 đơn 110.000 ₫ · Trong đó thu kỳ trước 1 đơn 70.000 ₫ · Còn −70.000 ₫") ||
+      !text.includes("Nhân viên tạo có AI hỗ trợ · Thu 1 đơn 30.000 ₫") ||
+      !text.includes("Hủy đơn chưa xác nhận đã hoàn tiền")) throw Error("wrong source counts");
+  for (const orders of [undefined,null,{}, {paid:1,cancelled:2,prior:0},{paid:0,cancelled:2,prior:1},
+    {paid:1,cancelled:1,prior:2},{paid:1,cancelled:2,prior:2},{paid:1.5,cancelled:2,prior:1}]) {
+    const bad = await send(orders);
+    if (bad.includes("70.000 ₫") || !bad.includes("Chưa có số đối soát")) throw Error("inconsistent breakdown");
   }
 });
 

@@ -104,6 +104,23 @@ BEGIN
  IF (SELECT count(*) FROM public.assistant_owner_support_days WHERE revision=1 AND report ? 'foodMargins')<>2 THEN
    RAISE EXCEPTION 'expected two owner margin snapshots';
  END IF;
+ -- In-memory variation only. Count a paid and cancelled order in both flows.
+ DECLARE base jsonb; item jsonb; changed jsonb; counts jsonb;
+ BEGIN
+   SELECT report INTO STRICT base FROM public.assistant_owner_support_days
+   WHERE club_id='92000000-0000-4000-8000-000000000001' AND revision=1;
+   item:=jsonb_build_object('order',gen_random_uuid(),'payment',gen_random_uuid(),
+     'cancel',gen_random_uuid(),'sale',true,'amount',40000);
+   changed:=jsonb_set(base,'{foodSales}',(base->'foodSales')||jsonb_build_object(
+     'sources',(base#>'{foodSales,sources}')||jsonb_build_array(item),'sales',40000,'reversals',110000));
+   counts:=public.assistant_owner_food_revenue(changed);
+   IF counts#>'{breakdown,bot,orders}' IS DISTINCT FROM '{"paid":1,"cancelled":2,"prior":1}'::jsonb
+     OR counts#>'{breakdown,assisted,orders}' IS DISTINCT FROM '{"paid":1,"cancelled":0,"prior":0}'::jsonb
+     OR counts->>'bot' IS DISTINCT FROM '-70000'
+     OR public.assistant_owner_food_revenue(jsonb_set(changed,'{foodSales,sources,1,order}',
+        changed#>'{assistedFoodSales,sources,0,order}')) IS NOT NULL
+   THEN RAISE EXCEPTION 'source counts or duplicate order'; END IF;
+ END;
  -- Settlement after capture must not change the digest about to be sent.
  UPDATE public.assistant_model_calls SET actual=211,prompt_tokens=211,completion_tokens=0,settled_at=clock_timestamp()
  WHERE club_id='92000000-0000-4000-8000-000000000001' AND model='test-only' AND actual IS NULL;
