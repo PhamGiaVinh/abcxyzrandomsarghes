@@ -95,7 +95,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", clusterOwner, "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--archived-owner-margin","--archived-agenda","--archived-agenda-browser","--archived-early-race","--archived-final-payout","--archived-off","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--crm-browser","--topic-http","--service-http","--calendar-http","--conversation-http","--quality-http","--selector-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--archived-owner-margin","--archived-agenda","--archived-agenda-browser","--archived-early-race","--archived-final-payout","--archived-off","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--crm-browser","--topic-http","--service-http","--calendar-http","--conversation-http","--quality-http","--selector-http","--owner","--journey","--recovery","--recovery-http","--journey-race-http","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -1008,10 +1008,33 @@ SET fixture.bot='isolated';
       ROLLBACK;`);
     sql("\\i supabase/pending-migrations/ROLLBACK_20270130000083_assistant_journey_recent.sql");
     console.log("PASS recent journey scope, stale request, revoke, fresh link and rollback");
-  } else if (process.argv[2] === "--recovery") {
+  } else if (["--recovery","--recovery-http"].includes(process.argv[2])) {
     loadJourney();
+    const channel=process.argv[2]==="--recovery-http";
+    if(channel) sql(String.raw`\i supabase/pending-migrations/20270129000122_assistant_bundle_component_status.sql
+\i supabase/pending-migrations/20270130000013_assistant_quote_scope.sql`);
     const { recovery } = await import("./recovery.mjs");
-    writeChecks("recovery",351,await recovery({ sql, port, env, password }));
+    const records=await recovery({ sql, port, env, password });
+    writeChecks("recovery",351,records);
+    if(channel) {
+      const { httpFixture }=await import("./http-fixture.mjs");
+      await httpFixture({root,password,port,sql,journey:true,recoveryRows:records});
+    }
+  } else if (process.argv[2] === "--journey-race-http") {
+    const observations=loadJourney();
+    sql(String.raw`\i supabase/pending-migrations/20270129000122_assistant_bundle_component_status.sql
+\i supabase/pending-migrations/20270130000013_assistant_quote_scope.sql`);
+    const { raceJourneys }=await import("./journey-race.mjs");
+    const { raceChannel }=await import("./journey-race-http.mjs");
+    const { httpFixture }=await import("./http-fixture.mjs");
+    const { checkJourney }=await import("./acceptance-checks.mjs");
+    await httpFixture({root,password,port,sql,journey:true,journeyRace:async(runWebhook,player)=>{
+      const race=await raceJourneys({sql,port,env,password,channel:raceChannel(sql,runWebhook,player)});
+      const results={...observations,...race};
+      checkJourney(results);
+      writeChecks("journey",231,results);
+      console.log("PASS six race outcomes matched private reads and dispatch");
+    }});
   } else if (process.argv[2] === "--journey") {
     const observations = loadJourney();
     const { raceJourneys } = await import("./journey-race.mjs");

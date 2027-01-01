@@ -313,6 +313,57 @@ mealMarkers.forEach((marker,i)=>{
 assert.equal(turns.size,316);
 assert.equal(mealApi.size,8);
 
+// The original PG run is still the primary evidence. Bind each subsequent
+// private webhook observation to its own 40-case run, not the old UUIDs.
+const recoveryHttp=log("restore40-http-",[
+  "PASS 40 protected lookups and 80 terminal callbacks after restart, journeys and inventory unchanged",
+]);
+function linkedChecks(run,name) {
+  const lines=files.get(run).replaceAll("\\","/").split(/\r?\n/);
+  const [folder,...extra]=lines.filter(l=>l.startsWith("Isolated evidence: ")).map(l=>l.slice("Isolated evidence: ".length));
+  assert(folder && !extra.length,run);
+  const output=folder+"/"+name+"-checks.json";
+  assert.equal(lines.filter(l=>l===output).length,1,run);
+  const matches=[...files.keys()].filter(p=>output.endsWith("/"+p));
+  assert.equal(matches.length,1,run);
+  return matches[0];
+}
+const recoveryFile=linkedChecks(recoveryHttp,"recovery");
+const httpCases=JSON.parse(files.get(recoveryFile));
+checkRecovery(httpCases);
+const recovered=files.get(recoveryHttp).split(/\r?\n/);
+assert.equal(recovered.filter(l=>/^PASS T\d{3} recovery webhook /.test(l)).length,40);
+for (const [id,row] of Object.entries(httpCases)) {
+  const marker=["PASS",id,"recovery webhook",row.op,row.mode,row.nights,row.rides,row.status,row.confirmedTotal??"none"].join(" ");
+  const line=recovered.indexOf(marker);
+  assert(line>=0 && line===recovered.lastIndexOf(marker) && !turns.has(id),id);
+  assert.equal(matrix.data[Number(id.slice(1))-1]["Bộ chạy"],"--recovery + --recovery-http");
+  turns.set(id,{path:recoveryHttp,line:"L"+(line+1)});
+}
+assert.equal(turns.size,356);
+
+const raceHttp=log("triprace-http-",["PASS six race outcomes matched private reads and dispatch"]);
+const raceFile=linkedChecks(raceHttp,"journey");
+checkJourney(JSON.parse(files.get(raceFile)));
+const raceLines=files.get(raceHttp).split(/\r?\n/);
+const raceChecks=[
+  "dispatch rpc withdrawn ETA absent in both lock orders",
+  "journey race webhook declined room and ride retained",
+  "journey race webhook cancelled room and active ride",
+  "journey race webhook both revoked peers withheld",
+  "journey race webhook cancelled confirmed and bundle only",
+  "journey race webhook one winner and two sold out items",
+];
+raceChecks.forEach((message,i)=>{
+  const id="T"+(265+i), marker="PASS "+id+" "+message;
+  const line=raceLines.indexOf(marker);
+  assert(line>=0 && line===raceLines.lastIndexOf(marker) && !turns.has(id) && !dispatchApi.has(id),id);
+  assert.equal(matrix.data[264+i]["Bộ chạy"],"--journey + --journey-race-http");
+  (i===0?dispatchApi:turns).set(id,{path:raceHttp,line:"L"+(line+1)});
+});
+assert.equal(turns.size,361);
+assert.equal(dispatchApi.size,6);
+
 // Eight distinct assertions per frozen Owner day. Check actual outputs independently of SQL.
 const days = [
   ["Asia/Ho_Chi_Minh", "2024-01-02", "2024-01-01T23:00Z", 24],
@@ -346,7 +397,7 @@ function checkWindow({ n, original: r, reread, following: next }, i, path) {
 }
 
 for (const [path, text] of files) {
-  if (!path.endsWith(".json")) continue;
+  if (!path.endsWith(".json") || path===recoveryFile || path===raceFile) continue;
   const rows = JSON.parse(text);
   if (path.endsWith("/owner-windows.json")) {
     assert.equal(rows.length, days.length);
@@ -377,11 +428,15 @@ const result = matrix.data.map((row, i) => {
     "SHA256":pins[path], "Bằng chứng nhóm":shared, "SHA256 nhóm":pins[shared] ?? "",
     "Webhook hội thoại":turns.get(id)?.path??"", "Dòng webhook":turns.get(id)?.line??"",
     "SHA256 webhook":turns.has(id)?pins[turns.get(id).path]:"",
+    "Đối chiếu đơn sau khởi động lại":turns.get(id)?.path===recoveryHttp?recoveryFile:"",
+    "SHA256 đơn sau khởi động lại":turns.get(id)?.path===recoveryHttp?pins[recoveryFile]:"",
+    "Đối chiếu đồng thời":(turns.get(id)??dispatchApi.get(id))?.path===raceHttp?raceFile:"",
+    "SHA256 đồng thời":(turns.get(id)??dispatchApi.get(id))?.path===raceHttp?pins[raceFile]:"",
     "Dòng nhóm chuyển người và tồn trên web":turns.get(id)?.path===handoffs?screens:"",
     "API vé riêng":ticketApi.get(id)?.path??"", "Dòng API vé":ticketApi.get(id)?.line??"",
     "SHA256 API vé":ticketApi.has(id)?pins[scopePath]:"",
     "API điều phối":dispatchApi.get(id)?.path??"", "Dòng API điều phối":dispatchApi.get(id)?.line??"",
-    "SHA256 API điều phối":dispatchApi.has(id)?pins[journeyPath]:"",
+    "SHA256 API điều phối":dispatchApi.has(id)?pins[dispatchApi.get(id).path]:"",
     "API F&B":mealApi.get(id)?.path??"", "Dòng API F&B":mealApi.get(id)?.line??"",
     "SHA256 API F&B":mealApi.has(id)?pins[mealPath]:"",
     "SQL đăng ký":registrationSql.get(id)?.path??"", "Dòng SQL đăng ký":registrationSql.get(id)?.line??"",

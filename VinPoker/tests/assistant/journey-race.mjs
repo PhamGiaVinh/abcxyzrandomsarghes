@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import assert from "node:assert/strict";
 
-export async function raceJourneys({ sql, port, env, password }) {
+export async function raceJourneys({ sql, port, env, password, channel }) {
   const club = "'92000000-0000-4000-8000-000000000001'";
   const slots = sql(`
     INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
@@ -43,6 +43,7 @@ export async function raceJourneys({ sql, port, env, password }) {
     const [one,two]=n===201?await overlap(withdraw,approve):await overlap(approve,withdraw);
     assert.equal(one.read(),true);
     assert.equal(two.read(),n===203);
+    await channel?.withdrawn(a.read(),n);
     withdrawal.push({withdrawFirst:n===201,first:one.read(),second:two.read()});
     assert.equal(sql(`SELECT count(*) FROM public.assistant_arrivals WHERE ride='${ride}';`).trim(),"0");
   }
@@ -64,6 +65,7 @@ export async function raceJourneys({ sql, port, env, password }) {
     const original=JSON.parse(sql(`SELECT quote FROM public.assistant_journeys WHERE id='${receipt.id}';`));
     assert.deepEqual(receipt.orders,original.orders.map(item=>({...item,status:state,...(state==="CONFIRMED"?{}:{reason:"SOLD_OUT"})})));
   }
+  channel?.sold(a.read(),b.read());
   sql(`UPDATE public.assistant_inventory SET capacity=3 WHERE club_id=${club};`);
   assert.deepEqual(JSON.parse(sql(second)), b.read());
   const extra=quote(82,105);
@@ -71,6 +73,7 @@ export async function raceJourneys({ sql, port, env, password }) {
   assert.equal(winner.read().status,"CONFIRMED");
   assert.deepEqual(winner.read(),late.read());
   assert.equal(sql(`SELECT sum(reserved) FROM public.assistant_inventory WHERE club_id=${club};`).trim(),"9");
+  channel?.decisions(cancelled,bundled,winner.read());
   const room=a.read().orders.find(o=>o.kind==="room").id;
   const request=(chat,submit)=>`SET ROLE service_role; SELECT public.assistant_service_cancel_request(${club},411,${chat},'${room}',floor(extract(epoch FROM now()))::bigint,${submit});`;
   assert.equal(sql(request(82,true)).trim(),"");
@@ -125,6 +128,7 @@ export async function raceJourneys({ sql, port, env, password }) {
   assert.equal(denied.active_total,1081);
   assert.equal(denied.orders.find(o=>o.id===retained).cancellation,"DECLINED");
   assert.equal(JSON.parse(sql(auth+`SELECT public.assistant_service_cancel_queue(${club});`)).length,0);
+  channel?.cancellations(current,denied);
   console.log("PASS inventory drift rolls back and declined cancellation retains the booking");
   console.log("PASS two concurrent requests and approvals release two room nights once and retain the ride");
   for(const [chat,order] of [[81,a.read()],[82,winner.read()]]){
@@ -139,6 +143,7 @@ export async function raceJourneys({ sql, port, env, password }) {
     const [one,two]=chat===81?await overlap(unlink,approve):await overlap(approve,unlink);
     assert.equal(one.read(),true);
     assert.equal(two.read(),chat===82);
+    channel?.unlinked(chat,order.id);
     unlinkRace.push({unlinkFirst:chat===81,first:one.read(),second:two.read()});
     assert.equal(sql(`SELECT count(*) FROM public.assistant_arrivals WHERE ride='${ticket}';`).trim(),"0");
     assert.equal(sql(`SELECT sum(reserved) FROM public.assistant_inventory WHERE club_id=${club};`).trim(),"7");

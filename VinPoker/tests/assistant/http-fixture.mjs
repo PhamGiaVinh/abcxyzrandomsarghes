@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, reentryBundle = false, journey = false, bookingReport = false, food, mealFlow=false, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, foodLedger=false, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, agendaBrowser, crmBrowser, topicSwitch=false },
+  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, reentryBundle = false, journey = false, journeyRace, recoveryRows, bookingReport = false, food, mealFlow=false, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, foodLedger=false, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, agendaBrowser, crmBrowser, topicSwitch=false },
 ) {
   const realCron = ownerMode && (Boolean(cronDay) || (bookingReport && process.env.VP_TEST_OWNER_CRON === "1"));
   const secret = randomBytes(32).toString("hex");
@@ -214,6 +214,12 @@ export async function httpFixture(
         },
         encoding: "utf8",
       });
+    if(journeyRace) return await journeyRace(runWebhook,player);
+    if(recoveryRows){
+      const { recoveryHttp }=await import("./recovery-http.mjs");
+      recoveryHttp(sql,runWebhook,recoveryRows);
+      return;
+    }
     if(topicSwitch==="selector"){
       for(const phase of ["offer","decision"]){
         const run=runWebhook("selector",phase);

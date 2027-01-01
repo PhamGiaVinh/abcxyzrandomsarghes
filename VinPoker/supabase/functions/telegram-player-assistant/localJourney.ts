@@ -2,9 +2,12 @@ import { createCustomerRuntime } from "./customerRuntime.ts";
 import { Bot } from "grammy";
 const token = Deno.env.get("FIXTURE_TOKEN");
 if (!token) throw Error("isolated only");
+const recovery = Deno.args[0]==="--recovery";
+const race = Deno.args[0]==="--race";
+const deliveries: string[]=[];
 const bot = new Bot("fixture", {
   botInfo: {
-    id: 12,
+    id: recovery || race ? 411 : 12,
     is_bot: true,
     first_name: "Fixture",
     username: "fixture_bot",
@@ -20,6 +23,14 @@ let rows: { callback_data: string; copy_text?: { text: string } }[][] = [];
 let text = "", active = true, stopAfterAck = false, lateEdits = 0;
 bot.api.config.use((_prev, method, payload) => {
   const p = JSON.parse(JSON.stringify(payload));
+  if (race && method==="sendMessage") {
+    if (p.chat_id!==Number(Deno.args[1]) || !p.text || p.reply_markup?.inline_keyboard?.length) throw Error("race receipt");
+    deliveries.push(p.text);
+  }
+  if (recovery && (method==="editMessageText" || method==="sendMessage")) {
+    if(p.chat_id!==81 || !p.text || p.reply_markup?.inline_keyboard?.length) throw Error("recovery destination or buttons");
+    deliveries.push(method);
+  }
   if (!active && method === "editMessageText") lateEdits++;
   if (Deno.args[0] === "--lost-edit" && method === "editMessageText") {
     return Promise.resolve({ok:false, error_code:400, description:"Bad Request: message to edit not found"}) as never;
@@ -41,8 +52,9 @@ const app = createCustomerRuntime({
   secret: "fixture",
   enabled: () => true,
   journeyEnabled: () => active,
+  bundleEnabled: () => race,
 });
-const peer = ["--ride-only","--peer-preview","--eta-peer"].includes(Deno.args[0]) ? 82 : 81;
+const peer = race ? Number(Deno.args[1]) : ["--ride-only","--peer-preview","--eta-peer"].includes(Deno.args[0]) ? 82 : 81;
 const from = { id: peer, is_bot: false }, chat = { type: "private", id: peer };
 async function send(update_id: number, data: object) {
   const res = await app.webhook(
@@ -56,6 +68,40 @@ async function send(update_id: number, data: object) {
 }
 const date = Math.floor(Date.now() / 1000);
 const message = { from, chat, date, message_id: 9, text: "/book" };
+if(race) {
+  const [,chatId,seq,id]=Deno.args;
+  if(!["81","82"].includes(chatId)) throw Error("TEST peer");
+  await send(Number(seq),{message:{...message,message_id:Number(seq),text:"/journey "+id}});
+  if(deliveries.length!==1) throw Error("missing or duplicated race receipt");
+  console.log(JSON.stringify(deliveries[0]));
+  Deno.exit(0);
+}
+if (recovery) {
+  // The database harness has already settled the race. Read it through a new
+  // customer process, then replay each terminal action in a separate process.
+  const phase=Deno.args[1];
+  const result: string[]=[];
+  for (const [i,id] of Deno.args.slice(2).entries()) {
+    const seq=10000+100*Number(phase)+i;
+    text="";
+    rows=[];
+    deliveries.length=0;
+    alerts.length=0;
+    if (phase==="0") {
+      await send(seq,{message:{...message,message_id:seq,text:"/journey "+id}});
+      if(deliveries.join()!=="sendMessage" || alerts.length) throw Error("missing protected receipt "+i);
+    } else {
+      const keys=["jb_ok:","jb_no:"].map(prefix=>[{text:prefix,callback_data:prefix+id}]);
+      await send(seq,{callback_query:{id:"test-"+seq,from,data:keys[Number(phase)-1][0].callback_data,
+        message:{...message,message_id:seq,from:{id:411,is_bot:true},text:"/journey "+id,
+          reply_markup:{inline_keyboard:keys}}}});
+      if(deliveries.join()!=="editMessageText" || alerts.join()!=="false") throw Error("missing terminal receipt "+i);
+    }
+    result.push(text);
+  }
+  console.log(JSON.stringify(result));
+  Deno.exit(0);
+}
 if (Deno.args[0]?.startsWith("--eta-")) {
   const [mode, input, seq, eta] = Deno.args;
   const n = Number(seq);
