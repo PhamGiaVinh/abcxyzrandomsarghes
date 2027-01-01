@@ -404,6 +404,8 @@ export async function httpFixture(
           if (archivedOwner && !/^\d{4}-\d\d-\d\d$/.test(supportDay)) throw Error("missing support day");
           if(archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="basepay"){
             sql(String.raw`\i tests/assistant/base-pay.pg17.sql`);
+            sql(String.raw`\i tests/assistant/tour-funding.pg17.sql`);
+            console.log("PASS native funding, missing/covered/short GTD, Cashier drift, ACL and replay");
             console.log("PASS base salary, day cutoff, rounding, assignment, idle, hours drift and replay");
           }
           const multiProof=multi ? JSON.parse(sql(String.raw`\i tests/assistant/multi-prize.pg17.sql`)) : null;
@@ -478,7 +480,7 @@ export async function httpFixture(
                 if(payload.p_club!=="92000000-0000-4000-8000-000000000001" || payload.p_day!==supportDay ||
                   payload.p_revision!==1 || !feeReceipts?.length || payload.p_tour!==feeReceipts[0].tour)
                   throw Error("unexpected wage decision scope");
-              } else if (archivedOwner && ["assistant_tour_expense_groups","assistant_tour_table_hours","assistant_tour_prior_expense","assistant_tour_expense_chain"].includes(method)) {
+              } else if (archivedOwner && ["assistant_tour_funding","assistant_tour_expense_groups","assistant_tour_table_hours","assistant_tour_prior_expense","assistant_tour_expense_chain"].includes(method)) {
                 if (!feeReceipts?.length || payload.p_tour!==feeReceipts[0].tour) throw Error("unexpected expense scope");
               } else if (archivedOwner && method==="get_tour_revenue_buy_close_v1") {
                 if (!feeReceipts?.length || payload.p_tournament_id!==feeReceipts[0].tour) throw Error("unexpected tour scope");

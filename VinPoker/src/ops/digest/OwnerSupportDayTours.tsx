@@ -71,6 +71,68 @@ const states = { verified: "Đã đối soát", review: "Cần kiểm tra", refu
 type Scope = { onDenied: () => void; club: string; day: string; revision: number;
   reentries: string[]; start: string; endExclusive: string; zone: string };
 
+const units = money.unwrap();
+const funding = z.object({
+  state:z.literal("verified"), capturedAt:z.string().datetime({offset:true}),
+  paidBuys:units.positive(), refundedBuys:units, uniquePlayers:units, waitingSeatBuys:units,
+  playerFunded:units, collected:units, rake:units, serviceFee:units, platformFee:units,
+  guarantee:money, subsidy:money,
+  receipts:z.array(z.object({id:z.string().uuid(), refunded:z.boolean(), movements:z.array(z.string().uuid()).min(1)})),
+});
+function TourFunding({club, day, revision, tour, zone, onDenied}:Scope & {tour:string}) {
+  const [result,setResult]=useState<(z.infer<typeof funding> & {asOf:string})|"loading"|"review"|"event"|null>(null);
+  async function read(){
+    setResult("loading");
+    try {
+      const {supabase}=await import("@/integrations/supabase/client");
+      const {data,error,status}=await supabase.rpc("assistant_tour_funding" as never,{
+        p_club:club,p_day:day,p_revision:revision,p_tour:tour,
+      } as never);
+      if(status===401 || status===403 || error?.code==="42501")return onDenied();
+      if(error) throw error;
+      const scope=z.object({club:z.literal(club),day:z.literal(day),revision:z.literal(revision),
+        tour:z.literal(tour),asOf:z.string().datetime({offset:true}),state:z.string()}).parse(data);
+      if(scope.state==="event")return setResult("event");
+      const r=funding.parse(data);
+      const movements=r.receipts.flatMap(x=>x.movements);
+      if(new Set(movements).size!==movements.length || new Set(r.receipts.map(x=>x.id)).size!==r.receipts.length ||
+        r.receipts.length!==r.paidBuys+r.refundedBuys || r.receipts.filter(x=>x.refunded).length!==r.refundedBuys ||
+        r.uniquePlayers>r.paidBuys || r.waitingSeatBuys>r.paidBuys || Date.parse(r.capturedAt)>Date.parse(scope.asOf) ||
+        r.playerFunded+r.rake+r.serviceFee+r.platformFee!==r.collected ||
+        r.subsidy!==(r.guarantee===null?null:Math.max(0,r.guarantee-r.playerFunded))) throw Error("Funding mismatch");
+      setResult({...r,asOf:scope.asOf});
+    } catch { setResult("review"); }
+  }
+  const row=typeof result==="object"?result:null;
+  return <section aria-label="Quỹ thưởng toàn giải" className="space-y-1">
+    <button type="button" className="py-3 underline" disabled={result==="loading"} onClick={read}>
+      {result==="loading"?"Đang đối chiếu…":"Đối chiếu quỹ thưởng toàn giải"}
+    </button>
+    {result==="event" && <p>Bù quỹ tính ở cấp sự kiện. Xem nguồn vận hành của ngày chốt sự kiện.</p>}
+    {result==="review" && <p>Chưa đủ chứng từ đối chiếu quỹ. Kiểm tra bản chốt và giao dịch Cashier.</p>}
+    {row && <div className="space-y-1 border-l-2 border-emerald-300/30 pl-3">
+      <p>Toàn giải · Mọi kênh · Chốt lúc <ClubTime at={row.capturedAt} zone={zone} /></p>
+      <p>{row.uniquePlayers} người chơi · {row.paidBuys} lượt đã thu · Đã loại {row.refundedBuys} lượt hoàn</p>
+      <p>Người chơi góp vào quỹ · {row.playerFunded.toLocaleString("vi-VN")} ₫</p>
+      {row.guarantee===null?<p>Thiếu mức bảo đảm, chưa tính bù quỹ.</p>:<>
+        <p>Bảo đảm hiện tại · {row.guarantee.toLocaleString("vi-VN")} ₫</p>
+        <p className="font-semibold">Bù quỹ tạm tính · {row.subsidy?.toLocaleString("vi-VN")} ₫</p>
+      </>}
+      <p>Tra cứu lúc <ClubTime at={row.asOf} zone={zone} /> ({zone})</p>
+      <p>Rake · {row.rake.toLocaleString("vi-VN")} ₫</p>
+      <p>Phí dịch vụ · {row.serviceFee.toLocaleString("vi-VN")} ₫</p>
+      <p>Phí nền tảng · {row.platformFee.toLocaleString("vi-VN")} ₫</p>
+      <p>Chưa xác định phần CLB giữ lại. Không cộng lại phí qua bot.</p>
+      <details className="break-all"><summary className="py-2 cursor-pointer">Chứng từ Cashier ({row.receipts.length} đăng ký)</summary>
+        {row.receipts.map(r=><div key={r.id} className="mb-2">
+          <p>{r.refunded?"Đã hoàn":"Đã thu"} · {r.id}</p>
+          {r.movements.map(m=><p key={m}>{m}</p>)}
+        </div>)}
+      </details>
+    </div>}
+  </section>;
+}
+
 function BotFees({ onDenied, club, day, revision, tour, ids, reentries, start, endExclusive, zone }: Scope & { tour: string; ids: string[] }) {
   const [filter, setFilter] = useState("all");
   const [result, setResult] = useState<z.infer<typeof fees> | "loading" | "failed" | null>(null);
@@ -636,6 +698,8 @@ export default function BotTours({ bot, sources, ...scope }: Scope & { bot: stri
       {ids.map(id => <p className="break-all" key={id}>Đăng ký {id}</p>)}
       <BotFees {...scope} tour={tour} ids={ids} />
       <TourFees tour={tour} onDenied={scope.onDenied} zone={scope.zone} />
+      {import.meta.env.VITE_ASSISTANT_TOUR_FUNDING==="true" &&
+        <TourFunding key={JSON.stringify([scope.club,scope.day,scope.revision,tour])} {...scope} tour={tour} />}
       <TourExpenses {...scope} tour={tour} />
       <TourTableHours {...scope} tour={tour} />
     </details>)}

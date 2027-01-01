@@ -1372,6 +1372,21 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         await costs.screenshot({path:join(out,"tour-costs-"+width+".png")});
         console.log("PASS wage allocation, Owner decision, pending receipts and withheld subtotal",width);
         console.log("PASS paid receipt decision, cancel, scope, version, foreign refusal",width,version+1);
+        if(process.env.VINPOKER_TOUR_FUNDING==="1"){
+          const region=panel.getByRole("region",{name:"Quỹ thưởng toàn giải"});
+          await region.getByRole("button",{name:"Đối chiếu quỹ thưởng toàn giải"}).click();
+          await region.getByText("Bù quỹ tạm tính · 50.000 ₫",{exact:true}).waitFor();
+          await region.getByText("Người chơi góp vào quỹ · 400.000 ₫",{exact:true}).waitFor();
+          assert.deepEqual(calls.at(-1),["assistant_tour_funding",{...args,p_tour:tour}]);
+          await region.getByText("Chứng từ Cashier (4 đăng ký)").click();
+          const refs=responses.at(-1).data.receipts.flatMap(x=>x.movements);
+          assert.equal(new Set(refs).size,4);
+          for(const key of refs)await region.getByText(key,{exact:true}).waitFor();
+          assert.equal(await region.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+          await region.screenshot({path:join(out,"tour-funding-"+width+".png")});
+          assert.equal((await local.read("assistant_tour_funding",calls.at(-1)[1],true)).status,403);
+          console.log("PASS native all-channel funding and four linked movements",width);
+        }
       }
       return;
     }

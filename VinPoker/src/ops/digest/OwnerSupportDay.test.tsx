@@ -2679,6 +2679,37 @@ it.each(["ok","mixed","amount","duration","wrongDay","wrongClub","wrongVersion",
     else await screen.findByText("Chưa xác minh được phân bổ lương.");
     if(!["ok","mixed"].includes(mode))expect(screen.queryByText(/^Tổng lương cơ bản trong ngày/)).toBeNull();
   });
+it.each(["off","ok","absent","event","mispriced","duplicate","foreign","review","refund","covered"])("tour funding · %s",async mode=>{
+  vi.stubEnv("VITE_ASSISTANT_TOUR_FUNDING",mode==="off"?"false":"true");
+  try {
+    render(panel());
+    const tour=crypto.randomUUID(), movement=crypto.randomUUID();
+    rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
+    load();
+    fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+    const label="Đối chiếu quỹ thưởng toàn giải";
+    if(mode==="off"){expect(screen.queryByText(label)).toBeNull();return;}
+    const receipts=[{id:crypto.randomUUID(),refunded:false,movements:[movement]}];
+    if(mode==="refund"||mode==="duplicate")receipts.push({id:crypto.randomUUID(),refunded:true,
+      movements:[mode==="duplicate"?movement:crypto.randomUUID(),crypto.randomUUID()]});
+    const base={club:mode==="foreign"?"b":"a",day,revision:1,tour,asOf:data.generatedAt};
+    rpc.mockResolvedValueOnce({data:mode==="review"||mode==="event"?{...base,state:mode}:
+      {...base,state:"verified",capturedAt:data.start,playerFunded:100000,paidBuys:1,uniquePlayers:1,
+       waitingSeatBuys:0,refundedBuys:receipts.length-1,receipts,rake:12000,serviceFee:5000,platformFee:0,
+       collected:117000,guarantee:mode==="absent"?null:mode==="covered"?90000:150000,
+       subsidy:mode==="absent"?null:mode==="covered"?0:mode==="mispriced"?49999:50000}});
+    fireEvent.click(screen.getByText(label));
+    if(mode==="event")await screen.findByText(/Bù quỹ tính ở cấp sự kiện/);
+    else if(mode==="absent")await screen.findByText(/Thiếu mức bảo đảm/);
+    else if(["ok","refund","covered"].includes(mode)){
+      await screen.findByText(mode==="covered"?"Bù quỹ tạm tính · 0 ₫":"Bù quỹ tạm tính · 50.000 ₫");
+      expect(screen.getByText(movement)).toBeTruthy();
+    }else{
+      await screen.findByText(/Chưa đủ chứng từ đối chiếu quỹ/);
+      expect(screen.queryByText(/Bù quỹ tạm tính/)).toBeNull();
+    }
+  }finally{vi.unstubAllEnvs();}
+});
 it.each(["match","pending","foreign","denied","empty","split","refresh","unpaid","orphan","net","changed","delta","owner","stale","lost","mismatch","revoked","wrong-receipt","instant","subtotal","invalid-total","duplicate-cost","no-costs"])("tour base review · %s",async mode=>{
   render(panel());
   const tour=crypto.randomUUID();
