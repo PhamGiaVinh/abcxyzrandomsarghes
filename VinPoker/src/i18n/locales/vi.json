@@ -2944,6 +2944,7 @@
     "create": "Tạo công việc",
     "recipient": "Người nhận",
     "description": "Mô tả nội bộ",
+    "pickDue": "Chọn ngày và giờ",
     "due": "Hạn hoàn thành",
     "priority": "Ưu tiên",
     "normal": "Bình thường",

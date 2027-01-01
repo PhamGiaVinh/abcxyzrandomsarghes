@@ -685,3 +685,36 @@ it('keeps a timed-out board hidden until a new read and ignores its late respons
     expect(rpc.mock.calls.every(([name])=>name==='club_task_board_v1')).toBe(true);
   }finally{vi.useRealTimers()}
 });
+
+it('keeps the deadline preview, reviewed instant and submitted UTC value aligned on restore, edits and reset',async()=>{
+ render(<TaskWorkspace club={club} booking={booking}/>);
+ fireEvent.click(await screen.findByText('clubTasks.create'));
+ fireEvent.change(screen.getByLabelText('clubTasks.description'),{target:{value:'Check seats'}});
+ const setDue=(value:string)=>fireEvent.change(screen.getByLabelText('clubTasks.due'),{target:{value}});
+ const first='2030-04-03T18:30',next='2030-03-04T18:30';
+ setDue(first);
+ const preview=()=>document.querySelector('form time[datetime]');
+ expect(preview()).toHaveAttribute('datetime',new Date(first).toISOString());
+ const hidden=vi.spyOn(document,'hidden','get');
+ try{
+  hidden.mockReturnValue(true);fireEvent(document,new Event('visibilitychange'));
+  hidden.mockReturnValue(false);fireEvent(document,new Event('visibilitychange'));
+  await screen.findByDisplayValue(first);
+  expect(preview()).toHaveAttribute('datetime',new Date(first).toISOString());
+ }finally{hidden.mockRestore()}
+ fireEvent.change(screen.getByLabelText('clubTasks.recipient'),{target:{value:club}});
+ fireEvent.click(screen.getByRole('checkbox'));
+ const summary=()=>screen.getByRole('region',{name:'clubTasks.reviewSummary'}).querySelector('time');
+ expect(summary()?.textContent).toBe(preview()?.textContent);
+ setDue('');
+ expect(screen.getByRole('checkbox')).not.toBeChecked();
+ expect(preview()).toBeNull();
+ setDue(next);
+ fireEvent.click(screen.getByRole('checkbox'));
+ expect(summary()).toHaveAttribute('datetime',new Date(next).toISOString());
+ expect(summary()?.textContent).toBe(preview()?.textContent);
+ fireEvent.click(screen.getByText('clubTasks.assign'));
+ await screen.findByText('clubTasks.saved');
+ await waitFor(()=>expect(preview()).toBeNull());
+ expect(rpc).toHaveBeenCalledWith('club_task_create_v2',expect.objectContaining({p_due:new Date(next).toISOString()}));
+});
