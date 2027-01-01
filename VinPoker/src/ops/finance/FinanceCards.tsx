@@ -1,13 +1,14 @@
 import { financeFreshMs } from "./useFinanceExport";
 import { Fragment, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown } from "lucide-react";
+import { ArrowDown, ChevronDown } from "lucide-react";
 import { MetricValue } from "@/components/ui/MetricValue";
 import { formatVND } from "@/lib/format";
 import { margin, formatPct } from "@/lib/clubFinance";
 
 type Props = {
   scope: string;
+  onShowRake?: () => void;
   updatedAt?: number;
   summary: {
     revenue: { total: number; rake: number; serviceFee: number | null; stakingFees: number; payoutFees: number; fnb: number | null };
@@ -22,7 +23,7 @@ export function FinanceCards(props: Props) {
   return <ScopedCards key={props.scope} {...props} />;
 }
 
-function ScopedCards({ summary, recordedCost, scope, updatedAt }: Props) {
+function ScopedCards({ summary, recordedCost, scope, updatedAt, onShowRake }: Props) {
   const { live } = useReportStatus(updatedAt);
   const { t } = useTranslation();
   const [open, setOpen] = useState<number | null>(null);
@@ -73,6 +74,10 @@ function ScopedCards({ summary, recordedCost, scope, updatedAt }: Props) {
             <dl className="space-y-3 [overflow-wrap:anywhere]">{rows.map(([name, value]) =>
               <div key={name} className="flex flex-wrap justify-between gap-x-3"><dt>{name}</dt>
                 <dd className="font-semibold tabular-nums">{value === null || !Number.isSafeInteger(value) ? t("liveFinance.unknown") : formatVND(value)}</dd></div>)}</dl>
+            {i === 0 && onShowRake && <button type="button" onClick={onShowRake}
+              className="mt-3 flex min-h-11 w-full items-center justify-between gap-2 border-t border-[#bd975d]/40 pt-2 text-left font-semibold text-[#ffda94]">
+              {t("rakePanel.title")}<ArrowDown aria-hidden className="size-4 shrink-0" />
+            </button>}
           </>)}
         </section>
       </Fragment>)}
