@@ -1,3 +1,5 @@
+import { BookingSupport } from '@/components/groups/BookingSupport';
+import { FEATURES } from '@/lib/featureFlags';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -207,6 +209,7 @@ const ScopedChatInbox = () => {
         </TabsContent>
 
         <TabsContent value="bookings" className="mt-3 space-y-4">
+          {FEATURES.bookingSupport && <BookingSupport/>}
           {unarchiveError && <div role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm space-y-2">
             <p>{unarchiveError}</p><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>{void load();}}>{t("chatInbox.retry")}</Button>
           </div>}
