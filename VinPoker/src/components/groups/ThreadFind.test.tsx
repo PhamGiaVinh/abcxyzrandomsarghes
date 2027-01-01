@@ -73,3 +73,41 @@ it("does not loop on a stale cursor", async () => {
   await waitFor(()=>expect(screen.getByRole("search").querySelector("div[role=status]")).toHaveTextContent(/Thử lại|Retry|threadFind.retry/i));
   expect(load).toHaveBeenCalledTimes(1);
 });
+
+it("centers the matched line of a tall message, not its quote, without scrolling for new arrivals", () => {
+  const history = createRef<HTMLDivElement>();
+  const original = "Đổi bàn";
+  const body = "🪷 " + "Dòng cũ\n".repeat(90) + original;
+  const view = (extra = false) => <>
+    <ThreadFind history={history} messages={[{ id: "1", content: body }, ...(extra ? [{id:"2",content:"Đổi bàn"}] : [])]} />
+    <div ref={history}><div data-find-id="1"><span>Đổi bàn</span><p data-find-text>{body}</p></div></div>
+  </>;
+  const { rerender } = render(view());
+  const area = history.current!;
+  const row = area.querySelector("div")!;
+  row.scrollIntoView = vi.fn();
+  area.getBoundingClientRect = () => ({top:100,height:400} as DOMRect);
+  Object.defineProperty(area,"clientHeight",{value:400});
+  const previous = Range.prototype.getClientRects;
+  const ranges: string[] = [];
+  Range.prototype.getClientRects = function () {
+    ranges.push(this.toString());
+    return [{top:1100,height:20}] as unknown as DOMRectList;
+  };
+  try {
+    fireEvent.click(screen.getByRole("button"));
+    const input=screen.getByRole("searchbox");
+    fireEvent.change(input,{target:{value:"doi ban"}});
+    fireEvent.keyDown(input,{key:"Enter"});
+    expect(ranges).toContain(original);
+    expect(area.scrollTop).toBe(810);
+    area.scrollTop=50;
+    rerender(view(true));
+    expect(area.scrollTop).toBe(50);
+    fireEvent.keyDown(input,{key:"Escape"});
+    expect(row).not.toHaveAttribute("data-found");
+  } finally {
+    if(previous) Range.prototype.getClientRects=previous;
+    else Reflect.deleteProperty(Range.prototype,"getClientRects");
+  }
+});

@@ -658,7 +658,7 @@ const DirectChatScope = () => {
                 {isImage ? (
                   <PrivateChatAttachment imageRef={!boundary&&m===incoming ? setIncomingImage : undefined} reference={m.content} scope={{kind:'dm',id:chatId??''}} type="image" name={t('directChat.noMsgImg')}/>
                 ) : (
-                  <div className="whitespace-pre-wrap break-words">{m.content}</div>
+                  <div data-find-text className="whitespace-pre-wrap break-words">{m.content}</div>
                 )}
                 <div data-chat-receipt={!isImage&&receipts.has(m.id)?m.created_at:undefined} ref={m === incoming ? incomingTime : undefined} className={`text-[10px] mt-1 ${isImage ? "px-2 pb-1" : ""} ${mine ? "text-white/80" : "text-muted-foreground"}`}>
                   {new Date(m.created_at).toLocaleTimeString(timeLocale, { hour: "2-digit", minute: "2-digit" })}

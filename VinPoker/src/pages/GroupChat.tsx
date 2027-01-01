@@ -984,7 +984,7 @@ const GroupChatScope = () => {
                     </div>
                   )}
                   {hasText && (
-                    <div className={`px-3 py-2 rounded-2xl text-sm break-words whitespace-pre-wrap ${
+                    <div data-find-text className={`px-3 py-2 rounded-2xl text-sm break-words whitespace-pre-wrap ${
                       isMe ? "bg-[#b81029] text-white rounded-br-sm" : "bg-muted dark:bg-[#302527] rounded-bl-sm"
                     } ${m._optimistic ? "opacity-60" : ""}`}>
                       {m.content}

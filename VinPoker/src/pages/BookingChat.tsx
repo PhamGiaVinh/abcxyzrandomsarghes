@@ -724,7 +724,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
           if (m.kind === "system") {
             return (
               <div data-find-id={m.id} key={m.id} data-booking-incoming={personalBookingReads && (chat.player_id===user.id ? m.sender_id!==user.id : m.sender_id===chat.player_id) ? m.id : undefined} className="text-center text-xs text-muted-foreground italic py-1">
-                {m.content}
+                <span data-find-text>{m.content}</span>
               </div>
             );
           }
@@ -742,7 +742,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
                     <PrivateChatAttachment imageRef={incomingId ? imageReady : undefined} bookingIncoming={incomingId} reference={m.content} scope={{kind:"booking",id:chat?.id ?? ""}} type="image" name={t("directChat.noMsgImg")} />
                     : <span className="text-xs">{t("bookingChat.unverifiedImage")}</span>
                 ) : (
-                  <div className="whitespace-pre-wrap break-words">{m.content}</div>
+                  <div data-find-text className="whitespace-pre-wrap break-words">{m.content}</div>
                 )}
               </div>
               {writable && reply.action(m, mine)}

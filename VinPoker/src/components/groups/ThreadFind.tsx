@@ -17,6 +17,40 @@ function findRow(history: Props["history"], id: string) {
       .find(el => el.dataset.findId === id);
 }
 
+// Only search the message body. A quote, author, timestamp or action can
+// contain the same phrase. Keep the original UTF-16 offsets for DOM Range.
+function matchRange(row: HTMLElement, query: string) {
+  const text = row.querySelector("[data-find-text]")?.firstChild;
+  if (!(text instanceof Text)) return;
+  const start = fold(text.data).indexOf(query);
+  if (start < 0) return;
+  // Accent folding can remove multiple combining marks. Find the last
+  // original offset at each folded boundary, including trailing marks.
+  function offset(value: string, boundary: number) {
+    let low = 0, high = value.length;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (fold(value.slice(0, mid)).length <= boundary) low = mid;
+      else high = mid - 1;
+    }
+    return low;
+  }
+  const range = document.createRange();
+  range.setStart(text, offset(text.data, start));
+  range.setEnd(text, offset(text.data, start + query.length));
+  return range;
+}
+
+function revealMatch(area: HTMLDivElement | null, row: HTMLElement, query: string) {
+  const line = matchRange(row, query)?.getClientRects?.()[0];
+  if (!area || !line?.height || !area.clientHeight) {
+    row.scrollIntoView({ block: "center", behavior: "instant" });
+    return;
+  }
+  // Keep the outer page (and the keyboard) still in embedded inboxes.
+  area.scrollTop += line.top - area.getBoundingClientRect().top + (line.height - area.clientHeight) / 2;
+}
+
 export function ThreadFind({ history, messages, paging }: Props) {
   const { t } = useTranslation();
   const [term, setTerm] = useState<string | null>(null);
@@ -31,6 +65,7 @@ export function ThreadFind({ history, messages, paging }: Props) {
     .map(m => m.id).reverse() : [], [messages, query]);
   const position = target ? matches.indexOf(target) : -1;
   const active = position < 0 ? null : target;
+  const content = active ? messages.find(m => m.id === active)?.content : null;
 
   useLayoutEffect(() => {
     if (!active) return;
@@ -38,8 +73,23 @@ export function ThreadFind({ history, messages, paging }: Props) {
     const row = findRow(history, active);
     if (!row) return;
     row.dataset.found = "";
-    return () => { delete row.dataset.found; };
-  }, [active, history]);
+    const range = matchRange(row, query);
+    const registry = globalThis.CSS?.highlights;
+    const name = "thread-match";
+    const highlight = range && registry && typeof Highlight !== "undefined"
+      ? registry.get(name) ?? new Highlight() : undefined;
+    if (range && highlight) {
+      highlight.add(range);
+      registry.set(name, highlight);
+    }
+    return () => {
+      delete row.dataset.found;
+      if (range && highlight) {
+        highlight.delete(range);
+        if (!highlight.size && registry.get(name) === highlight) registry.delete(name);
+      }
+    };
+  }, [active, history, query, content]);
 
   useLayoutEffect(() => () => { request.current++; }, []);
 
@@ -84,11 +134,11 @@ export function ThreadFind({ history, messages, paging }: Props) {
       const row = findRow(history, match);
       if (!row) return;
       setTarget(match);
-      row.scrollIntoView({ block: "center", behavior: "instant" });
+      revealMatch(history.current, row, query);
     } else if (!paging?.more) setNotice("end");
     else if (scan.remaining <= 1) setNotice("continue");
     else fetchPage(scan.remaining - 1);
-  }, [scan, paging, messages, matches, history]);
+  }, [scan, paging, messages, matches, history, query]);
 
   const canExtend = !!(query && paging?.more && messages.length && position === matches.length - 1);
   function jump(step: number) {
@@ -106,7 +156,7 @@ export function ThreadFind({ history, messages, paging }: Props) {
     const row = findRow(history, next);
     if (!row) return;
     setTarget(next);
-    row.scrollIntoView({ block: "center", behavior: "instant" });
+    revealMatch(history.current, row, query);
   }
 
   function close() {
