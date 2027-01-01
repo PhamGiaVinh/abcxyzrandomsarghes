@@ -105,6 +105,11 @@ export function traceJourneys(files, matrix, days) {
     "withdrawal after claim, stale opt-in rejected, consent revision 3 cannot revive revision 1 after restart",
     "suppressed peer excluded, one accepted account and one direct response in Owner day",
     "opt-out, accepted, provider timeout, refusal, lost authorization response and no resend after restart");
+  const unlink=suite("unlink06-pg-20270101212820.log","23e48eda3",
+    "Thu hồi liên kết · PostgreSQL 17, PostgREST 14, Telegram mô phỏng");
+  unlink(["T436"],
+    "unlink after claim blocks opted-in recipient before authorization, no delivery after restart",
+    "suppressed peer excluded, one accepted account and one direct response in Owner day");
   const management=suite("reach06-pg-20270101171350.log","eafa2e89a",
     "Hành trình 3 · PostgreSQL 17, RPC phát lại, Telegram mô phỏng");
   management(["T392","T398"],

@@ -5216,3 +5216,9 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - T433–T435 dùng chung một lượt node tests/assistant/run-local.mjs --private-http với PostgreSQL 17, PostgREST 14 và Deno cục bộ. Telegram mô phỏng. Bản TEST trước thiếu migration 089, lỗi 40001 lặp và hết thời gian ở choice06-pg-20270101212228.log. Giữ nguyên log và DB lỗi. Fixture hiện nạp 089 và kiểm PT409 trước HTTP.
 - choice06-pg-20270101212344.log đạt. Khách 81 rút đồng ý ở phiên bản 2 sau khi nhận việc gửi. Quyết định cũ trả HTTP 409. Đồng ý lại ở phiên bản 3 không cho phép gửi danh sách phiên bản 1. Sau khởi động lại vẫn không gửi bù. Báo cáo ngày ghi một tài khoản nhận thành công và một phản hồi trực tiếp.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-b92b928d9.sha256 và choice06-index.sha256 lưu chỉ mục. Đã nén 1.201 tệp DB TEST đạt, SHA-256 khớp. Kiểm tra ngoại tuyến 42/42, ma trận 500 dòng với 113 mã có dẫn chứng hành trình bổ sung. Chưa UAT hoặc phát hành. Giữ các cổng CRITICAL.
+
+## VP-AI-06 · 23e48eda3 · 01/01/2027 · Thu hồi liên kết trước khi gửi
+
+- T436 bổ sung lượt node tests/assistant/run-local.mjs --private-http. PostgreSQL 17, PostgREST 14 và Deno cục bộ, sáu khách giả, Telegram mô phỏng. Khách 86 hủy liên kết khi worker đã nhận việc. RPC trả true rồi false khi gọi lại. Lựa chọn nhận tin vẫn bật nhưng server không cấp phép, không ghi mã tin, không gửi lại khi khởi động lại.
+- Lịch sử sáu lượt khớp trạng thái. Báo cáo ngày Owner chỉ tính một tài khoản nhận tin và một phản hồi trực tiếp. Kiểm tra ngoại tuyến 42/42 đạt. Ma trận 500 dòng có 114 mã dẫn chứng hành trình bổ sung. Chưa UAT, chưa gửi Telegram thật.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-23e48eda3.sha256 và unlink06-index.sha256. Log unlink06-pg-20270101212820.log. Nén 1.201 tệp pgdata sau khi dừng TEST và kiểm tra SHA-256. Không đổi migration hoặc cờ. Giữ cổng CRITICAL.
