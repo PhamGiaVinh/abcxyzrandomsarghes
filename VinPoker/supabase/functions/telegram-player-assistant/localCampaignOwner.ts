@@ -32,7 +32,12 @@ bot.api.config.use((_prev, method, payload) => {
     !payload.protect_content ||
     !("reply_markup" in payload) || JSON.stringify(payload.reply_markup) !==
       JSON.stringify({
-        inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }]],
+        inline_keyboard: [
+          [{ text: "Mở báo cáo CLB", url: link }],
+          [{ text: "Đơn bot tạo · 3", url: link.replace("#","&supportGroup=orders#") }],
+          [{ text: "Đối chiếu thời gian · 1 phiếu", url: link.replace("#","&supportGroup=work#") }],
+          [{ text: "Chiến dịch · Phản hồi 1/1 tài khoản", url: link.replace("#","&supportGroup=campaign#") }],
+        ],
       })
   ) {
     throw Error("owner recipient or link");

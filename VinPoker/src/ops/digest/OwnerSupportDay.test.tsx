@@ -840,6 +840,21 @@ it.each(["ok","zero","legacy","wrongAttempt","shared","missing","extra","duplica
     }
   });
 
+it("Telegram campaign shortcut separates repeated sends, accounts and matched registrations",async()=>{
+  const [second,repeat,firstOrder,reentry]=Array.from({length:4},()=>crypto.randomUUID());
+  const privateCampaigns={accepted:[id,second,repeat],accounts:[id,second],responded:[repeat]};
+  const registrations={...data.registrations,created:[firstOrder,reentry],reentries:[reentry]};
+  rpc.mockResolvedValueOnce({data:{...data,privateCampaigns,registrations,
+    campaignRegistrations:[{response:repeat,orders:[firstOrder,reentry]}]}});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup="campaign"/>);
+  const group=(await screen.findByText("Chiến dịch gửi riêng")).parentElement!;
+  await waitFor(()=>expect(document.activeElement).toBe(group));
+  expect(group.querySelectorAll("details[open]")).toHaveLength(4);
+  expect(group.textContent).toContain("Có đăng ký sau phản hồi · 1/1 tài khoản · 100%");
+  expect(group.textContent).toContain("2 lượt đăng ký · 1 lần đầu · 1 đăng ký lại");
+  expect(Array.from(group.querySelectorAll(":scope > details li"),el=>el.textContent)).toEqual([id,second,repeat,id,second,repeat]);
+});
+
 it("counts campaign accounts across batches and rejects unmatched response references",async()=>{
   const next=crypto.randomUUID(), other=crypto.randomUUID();
   const privateCampaigns={accepted:[id,next,other],accounts:[id,other],responded:[next]};

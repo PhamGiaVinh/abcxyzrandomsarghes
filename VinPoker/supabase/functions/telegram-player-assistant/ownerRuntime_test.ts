@@ -489,6 +489,8 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     });
     crowded.enable();
     if (await crowded.runtime.dispatch() !== "accepted" || crowded.sends.length !== 1) throw Error("compact send");
+    if(!JSON.stringify(crowded.buttons[0]).includes("&supportRevision=1&supportGroup=campaign#support-day"))
+      throw Error("compact campaign link");
     const compact = crowded.sends[0];
     if (compact.length > 4096 || !compact.endsWith("&supportRevision=1#support-day") ||
       !compact.includes("Xem báo cáo đầy đủ trên web.")) throw Error("compact link");
@@ -1077,6 +1079,19 @@ Deno.test("morning complaint count requires consistent waiting and assigned subs
     await runtime.dispatch();
     const expected = pending === 1 ? "Khiếu nại còn mở lúc 06:00 · 1 · Chờ nhận 1 · Chưa phân loại 1" : "Chưa đủ dữ liệu phân loại phiếu còn mở";
     if (!sends[0]?.includes(expected)) throw Error("complaints");
+  }
+});
+
+Deno.test("Owner campaign shortcut counts distinct accounts even when the report is compact",async()=>{
+  for (const [accepted,accounts,responded,expected] of [[400,320,128,true],[2,2,0,true],[0,0,0,false],
+    [1,2,1,false],[2,1,2,false],[3,0,0,false],[1,1,-1,false]] as const) {
+    const f=fixture("ok",{revision:7,privateCampaigns:{accepted,accounts,responded}});
+    f.enable();
+    if(await f.runtime.dispatch()!=="accepted") throw Error("send");
+    const keyboard=JSON.stringify(f.buttons[0]);
+    if(keyboard.includes("&supportRevision=7&supportGroup=campaign#support-day")!==expected ||
+      keyboard.includes("Chiến dịch · Phản hồi "+responded+"/"+accounts+" tài khoản")!==expected)
+      throw Error("wrong campaign denominator or link");
   }
 });
 

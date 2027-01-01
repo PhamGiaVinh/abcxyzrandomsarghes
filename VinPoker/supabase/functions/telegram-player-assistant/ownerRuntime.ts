@@ -278,9 +278,10 @@ export function createOwnerRuntime(
       const queue = queueSummary(job.queue, job.opened, job.closed, job.waiting, job.assigned);
       const backlog = queue.text;
       const rating = ratingSummary(job.csat, job.ratingCount);
+      const campaign = campaignSummary(job.privateCampaigns, job.campaignRegistrations, job.orders, job.reentries);
       const outcomes = [
         rating.text,
-        campaignLines(job.privateCampaigns, job.campaignRegistrations, job.orders, job.reentries).join("\n"),
+        campaign.lines.join("\n"),
       ];
       const summary = [
         ...heading, ...contactDetails, ...core, ...registrationDetails, contribution.text, serviceCounts,
@@ -391,6 +392,8 @@ export function createOwnerRuntime(
       }));
       const effortRow = typeof effort === "string" ? [] : [[{ text: effort.button,
         url: link.replace("#support-day","&supportGroup=work#support-day") }]];
+      const campaignRow = campaign.button ? [[{ text: campaign.button,
+        url: link.replace("#support-day","&supportGroup=campaign#support-day") }]] : [];
       const ratingRow = rating.button ? [[{ text: rating.button,
         url: link.replace("#support-day","&supportGroup=ratings#support-day") }]] : [];
       const reachRow = "button" in reach && reach.button ? [[{ text: reach.button.text,
@@ -411,7 +414,7 @@ export function createOwnerRuntime(
               link_preview_options: { is_disabled: true },
               reply_markup: {
                 inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []),
-                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...effortRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratingRow],
+                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...effortRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratingRow, ...campaignRow],
               },
             },
           );
@@ -479,7 +482,7 @@ export function reachLines(
   reach?: Record<string, number>,
   campaign?: Record<string, number>,
 ) {
-  return [...telegramReachLines(reach), ...campaignLines(campaign)];
+  return [...telegramReachLines(reach), ...campaignSummary(campaign).lines];
 }
 
 function telegramReachLines(reach?: Record<string, number>) {
@@ -502,10 +505,11 @@ function telegramReachLines(reach?: Record<string, number>) {
   return lines;
 }
 
-function campaignLines(campaign?: Record<string, number>, matched?: Record<string, number>,
+function campaignSummary(campaign?: Record<string, number>, matched?: Record<string, number>,
   orders = NaN, reentries = NaN) {
   const valid = (n: number) => Number.isSafeInteger(n) && n >= 0;
   const lines: string[] = [];
+  let button: string | undefined;
   if (
     campaign &&
     [campaign.accepted, campaign.accounts, campaign.responded].every(valid) &&
@@ -518,6 +522,7 @@ function campaignLines(campaign?: Record<string, number>, matched?: Record<strin
         campaign.accounts + " tài khoản VinPoker",
     );
     if (campaign.accounts) {
+      button = "Chiến dịch · Phản hồi " + campaign.responded + "/" + campaign.accounts + " tài khoản";
       lines.push(
         "Phản hồi trực tiếp trước 06:00 · " + campaign.responded + "/" +
           campaign.accounts + " · " +
@@ -538,7 +543,7 @@ function campaignLines(campaign?: Record<string, number>, matched?: Record<strin
       }
     }
   } else lines.push("Chiến dịch gửi riêng · Chưa có dữ liệu");
-  return lines;
+  return { lines, button };
 }
 
 export function returnLines(

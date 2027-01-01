@@ -21,6 +21,7 @@ const bot = new Bot("test", {
 const club = "92000000-0000-4000-8000-000000000001";
 const sent: string[] = [];
 let waitingPath = "", workPath = "";
+let campaignPath = "", ratingPath = "";
 let reviewPath = "", ordersPath = "", entryPath = "";
 const seatPaths: Record<string,string> = {};
 const casePaths: Record<string, string> = {};
@@ -93,6 +94,9 @@ bot.api.config.use((_prev, method, payload) => {
       [...seat("seated","Có ghế",paid[2]), ...seat("history","Từng xếp ghế",historical?.[1])],
       [...seat("refunded","Đã hoàn",paid[3]), ...seat("closed","Đã đóng/hủy",paid[4])],
     ].filter(row=>row.length) : [];
+    const campaign = text.match(/^Phản hồi trực tiếp trước 06:00 · (\d+\/[1-9]\d*) ·/m);
+    const campaignRow = campaign ? [[{text:"Chiến dịch · Phản hồi "+campaign[1]+" tài khoản",
+      url:url.replace("#","&supportGroup=campaign#")}]] : [];
     const rating = text.match(/^(CSAT · [1-5](?:,\d{1,2})?\/5 · [1-9]\d* lượt) đánh giá theo ngày chấm$/m);
     const ratings = rating ? [[{text:rating[1],url:url.replace("#","&supportGroup=ratings#")}]] : [];
     const split = text.match(/Qua bot · Lần đầu (\d+) \(thu đủ \d+\) · Re-entry (\d+) \(thu đủ \d+\)/);
@@ -101,7 +105,7 @@ bot.api.config.use((_prev, method, payload) => {
     if (!text.endsWith(url) || !("reply_markup" in payload) ||
         JSON.stringify(payload.reply_markup) !== JSON.stringify({
           inline_keyboard: [[{ text: "Mở báo cáo CLB", url }], ...(actions.length ? [actions] : []),
-            ...(receipts.length ? [receipts] : []), ...aiRows, ...reachRow, ...workRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratings],
+            ...(receipts.length ? [receipts] : []), ...aiRows, ...reachRow, ...workRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratings, ...campaignRow],
         })) throw Error("unmatched digest revision");
     const markup = payload.reply_markup as {inline_keyboard:{url:string}[][]};
     for (const button of markup.inline_keyboard.flat()) {
@@ -111,6 +115,8 @@ bot.api.config.use((_prev, method, payload) => {
       if (group?.startsWith("case-")) casePaths[group] = path;
       if (group?.startsWith("seat-")) seatPaths[group] = path;
       if (group === "seat-review") reviewPath = path;
+      if (group === "campaign") campaignPath = path;
+      if (group === "ratings") ratingPath = path;
       if (group === "bot-entries") entryPath = path;
       if (group === "orders") ordersPath = path;
       if (group === "work") workPath = path;
@@ -221,6 +227,8 @@ if (Deno.args.includes("--bookings")) {
   if (!reviewPath || !ordersPath) throw Error("missing seat review or order list");
   if(!entryPath || !digest.includes("Qua bot · Lần đầu 3 (thu đủ 2) · Re-entry 0 (thu đủ 0)"))
     throw Error("missing bot registration split");
+  if (!campaignPath || !ratingPath) throw Error("missing campaign or rating source");
+  console.log("REACH_PATHS "+JSON.stringify({campaign:campaignPath,ratings:ratingPath}));
   console.log("ENTRY_PATH "+entryPath);
   console.log("SEAT_PATHS " + JSON.stringify(seatPaths));
   console.log("REVIEW_PATH " + reviewPath);

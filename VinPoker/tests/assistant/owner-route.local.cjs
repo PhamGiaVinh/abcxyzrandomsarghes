@@ -130,7 +130,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries","ratings"].includes(scenario) ? scenario : null;
+  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries","ratings","campaign"].includes(scenario) ? scenario : null;
   const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
     : scoped) + (group ? "&supportGroup="+group : "");
@@ -527,6 +527,58 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.screenshot({path:join(out,group+"-link-"+width+".png")});
       console.log("PASS pinned peer sources after login",group,width);
+      return;
+    }
+    if(local?.archivedOwner && group==="campaign"){
+      const panel=page.locator('[data-morning="campaign"]');
+      await panel.getByText("Có đăng ký sau phản hồi · 1/2 tài khoản · 50%",{exact:true}).waitFor();
+      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:1}]]);
+      const snapshot=responses[0].data;
+      const [,initial,reentry]=local.feeReceipts;
+      assert.equal(initial.kind,"initial");
+      assert.equal(reentry.kind,"reentry");
+      assert.equal(snapshot.privateCampaigns.responded.length,2);
+      const [match]=snapshot.campaignRegistrations;
+      assert.ok(snapshot.privateCampaigns.responded.includes(match.response));
+      assert.deepEqual(snapshot.campaignRegistrations,[{response:match.response,orders:[reentry.order]}]);
+      const pairs=panel.getByRole("region",{name:"Đăng ký sau phản hồi chiến dịch"});
+      await pairs.getByText("1 lượt đăng ký · 0 lần đầu · 1 đăng ký lại",{exact:true}).waitFor();
+      assert.deepEqual(await pairs.locator("details[open] li p").allTextContents(),[
+        "Lượt gửi có phản hồi · "+match.response,"Đăng ký lại · "+reentry.order]);
+      assert.ok(await panel.evaluate(el=>document.activeElement===el && el.scrollWidth<=el.clientWidth));
+      assert.deepEqual(errors,[]);
+      await panel.screenshot({path:join(out,"campaign-reentry-"+width+".png")});
+      console.log("PASS only the subsequent reentry linked to one of two responding accounts",width);
+      return;
+    }
+    if(local?.seatRefresh && (group==="campaign" || group==="ratings")){
+      const panel=page.locator('[data-morning="'+group+'"]');
+      await panel.waitFor();
+      await page.waitForFunction(key=>{
+        const el=document.querySelector('[data-morning="'+key+'"]');
+        const top=el?.getBoundingClientRect().top;
+        return el===document.activeElement && top>=0 && top<innerHeight/2;
+      },group,{timeout:5000});
+      const snapshot=responses[0].data;
+      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:4}]]);
+      if(group==="campaign"){
+        await panel.getByText("3 tin được Telegram xác nhận gửi · 2 tài khoản VinPoker",{exact:true}).waitFor();
+        await panel.getByText("Phản hồi trực tiếp · 1 tài khoản · 50%",{exact:true}).waitFor();
+        const lists=panel.locator(":scope > details[open]");
+        assert.equal(await lists.count(),3);
+        for(const [i,key] of ["accepted","accounts","responded"].entries())
+          assert.deepEqual(await lists.nth(i).locator("li").allInnerTexts(),snapshot.privateCampaigns[key]);
+      }else{
+        await panel.getByText("CSAT 4/5 · 1 lượt chấm",{exact:true}).waitFor();
+        const votes=Object.entries(snapshot.feedback.ratings);
+        assert.equal(votes.length,1);
+        assert.equal(votes[0][1],4);
+        assert.equal((await panel.locator("details[open] li").innerText()).split(" · ")[0],votes[0][0]);
+      }
+      assert.deepEqual(errors,[]);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await page.screenshot({path:join(out,group+"-source-"+width+".png")});
+      console.log("PASS Telegram to matching PostgREST snapshot",group,width);
       return;
     }
     if(local?.windowCheck){
@@ -2075,9 +2127,22 @@ async function checkRoute(directory, local) {
         },"owner","ratings"),out);
       return;
     }
+    if (local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="reach") {
+      for(const width of [390,820,1440]) await run(browser,width,root,{...local,day:local.supportDay,revision:1,supportOnly:true,
+        destination:path+"?club="+club+"&date="+local.supportDay+"&supportRevision=1&supportGroup=campaign#support-day"},"owner","campaign");
+      return;
+    }
     if (local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="entries") {
       for (const width of [390,820,1440]) await run(browser,width,root,{...local,day:local.supportDay,revision:1,supportOnly:true,
         destination:path+"?club="+club+"&date="+local.supportDay+"&supportRevision=1&supportGroup=bot-entries#support-day"},"owner","bot-entries");
+      return;
+    }
+    if (local?.seatRefresh && process.env.VINPOKER_TEST_SHORTCUTS==="reach") {
+      for(const group of ["campaign","ratings"]){
+        const destination=local.reachPaths[group];
+        assert.ok(destination.endsWith("&supportRevision=4&supportGroup="+group+"#support-day"));
+        for(const width of [390,820,1440]) await run(browser,width,root,{...local,destination},"owner",group);
+      }
       return;
     }
     if (local?.seatRefresh && process.env.VINPOKER_TEST_SHORTCUTS==="entries") {

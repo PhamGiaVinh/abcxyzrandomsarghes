@@ -79,7 +79,7 @@ export default function OwnerReach(report: z.infer<typeof reachSchema> & {regist
   return (
     <section className="space-y-2 border-t border-white/10 pt-3">
       <h3 className="font-semibold">Telegram · Tin riêng và bài đăng</h3>
-      {report.privateCampaigns ? <div className="space-y-2 rounded-xl border border-white/10 p-3">
+      {report.privateCampaigns ? <div tabIndex={-1} data-morning="campaign" role="region" aria-label="Chiến dịch gửi riêng" className="scroll-mt-24 space-y-2 rounded-xl border border-white/10 p-3">
         <h4 className="font-semibold">Chiến dịch gửi riêng</h4>
         <p>{report.privateCampaigns.accepted.length} tin được Telegram xác nhận gửi · {report.privateCampaigns.accounts.length} tài khoản VinPoker</p>
         <p>Phản hồi trực tiếp · {report.privateCampaigns.responded.length} tài khoản · {report.privateCampaigns.accounts.length
