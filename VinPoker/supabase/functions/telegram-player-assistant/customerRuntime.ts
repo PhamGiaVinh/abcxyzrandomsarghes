@@ -45,7 +45,8 @@ export function createCustomerRuntime(
     feedbackEnabled: enabled,
     campaignTrackingEnabled: active(privateCampaignsEnabled),
     modelEnabled: () => enabled() === true && (config.modelEnabled?.() ?? true),
-    lookupMetricsEnabled: active(config.lookupMetricsEnabled),
+    // Keep the independent metrics switch for receipts of replies already accepted.
+    lookupMetricsEnabled: config.lookupMetricsEnabled,
     ticketEnabled: active(config.ticketEnabled),
     remindersEnabled: active(config.remindersEnabled),
     reminderEnrollmentEnabled: () => !pausedTools?.has("reminder_claim") &&
@@ -58,9 +59,10 @@ export function createCustomerRuntime(
     bundleEnabled: active(config.bundleEnabled),
     journeyEnabled: active(config.journeyEnabled),
   }, (path, init) => {
-    // A webhook may have been admitted before shutdown. Preserve settlement
-    // of model usage already incurred. Worker receipts use the raw transport.
-    if (path !== "/rest/v1/rpc/assistant_settle_model" && enabled() !== true) {
+    // Only finish already incurred model usage or an accepted private lookup.
+    // Both still pass through the club transport and per-tool pauses.
+    if (enabled() !== true && path !== "/rest/v1/rpc/assistant_settle_model" &&
+      path !== "/rest/v1/rpc/assistant_lookup_accepted") {
       return Promise.resolve(new Response(null, { status: 503 }));
     }
     return request(path, init);

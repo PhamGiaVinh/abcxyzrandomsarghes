@@ -89,11 +89,15 @@ export async function customerService(
     autoRepliesEnabled: repliesEnabled("AUTO"),
     staffRepliesEnabled: repliesEnabled("STAFF"),
   });
+  const inFlight = new Set<Promise<Response>>();
   return {
     handle(req: Request) {
-      return new URL(req.url).pathname === "/telegram/customer"
-        ? app.webhook(req)
-        : new Response(null, { status: 404 });
+      if (new URL(req.url).pathname !== "/telegram/customer") return new Response(null, { status: 404 });
+      const pending = app.webhook(req);
+      inFlight.add(pending);
+      const release = () => inFlight.delete(pending);
+      pending.then(release, release);
+      return pending;
     },
     async run(shutdown: AbortSignal) {
       if (started) throw Error("Customer service already started");
@@ -172,7 +176,8 @@ export async function customerService(
       } finally {
         close();
         shutdown.removeEventListener("abort", close);
-        await Promise.allSettled(workers);
+        // Stop admission before draining private sends, their receipts and turn releases.
+        await Promise.allSettled([...workers, ...inFlight]);
       }
     },
   };

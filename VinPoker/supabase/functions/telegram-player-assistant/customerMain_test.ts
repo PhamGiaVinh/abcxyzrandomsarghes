@@ -479,6 +479,67 @@ for (const mode of ["off", "denied", "allowed"]) {
   });
 }
 
+for (const scenario of ["accepted", "service stop", "metrics off", "receipt paused", "missing message", "receipt unavailable"]) {
+  Deno.test("shutdown during private lookup delivery · " + scenario, async () => {
+    const env: Record<string, string> = { ...settings, VP_CUSTOMER_TICKET_ENABLED: "true",
+      VP_CUSTOMER_AUTO_REPLIES_ENABLED: "false", VP_CUSTOMER_STAFF_REPLIES_ENABLED: "false",
+      VP_CUSTOMER_LOOKUP_METRICS_ENABLED: scenario === "metrics off" ? "false" : "true",
+      VP_AI_PAUSED_TOOLS: scenario === "receipt paused" ? "lookup_accepted" : "" };
+    const bot = fixture(), original = globalThis.fetch;
+    const app = await customerService(k => env[k], () => bot);
+    if (!app) throw Error("missing customer service");
+    const calls: string[] = [], chat = { id: 81, type: "private" };
+    const date = Math.floor(Date.now() / 1000);
+    let sends = 0, matched = false, stoppedBeforeRelease = false;
+    const stop = new AbortController();
+    bot.api.config.use((_prev, method) => {
+      if (method !== "sendMessage") throw Error("unexpected send");
+      sends++;
+      if (scenario === "service stop") stop.abort();
+      else env.VP_CUSTOMER_ENABLED = "false";
+      return Promise.resolve({ ok: true, result: scenario === "missing message" ? true : { chat, message_id: 812 } }) as never;
+    });
+    const send = (update_id: number) => app.handle(new Request("https://fixture.invalid/telegram/customer", {
+      method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": "fixture" },
+      body: JSON.stringify({ update_id, message: { text: "/ticket VINREG12345678", date,
+        message_id: update_id, chat, from: { id: chat.id, is_bot: false, language_code: "vi" } } }),
+    }));
+    try {
+      globalThis.fetch = (url, init) => {
+        const op = String(url).split("assistant_").pop()!;
+        calls.push(op);
+        if (op === "direct_begin") return Promise.resolve(Response.json(crypto.randomUUID()));
+        if (op === "ticket") return Promise.resolve(Response.json({
+          registration: "confirmed", payment: "confirmed", seat: "current", tableNumber: 9, seatNumber: 8,
+        }));
+        if (op === "lookup_accepted") {
+          const row = JSON.parse(String(init && "body" in init ? init.body : ""));
+          matched = row.p_club === club && row.p_bot === 12 && row.p_chat === chat.id &&
+            row.p_update === 21 && row.p_sent === date && row.p_message === 812 && row.p_kind === "ticket";
+          if (scenario === "receipt unavailable") throw Error("offline");
+          // Let the one-second worker poll finish before the receipt comes back.
+          if (scenario === "service stop") {
+            return new Promise(resolve => setTimeout(() => resolve(Response.json(true)), 1200));
+          }
+        }
+        return Promise.resolve(Response.json(true));
+      };
+      const done = scenario === "service stop" ? app.run(stop.signal).then(() => {
+        stoppedBeforeRelease = calls.at(-1) !== "direct_end";
+      }) : undefined;
+      const first = await send(21), next = await send(22);
+      stop.abort();
+      await done;
+      if (stoppedBeforeRelease) throw Error("service exited before receipt and release");
+      const record = scenario === "accepted" || scenario === "service stop" || scenario === "receipt unavailable";
+      const expected = record ? "direct_begin,ticket,lookup_accepted,direct_end" : "direct_begin,ticket,direct_end";
+      if (!first.ok || next.status !== 503 || sends !== 1 || matched !== record || calls.join() !== expected) {
+        throw Error("shutdown receipt " + calls.join());
+      }
+    } finally { stop.abort(); globalThis.fetch = original; }
+  });
+}
+
 Deno.test("private ticket and pairing controls cover admission and late delivery independently", async () => {
   const env = { ...settings };
   const bot = fixture();
