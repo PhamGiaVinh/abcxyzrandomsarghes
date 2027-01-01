@@ -555,3 +555,29 @@ it.each(['resume','handoff','tab','reply'])('revalidates immediately after inter
     expect(rpc.mock.calls.some(([name])=>name==='booking_support_act_v1')).toBe(false);
   }finally{online.mockRestore()}
 });
+
+it.each([false,true])('requires fresh club access after history restore, embedded %s',async embedded=>{
+ const access=embedded?vi.fn():undefined;
+ render(<BookingSupport onAccess={access}/>);
+ fireEvent.click(await screen.findByText('Lotus'));
+ fireEvent.click(await screen.findByText('Lan'));
+ await screen.findByText('Test guest');
+ rpc.mockClear();
+ fireEvent(window,new PageTransitionEvent('pageshow',{persisted:false}));
+ expect(rpc).not.toHaveBeenCalled();
+ fireEvent(window,new PageTransitionEvent('pagehide',{persisted:true}));
+ expect(screen.queryByText('Test guest')).toBeNull();
+ expect(screen.queryByText('Lan')).toBeNull();
+ fireEvent(window,new Event('online'));
+ expect(rpc).not.toHaveBeenCalled();
+ let finish!:(result:unknown)=>void;
+ rpc.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));
+ fireEvent(window,new PageTransitionEvent('pageshow',{persisted:true}));
+ expect(rpc.mock.calls.map(([name])=>name)).toEqual(['booking_support_clubs_v1']);
+ expect(screen.queryByText('Lotus')).toBeNull();
+ await act(async()=>finish({data:[{id:other,name:'River',owner:false}]}));
+ expect(await screen.findByText('bookingSupport.chooseClub')).toBeVisible();
+ expect(screen.getByText('River')).toHaveAttribute('aria-pressed','false');
+ expect(screen.queryByText('Test guest')).toBeNull();
+ expect(rpc).toHaveBeenCalledTimes(1);
+});

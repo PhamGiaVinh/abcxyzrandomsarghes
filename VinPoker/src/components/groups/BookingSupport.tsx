@@ -1,3 +1,4 @@
+import {flushSync} from "react-dom";
 import {recipientLabels} from '@/lib/recipientLabels';
 import {bookingWindow,checkBookingPage} from '@/lib/bookingHistory';
 import {ThreadFind} from './ThreadFind';
@@ -85,7 +86,9 @@ function SupportInbox({actor,onAccess,tabActive=true,visible=true}:SupportProps)
   useLayoutEffect(()=>{
     if(!tabActive){setVerified(false);return}
     let version=0;
+    let cached=false;
     const check=async()=>{
+      if(cached)return;
       const current=++version;
       setVerified(false);
       if(onAccess&&document.hidden)return;
@@ -108,6 +111,21 @@ function SupportInbox({actor,onAccess,tabActive=true,visible=true}:SupportProps)
         onAccess?.(false);
       }
     };
+    // A history restore may not fire online or visibilitychange. Retire any
+    // in-flight discovery before the browser freezes the support queue.
+    const hide=(event:PageTransitionEvent)=>{
+      if(!event.persisted)return;
+      cached=true;
+      version++;
+      flushSync(()=>setVerified(false));
+    };
+    const show=(event:PageTransitionEvent)=>{
+      if(!cached||!event.persisted)return;
+      cached=false;
+      void check();
+    };
+    window.addEventListener('pagehide',hide);
+    window.addEventListener('pageshow',show);
     void check();
     // Embedded inbox discovery stays available even with no active queue.
     // Standalone queues already listen for reconnects inside ClubQueue.
@@ -118,6 +136,8 @@ function SupportInbox({actor,onAccess,tabActive=true,visible=true}:SupportProps)
     }
     return ()=>{
       version++;
+      window.removeEventListener('pagehide',hide);
+      window.removeEventListener('pageshow',show);
       window.removeEventListener('online',check);
       window.removeEventListener('offline',check);
       document.removeEventListener('visibilitychange',check);
