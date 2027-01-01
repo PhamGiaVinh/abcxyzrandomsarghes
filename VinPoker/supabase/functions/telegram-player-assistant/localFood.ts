@@ -1,4 +1,5 @@
 import { createCustomerRuntime } from "./customerRuntime.ts";
+import { readBotStops } from "./toolRegistry.ts";
 import { Bot } from "grammy";
 const token = Deno.env.get("FIXTURE_TOKEN");
 if (!token) throw Error("isolated only");
@@ -17,6 +18,7 @@ const bot = new Bot("fixture", {
 });
 let rows: { text: string; callback_data: string; copy_text?: {text:string} }[][] = [];
 let text = "";
+let queuedDeliveries = 0;
 let deliveries = 0, deleteQuote = false, replyId = 123;
 bot.api.config.use((_prev, method, payload) => {
   const p = JSON.parse(JSON.stringify(payload));
@@ -31,6 +33,14 @@ bot.api.config.use((_prev, method, payload) => {
     throw Error("unprotected reply");
   }
   if (method === "sendMessage" && Deno.args[0] === "--ticket") {
+    if (queues === "resumed" && p.chat_id === 83) {
+      if (++queuedDeliveries !== 1 || !p.text?.trim() || p.text.includes("VINREG") || p.text.includes("VND")) {
+        throw Error("unexpected support reply");
+      }
+      return Promise.resolve({ ok: true, result: {
+        message_id: 887, chat: { id: 83, type: "private" },
+      } }) as never;
+    }
     if (p.chat_id !== (Deno.args[2] === "other" ? 82 : 81) || !p.disable_notification) {
       throw Error("wrong private ticket recipient or notification");
     }
@@ -44,11 +54,20 @@ bot.api.config.use((_prev, method, payload) => {
 });
 const tripMode = ["--recent-loss", "--recent-trip", "--trip", "--recover-trip", "--confirm-trip", "--replace-ride", "--recover-ride"].includes(Deno.args[0]);
 let registrationEnabled = tripMode || (Deno.args[0] === "--ticket" && !!Deno.args[4]) || Deno.args[0] === "--kept";
+const clubId = "92000000-0000-4000-8000-000000000001";
+const queues = Deno.args[0] === "--ticket" ? Deno.args[5] : undefined;
+const pausedTools = readBotStops((key) =>
+  key === "VP_AI_PAUSED_TOOLS" && queues === "paused"
+    ? "finish_reply,finish_staff_reply,reminder_finish,private_finish" : undefined, clubId);
+if (!pausedTools) throw Error("invalid local pause policy");
 const app = createCustomerRuntime({
   bot,
   token,
   origin: "http://127.0.0.1:56484",
-  clubId: "92000000-0000-4000-8000-000000000001",
+  clubId,
+  pausedTools,
+  remindersEnabled: () => queues === "paused",
+  privateCampaignsEnabled: () => queues === "paused",
   secret: "fixture",
   enabled: () => true,
   lookupMetricsEnabled: () => true,
@@ -350,6 +369,20 @@ if (tripMode) {
 }
 if (Deno.args[0] === "--ticket") {
   const [, code, state, update] = Deno.args;
+  async function verifyQueues() {
+    if (queues === "paused") {
+      const results = [await app.dispatchOne(), await app.dispatchStaffOne(),
+        await app.dispatchReminder(), await app.dispatchPrivateOne(crypto.randomUUID())];
+      if (!results.every((result) => result === "disabled")) throw Error("paused queue received work");
+    } else if (queues === "resumed") {
+      const expected = deliveries === 0 ? "accepted" : "empty";
+      if (await app.dispatchOne() !== expected || queuedDeliveries !== 1 ||
+        await app.dispatchStaffOne() !== "empty") {
+        throw Error("unexpected queued delivery after restart");
+      }
+    }
+  }
+  await verifyQueues();
   const id = state === "other" ? 82 : 81;
   if (Deno.args[5] === "scope") replyId = 5000 + Number(update);
   await send(Number(update), {
@@ -517,6 +550,7 @@ if (Deno.args[0] === "--ticket") {
     }
     console.log("PASS receipt " + state + " vi en zh-CN ja ko th");
   }
+  await verifyQueues();
   if (Deno.args[4]) {
     const ticket = expected.get(state);
     const before = deliveries;

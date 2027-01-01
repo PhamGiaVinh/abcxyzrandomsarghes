@@ -31,6 +31,21 @@ export async function httpFixture(
     ]
       .filter((key) => process.env[key]).map((key) => [key, process.env[key]]),
   );
+  if (ticketMode === "service") {
+    // Resume real reply workers against the same database as Cashier and Floor.
+    sql(String.raw`\i supabase/pending-migrations/20270129000001_assistant_public_knowledge.sql
+\i supabase/pending-migrations/20270129000002_assistant_faq_visibility.sql
+\i supabase/pending-migrations/20270129000003_assistant_reply_outbox.sql
+\i supabase/pending-migrations/20270129000004_assistant_reply_context.sql
+\i supabase/pending-migrations/20270129000005_assistant_clarifications.sql
+\i supabase/pending-migrations/20270129000006_assistant_pending_question.sql
+\i supabase/pending-migrations/20270129000007_assistant_club_calendar.sql
+\i supabase/pending-migrations/20270129000008_assistant_support_consent.sql
+\i supabase/pending-migrations/20270129000009_assistant_support_handoff.sql
+\i supabase/pending-migrations/20270129000010_assistant_staff_replies.sql
+\i supabase/pending-migrations/20270129000039_assistant_journey_reply_binding.sql
+\i supabase/pending-migrations/20270130000034_assistant_reply_recovery.sql`);
+  }
   if(trip===true || trip==="loss" || registration || ticketMode==="scope" || ticketMode==="service"){
     // Load the snapshot table without the unrelated support inbox dependencies.
     const schema=readFileSync(join(root,"supabase/pending-migrations/20270129000013_assistant_owner_support.sql"),"utf8");
@@ -579,19 +594,25 @@ export async function httpFixture(
         }
         sql(String.raw`\i tests/assistant/ticket-first-payment.pg17.sql`);
         await web?.("VINREGWAIT0001", "partial", 400000, 600000);
-        check("--ticket", "VINREGWAIT0001", "partial", "898");
+        const pause = ticketMode === "service" ? ["", "paused"] : [];
+        if (ticketMode === "service") {
+          sql(`SET ROLE service_role;
+            SELECT public.assistant_queue_reply('92000000-0000-4000-8000-000000000001',
+              '111:887',83,'vi','[]'::jsonb,true) FROM generate_series(1,2);`);
+        }
+        check("--ticket", "VINREGWAIT0001", "partial", "898", ...pause);
         if (ticketMode === true) console.log("PASS T182 ticket webhook partial");
         sql(`INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,shift_id,
           direction,method,purpose,amount,applied_amount,actor_id,idempotency_key)
           SELECT club_id,tournament_id,registration_id,shift_id,'in','cash','buyin',600000,600000,actor_id,'ticket-balance'
           FROM public.cashier_buyin_movements WHERE idempotency_key='ticket-partial'`);
-        check("--ticket", "VINREGWAIT0001", "waiting", "899");
+        check("--ticket", "VINREGWAIT0001", "waiting", "899", ...pause);
         if (ticketMode === true) console.log("PASS T184 ticket webhook waiting");
         await web?.("VINREGWAIT0001", "paid_waiting_seat", 1000000, 0);
         if (ticketMode === "service") {
           const ref = "VINREGWAIT0001";
           sql(String.raw`\i tests/assistant/service-seat.pg17.sql`);
-          check("--ticket", ref, "service", "901");
+          check("--ticket", ref, "service", "901", ...pause);
           const { quote, replay } = JSON.parse(check(ref, "--capture-food"));
           if (!/^[a-f0-9-]{36}$/.test(quote)) throw Error("service quote");
           const kitchen = () => sql(`
@@ -614,7 +635,18 @@ export async function httpFixture(
           check("--replay-food", JSON.stringify(replay), "current", "907");
           if (!original || original !== foodEvidence() || kitchen() !== "current") throw Error("kitchen before move");
           sql(String.raw`\i tests/assistant/service-move.pg17.sql`);
-          check("--ticket", ref, "service-moved", "902");
+          const queued = (condition) => sql(`SELECT count(*) FROM public.assistant_replies
+            WHERE event_key='111:887' AND chat_id=83 AND club_id='92000000-0000-4000-8000-000000000001'
+            AND ${condition}`).trim();
+          if (queued("state='queued' AND attempt IS NULL AND claimed_at IS NULL") !== "1") {
+            throw Error("paused work claimed early");
+          }
+          check("--ticket", ref, "service-moved", "902", "", "resumed");
+          if (queued("state='accepted' AND attempt IS NOT NULL AND message_id=887 AND finished_at IS NOT NULL") !== "1") {
+            throw Error("missing resumed receipt");
+          }
+          console.log("PASS duplicate queued request stayed unclaimed, one protected reply on resume, next poll empty");
+          console.log("PASS four paused queues through split payment, seat 4 and resumed support queues at seat 6");
           check("--service-status", quote, "moved", "903");
           check("--replay-food", JSON.stringify(replay), "moved", "908");
           if (original !== foodEvidence() || kitchen() !== "review") throw Error("kitchen after move");
