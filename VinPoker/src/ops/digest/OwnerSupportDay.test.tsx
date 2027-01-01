@@ -167,14 +167,14 @@ it.each(["negative","missing","wrong","denied"])("loads morning effort only from
   } else if(mode==="denied") await screen.findByText(/Quyền xem báo cáo đã thay đổi/);
   else await morning.findByText(mode==="missing"?"Chưa có số đo của bản tin này.":"Chưa xác minh được số đo.");
 });
-it.each(["match","partial","missingReceipt","unpaid","otherTour","missingMap","manual","noFinance","review","otherDay"])(
+it.each(["match","partial","ordinary","individual","absent","wrongArtifact","missingReceipt","unpaid","otherTour","missingMap","manual","noFinance","review","otherDay"])(
   "reconciles daily bot registrations and Cashier receipts · %s",async mode=>{
     const tour=crypto.randomUUID(),other=crypto.randomUUID(),extra=crypto.randomUUID();
     const row=()=>({id:crypto.randomUUID(),tour,entries:[],fees:{rake:12000,service:5000,receipts:[crypto.randomUUID()]}});
     const prior=row(),first=row(),again=row(),manual=row();
     first.fees.receipts.push(crypto.randomUUID());
     const bot=[first.id,again.id,...(mode==="partial"?[extra]:[])];
-    render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,registrations:2,
+    render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,registrations:2,outstandingPayoutAmount:750000,
       attendance:0,entries:0,staffCount:0,rakeAmount:48000,fnbAmount:null,
       snapshot:{...digest.snapshot!,revision:1,asOf:data.generatedAt,serviceFee:20000}}} />);
     rpc.mockResolvedValueOnce({data:{...data,crmSource,registrations:{...data.registrations,bot,created:[...bot,manual.id],
@@ -189,13 +189,54 @@ it.each(["match","partial","missingReceipt","unpaid","otherTour","missingMap","m
         originReview:mode==="review"?1:0,bot:mode==="review"?null:{ids,rake:ids.length*12000,service:ids.length*5000}}]}});
     fireEvent.click(open);
     const check=within(await screen.findByRole("region",{name:"Đối chiếu đăng ký bot tạo trong ngày"}));
-    if(mode==="match"||mode==="partial"){
+    const proof=crypto.randomUUID(),event=crypto.randomUUID();
+    const linked="Phí và nghĩa vụ theo mã giải";
+    expect(check.queryByRole("region",{name:linked})).toBeNull();
+    rpc.mockResolvedValueOnce({data:{artifact:mode==="wrongArtifact"?other:digest.digestId,total:750000,rows:[
+      mode==="ordinary"?{basis:"ordinary",tour,run:proof,due:750000}:
+      mode==="individual"?{basis:"individual",tour,event,due:750000,awards:[{receipt:proof,at:data.start,amount:750000,payment:null}]}:
+      {basis:"global",tour:mode==="absent"?other:tour,event,receipt:proof,closed:data.start,overlay:50000,due:750000}
+    ]}});
+    fireEvent.click(screen.getByText("Xem payout theo giải"));
+    await screen.findByText(mode==="wrongArtifact"?"Chưa xác minh được nguồn payout của bản này.":"Còn phải trả · 750.000 ₫");
+    if(["match","partial","ordinary","individual","absent","wrongArtifact"].includes(mode)){
+      if(mode==="wrongArtifact")expect(check.queryByRole("region",{name:linked})).toBeNull();
+      else {
+        const section=check.getByRole("region",{name:linked});
+        expect(section.textContent).toContain(tour);
+        expect(section.textContent).not.toContain(extra);
+        expect(section.textContent).toContain("2 đăng ký · Rake 24.000 ₫ · Dịch vụ 10.000 ₫");
+        if(mode==="absent"){
+          expect(section.textContent).toContain("Chưa có chứng từ payout cùng mã giải");
+          expect(section.textContent).not.toContain("750.000");
+          expect(section.textContent).not.toContain(proof);
+        }else{
+          expect(section.textContent).toContain("750.000 ₫");
+          expect(section.textContent).toContain(mode==="individual"?event:proof);
+          if(mode==="individual")expect(section.textContent).toContain("Chỉ gồm thưởng cá nhân đã chốt");
+          if(mode==="match"||mode==="partial"){
+            expect(section.textContent).toContain("Bù quỹ toàn sự kiện · 50.000 ₫");
+            expect(section.textContent).toContain("06:00:00");
+            expect(section.textContent).toContain("Asia/Ho_Chi_Minh");
+            expect(section.querySelector("time")?.dateTime).toBe(data.start);
+          }
+          else expect(section.textContent).not.toContain("Bù quỹ toàn sự kiện");
+        }
+      }
       check.getByText("Đã khớp "+(mode==="partial"?"2/3":"2/2")+" đăng ký · 1 khách · 1 đăng ký lại");
       check.getByText("Phí của nhóm đã khớp · Rake 24.000 ₫ · Dịch vụ 10.000 ₫");
       for(const key of [...first.fees.receipts,...again.fees.receipts])check.getByText("Chứng từ thu · "+key);
       if(mode==="partial")check.getByText("Chưa có giải trong nhóm phí của ngày · "+extra);
+      if(mode==="match"){
+        rpc.mockResolvedValueOnce({error:{code:"unavailable"}});
+        fireEvent.click(screen.getByText("Xem payout theo giải"));
+        await screen.findByText("Chưa xác minh được nguồn payout của bản này.");
+        expect(check.queryByRole("region",{name:linked})).toBeNull();
+        check.getByText("Phí của nhóm đã khớp · Rake 24.000 ₫ · Dịch vụ 10.000 ₫");
+      }
       expect(check.queryByText(new RegExp(prior.id+"|"+manual.id))).toBeNull();
     }else{
+      expect(check.queryByRole("region",{name:linked})).toBeNull();
       expect(check.queryByText(/Phí của nhóm đã khớp/)).toBeNull();
       check.getByText(/Chưa tổng hợp phí/);
     }

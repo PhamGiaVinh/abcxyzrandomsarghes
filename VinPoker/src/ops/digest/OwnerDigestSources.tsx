@@ -28,6 +28,8 @@ const payout=z.object({
   ])).min(1),
 }).strict();
 
+export type VerifiedPayoutRows=z.infer<typeof payout>["rows"];
+
 function verifyPayout(raw:unknown,data:OwnerDailyDigestReport) {
   const r=payout.parse(raw);
   const awards=r.rows.flatMap(x=>x.basis==="individual"?x.awards:[]);
@@ -185,7 +187,7 @@ function ReceiptChecks({data,report,onDenied}:{data:OwnerDailyDigestReport;repor
       <button type="button" className="mt-3 min-h-11 rounded-xl bg-emerald-300 px-4 font-semibold text-emerald-950 disabled:opacity-60"
         disabled={busy} onClick={checkAll}>Kiểm tra các nguồn cùng phiên bản</button>
     </section>
-    <OperatingSources data={data} registrations={report.registrations} {...ops}
+    <OperatingSources payoutRows={due.state && typeof due.state==="object" ? due.state.rows : undefined} data={data} registrations={report.registrations} {...ops}
       foodMargins={report.foodMargins} foodCosts={report.foodCosts} foodSales={report.foodSales} assistedFoodSales={report.assistedFoodSales} />
     {data.outstandingPayoutAmount!==null && <PayoutSources data={data} {...due} />}
     {data.provisionalPayrollAmount!==null && <PayrollSources {...wages} />}

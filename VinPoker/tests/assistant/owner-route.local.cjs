@@ -945,6 +945,15 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         await scope.getByText("Còn phải trả · 2.900.000 ₫",{exact:true}).waitFor();
         await scope.getByText("Có giải mới chốt thưởng từng người. Tổng này chưa gồm các hạng chưa chốt.",{exact:true}).waitFor();
         await scope.getByText("Thưởng cá nhân còn phải trả · 250.000 ₫",{exact:true}).waitFor();
+        const linked=dailyFees.getByRole("region",{name:"Phí và nghĩa vụ theo mã giải"});
+        await linked.getByText("Mã giải · "+initial.tour,{exact:true}).waitFor();
+        await linked.getByText("2 đăng ký · Rake 24.000 ₫ · Dịch vụ 10.000 ₫",{exact:true}).waitFor();
+        await linked.getByText("Chưa có chứng từ payout cùng mã giải",{exact:true}).waitFor();
+        assert.equal(await linked.locator("li").count(),1);
+        assert.doesNotMatch(await linked.innerText(),/750\.000|250\.000|400\.000|50\.000|2\.900\.000/);
+        assert.equal(await linked.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+        await linked.screenshot({path:join(out,"bot-payout-"+width+".png")});
+        console.log("PASS unrelated multi-day and ordinary payout excluded from bot fees",width);
         const payout=scope.getByText("Còn phải trả · 2.900.000 ₫",{exact:true}).locator("..");
         await payout.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
         for(const label of ["Thưởng cá nhân còn phải trả · 250.000 ₫","Payout còn lại · 400.000 ₫"]){
@@ -1808,6 +1817,13 @@ async function checkRoute(directory, local) {
       for (const [group,destination] of Object.entries(local.staffLinks)) {
         for (const width of [390,820,1440]) await run(browser,width,root,{...local,destination},"owner",group);
       }
+      return;
+    }
+    if(local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="finance") {
+      assert.equal(process.env.VINPOKER_PG_DIGEST_V2,"1");
+      for(const width of [390,820,1440]) await run(browser,width,root,{
+        ...local,day:local.supportDay,revision:1,supportOnly:true,
+        destination:path+"?club="+club+"&date="+local.supportDay+"&supportRevision=1#support-day"});
       return;
     }
     if(local?.archivedOwner && process.env.VINPOKER_PT_OVERLAP==="1") {

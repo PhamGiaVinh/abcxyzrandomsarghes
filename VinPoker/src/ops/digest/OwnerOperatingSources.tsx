@@ -1,3 +1,4 @@
+import type { VerifiedPayoutRows } from "./OwnerDigestSources";
 import { FoodOriginCheck } from "./OwnerSupportDayFoodSales";
 import type { SupportDaySource } from "./OwnerSupportDay";
 import { dailyTourGroups } from "./OwnerSupportDayOrders";
@@ -100,7 +101,7 @@ function BotFeeDay({source}:{source:z.infer<typeof evidence>}) {
   </section>;
 }
 
-function DailyBotReceipts({source,daily}:{source:z.infer<typeof evidence>;daily:SupportDaySource["registrations"]}) {
+function DailyBotReceipts({source,daily,payoutRows,zone}:{zone:string;payoutRows?:VerifiedPayoutRows;source:z.infer<typeof evidence>;daily:SupportDaySource["registrations"]}) {
   if(!daily?.bot.length)return null;
   const groups=dailyTourGroups(daily.bot,daily.botTours);
   const tours=new Map(source.finance?.map(t=>[t.tour,t]));
@@ -129,7 +130,14 @@ function DailyBotReceipts({source,daily}:{source:z.infer<typeof evidence>;daily:
       }else matched.push({id,tour,guest:order.guest,fees:order.row.fees});
     }
   }
-  const total=(key:"rake"|"service")=>matched.reduce((sum,x)=>sum+BigInt(x.fees[key]),BigInt(0)).toLocaleString("vi-VN")+" ₫";
+  const byTour=new Map<string,typeof matched>();
+  const payouts=new Map(payoutRows?.map(x=>[x.tour,x]));
+  if(payoutRows && !conflict) for(const row of matched){
+    const group=byTour.get(row.tour);
+    if(group) group.push(row);
+    else byTour.set(row.tour,[row]);
+  }
+  const total=(key:"rake"|"service",rows=matched)=>rows.reduce((sum,x)=>sum+BigInt(x.fees[key]),BigInt(0)).toLocaleString("vi-VN")+" ₫";
   return <section aria-label="Đối chiếu đăng ký bot tạo trong ngày" className="my-3 space-y-1 border-l-2 border-emerald-300/40 pl-3">
     <h4 className="font-semibold">Đối chiếu đăng ký bot tạo trong ngày</h4>
     {!groups || !source.finance ? <p>Chưa tổng hợp phí vì thiếu liên kết giải hoặc nguồn tài chính.</p> : <>
@@ -138,6 +146,27 @@ function DailyBotReceipts({source,daily}:{source:z.infer<typeof evidence>;daily:
         <p>Phí của nhóm đã khớp · Rake {total("rake")} · Dịch vụ {total("service")}</p>
         <p>Phí tạm tính đã nằm trong nhóm phí theo ngày bắt đầu giải. Không cộng hai lần.</p>
       </>}
+      {byTour.size>0 && <section aria-label="Phí và nghĩa vụ theo mã giải" className="py-2">
+        <h5 className="font-semibold">Phí và nghĩa vụ theo mã giải</h5>
+        <p>Phí chỉ gồm đăng ký đã khớp qua bot. Tiền thưởng còn phải trả thuộc về người chơi. Không trừ khoản này khỏi phí để tính biên đóng góp.</p>
+        <ul className="max-h-80 overflow-auto [overflow-wrap:anywhere]">
+          {Array.from(byTour,([tour,rows])=>{
+            const p=payouts.get(tour);
+            return <li key={tour} className="border-t border-white/10 py-2">
+              <p>Mã giải · {tour}</p>
+              <p>{rows.length} đăng ký · Rake {total("rake",rows)} · Dịch vụ {total("service",rows)}</p>
+              {!p ? <p className="text-amber-200">Chưa có chứng từ payout cùng mã giải</p> : <>
+                <p>Thưởng còn phải trả · {vnd(p.due)}</p>
+                {p.basis==="ordinary" ? <p>Mã chia thưởng · {p.run}</p> :
+                  p.basis==="individual" ? <p>Chỉ gồm thưởng cá nhân đã chốt · Sự kiện {p.event}</p> : <>
+                    <p>Bù quỹ toàn sự kiện · {vnd(p.overlay)}</p>
+                    <p>Khoản bù chưa phân bổ cho bot. Chốt lúc <time dateTime={p.closed}>{new Date(p.closed).toLocaleString("vi-VN",{timeZone:zone,hourCycle:"h23"})}</time> ({zone}) · Biên nhận {p.receipt}</p>
+                  </>}
+              </>}
+            </li>;
+          })}
+        </ul>
+      </section>}
       <details>
         <summary className="cursor-pointer py-2">Xem chứng từ đã khớp và {pending.length} đăng ký cần kiểm tra</summary>
         <div className="max-h-80 overflow-auto [overflow-wrap:anywhere]">
@@ -170,7 +199,8 @@ function CompareBookings({fees,daily}:{fees:string[];daily:string[]}) {
   </div>;
 }
 
-export default function OperatingSources({data,state,load,registrations,foodMargins,foodCosts,foodSales,assistedFoodSales}:{
+export default function OperatingSources({data,state,load,registrations,payoutRows,foodMargins,foodCosts,foodSales,assistedFoodSales}:{
+  payoutRows?:VerifiedPayoutRows;
   foodMargins?:unknown;foodCosts?:unknown;foodSales?:unknown;assistedFoodSales?:unknown;
   data:OwnerDailyDigestReport;state:z.infer<typeof evidence>|"loading"|"failed"|null;load:()=>void;
   registrations:SupportDaySource["registrations"];
@@ -183,7 +213,7 @@ export default function OperatingSources({data,state,load,registrations,foodMarg
     {state==="failed" && <p>Chưa đối chiếu được chứng từ vận hành của bản này.</p>}
     {state && typeof state==="object" && <div className="space-y-2">
       <p>Gồm mọi kênh đăng ký đã xác nhận cho các giải bắt đầu trong ngày nghiệp vụ. Mỗi khách chỉ tính một lần dù đăng ký lại.</p>
-      <DailyBotReceipts source={state} daily={registrations} />
+      <DailyBotReceipts zone={data.snapshot!.timezone} payoutRows={payoutRows} source={state} daily={registrations} />
       {state.food && <FoodOriginCheck margins={foodMargins} costs={foodCosts} artifact={state.artifact}
         ledger={state.food} value={foodSales} assisted={assistedFoodSales} />}
       {state.finance?.length ? <details>
