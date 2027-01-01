@@ -12,6 +12,7 @@ import { requiresInvitePasswordSetup } from "@/ops/auth/opsInviteCompletion";
 import type { OpsSuperAdminClub } from "@/ops/auth/opsCapabilityContract";
 import {
   getOpsModule,
+  OPS_FNB_DESTINATIONS,
   type OpsModuleDefinition,
   type OpsModuleId,
 } from "@/ops/registry/opsModuleRegistry";
@@ -57,7 +58,6 @@ export function OpsModuleGate({
   children?: ReactNode;
 }) {
   const capabilities = useOpsCapabilities();
-  const workspace = useOpsWorkspace();
   const [params] = useSearchParams();
   const clubId = params.get("club");
   const location = useLocation();
@@ -76,17 +76,16 @@ export function OpsModuleGate({
 
   // Cross the document boundary only after this module and club are verified.
   // Never import the player auth/client into Ops or carry a stale tournament/tab.
-  if (module.id === "fnb" && params.getAll("club").length > 1) {
-    return <OpsClubPicker module={module} clubIds={allowedClubIds} />;
+  const ambiguousClub = params.getAll("club").length > 1 || clubId === "";
+  const unavailableClub = clubId && !capabilities.isSuperAdmin && !allowedClubIds.includes(clubId);
+  if (module.id === "fnb" && (ambiguousClub || unavailableClub)) {
+    if (!capabilities.isSuperAdmin && !allowedClubIds.length) {
+      return <OpsAccessDenied message="CLB trên đường dẫn không thuộc phạm vi quyền của module này." />;
+    }
+    return <OpsClubPicker module={module} clubIds={allowedClubIds} reselect />;
   }
-  const fnbRoutes: Record<string, string> = {
-    "/ops/fnb/counter": "/fnb",
-    "/ops/fnb/serve": "/fnb/serve",
-    "/ops/fnb/kitchen": "/fnb/kitchen",
-    "/ops/fnb/admin": "/fnb/admin",
-  };
   const operationalRoute = module.id === "fnb" && clubId
-    ? (fnbRoutes[location.pathname] ?? module.operationalRoute) + "?club=" + encodeURIComponent(clubId)
+    ? (OPS_FNB_DESTINATIONS[location.pathname] ?? module.operationalRoute) + "?club=" + encodeURIComponent(clubId)
     : module.id === "marketing" && location.pathname === module.route && clubId
     ? module.operationalRoute + "?club=" + encodeURIComponent(clubId)
     : location.pathname === module.route ? module.operationalRoute : undefined;
@@ -110,7 +109,7 @@ export function OpsModuleGate({
   }
 
   return (
-    <SuperAdminClubGate clubId={clubId}>
+    <SuperAdminClubGate key={clubId} clubId={clubId}>
       {content}
     </SuperAdminClubGate>
   );
@@ -151,7 +150,7 @@ function SuperAdminClubGate({ clubId, children }: { clubId: string; children: Re
   return <>{children}</>;
 }
 
-export function OpsClubPicker({ module, clubIds }: { module: OpsModuleDefinition; clubIds: string[] }) {
+export function OpsClubPicker({ module, clubIds, reselect = false }: { module: OpsModuleDefinition; clubIds: string[]; reselect?: boolean }) {
   const capabilities = useOpsCapabilities();
   const workspace = useOpsWorkspace();
   const [query, setQuery] = useState("");
@@ -181,7 +180,7 @@ export function OpsClubPicker({ module, clubIds }: { module: OpsModuleDefinition
     <section className="mx-auto w-full max-w-3xl py-6">
       <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">Chọn phạm vi server</p>
       <h1 className="mt-2 text-2xl font-semibold text-white">{module.title}</h1>
-      <p className="mt-2 text-sm leading-6 text-[#91a49b]">Chọn đúng CLB trước khi tải công việc.</p>
+      <p className="mt-2 text-sm leading-6 text-[#91a49b]">{reselect ? "CLB trong liên kết không khả dụng. Hãy chọn lại CLB." : "Chọn đúng CLB trước khi tải công việc."}</p>
       {capabilities.isSuperAdmin && (
         <div className="mt-5 flex gap-2">
           <Input
