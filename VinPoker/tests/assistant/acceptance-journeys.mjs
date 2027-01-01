@@ -2,6 +2,65 @@ import assert from "node:assert/strict";
 
 export const managementFile = "continue-1230/management-eafa2e89a.json";
 
+// The original case markers are checked independently in acceptance-evidence.mjs.
+// Preserve them and add the later run only if every labeled assertion matches.
+export function traceRetestedCases(files) {
+  const refs=new Map();
+  function compare(previous,current,revision,checks) {
+    const path="continue-1230/"+current;
+    const lines=name=>{
+      assert(files.has(name),name);
+      return files.get(name).split(/\r?\n/);
+    };
+    const old=lines("continue-1230/"+previous), latest=lines(path);
+    const labeled=line=>/^PASS T\d{3} /.test(line);
+    assert.deepEqual(latest.filter(labeled).sort(),old.filter(labeled).sort(),path);
+    const shared=checks.map(check=>{
+      const marker="PASS "+check;
+      const i=latest.indexOf(marker);
+      assert(i>=0 && latest.lastIndexOf(marker)===i,marker);
+      return "L"+(i+1);
+    });
+    for (const [i,line] of latest.entries()) {
+      if (!labeled(line)) continue;
+      const id=line.split(" ")[1];
+      const ref=refs.get(id)??{path,revision,direct:[],shared};
+      assert.equal(ref.path,path,id);
+      ref.direct.push("L"+(i+1));
+      refs.set(id,ref);
+    }
+  }
+  compare("tap03-service-20270102003610.log","observe07-service-20270102030000.log",
+    "8ae88195a9254acbc7c7e73d83dbc60972e86810",[
+      ...[390,820,1440].flatMap(width=>["guests","club-open","club-review","reopen-7"]
+        .map(group=>"morning link after sign-in "+group+" "+width)),
+      "unchanged service report and delivery after twelve signed-in PostgREST reads including the 168-hour cohort",
+      "Owner V1, 69 known open requests, 16 outstanding tickets, 9 revision links and delivery replay",
+    ]);
+  for(const [mode,previous,current] of [
+    ["register","qloss-first-20270101123035.log","kpi04-register-20270102020745.log"],
+    ["reentry","qloss-again-20270101123115.log","kpi04-reentry-20270102020901.log"],
+  ]) {
+    compare(previous,current,"ac3f860cfd0ca7437fc6bd32324d0e27a00125f6",[
+      mode+" two lost Cashier responses recovered with two reads and no extra confirmation",
+      ...["pending","paid","cancelled","revoked","relinked"].flatMap(state=>[
+        mode+" read-only recovery after both replies lost, "+state+" after restart, unchanged Cashier and rake",
+        mode+" deleted quote after restart, "+state+" with unchanged entries, rake and Cashier",
+      ]),
+      mode+" recovery replay kept first message and lookup receipt",
+      mode+" Owner snapshot, 3 accepted button lookups from quote plus 3 from recovery, 1 original account after replay and relink",
+    ]);
+  }
+  compare("mealpath-http-20270101125122.log","meal05-food-flow-20270102022005.log",
+    "52d94425db47dc574f3a8a366894558d39576ecc",[
+      "Owner snapshot includes all three recovery lookups for one original account after unlink",
+      "lost confirmation and status on replay, pending, seat change, delivery, unlink and three stable meal lookups",
+      "one synthetic food order across customer staff and kitchen",
+    ]);
+  assert.equal(refs.size,116);
+  return refs;
+}
+
 // Supplemental records only. A shared journey is not an independent rerun of each case.
 export function traceJourneys(files, matrix, days) {
   // T391–T430 cover five business days with eight cases per day.

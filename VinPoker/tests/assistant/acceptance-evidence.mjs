@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import Papa from "papaparse";
-import { managementFile, traceJourneys } from "./acceptance-journeys.mjs";
+import { gzipSync } from "node:zlib";
+import { managementFile, traceJourneys, traceRetestedCases } from "./acceptance-journeys.mjs";
 import { traceOwnerAndCrm } from "./acceptance-owner-crm.mjs";
 import { checkTransactions, checkRecovery, checkJourney, checkTenant, checkCrm, checkSla } from "./acceptance-checks.mjs";
 
@@ -478,12 +479,14 @@ for(let lang=0;lang<6;lang++) for(let slot=19;slot<=30;slot++){
 assert.equal(serviceEvidence.size,72);
 assert.equal(serviceLines.filter(line=>/^PASS T\d{3} /.test(line)).length,102);
 
+const retested=traceRetestedCases(files);
 const result = matrix.data.map((row, i) => {
   const id = "T" + String(i + 1).padStart(3, "0");
   assert.equal(row["Mã"], id);
   const {path, pointer, layer, shared} = records.get(id);
   const detail=ownerAndCrm.get(id);
   const probe=serviceEvidence.get(id);
+  const later=retested.get(id);
   const extra=journeys.get(id)??[];
   const claim=extra.some(r=>r.revision==="eafa2e89a")?managementFile:"";
   const ref = row["Tham chiếu bằng chứng"];
@@ -523,8 +526,12 @@ const result = matrix.data.map((row, i) => {
     "Revision liên quan":extra.map(r=>r.revision).join("\n"),
     "Tệp và dòng liên quan":extra.map(r=>r.path+" · "+r.line).join("\n"),
     "SHA256 liên quan":extra.map(r=>pins[r.path]).join("\n"),
+    "Revision kiểm thử bổ sung":later?.revision??"", "Log kiểm thử bổ sung":later?.path??"",
+    "SHA256 kiểm thử bổ sung":pins[later?.path]??"", "Dòng riêng từng mã":later?.direct.join(", ")??"",
+    "Dòng dùng chung cả bộ thử":later?.shared.join(", ")??"",
     "Bản tin quản lý mô phỏng":claim,"SHA256 bản tin":pins[claim]??"" };
 });
-writeFileSync(output, "\uFEFF" + Papa.unparse(result, {escapeFormulae:true}), {flag:"wx"});
+const csv="\uFEFF" + Papa.unparse(result, {escapeFormulae:true});
+writeFileSync(output, output.endsWith(".csv.gz") ? gzipSync(csv) : csv, {flag:"wx"});
 console.log("Evidence references", result.length, "shared supplements", result.filter(r=>r["Bằng chứng nhóm"]).length,
   "UAT", Object.fromEntries(Object.entries(Object.groupBy(result, r=>r.UAT)).map(([key, rows])=>[key, rows.length])));

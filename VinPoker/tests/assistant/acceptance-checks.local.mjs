@@ -7,13 +7,40 @@ import { test } from "node:test";
 import { checkRecovery, checkTransactions, checkJourney, checkTenant, checkCrm, checkSla } from "./acceptance-checks.mjs";
 
 import Papa from "papaparse";
-import { managementFile, traceJourneys } from "./acceptance-journeys.mjs";
+import { managementFile, traceJourneys, traceRetestedCases } from "./acceptance-journeys.mjs";
 import { traceOwnerAndCrm } from "./acceptance-owner-crm.mjs";
 
 const pins = JSON.parse(readFileSync(new URL("./acceptance-evidence.json", import.meta.url)));
 const windowPath = Object.keys(pins).find(p => p.endsWith("/owner-windows.json"));
 const days = JSON.parse(readFileSync(join(process.argv[2],windowPath))).map(({original:r}) =>
   [r.timezone,r.day,r.start,(Date.parse(r.endExclusive)-Date.parse(r.start))/3600000]);
+
+test("Retested cases keep individual receipts separate from shared Owner checks", () => {
+  const files=new Map(Object.keys(pins).filter(p=>/tap03-|qloss-|mealpath-|observe07-|kpi04-|meal05-food-flow/.test(p))
+    .map(p=>[p,readFileSync(join(process.argv[2],p),"utf8")]));
+  const refs=traceRetestedCases(files);
+  assert.equal(refs.size,116);
+  assert.equal(refs.get("T026").direct.length,3);
+  assert.equal(refs.get("T019").direct.length,1);
+  assert.equal(refs.get("T180").shared.length,14);
+  assert.equal(refs.get("T203").revision.slice(0,9),"ac3f860cf");
+  assert.equal(refs.get("T207").shared.length,13);
+  assert.equal(refs.get("T279").shared.length,3);
+  assert.equal(refs.has("T210"),false);
+  for (const [prefix,before,after] of [
+    ["observe07","T026 vi feedback","T026 en feedback"],
+    ["observe07","reopen-7 820","club-open 820"],
+    ["kpi04-register","relinked after restart","paid after restart"],
+    ["kpi04-reentry","3 from recovery","2 from recovery"],
+    ["meal05-food","T279 meal rpc","T279 meal webhook"],
+    ["meal05-food","one original account","two accounts"],
+  ]) {
+    const copy=new Map(files),path=[...files.keys()].find(p=>p.includes(prefix));
+    assert(files.get(path).includes(before),before);
+    copy.set(path,files.get(path).replace(before,after));
+    assert.throws(()=>traceRetestedCases(copy),assert.AssertionError);
+  }
+});
 
 test("Journey trace verifies language, source, replay and management revision", () => {
   const matrix=Papa.parse(readFileSync(new URL("./acceptance.csv",import.meta.url),"utf8"),
