@@ -34,6 +34,9 @@ describe("Wager interpretation", () => {
     });
     q.receive(event("seat four check"));
     q.prepareWager(context(3),1000,"a","a");
+    expect(q.take()).toBeUndefined();
+    expect(q.review?.prompt).toContain("Ghế 3");
+    q.answer(event("xác nhận","confirm"),context(3),1000,"a");
     const step=q.take()!;
     expect(step.turnActorSeat).toBe(3);
     q.saved(step.event.providerEventId,"b");
@@ -115,4 +118,139 @@ describe("Wager interpretation", () => {
     expect(q.items).toHaveLength(2);
     expect(q.take()).toBeUndefined();
   });
+});
+
+const river = (seatNumber:number):Parameters<SpeechQueue["prepareWager"]>[0] => ({
+  handId:"h",street:"river",workflowState:"river_action",actionOrder:1,expectedStateVersion:"1",
+  actor:{seatNumber,playerId:"p",playerName:"P",entryNumber:1,currentStack:63100,currentBet:0},
+  dealtSeats:[seatNumber,seatNumber%10+1],actorView:{toCall:0,minRaiseTo:200,legal:{check:true,bet:true,call:false,raise:false,allIn:true,fold:true}},
+  handStarted:true,actionStepActive:true,readOnly:false,syncBlocked:false,correctionPending:false,
+});
+it("blocks all 540 mismatches until review, including empty seats",()=>{
+  const leaked:string[]=[];
+  for(let actor=1;actor<=10;actor++) for(let heard=1;heard<=10;heard++) {
+    if(actor===heard) continue;
+    for(const action of ["fold","check","call","bet 12000","raise 1600","all in"]){
+      const q=new SpeechQueue();
+      q.receive(event("seat "+heard+" "+action));
+      q.prepareWager(river(actor),16700,"review","turn");
+      if(q.take() || !q.review) leaked.push(actor+" "+heard+" "+action);
+    }
+  }
+  expect(leaked.length).toBe(0);
+});
+it.each(["preflop","flop","turn","river"] as const)("blocks all 540 seat mismatches on %s until confirmed, including empty seats",street=>{
+  const leaked:string[]=[];
+  for(let actor=1;actor<=10;actor++) for(let heard=1;heard<=10;heard++) {
+    if(actor===heard) continue;
+    for(const action of ["fold","check","call","bet 12000","raise 1600","all in"]){
+      const q=new SpeechQueue();
+      q.receive(event("seat "+heard+" "+action));
+      const c=river(actor);
+      c.street=street;
+      c.workflowState=`${street}_action`;
+      if(action==="call" || action.startsWith("raise")) {
+        c.actorView!.toCall=200;
+        c.actorView!.minRaiseTo=400;
+        c.actorView!.legal={check:false,bet:false,call:true,raise:true,allIn:true,fold:true};
+      }
+      q.prepareWager(c,16700,"review","turn");
+      q.answer(event("xác nhận","late"),c,16700,"previous-turn");
+      if(q.take() || !q.review?.reply) leaked.push(actor+" "+heard+" "+action);
+      q.answer(event("xác nhận","confirm"),c,16700,"review");
+      const step=q.take();
+      if(!step?.reviewed || step.turnActorSeat!==actor || q.take()) leaked.push("confirmation "+actor+" "+heard+" "+action);
+    }
+  }
+  expect(leaked.length).toBe(0);
+});
+it("requires a fresh literal amount before confirming a downsized wager",()=>{
+  const q=new SpeechQueue();
+  const c=river(5);
+  q.receive(event("seat 5 bet 120k call"));
+  q.prepareWager(c,16700,"a","a");
+  expect(q.take()).toBeUndefined();
+  q.answer(event("seat 5 bet 120k","2"),c,16700,"a");
+  q.answer(event("xác nhận","3"),c,16700,"a");
+  expect(q.take()).toBeUndefined();
+  q.answer(event("seat 5 bet 12000","4"),c,16700,"a");
+  q.answer(event("xác nhận","5"),c,16700,"a");
+  expect(q.take()?.interpreted).toBe(12000);
+  expect(q.items.length).toBe(1);
+});
+
+it.each(["check","fold","all in"] as const)("recovers a denied seat correction by rereading the exact %s action",action=>{
+  const q=new SpeechQueue(), context=river(5);
+  q.receive(event("seat 6 "+action));
+  q.prepareWager(context,16700,"a","a");
+  q.answer(event("không xác nhận","deny"),context,16700,"a");
+  q.answer(event("xác nhận","stale"),context,16700,"a");
+  expect(q.take()).toBeUndefined();
+  q.answer(event("seat 5 "+action,"retry"),context,16700,"a");
+  expect(q.review?.reply?.text).toBe("seat 5 "+action);
+  q.answer(event("xác nhận","ok"),context,16700,"a");
+  expect(q.take()?.text).toBe("seat 5 "+action);
+});
+it("does not confirm an incorrect explicit Call amount and permits a correct reread",()=>{
+  const q=new SpeechQueue(),context=river(5);
+  context.actorView!.toCall=200;
+  context.actorView!.legal.call=true;
+  context.actorView!.legal.check=false;
+  q.receive(event("seat 6 call 300"));
+  q.prepareWager(context,16700,"a","a");
+  q.answer(event("xác nhận","wrong"),context,16700,"a");
+  expect(q.take()).toBeUndefined();
+  q.answer(event("seat 5 call 200","retry"),context,16700,"a");
+  expect(q.review?.prompt).toContain("Ghế 5 Call hai trăm");
+  q.answer(event("xác nhận","accept"),context,16700,"a");
+  expect(q.take()?.text).toBe("seat 5 call 200");
+});
+it("cancels the pending group by voice and ignores a late confirmation",()=>{
+  const q=new SpeechQueue(),context=river(5);
+  q.receive(event("seat 6 check check"));
+  q.prepareWager(context,16700,"a","a");
+  q.answer(event("hủy cả nhóm","cancel"),context,16700,"a");
+  expect(q.review).toBeUndefined();
+  expect(q.items).toHaveLength(0);
+  q.answer(event("xác nhận","late"),context,16700,"a");
+  expect(q.take()).toBeUndefined();
+});
+
+it("cannot accept a final confirmation that lost its spoken negation",()=>{
+  const q=new SpeechQueue(),c=river(5);
+  q.receive(event("seat 6 check"));
+  q.prepareWager(c,16700,"a","a");
+  q.preview("không xác nhận");
+  q.answer(event("xác nhận","bad"),c,16700,"a");
+  q.answer(event("xác nhận","repeat"),c,16700,"a");
+  expect(q.take()).toBeUndefined();
+  expect(q.review?.reply).toBeUndefined();
+});
+
+it("reads back a fresh explicit action after conflicting hypotheses and drops dependent calls",()=>{
+  const q=new SpeechQueue(),c=river(5);
+  q.preview("ghế 5 bet 12000");
+  q.receive(event("ghế 5 bet 120000"));
+  q.receive(event("ghế 6 call","later"));
+  q.prepareWager(c,16700,"a","a");
+  expect(q.review?.prompt).toContain("Ghế 5, vui lòng đọc lại");
+  q.answer(event("xác nhận","no"),c,16700,"a");
+  expect(q.take()).toBeUndefined();
+  q.answer(event("ghế 5 bet 12000","retry"),c,16700,"a");
+  expect(q.review?.total).toBe(12000);
+  q.answer(event("xác nhận","confirm"),c,16700,"a");
+  expect(q.take()?.text).toBe("ghế 5 bet 12000");
+  expect(q.items).toHaveLength(1);
+});
+it("cannot confirm an action from another speaker by saying only yes",()=>{
+  const q=new SpeechQueue(),c=river(5);
+  q.receive({...event("ghế 5 check"),speakerUncertain:true});
+  q.prepareWager(c,16700,"a","a");
+  expect(q.review?.reply).toBeUndefined();
+  q.answer(event("xác nhận","wrong"),c,16700,"a");
+  expect(q.take()).toBeUndefined();
+  q.answer(event("ghế 5 check","retry"),c,16700,"a");
+  q.answer({...event("xác nhận","other"),speakerUncertain:true},c,16700,"a");
+  expect(q.take()).toBeUndefined();
+  expect(q.review?.reply).toBeUndefined();
 });

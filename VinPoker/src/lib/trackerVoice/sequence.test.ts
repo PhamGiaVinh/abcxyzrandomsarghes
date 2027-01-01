@@ -178,3 +178,101 @@ it("binds bare seats without taking a raise amount or board rank",()=>{
   expect(splitSpeech("turn 7 bích 5 check")).toEqual([{text:"turn 7 bích"},{text:"seat 5 check"}]);
   expect(splitSpeech("6 raise 7 call")?.[0].problem).toBeTruthy();
 });
+
+describe("Negated speech", () => {
+  it.each(["ghế 3 đừng fold", "ghế 3 chưa call", "seat 3 do not fold", "ghế 3 không phải raise 400"])("does not leave executable actions after skipping %s", raw => {
+    const q = new SpeechQueue();
+    expect(q.receive(say(raw))).toBe(true);
+    expect(q.take()).toBeFalsy();
+    q.skip();
+    q.resume();
+    expect(q.take()).toBeFalsy();
+  });
+});
+
+it.each(["ghế 3 đừng","seat 3 do not","ghế 3 chưa"])("cannot detach a final after %s",prefix=>{
+  const q=new SpeechQueue();
+  q.receive(say(prefix,"prefix"));
+  q.take();
+  q.receive(say("fold","suffix"));
+  q.skip();
+  q.resume();
+  expect(q.take()).toBeUndefined();
+  q.receive(say("seat 3 call","new"));
+  expect(q.take()?.text).toBe("seat 3 call");
+});
+
+describe("V4 spoken boundaries", () => {
+  it.each([", ", "; ", " , "])("separates the last seat at %s", separator => {
+    expect(splitSpeech("Bốn fold, năm call, bảy raise một nghìn sáu trăm"+separator+"tám call"))
+      .toEqual(["seat 4 fold","seat 5 call","seat 7 raise một nghìn sáu trăm","seat 8 call"].map(text=>({text})));
+  });
+  it("holds the wager when the last word can also be a seat",()=>{
+    const q=new SpeechQueue();
+    q.receive(say("bảy raise một nghìn sáu trăm tám call"));
+    expect(q.take()).toBeFalsy();
+  });
+  it("keeps explicit units and lẻ with the wager",()=>{
+    expect(splitSpeech("bảy raise một nghìn sáu trăm lẻ tám chip, ghế tám call")?.[0].text)
+      .toBe("seat 7 raise một nghìn sáu trăm lẻ tám chip");
+  });
+  it.each(["Ghế ba đừng fold","Khoan, chưa Call","Đừng Check","Không phải Raise","Không xác nhận","Chưa đến ghế 5","Khoan đã","Ghế 5 không Call đâu"])("blocks %s",raw=>{
+    const parts=splitSpeech(raw);
+    expect(parts).toHaveLength(1);
+    expect(parts?.[0].problem).toBeTruthy();
+  });
+  it.each(["khoan đã","chưa đến ghế 5"])("keeps split negation across skip for %s",prefix=>{
+    const q=new SpeechQueue();
+    q.receive(say(prefix)); q.take(); q.skip(); q.resume();
+    q.receive(say("fold","next"));
+    expect(q.take()).toBeFalsy();
+  });
+});
+
+describe("V4 contradicting hypotheses",()=>{
+  it.each([
+    ["ghế 5 call","ghế 5 fold"],
+    ["ghế 5 đừng","fold"],
+    ["ghế 5 bet 12000","ghế 5 bet 120000"],
+    ["ghế 7 check","ghế 8 check"],
+    ["ghế 5 fold ghế 7 check","ghế 5 call ghế 7 check"],
+  ])("holds %s when final changes to %s",(draft,final)=>{
+    const q=new SpeechQueue();
+    q.preview(draft);
+    q.receive(say(final));
+    expect(q.take()).toBeUndefined();
+    expect(q.paused).toBe(true);
+    expect(q.items[0]?.problem).toBeTruthy();
+    q.skip();q.resume();
+    expect(q.take()).toBeUndefined();
+  });
+  it("accepts a growing amount and keeps two identical checks",()=>{
+    const q=new SpeechQueue();
+    q.preview("ghế 5 bet 12");
+    q.receive(say("ghế 5 bet 12000"));
+    expect(q.take()?.text).toBe("ghế 5 bet 12000");
+    const two=new SpeechQueue();
+    two.preview("check");two.receive(say("check check"));
+    expect(two.items.map(x=>x.text)).toEqual(["check","check"]);
+  });
+  it("keeps an interim board conflict across later interim revisions",()=>{
+    const q=new SpeechQueue();
+    q.preview("turn át bích");q.preview("turn át tép");q.receive(say("turn át tép"));
+    expect(q.take()).toBeUndefined();
+  });
+});
+
+it("does not run a control command when the provider split off its negation",()=>{
+  const q=new SpeechQueue();
+  q.receive(say("ghế 3 đừng"));
+  q.take();
+  q.receive(say("bỏ lệnh","control"));
+  expect(q.items).toHaveLength(1);
+  expect(q.take()).toBeUndefined();
+});
+it("will not revive a prior seat when the final omits the number",()=>{
+  const q=new SpeechQueue();
+  q.preview("ghế 7 check");
+  q.receive(say("check"));
+  expect(q.take()).toBeUndefined();
+});

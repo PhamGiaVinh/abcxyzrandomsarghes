@@ -9,6 +9,7 @@ export interface TableMotionPotAward {
 interface TableMotionBase {
   id: string;
   handId: string;
+  speed?: number;
 }
 
 export type TableMotionEvent =

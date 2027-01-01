@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  GeminiCaptureBoundary,
   canRecoverGeminiLiveConnection,
   EMPTY_GEMINI_LIVE_AUDIO_READINESS,
   expireGeminiTranscriptFlush,
@@ -228,5 +229,72 @@ describe("Gemini Live dealer phrase adaptation", () => {
     expect(canRecoverGeminiLiveConnection(true, true, 0)).toBe(true);
     expect(canRecoverGeminiLiveConnection(true, true, 1)).toBe(false);
     expect(canRecoverGeminiLiveConnection(true, false, 0)).toBe(false);
+  });
+});
+
+describe("Gemini audio boundary after manual action",()=>{
+  const msg=(startOffset?:string)=>({serverContent:{inputTranscription:{text:"check",words:[{startOffset}]}}});
+  it("drops old or untimed finals across repeated manual turns",()=>{
+    const capture=new GeminiCaptureBoundary();
+    capture.sent(16000);
+    expect(capture.accepts(msg("0.2s"))).toBe(true);
+    expect(capture.advance()).toBe(true);
+    capture.sent(16000);
+    expect(capture.accepts(msg("0.99s"))).toBe(false);
+    expect(capture.accepts(msg())).toBe(false);
+    expect(capture.accepts(msg("9s"))).toBe(false);
+    expect(capture.accepts(msg("1.05s"))).toBe(true);
+    expect(capture.advance()).toBe(true);
+    expect(capture.accepts(msg("1.8s"))).toBe(false);
+    expect(capture.accepts({serverContent:{turnComplete:true}})).toBe(true);
+  });
+  it("ignores a delayed timed final without forcing the next tap to mint a session",()=>{
+    const capture=new GeminiCaptureBoundary();
+    capture.sent(16000);
+    expect(capture.accepts(msg("0.3s"))).toBe(true);
+    expect(capture.advance()).toBe(true);
+    capture.sent(8000);
+    expect(capture.accepts(msg("0.9s"))).toBe(false);
+    expect(capture.advance()).toBe(true);
+    capture.sent(8000);
+    expect(capture.accepts(msg("1.4s"))).toBe(false);
+    expect(capture.accepts(msg("1.6s"))).toBe(true);
+  });
+  it("retains only the timed confirmed action when an interim arrives in the same message",()=>{
+    const capture=new GeminiCaptureBoundary();
+    capture.sent(16000);
+    capture.accepts(msg("0.3s"));
+    expect(capture.advance()).toBe(true);
+    capture.sent(16000);
+    const mixed={serverContent:{...msg("1.2s").serverContent,interimInputTranscription:{text:"fold"}}};
+    expect(capture.accepts(mixed)).toBe(true);
+    const result=reduceGeminiTranscriptMessage(emptyState(),mixed,"time","gemini-3.5-transcribe-live");
+    expect(result.events).toMatchObject([{transcript:"check",isFinal:true}]);
+    expect(capture.accepts({serverContent:{...mixed.serverContent,parts:[{inputTranscription:{text:"fold"}}]}})).toBe(false);
+  });
+  it("requires a new segment if word times have not been observed",()=>{
+    const capture=new GeminiCaptureBoundary();
+    capture.sent(32000);
+    expect(capture.accepts(msg())).toBe(true);
+    expect(capture.advance()).toBe(false);
+  });
+});
+
+describe("long-running Voice isolation",()=>{
+  it("rearms one retry only after a minute of delivered audio",()=>{
+    const b=new GeminiCaptureBoundary();
+    b.sent(959999);
+    expect(b.stable).toBe(false);
+    b.sent(1);
+    expect(b.stable).toBe(true);
+  });
+  it("rejects an entire timed result with a later word from a previous turn",()=>{
+    const b=new GeminiCaptureBoundary();
+    b.sent(16000);
+    const msg=(...times:string[])=>({serverContent:{inputTranscription:{text:"seat five call",words:times.map(startOffset=>({startOffset}))}}});
+    b.accepts(msg("0s"));expect(b.advance()).toBe(true);b.sent(16000);
+    expect(b.accepts(msg("1.1s","0.3s"))).toBe(false);
+    expect(b.accepts(msg("1.1s","2.3s"))).toBe(false);
+    expect(b.accepts(msg("1.1s","1.3s"))).toBe(true);
   });
 });

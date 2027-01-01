@@ -95,7 +95,7 @@ function connectionFixture(){
  const provider={kind:'openai_realtime',connect:async handlers=>{connections++;callbacks=handlers;},disconnect:async()=>{disconnects++;}};
  const sandbox={Error,speaking:{current:false},receiveSpeech:{current:()=>false},previewSpeech:{current:()=>{}},performance:{now:()=>1},runtime,runtimeError:null,refreshRuntime,refreshRuntimeRef:{current:refreshRuntime},
   providerOverride:provider,providerRef:{current:provider},hook:{tournamentId:'tour',tournamentTableId:'table',handId:'hand',manualActionGenerationRef:{current:0}},
-  manualGeneration:0,handStepRef:{current:'step-1'},revealFlight:{current:null},turnRef:{current:'turn-1'},partialTurnRef:{current:null},
+  manualGeneration:0,captureGeneration:{current:0},handStepRef:{current:'step-1'},revealFlight:{current:null},turnRef:{current:'turn-1'},partialTurnRef:{current:null},uncertainPartial:{current:false},
   connectionGenerationRef:{current:0},connectionScopeKey:'scope',connectionScopeRef:{current:'scope'},runtimeScopeRef:{current:'hand-scope'},
   runtimeReadGenerationRef:{current:0},
   pendingAmountPrefixRef:{current:null},micTestActiveRef:{current:false},micTestFinalCountRef:{current:0},micTestMaxLevelRef:{current:0},
@@ -139,10 +139,30 @@ test('a manual write starting before the next render fences the old microphone c
  ++f.sandbox.hook.manualActionGenerationRef.current;f.emit();
  await new Promise(resolve=>setImmediate(resolve));assert.equal(f.writes.length,writes);
 });
+test('a retained provider accepts the next transcript only after the audio boundary advances',async()=>{
+ const f=connectionFixture();await f.connect();
+ let received=0;
+ f.sandbox.receiveSpeech.current=()=>{received++;return true;};
+ ++f.sandbox.hook.manualActionGenerationRef.current;
+ f.emit();await new Promise(resolve=>setImmediate(resolve));assert.equal(received,0);
+ f.sandbox.captureGeneration.current=f.sandbox.hook.manualActionGenerationRef.current;
+ f.emit();await new Promise(resolve=>setImmediate(resolve));assert.equal(received,1);
+ assert.equal(f.connections(),1);
+});
 test('a turn change within the same hand discards the old transcript while runtime is pending',async()=>{
  const f=connectionFixture();await f.connect();f.wait();f.emit();const writes=f.writes.length;
  f.sandbox.turnRef.current='turn-2';f.pending.resolve(f.sandbox.runtime);
  await new Promise(resolve=>setImmediate(resolve));assert.equal(f.writes.length,writes);
+ assert.equal(f.writes.some(([name])=>name==='setFinalAttempt'),false);
+});
+test('a transcript awaiting a reveal cannot follow a manual action on a retained connection',async()=>{
+ const f=connectionFixture();await f.connect();
+ const reveal=deferred();f.sandbox.revealFlight.current=reveal.promise;
+ f.emit();
+ ++f.sandbox.hook.manualActionGenerationRef.current;
+ ++f.sandbox.captureGeneration.current;
+ f.sandbox.turnRef.current='turn-2';
+ reveal.resolve(true);await new Promise(resolve=>setImmediate(resolve));
  assert.equal(f.writes.some(([name])=>name==='setFinalAttempt'),false);
 });
 test('a step change while waiting for a showdown reveal drops the pending transcript',async()=>{
@@ -320,4 +340,16 @@ test('continuous Board only advances the queue after matching readback',async()=
   await pending;
   assert.deepEqual(f.writes.filter(([key])=>key==='receipt'),version==='after'?[['receipt','after','test']]:[]);
  }
+});
+
+test('uncertain partial cannot trigger a refresh for a stripped final',async()=>{
+ const f=connectionFixture();await f.connect();
+ const seen=[];
+ f.sandbox.receiveSpeech.current=event=>{seen.push(event);return false;};
+ f.sandbox.uncertainPartial.current=true;
+ f.emit();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(seen.length,1);
+ assert.equal(seen[0].speakerUncertain,true);
+ assert.equal(f.sandbox.uncertainPartial.current,false);
+ assert.equal(f.writes.some(([name,value])=>name==='setFinalAttempt'&&value),false);
 });

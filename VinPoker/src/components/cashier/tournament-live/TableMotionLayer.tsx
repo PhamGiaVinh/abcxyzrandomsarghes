@@ -219,7 +219,7 @@ export function TableMotionLayer({
   useEffect(() => {
     if (!enabled || !active) return;
     const next = active;
-    const timer = window.setTimeout(() => setActive((current) => current?.id === next.id ? null : current), motionDuration(next, speed));
+    const timer = window.setTimeout(() => setActive((current) => current?.id === next.id ? null : current), motionDuration(next, next.speed ?? speed));
     return () => window.clearTimeout(timer);
   }, [active, enabled, speed]);
 
@@ -243,7 +243,7 @@ export function TableMotionLayer({
         seatPositions={seatPositions}
         potPosition={potPosition}
         aspectRatio={aspectRatio}
-        speed={speed}
+        speed={active.speed ?? speed}
       />
     </motion.div>
   );

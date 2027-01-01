@@ -2591,6 +2591,7 @@ export function useStandaloneHandInput(tournamentId: string) {
             actionType,
             actionAmount: amount,
             actionOrder: currentOrder,
+            manualRequestId: metadata ? undefined : crypto.randomUUID(),
             metadata,
           }),
         })));
@@ -2641,7 +2642,7 @@ export function useStandaloneHandInput(tournamentId: string) {
         markSync("error");
         return false;
       } else {
-        if (!isConfirmedActionWrite(data)) return blockForAuthoritativeReload();
+        if (!isConfirmedActionWrite(data, metadata?.voiceEventId)) return blockForAuthoritativeReload();
         metadata?.onRuntime?.(dataRecord?.voice_runtime);
         if ((data as any)?.validation?.code) {
           toast.warning(
@@ -3928,7 +3929,10 @@ export function useStandaloneHandInput(tournamentId: string) {
   // → we tell the operator exactly what's missing instead of guessing (no phantom stacks).
   const handleAutoSettle = () => {
     const board = communityCards.filter((c): c is Card => c !== null);
-    const settlement = settleShowdown(engineState.seats, playerHoleCards, board, muckedPlayerIds);
+    const settlement = settleShowdown(engineState.seats, playerHoleCards, board, muckedPlayerIds, {
+      breakdown: reviewPotBreakdown,
+      buttonSeat,
+    });
     if (!settlement) {
       toast.error("Chưa tự chấm được — cần đủ 5 lá board + 2 lá tẩy cho mỗi người còn bài (hoặc bấm Úp bài cho người không lật).");
       return;

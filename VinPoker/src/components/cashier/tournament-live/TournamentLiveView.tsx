@@ -1,5 +1,5 @@
 import { useTournamentTableAppearance } from "@/components/tracker/useTournamentTableAppearance";
-import { createLivePresentationQueue } from "@/lib/tracker-poker/livePresentationQueue";
+import { createLivePresentationQueue, LIVE_TABLE_PACE } from "@/lib/tracker-poker/livePresentationQueue";
 import { lazy, Suspense } from 'react';
 import { useState, useEffect, useMemo, useRef, useCallback, type ComponentProps } from "react";
 import { TrackerViewerCardProvider, TrackerCardStyleToggle } from "@/components/tracker/TrackerCardStyle";
@@ -220,7 +220,7 @@ function TournamentLiveViewContent({
   const [actions, setActions] = useState<ActionLog[]>([]);
   const [waitingForLiveDeal, setWaitingForLiveDeal] = useState(false);
   const presentationQueueRef = useRef<ReturnType<typeof createLivePresentationQueue> | null>(null);
-  if (!presentationQueueRef.current) presentationQueueRef.current = createLivePresentationQueue();
+  if (!presentationQueueRef.current) presentationQueueRef.current = createLivePresentationQueue(LIVE_TABLE_PACE);
   useEffect(() => () => presentationQueueRef.current?.reset(), []);
   const [checkCue,setCheckCue]=useState<{key:string;seat:number;scope:string}>();
   const [tableMotionEvents, setTableMotionEvents] = useState<TableMotionEvent[]>([]);
@@ -950,7 +950,7 @@ function TournamentLiveViewContent({
           if (!nextHandId || readScopeRef.current !== readScope) return;
           const order = (seat: number) => (seat - nextButtonSeat + 8) % 9;
           const seatNumbers = seatInfos.map(seat => seat.seat_number).sort((a, b) => order(a) - order(b));
-          enqueueTableMotion([{ id: `live:${nextHandId}:deal`, handId: nextHandId, kind: "deal_hole", seatNumbers }]);
+          enqueueTableMotion([{ id: `live:${nextHandId}:deal`, handId: nextHandId, kind: "deal_hole", seatNumbers, speed: LIVE_TABLE_PACE.dealSpeed }]);
         },
       });
     } else {
@@ -1284,6 +1284,7 @@ function TournamentLiveViewContent({
         id: `live:${handId ?? handNumber}:${last.action_id ?? last.action_order}:fold`,
         handId: handId ?? `hand-${handNumber ?? 0}`,
         kind: "fold_muck",
+        speed: LIVE_TABLE_PACE.foldSpeed,
         seatNumber: last.seat_number,
       }]);
     }

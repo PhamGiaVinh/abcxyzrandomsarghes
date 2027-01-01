@@ -1,6 +1,6 @@
 import {parseVoiceCommand} from "./parser";
 import {parseVoiceBoardCommand} from "./boardParser";
-import {classify, replacement, splitSpeech, type Part} from "./sequence";
+import {classify, hasVoiceNegation, replacement, splitSpeech, type Part} from "./sequence";
 import {normalizeTrackerVoiceTranscript as normalize} from "./transcriptHardener";
 import type {VoiceProposalContext, VoiceTranscriptEvent} from "./types";
 import {resolveVoiceProposal} from "./proposal";
@@ -9,12 +9,19 @@ import {speakChips} from "./dealerPrompt";
 
 export type Step = Part & {
   event:VoiceTranscriptEvent; received:number; correctionSeat?:number;
+  reread?:boolean;
   turnActorSeat?:number; displayText?:string; reviewed?:boolean; changed?:boolean; interpreted?:number; turnAtReview?:string;
 };
 type Review = {
-  turn:string; actorTurn:string; seat:number; original:number; kind:"bet_to"|"raise_to";
+  turn:string; actorTurn:string; seat:number; original?:number; kind:string; seatMismatch?:boolean;
+  reread?:boolean;
   prompt:string; choices:number[]; reply?:Step; total?:number;
 };
+
+const labels:Record<string,string>={check:"Check",fold:"Fold",call:"Call",all_in:"All-in",bet_to:"Bet",raise_to:"Raise"};
+function seatPrompt(seat:number,kind:string,amount?:number|null) {
+  return "Ghế "+seat+" "+labels[kind]+(amount?" "+speakChips(amount):"")+" đúng không?";
+}
 
 function wager(step: Step, context: VoiceProposalContext, pot: number) {
   const raw = parseVoiceCommand(step.text, {spokenAmountUnit:1, amountUnitConfirmed:true});
@@ -52,6 +59,7 @@ export class SpeechQueue {
   version?:string;
   review?:Review;
   private invalidWager = false;
+  private pendingNegation = false;
   private selected = new Set<string>();
 
   isSelected(id:string) { return this.selected.has(id); }
@@ -80,6 +88,12 @@ export class SpeechQueue {
     if (!first || !context.actor || this.review || this.uncertain || this.active
       || first.reviewed || this.editing) return;
     const seat = context.actor.seatNumber;
+    if(first.reread){
+      this.paused=true;
+      this.review={seat,turn,actorTurn,kind:"",reread:true,choices:[],
+        prompt:"Ghế "+seat+", vui lòng đọc lại hành động."};
+      return;
+    }
     const raw=parseVoiceCommand(first.text,{spokenAmountUnit:1,amountUnitConfirmed:true});
     if (raw && raw.spokenSeatNumber!=null) {
       const heard={seat:raw.spokenSeatNumber,kind:raw.kind,value:raw.amount?.value};
@@ -91,10 +105,20 @@ export class SpeechQueue {
         this.paused=true;
         return;
       }
-      if (pin) {
+      if (pin && !first.problem && !this.paused) {
         first.turnActorSeat=seat;
-        const labels:Record<string,string>={check:"Check",fold:"Fold",call:"Call",all_in:"All-in",bet_to:"Bet",raise_to:"Raise"};
         first.displayText="Ghế "+seat+" · "+labels[raw.kind]+(heard.value?" "+heard.value.toLocaleString("vi-VN"):"");
+        const bet = wager(first,context,pot);
+        const reread = bet ? (!bet.proposal.ok || bet.total !== bet.heard || bet.choices.length>1
+          || (pot>0 && bet.total-context.actor.currentBet>=3*pot))
+          : !resolveVoiceProposal({...raw,spokenSeatNumber:seat},context,true).ok;
+        this.paused=true;
+        this.review={seat,turn,actorTurn,kind:raw.kind,original:heard.value ?? undefined,
+          seatMismatch:true, choices:bet?.choices??[], reply:reread?undefined:first,
+          total:reread?undefined:heard.value ?? undefined,
+          prompt:reread ? "Ghế "+seat+", vui lòng đọc lại hành động."
+            : seatPrompt(seat,raw.kind,heard.value)};
+        return;
       }
     }
     const clipped = clippedKind(first,seat);
@@ -129,9 +153,9 @@ export class SpeechQueue {
     }
     if (current.recovered || current.total !== current.heard) first.interpreted = current.total;
     if (current.recovered) first.displayText = "Ghế "+seat+" · "+(current.kind==="bet_to"?"Bet ":"Raise ")+current.total.toLocaleString("vi-VN");
-    if (current.choices.length > 1 || (pot > 0 && current.total - context.actor.currentBet >= 3 * pot)) {
+    if (current.heard > current.total || current.choices.length > 1 || (pot > 0 && current.total - context.actor.currentBet >= 3 * pot)) {
       this.paused = true;
-      this.review = {seat,turn,actorTurn,original:current.total,kind:current.kind,choices:current.choices,
+      this.review = {seat,turn,actorTurn,original:current.heard,kind:current.kind,choices:current.choices,
         prompt:"Ghế "+seat+", vui lòng đọc lại hành động."};
       return;
     }
@@ -151,20 +175,37 @@ export class SpeechQueue {
     if (!pending || this.seen.has(event.providerEventId) || !event.isFinal) return;
     this.seen.add(event.providerEventId);
     if (pending.turn !== turn || pending.seat !== context.actor?.seatNumber) return;
-    const response = normalize(event.transcript);
+    const conflict=this.consumeConflict(event.transcript);
+    this.interim.clear();
+    const response = conflict || event.speakerUncertain ? "" : normalize(event.transcript);
+    if (response==="huy ca nhom" || (this.items.length===1 && ["huy","huy lenh"].includes(response))) {
+      this.cancelReview();
+      return;
+    }
     if (response==="xac nhan") {
       this.confirmWager(turn);
       return;
     }
     if (response==="tiep tuc") return;
-    const parts = splitSpeech(event.transcript);
+    const parts = conflict || event.speakerUncertain ? null : splitSpeech(event.transcript);
     if (parts?.length === 1 && !parts[0].problem) {
       const reply = {...parts[0],event:{...event,transcript:parts[0].text},received:performance.now()};
+      if (pending.reread || (pending.seatMismatch && pending.kind!=="bet_to" && pending.kind!=="raise_to")) {
+        const raw=parseVoiceCommand(reply.text,{spokenAmountUnit:1,amountUnitConfirmed:true});
+        if (raw && raw.spokenSeatNumber===pending.seat && (pending.reread || raw.kind===pending.kind)
+          && labels[raw.kind] && raw.kind!=="bet_to" && raw.kind!=="raise_to"
+          && raw.riskTier==="EXACT" && !raw.requiresConfirmation && resolveVoiceProposal(raw,context,true).ok) {
+          const total=raw.amount?.value ?? undefined;
+          this.review={...pending,kind:raw.kind,reply,total,prompt:seatPrompt(pending.seat,raw.kind,total)};
+          this.notice="";
+          return;
+        }
+      }
       const parsed = wager(reply,context,pot);
-      if (parsed?.proposal.ok && !parsed.recovered && parsed.seat === pending.seat && parsed.kind === pending.kind) {
+      if (parsed?.proposal.ok && parsed.total===parsed.heard && !parsed.recovered && parsed.seat === pending.seat && (pending.reread || parsed.kind === pending.kind)) {
         const action = parsed.kind === "bet_to" ? "bet" : "raise lên";
         const prompt = "Ghế "+pending.seat+" "+action+" "+speakChips(parsed.total)+". Dealer, đúng chưa?";
-        this.review = {...pending, reply, total:parsed.total, prompt};
+        this.review = {...pending, kind:parsed.kind, reply, total:parsed.total, prompt};
         this.notice = "";
         return;
       }
@@ -179,7 +220,7 @@ export class SpeechQueue {
   confirmWager(turn:string) {
     const pending = this.review;
     if (!pending?.reply || pending.turn !== turn || this.active || this.uncertain) return;
-    const changed = pending.total !== pending.original;
+    const changed = !!pending.reread || pending.total !== pending.original;
     this.items[0] = {...pending.reply,reviewed:true,changed,interpreted:pending.total,
       turnAtReview:pending.actorTurn};
     if (changed) this.items.splice(1);
@@ -192,6 +233,8 @@ export class SpeechQueue {
   cancelReview() {
     if (!this.review || this.uncertain || this.active) return;
     this.review = undefined;
+    this.hypotheses.clear();
+    this.conflict="";
     this.items = [];
     this.interim.clear();
     this.selected.clear();
@@ -199,10 +242,47 @@ export class SpeechQueue {
     this.notice = "Đã hủy. Đọc lại từ ghế đang tới lượt.";
   }
   private interim = new Map<string, string[]>();
+  private hypotheses = new Map<number, {kind:string;seat?:number;amount?:number}>();
+  private conflict = "";
+
+  // Do not retain the entire interim transcript (it may contain private cards).
+  private inspectActions(parts:Part[], final=false) {
+    parts.forEach((part,index)=>{
+      if(part.problem)return;
+      const action=parseVoiceCommand(part.text,{spokenAmountUnit:1,amountUnitConfirmed:true});
+      if(!action || action.requiresConfirmation || !labels[action.kind])return;
+      const previous=this.hypotheses.get(index);
+      const seat=action.spokenSeatNumber??undefined;
+      const amount=action.amount?.value??undefined;
+      if(previous){
+        if(previous.kind!==action.kind || (previous.seat && (seat || final) && previous.seat!==seat)){
+          this.conflict="Mic nghe khác ghế hoặc hành động. Đọc lại cả nhóm.";
+        } else if(previous.amount && amount && previous.amount!==amount &&
+          !(previous.amount<100 && String(amount).startsWith(String(previous.amount)))){
+          this.conflict="Mic nghe hai mức cược. Đọc lại cả nhóm.";
+        }
+      }
+      this.hypotheses.set(index,{kind:action.kind,seat:seat??previous?.seat,amount:amount??previous?.amount});
+    });
+  }
+
+  private consumeConflict(raw:string) {
+    if(this.hypotheses.size)this.inspectActions(splitSpeech(raw)??[],true);
+    const problem=this.conflict;
+    this.hypotheses.clear();
+    this.conflict="";
+    return problem;
+  }
   preview(raw:string) {
-    for(const part of splitSpeech(raw)??[]){
+    if(hasVoiceNegation(normalize(raw)))this.conflict="Có lời phủ định. Đọc lại cả nhóm.";
+    const parts=splitSpeech(raw)??[];
+    this.inspectActions(parts);
+    for(const part of parts){
       const board=parseVoiceBoardCommand(part.text);
-      if(board)this.interim.set(board.street,[...board.newCards]);
+      if(board){
+        const prior=this.interim.get(board.street);
+        this.interim.set(board.street,board.newCards.map((card,i)=>prior && prior[i]!==card?"?":card));
+      }
     }
   }
   private seen=new Set<string>();
@@ -216,12 +296,29 @@ export class SpeechQueue {
     this.interim=new Map();
     const raw=event.transcript.trim();
     const text=normalize(raw);
+    const conflict=this.consumeConflict(raw);
+    if(conflict || event.speakerUncertain){
+      const parts=splitSpeech(raw);
+      const single=parts?.length===1 && !parts[0].problem && parseVoiceCommand(parts[0].text);
+      const reread=!!(single && labels[single.kind]);
+      const problem=conflict || "Chưa rõ người nói. Dealer vui lòng đọc lại.";
+      this.items.push({text:raw,problem,reread,received:now,event:{...event,providerEventId:id+":s0"}});
+      return true;
+    }
+    // A provider can finalize "ghế 3 đừng" and "fold" separately. A
+    // cancellation between them must not turn the orphan verb into a bet.
+    const followsNegation=this.pendingNegation;
+    this.pendingNegation=/\b(?:dung|chua(?: den ghe (?:so )?\w+)?|khoan(?: da)?|khong(?: phai)?|not|never|don['’]?t|no)$/.test(text);
+    if(followsNegation && !/^(?:seat|ghe|sua)\b/.test(text)){
+      this.notice="Đã bỏ phần sau câu phủ định. Đọc lại cả ghế và hành động.";
+      return true;
+    }
+    if(this.uncertain)return true;
     if(text==="sua lenh" && this.paused && !this.active){
       this.editing=true;this.notice="Đọc lệnh thay thế";return true;
     }
     if(text==="tiep tuc"){this.resume();return true}
     if(text==="bo lenh"){this.skip();return true}
-    if(this.uncertain)return true;
     const first=this.items[0];
     const fix=replacement(raw,first?.text);
     const step=(part:Part,i=0):Step=>({...part,received:now,event:{...event,transcript:part.text,providerEventId:id+":s"+i}});

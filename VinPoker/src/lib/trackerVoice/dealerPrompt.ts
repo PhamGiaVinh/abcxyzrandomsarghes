@@ -62,6 +62,34 @@ export function playDealerPrompt(text: string,
   provider: (RealtimeTranscriptionProvider & { readonly promptAudioContext?: AudioContext | null }) | null,
   done: (spoken: boolean) => void): () => void {
   const ctx = provider?.promptAudioContext;
+  // The packaged audio has no Check, Call, Fold or All-in samples.
+  // Use an installed Vietnamese voice for seat confirmation only.
+  if (/^Ghế (?:10|[1-9]) (?:Check|Call|Fold|All-in|Bet|Raise)(?: [\p{L} ]+)? đúng không\?$/u.test(text)
+    && provider?.muteForPrompt && window.speechSynthesis && window.SpeechSynthesisUtterance) {
+    const synth = window.speechSynthesis;
+    const voice = synth.getVoices().find(v => v.localService && /^vi\b/i.test(v.lang));
+    if (voice && !synth.speaking && !synth.pending) {
+      const line = new SpeechSynthesisUtterance(text.replace(" Call ", " theo ").replace(" Fold ", " bỏ bài ")
+        .replace(" Check ", " xem ").replace(" All-in ", " tất tay ").replace(" Bet ", " cược ").replace(" Raise ", " tố lên "));
+      line.voice = voice;
+      line.lang = voice.lang;
+      const restore = provider.muteForPrompt();
+      let closed = false;
+      const finish = (ok:boolean, cancelled=false) => {
+        if (closed) return;
+        closed = true;
+        window.clearTimeout(timer);
+        if (!ok) synth.cancel();
+        restore();
+        if (!cancelled) done(ok);
+      };
+      const timer = window.setTimeout(()=>finish(false),10000);
+      line.onend = ()=>finish(true);
+      line.onerror = ()=>finish(false);
+      try { synth.speak(line); } catch { finish(false); }
+      return ()=>finish(false,true);
+    }
+  }
   const parts = promptClips(text);
   if (!ctx || ctx.state !== "running" || !parts.length || !provider?.muteForPrompt) {
     done(false);

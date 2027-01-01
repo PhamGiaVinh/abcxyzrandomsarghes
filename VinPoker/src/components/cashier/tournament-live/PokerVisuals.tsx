@@ -34,6 +34,7 @@ function XCardImageFace({
   sizeClass,
   className,
   style,
+  placeholder,
   fallback,
 }: {
   file: string;
@@ -43,6 +44,7 @@ function XCardImageFace({
   sizeClass: string;
   className?: string;
   style?: CSSProperties;
+  placeholder: ReactNode;
   fallback: ReactNode;
 }) {
   const [failed, setFailed] = useState(false);
@@ -66,14 +68,15 @@ function XCardImageFace({
       )}
       style={style}
     >
-      {!loaded && <div className="absolute inset-0">{fallback}</div>}
+      {!loaded && placeholder}
       <img
         onLoad={() => setLoaded(true)}
         src={`/cards/${deck}/${file}`}
         alt=""
         aria-hidden="true"
         draggable={false}
-        className="absolute inset-0 h-full w-full object-fill drop-shadow-[0_3px_6px_rgba(0,0,0,0.45)]"
+        className={cn("absolute inset-0 h-full w-full drop-shadow-[0_3px_6px_rgba(0,0,0,0.45)]",
+          deck === "xcards" ? "object-contain" : "object-fill")}
         style={{opacity:loaded?1:0}}
         onError={() => setFailed(true)}
       />
@@ -238,6 +241,15 @@ export function PokerCard({
         sizeClass={sizeClass}
         className={className}
         style={style}
+        placeholder={
+          <div
+            className="absolute inset-0 flex items-center justify-center rounded-[inherit] font-black"
+            style={{
+              backgroundColor: fallbackStyle?.backgroundColor ?? "#f7f0df",
+              color: fallbackStyle?.color ?? (red ? "#b51324" : "#111827"),
+            }}
+          >{rank}{suit}</div>
+        }
         fallback={textFace}
       />
     );

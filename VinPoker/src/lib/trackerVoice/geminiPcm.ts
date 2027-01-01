@@ -76,6 +76,36 @@ export function resampleMonoToPcm16(
   return output;
 }
 
+/** A capture owns its phase. Integer ticks prevent drift at 44.1 kHz. */
+export class StreamingPcm16 {
+  private phase = 0;
+  private tail = new Float32Array(0);
+  constructor(private readonly rate: number) {
+    if (!Number.isFinite(rate) || rate <= 0) throw new Error("invalid_source_sample_rate");
+  }
+
+  push(block: Float32Array): Int16Array {
+    const scale = GEMINI_LIVE_PCM_SAMPLE_RATE;
+    const input = new Float32Array(this.tail.length + block.length);
+    input.set(this.tail);
+    input.set(block, this.tail.length);
+    const out = new Int16Array(Math.floor((input.length * scale - this.phase) / this.rate));
+    let count = 0;
+    while (count < out.length) {
+      const i = Math.floor(this.phase / scale);
+      const fraction = (this.phase % scale) / scale;
+      if (fraction && i + 1 >= input.length) break;
+      const sample = clampSample(fraction ? input[i] + (input[i+1]-input[i])*fraction : input[i]);
+      out[count++] = Math.round(sample * (sample < 0 ? 0x8000 : 0x7fff));
+      this.phase += this.rate;
+    }
+    const consumed = Math.floor(this.phase / scale);
+    this.tail = input.slice(consumed);
+    this.phase %= scale;
+    return out.subarray(0,count);
+  }
+}
+
 export function pcm16ToLittleEndianBytes(samples: Int16Array): Uint8Array {
   const bytes = new Uint8Array(samples.length * 2);
   for (let index = 0; index < samples.length; index += 1) {

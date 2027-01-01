@@ -138,6 +138,8 @@ function deriveShowdownResult(
   runtime: Map<string, SeatRuntime>,
   actions: ReplayHandAction[],
   board: string[],
+  breakdown: PotBreakdown,
+  buttonSeat: number,
 ): {
   result: "winner" | "chop" | "needs_resettle";
   winnerIds: string[];
@@ -169,7 +171,7 @@ function deriveShowdownResult(
       .filter((p) => p.hole_cards?.length === 2)
       .map((p) => [p.player_id, p.hole_cards!]),
   );
-  const settlement = settleShowdown(seats, holes, board);
+  const settlement = settleShowdown(seats, holes, board, undefined, { breakdown, buttonSeat });
   if (!settlement) return null;
 
   const winnerIds = [...new Set(settlement.layers.flatMap((layer) => layer.winner_player_ids))];
@@ -282,7 +284,7 @@ export function buildReplayFrames(hand: ReplayHand, opts?: { trackBets?: boolean
       ? hand.publicSettlement
       : null;
     const showdown = isFinal && reveal && !verifiedSettlement
-      ? deriveShowdownResult(players, runtime, actions, community)
+      ? deriveShowdownResult(players, runtime, actions, community, breakdown, hand.button_seat)
       : null;
 
     // Client reconstruction may detect a mismatch, but it is not a settlement

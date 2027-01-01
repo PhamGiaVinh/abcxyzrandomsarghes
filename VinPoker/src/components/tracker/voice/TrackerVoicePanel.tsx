@@ -4,7 +4,7 @@ import {parseVoiceRuntime} from "@/lib/trackerVoice/api";
 import {SpeechQueue} from "@/lib/trackerVoice/speechQueue";
 import {playDealerPrompt} from "@/lib/trackerVoice/dealerPrompt";
 import {pinActionToTurn,interpretWager} from "@/lib/trackerVoice/wager";
-import {replacement} from "@/lib/trackerVoice/sequence";
+import {hasVoiceNegation, replacement} from "@/lib/trackerVoice/sequence";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Headphones, Loader2, Mic, MicOff, PhoneCall, Radio, RotateCcw, ShieldCheck } from "lucide-react";
 import { useWakeLock } from "@/hooks/useWakeLock";
@@ -230,6 +230,7 @@ export function TrackerVoicePanel({
   const connectionGenerationRef = useRef(0);
   const manualGeneration = hook.manualActionGenerationRef?.current ?? 0;
   const previousManualGeneration = useRef(manualGeneration);
+  const captureGeneration = useRef(manualGeneration);
   const [resumeAfterManual, setResumeAfterManual] = useState<number | null>(null);
   const connectionScopeKey = JSON.stringify([hook.tournamentId, hook.tournamentTableId]);
   const connectionScopeRef = useRef(connectionScopeKey);
@@ -370,7 +371,7 @@ export function TrackerVoicePanel({
   const voiceActorPlayer = hook.engineActor
     ? hook.players.find((player) => player.player_id === hook.engineActor?.player_id) ?? null
     : hook.actorPlayer;
-  const turnKey = JSON.stringify([hook.handId, hook.currentStreet, hook.workflowState, voiceActorPlayer?.player_id,
+  const turnKey = JSON.stringify([hook.handId, hook.currentStreet, hook.workflowState, voiceActorPlayer?.player_id, voiceActorPlayer?.seat_number,
     hook.actions?.at(-1)?.action_order ?? 0,
     hook.workflowState === "showdown_input" ? hook.players?.map(p => [
       p.player_id, p.is_folded, hook.muckedPlayerIds?.has(p.player_id), hook.playerHoleCards?.[p.player_id]?.filter(Boolean).length,
@@ -381,6 +382,7 @@ export function TrackerVoicePanel({
   const turnRef = useRef(turnKey);
   turnRef.current = turnKey;
   const partialTurnRef = useRef<string | null>(null);
+  const uncertainPartial = useRef(false);
   useEffect(() => {
     if (validationState === "committing" || !proposal?.ok || !("canonicalAction" in proposal)) return;
     if (proposal.actor.playerId === voiceActorPlayer?.player_id
@@ -1000,7 +1002,7 @@ export function TrackerVoicePanel({
         tournamentTableId: hook.tournamentTableId,
         handId: activeHand.hand_id,
         finalTranscript: finalEvent.transcript,
-        ...(pinned ? {turnActorSeat:finalAttempt.turnActorSeat} : {}),
+        ...(pinned ? {turnActorSeat:finalAttempt.turnActorSeat,seatConfirmed:speech.active?.reviewed===true} : {}),
         ...(contextualWager ? {contextualWager: true} : {}),
         providerName: providerRef.current?.kind ?? "openai_realtime",
         providerModel: attemptRuntime.config.provider_model,
@@ -1146,9 +1148,11 @@ export function TrackerVoicePanel({
   }, []);
 
   const connect = async () => {
+    uncertainPartial.current=false;
+    captureGeneration.current = manualGeneration;
     const generation = ++connectionGenerationRef.current;
     const isCurrent = () => generation === connectionGenerationRef.current
-      && (hook.manualActionGenerationRef?.current ?? 0) === manualGeneration
+      && (hook.manualActionGenerationRef?.current ?? 0) === captureGeneration.current
       && connectionScopeRef.current === connectionScopeKey;
     statusRef.current = "connecting";
     setStatus("connecting");
@@ -1182,6 +1186,8 @@ export function TrackerVoicePanel({
     setStatusMessage(null);
     const acceptFinalEvent = (finalEvent: VoiceTranscriptEvent, receivedAt: number) => {
       if (!isCurrent()) return;
+      const segment = captureGeneration.current;
+      const sameCapture = () => isCurrent() && segment === captureGeneration.current;
       const eventScope = runtimeScopeRef.current;
       const eventTurn = turnRef.current;
       const eventStep = handStepRef.current;
@@ -1207,11 +1213,11 @@ export function TrackerVoicePanel({
       // Read the new server version only after the last spoken reveal has a receipt.
       const refresh = async () => {
         if (pendingReveal && !(await pendingReveal)) return undefined;
-        if (!isCurrent() || runtimeScopeRef.current !== eventScope) return undefined;
+        if (!sameCapture() || runtimeScopeRef.current !== eventScope) return undefined;
         return refreshRuntimeRef.current();
       };
       void refresh().then((freshRuntime) => {
-        if (freshRuntime === undefined || !isCurrent() || runtimeScopeRef.current !== eventScope
+        if (freshRuntime === undefined || !sameCapture() || runtimeScopeRef.current !== eventScope
           || eventStep !== handStepRef.current || (!pendingReveal && eventTurn !== turnRef.current)) return;
         if (!freshRuntime) {
           setValidationState("error");
@@ -1239,6 +1245,8 @@ export function TrackerVoicePanel({
         onStatus: (next, message) => {
           if (!isCurrent()) return;
           if (next === "paused" || next === "recovering" || next === "offline" || next === "error") {
+            uncertainPartial.current=false;
+            partialTurnRef.current=null;
             // Separate capture segments cannot complete an earlier spoken amount.
             if (pendingAmountPrefixRef.current) {
               pendingAmountPrefixRef.current = null;
@@ -1272,6 +1280,7 @@ export function TrackerVoicePanel({
             return;
           }
           if (!event.isFinal) {
+            uncertainPartial.current ||= !!event.speakerUncertain || hasVoiceNegation(normalizeEdit(event.transcript));
             previewSpeech.current(event.transcript);
             partialTurnRef.current ??= turnRef.current;
             setPartial(looksLikePrivateHoleCardsTranscript(event.transcript)
@@ -1279,15 +1288,24 @@ export function TrackerVoicePanel({
               : event.transcript);
             return;
           }
+          const uncertain=uncertainPartial.current || event.speakerUncertain;
+          uncertainPartial.current=false;
           const beganOnOldTurn = partialTurnRef.current !== null && partialTurnRef.current !== turnRef.current;
           partialTurnRef.current = null;
-          if (receiveSpeech.current(event)) return;
           if (beganOnOldTurn) {
             pendingAmountPrefixRef.current = null;
             setPartial("");
             setValidationError("Lượt đã thay đổi. Hãy đọc lại cho ghế đang hành động.");
             return;
           }
+          if (uncertain) {
+            pendingAmountPrefixRef.current=null;
+            setPartial("");
+            setValidationError("Chưa chắc lời dealer. Vui lòng đọc lại ghế và hành động.");
+            receiveSpeech.current({...event,speakerUncertain:true});
+            return;
+          }
+          if (receiveSpeech.current(event)) return;
           const receivedAt = performance.now();
           const pendingAmountPrefix = pendingAmountPrefixRef.current;
           const combinedEvent = pendingAmountPrefix
@@ -1333,8 +1351,10 @@ export function TrackerVoicePanel({
               return;
             }
             handsFreeActionCommitRef.current = null;
+            const segment = captureGeneration.current;
+            const scope = runtimeScopeRef.current;
             void pendingActionCommit().then((committed) => {
-              if (committed) acceptFinalEvent(finalEvent, receivedAt);
+              if (committed && segment === captureGeneration.current && scope === runtimeScopeRef.current) acceptFinalEvent(finalEvent, receivedAt);
             });
             return;
           }
@@ -1373,7 +1393,6 @@ export function TrackerVoicePanel({
   }, [compact, confirmOnly, hook.isReadOnly]);
   useEffect(() => {
     if (manualGeneration === previousManualGeneration.current) return;
-    previousManualGeneration.current = manualGeneration;
     ++validationGenerationRef.current;
     ++runtimeReadGenerationRef.current;
     handsFreeActionCommitRef.current = null;
@@ -1392,8 +1411,20 @@ export function TrackerVoicePanel({
     setActionCountdownMs(null);
     setValidationState("idle");
     setValidationError(null);
-    // Only a new capture segment can distinguish a late provider final (even
-    // one without an interim) from speech for the next player.
+    partialTurnRef.current = null;
+    uncertainPartial.current=false;
+    // While submitting, the generation check keeps the old callbacks inert.
+    // Move the audio boundary only after the manual write has settled.
+    if (statusRef.current==="listening" && providerRef.current?.advanceCapture
+      && !hook.actionSyncBlocked && !hook.isReadOnly && hook.handStarted && navigator.onLine) {
+      if (hook.submitting) return;
+      if (providerRef.current.advanceCapture()) {
+        previousManualGeneration.current = captureGeneration.current = manualGeneration;
+        return;
+      }
+    }
+    previousManualGeneration.current = manualGeneration;
+    // Untimed providers need a new segment to exclude old finals.
     const generation = ++connectionGenerationRef.current;
     const shouldResume = ["listening", "connecting", "requesting_permission", "preparing_audio", "connected", "audio_running"].includes(statusRef.current)
       || resumeAfterManual !== null;
@@ -1408,19 +1439,25 @@ export function TrackerVoicePanel({
       setStatus("error");
       setStatusMessage("Chưa dừng được phiên mic cũ. Hãy kết nối lại.");
     });
-  }, [manualGeneration, resumeAfterManual]);
+  }, [manualGeneration, resumeAfterManual, hook.submitting, hook.actionSyncBlocked, hook.isReadOnly, hook.handStarted]);
 
   useEffect(() => {
     if (resumeAfterManual === null || hook.submitting) return;
-    setResumeAfterManual(null);
-    if (resumeAfterManual !== connectionGenerationRef.current) return;
-    if (hook.actionSyncBlocked || hook.isReadOnly || !hook.handStarted || !navigator.onLine) {
-      setStatus("paused");
-      setStatusMessage("Mic đã dừng. Kiểm tra trạng thái hand trước khi tiếp tục.");
-      return;
-    }
-    void connectRef.current();
-  }, [resumeAfterManual, hook.submitting, hook.actionSyncBlocked, hook.isReadOnly, hook.handStarted]);
+    // A burst of manual taps must not mint a token per tap. Only untimed
+    // sessions reach this path. Timed sessions keep listening immediately.
+    const timer=window.setTimeout(()=>{
+      setResumeAfterManual(null);
+      if (resumeAfterManual !== connectionGenerationRef.current) return;
+      if (hook.actionSyncBlocked || hook.isReadOnly || !hook.handStarted || !navigator.onLine ||
+          document.hidden || (hook.manualActionGenerationRef?.current ?? 0)!==manualGeneration) {
+        setStatus("paused");
+        setStatusMessage("Mic đã dừng. Kiểm tra trạng thái hand trước khi tiếp tục.");
+        return;
+      }
+      void connectRef.current();
+    },300);
+    return ()=>window.clearTimeout(timer);
+  }, [resumeAfterManual, manualGeneration, hook.submitting, hook.actionSyncBlocked, hook.isReadOnly, hook.handStarted, hook.manualActionGenerationRef]);
 
   const disconnect = async () => {
     const generation = ++connectionGenerationRef.current;
@@ -1610,7 +1647,7 @@ export function TrackerVoicePanel({
       if (!isCurrent()) return false;
       if (!committed) {
         setValidationState("error");
-        setValidationError("Action không được canonical writer xác nhận. Hãy tải lại trạng thái bàn.");
+        setValidationError("Máy chủ chưa xác nhận hành động. Hãy tải lại trạng thái bàn.");
         return false;
       }
       const readBack = await refreshRuntime(after);
@@ -1911,15 +1948,82 @@ export function TrackerVoicePanel({
       if(revealFlight.current===flight) {revealFlight.current=null;revealBatch.current=null;}
     });
   }
-  const foldedRetry=useRef<string|null>(null);
+  const [boardEdit,setBoardEdit]=useState<{queue:SpeechQueue;scope:string;index:number;card:string}|null>(null);
+  const boardScope=JSON.stringify([reviewKey,hook.communityCards,hook.persistedBoardCount]);
+  const pendingBoard=boardEdit?.queue===speech && boardEdit.scope===boardScope ? boardEdit : null;
+  const canEditBoard=streaming && status==="listening" && !hook.isReadOnly && !hook.actionSyncBlocked
+    && !hook.submitting && !speech.uncertain && !speech.active && !speech.review && !speech.items.length;
+  useEffect(()=>{
+    if(boardEdit && (!pendingBoard || !canEditBoard)) setBoardEdit(null);
+  },[boardEdit,pendingBoard,canEditBoard]);
+  const applyBoardEdit=()=>{
+    if(!pendingBoard || !canEditBoard || !navigator.onLine || document.hidden
+      || turnRef.current!==turnKey || (hook.manualActionGenerationRef?.current??0)!==manualGeneration)return;
+    const board=hook.communityCards.slice(0,hook.persistedBoardCount).map(String);
+    board[pendingBoard.index]=pendingBoard.card;
+    setBoardEdit(null);
+    speech.paused=true;
+    speech.uncertain=true;
+    speech.notice="Đang xác minh sửa board";
+    updateQueue();
+    void hook.saveBoardDraft(board).then(async ok=>{
+      if(!ok || currentQueue.current.speech!==speech)throw Error();
+      const fresh=await refreshRuntimeRef.current();
+      if(!fresh?.active_hand || fresh.active_hand.hand_id!==hook.handId)throw Error();
+      speech.version=fresh.active_hand.state_version;
+      speech.uncertain=false;
+      speech.notice="Đã sửa · Nói “tiếp tục”";
+    }).catch(()=>{speech.notice="Chưa xác minh sửa board. Tải lại bàn."}).finally(updateQueue);
+  };
+  const heardSeat = review?.seatMismatch && speech.items[0]
+    ? parseVoiceCommand(speech.items[0].text)?.spokenSeatNumber : null;
+  const foldedSeat = heardSeat != null && hook.actions?.some(a =>
+    a.seat_number === heardSeat && a.action_type === "fold") ? heardSeat : null;
   const editPrefix=useRef<{text:string;turn:string;at:number}|null>(null);
   receiveSpeech.current = event => {
     const normalized=normalizeEdit(event.transcript);
     const prefix=editPrefix.current;
     editPrefix.current=null;
+    if(event.speakerUncertain){
+      // Never route doubtful speech to Finish, edits, reveal or start-hand shortcuts.
+      if(review && review===speech.review){
+        speech.answer(event,proposalContext,hook.potSize,reviewKey);
+      }else if(reviewEnabled && !pendingBoard && navigator.onLine && !document.hidden &&
+          !looksLikePrivateHoleCardsTranscript(event.transcript)){
+        if(!speech.items.length&&!speech.paused)speech.version=runtime?.active_hand?.state_version;
+        speech.receive(event);
+      }
+      updateQueue();
+      return true;
+    }
     if (streaming && /^sua (pre[ -]?flop|flop|turn|river)$/.test(normalized)) {
       editPrefix.current={text:normalized,turn:turnKey,at:Date.now()};
       setValidationError("Đọc ghế và hành động cần sửa, ví dụ “ghế 5 call”.");
+      return true;
+    }
+    if(pendingBoard){
+      if(normalized==="xac nhan sua board") applyBoardEdit();
+      else if(normalized==="huy") setBoardEdit(null);
+      else setValidationError("Xác nhận sửa board hoặc hủy trước khi tiếp tục.");
+      return true;
+    }
+    const editText=normalized.startsWith("sua ") ? normalized
+      : prefix && prefix.turn===turnKey && Date.now()-prefix.at<8000 ? prefix.text+" "+normalized : "";
+    const fix=editText ? replacement(editText,speech.items[0]?.text) : null;
+    if(fix){
+      if(fix.part && !speech.active && !speech.uncertain && !speech.review && streaming){
+        speech.receive({...event,transcript:editText});
+        updateQueue();
+        return true;
+      }
+      if(!canEditBoard || fix.index>=hook.persistedBoardCount || !hook.communityCards[fix.index]){
+        setValidationError("Chờ lưu xong hoặc kiểm tra lại lá cần sửa.");return true;
+      }
+      if(hook.communityCards.includes(fix.card as typeof hook.communityCards[number])){
+        setValidationError("Lá sửa trùng board.");return true;
+      }
+      setValidationError(null);
+      setBoardEdit({queue:speech,scope:boardScope,index:fix.index,card:fix.card});
       return true;
     }
     if ((prefix || /^sua\b/.test(normalized)) && normalized!=="sua lenh") {
@@ -1928,16 +2032,15 @@ export function TrackerVoicePanel({
       const cmd=normalized.startsWith("sua ") ? readStreetEdit(event.transcript)
         : prefix && prefix.turn===turnKey && Date.now()-prefix.at<8000
           ? readStreetEdit(prefix.text+" "+event.transcript) : null;
-      const held=speech.items.length===1 && speech.items[0].problem && speech.items[0].event.providerEventId===foldedRetry.current
-        ? parseVoiceCommand(speech.items[0].text) : null;
-      const replacesHeld=held && cmd && held.spokenSeatNumber===cmd.seat;
+      const replacesHeld=cmd && foldedSeat===cmd.seat && speech.items.length===1
+        && review && review===speech.review && review.turn===reviewKey;
       if(!cmd) {
         setValidationError("Đọc liền một câu, ví dụ “sửa preflop, ghế 5 call”.");
       } else if(!streaming || status!=="listening" || speech.active || (speech.items.length && !replacesHeld) || speech.uncertain
-        || review || speech.review || hook.isReadOnly || hook.actionSyncBlocked || !hook.voiceRepair?.current?.(cmd)){
+        || ((review || speech.review) && !replacesHeld) || hook.isReadOnly || hook.actionSyncBlocked || !hook.voiceRepair?.current?.(cmd)){
         setValidationError("Chưa mở được bản sửa. Kiểm tra hàng đợi và quyền giữ bàn.");
       } else {
-        if(replacesHeld){speech.skip();foldedRetry.current=null;updateQueue();}
+        if(replacesHeld){speech.cancelReview();updateQueue();}
         setValidationError(null);
         void pause();
       }
@@ -1964,28 +2067,6 @@ export function TrackerVoicePanel({
     }
     if (isVoiceHoleCardsConfirmCommand(raw) && hook.workflowState!=="runout_reveal") return true;
     if (speech.items[0]?.changed || nextPrompt?.queue===speech) return true;
-    const fix=/^sửa /iu.test(raw) ? replacement(raw,speech.items[0]?.text) : null;
-    if(fix && !fix.part) {
-      if(speech.active||speech.uncertain||hook.submitting||fix.index>=hook.persistedBoardCount){
-        setValidationError("Chờ lưu xong hoặc kiểm tra lại lá cần sửa.");return true;
-      }
-      const board=hook.communityCards.slice(0,hook.persistedBoardCount).map(String);
-      board[fix.index]=fix.card;
-      if(new Set(board).size!==board.length){setValidationError("Lá sửa trùng board.");return true;}
-      speech.paused=true;
-      speech.uncertain=true;
-      speech.notice="Đang xác minh sửa board";
-      updateQueue();
-      void hook.saveBoardDraft(board).then(async ok=>{
-        if(!ok)throw Error();
-        const fresh=await refreshRuntimeRef.current();
-        if(!fresh?.active_hand || fresh.active_hand.hand_id!==hook.handId)throw Error();
-        speech.version=fresh.active_hand.state_version;
-        speech.uncertain=false;
-        speech.notice="Đã sửa · Nói “tiếp tục”";
-      }).catch(()=>{speech.notice="Chưa xác minh sửa board. Tải lại bàn."}).finally(updateQueue);
-      return true;
-    }
     if(!navigator.onLine||document.visibilityState!=="visible"){
       setValidationError("Không thể ghi khi mất mạng hoặc tab bị ẩn.");return true;
     }
@@ -2019,16 +2100,6 @@ export function TrackerVoicePanel({
       return;
     }
     const before = speech.items[0];
-    const spoken=parseVoiceCommand(before.text,{spokenAmountUnit:1,amountUnitConfirmed:true});
-    if (!speech.paused && !before.problem && proposalContext.actionStepActive && spoken?.spokenSeatNumber!=null
-      && spoken.spokenSeatNumber!==proposalContext.actor?.seatNumber
-      && hook.actions?.some(a=>a.seat_number===spoken.spokenSeatNumber && a.action_type==="fold")) {
-      foldedRetry.current=before.event.providerEventId;
-      before.problem=speech.notice="Ghế "+spoken.spokenSeatNumber+" đã Fold. Nói “sửa” kèm vòng, ghế và hành động.";
-      speech.paused=true;
-      updateQueue();
-      return;
-    }
     const wasPaused = speech.paused;
     speech.prepareWager(proposalContext,hook.potSize,reviewKey,turnKey);
     if (speech.paused) {
@@ -2467,7 +2538,7 @@ export function TrackerVoicePanel({
       )}
       {fastTurn && proposalContext.actionStepActive && proposalContext.actor && (
         <div className="px-3 py-2 text-sm font-semibold text-[#91EF85]">
-          Ghế {proposalContext.actor.seatNumber} · {review ? "Kiểm tra mức cược" :
+          Ghế {proposalContext.actor.seatNumber} · {review ? (review.reread ? "Đọc lại hành động" : review.seatMismatch ? "Xác nhận ghế" : "Kiểm tra mức cược") :
             "Đọc hành động, số tiền tính bằng chip · " + (streaming ? "Đọc liền từng hành động" : "Tự ghi sau 0,1 giây")}
         </div>
       )}
@@ -2476,22 +2547,28 @@ export function TrackerVoicePanel({
           <span>{review ? (review.reply ? "Chờ xác nhận" : "Cần đọc lại") : speech.last ? "✓ "+speech.last : "Mic liên tục"}</span>
           <span className="shrink-0">{speech.items.length} chờ</span>
         </div>
+        {pendingBoard && <div className="mt-2 flex flex-wrap items-center gap-2">
+          <strong>{pendingBoard.index===4?"River":pendingBoard.index===3?"Turn":"Flop "+(pendingBoard.index+1)} · {formatPrivateCard(String(hook.communityCards[pendingBoard.index]))} → {formatPrivateCard(pendingBoard.card)}</strong>
+          <button type="button" className="min-h-12 rounded-lg bg-amber-300 px-4 font-bold text-black" disabled={!canEditBoard} onClick={applyBoardEdit}>Xác nhận sửa board</button>
+          <button type="button" className="min-h-12 rounded-lg border border-amber-500/50 px-4" onClick={()=>setBoardEdit(null)}>Hủy</button>
+        </div>}
         {review && <div className="mt-2 space-y-2 border-t border-amber-500/40 pt-2 text-amber-100">
-          {review.total ? <p className="text-lg font-bold tabular-nums">Ghế {review.seat} · {review.kind==="bet_to" ? "Bet" : "Raise"} · {review.total.toLocaleString("vi-VN")}</p>
+          {foldedSeat != null && <p>Ghế {foldedSeat} đã Fold. Để sửa, nói “sửa” kèm vòng, ghế và hành động.</p>}
+          {review.total && (review.kind==="bet_to" || review.kind==="raise_to") ? <p className="text-lg font-bold tabular-nums">Ghế {review.seat} · {review.kind==="bet_to" ? "Bet" : "Raise"} · {review.total.toLocaleString("vi-VN")}</p>
             : <p className="font-semibold">{review.prompt}</p>}
           {!review.reply && review.choices.length>1 && <p className="font-semibold tabular-nums">
             Có thể là {review.choices.map(n=>n.toLocaleString("vi-VN")).join(" hoặc ")} chip. Đọc lại cả ghế và mức cược.
           </p>}
           <p>{promptState==="playing" ? "Đang đọc…" : promptState==="silent" ? "Không có giọng đọc · Có thể nói hoặc chạm" : "Đang nghe"}</p>
-          {review.reply && <p>Nói “xác nhận” hoặc đọc lại đúng ghế và số chip.</p>}
+          {review.reply && <p>Nói “xác nhận” nếu đúng hoặc hủy để đọc lại.</p>}
           <div className="flex flex-wrap gap-2">
-            {review.total && <button type="button" className="min-h-12 rounded-lg bg-amber-300 px-4 font-bold text-black"
+            {review.reply && <button type="button" className="min-h-12 rounded-lg bg-amber-300 px-4 font-bold text-black"
               disabled={promptState==="playing" || !reviewEnabled}
               onClick={()=>{
                 if (review===speech.review && currentQueue.current.speech===speech && !speaking.current
                     && navigator.onLine && !document.hidden) speech.confirmWager(reviewKey);
                 updateQueue();
-              }}>Xác nhận {review.total.toLocaleString("vi-VN")}</button>}
+              }}>Xác nhận {review.total?.toLocaleString("vi-VN") ?? ("ghế "+review.seat)}</button>}
             <button type="button" className="min-h-12 rounded-lg border border-amber-500/50 px-4" onClick={()=>{speech.cancelReview();updateQueue();}}>Hủy {speech.items.length>1?"cả nhóm":"lệnh"}</button>
           </div>
         </div>}
@@ -2894,13 +2971,13 @@ export function TrackerVoicePanel({
           )}
         {validationState === "committing" && (
           <div className="flex min-h-11 items-center justify-center gap-2 text-xs text-zinc-300">
-            <Loader2 className="h-4 w-4 animate-spin" /> Đang ghi qua canonical writer
+            <Loader2 className="h-4 w-4 animate-spin" /> Đang gửi tới máy chủ
           </div>
         )}
         {validationState === "committed" && (
           <div className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-emerald-300/25 bg-emerald-300/10 text-xs font-semibold text-emerald-200">
             <Check className="h-4 w-4" /> {confirmedHoleSeat === null
-              ? "Canonical receipt đã được Viewer/Replay nhận qua luồng hiện tại"
+              ? "Máy chủ đã xác nhận lưu"
               : `Đã xác nhận bài Ghế ${confirmedHoleSeat}`}
           </div>
         )}

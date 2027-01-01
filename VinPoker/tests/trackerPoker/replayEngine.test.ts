@@ -31,6 +31,46 @@ function hand(partial: Partial<ReplayHand>): ReplayHand {
 }
 
 describe("buildReplayFrames", () => {
+  it.each([100, 200])("uses the actual paid BBA %i when comparing recorded side pots", ante => {
+    const h = hand({
+      big_blind_ante_only: true, big_blind: 200, ante: 200,
+      community_cards: ["Ah","5s","2d","Jc","9d"],
+      players: [
+        { ...PLAYERS[0], starting_stack: 1000, ending_stack: 1100, hole_cards: ["Kh","Ks"] },
+        { ...PLAYERS[1], starting_stack: 1000, ending_stack: 500, hole_cards: ["Qh","Qs"] },
+        { ...PLAYERS[2], starting_stack: 200+ante, ending_stack: 600+ante, hole_cards: ["As","Ad"] },
+      ],
+      actions: [
+        A("P2","post_sb",100), A("P3","post_ante",ante), A("P3","post_bb",200),
+        A("P1","raise",500), A("P2","call",400),
+        ...["flop","turn","river"].flatMap(street => [A("P2","check",0,street), A("P1","check",0,street)]),
+      ],
+    });
+    const last = buildReplayFrames(h).at(-1)!;
+    expect(last.potBreakdown?.pots.map(pot => pot.amount)).toEqual([600+ante,600]);
+    expect(last.showdownResult).toBeNull();
+    expect(last.payoutVerified).toBe(false);
+    h.players[0].ending_stack = 1099;
+    h.players[1].ending_stack = 501;
+    expect(buildReplayFrames(h).at(-1)?.showdownResult).toBe("needs_resettle");
+  });
+
+  it("checks odd chips clockwise after the button, even when lower seats also tie", () => {
+    const h = hand({
+      button_seat: 1,
+      community_cards: ["2c","3d","4h","5s","9c"],
+      players: [
+        { ...PLAYERS[0], starting_stack: 5, ending_stack: 7, hole_cards: ["As","Kd"] },
+        { ...PLAYERS[1], starting_stack: 5, ending_stack: 8, hole_cards: ["Ah","Jd"] },
+        { ...PLAYERS[2], starting_stack: 5, ending_stack: 0, hole_cards: ["Qs","Qc"] },
+      ],
+      actions: [A("P2","post_sb",2),A("P3","post_bb",5),A("P1","call",5),A("P2","call",3)],
+    });
+    expect(buildReplayFrames(h).at(-1)?.showdownResult).toBeNull();
+    h.button_seat = 3;
+    expect(buildReplayFrames(h).at(-1)?.showdownResult).toBe("needs_resettle");
+  });
+
   it.each([
     { seats: [2, 5, 9], button: 2, positions: ["BTN", "SB", "BB"] },
     { seats: [2, 5, 9], button: 9, positions: ["SB", "BB", "BTN"] },

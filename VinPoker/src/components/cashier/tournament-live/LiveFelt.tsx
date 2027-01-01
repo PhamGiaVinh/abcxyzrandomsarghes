@@ -1298,7 +1298,10 @@ export function LiveFelt(props: LiveFeltProps) {
                     [0, 1].map(ci => {
                       const deal = motionEvents.find(event => event.kind === "deal_hole" && event.handId === motionHandKey);
                       const index = deal?.kind === "deal_hole" ? deal.seatNumbers.indexOf(seat.seat_number) : -1;
-                      const delay = deal?.kind === "deal_hole" && index >= 0 ? ((ci * deal.seatNumbers.length + index) * 200 + 260) / motionSpeed : 0;
+                      const speed = deal?.speed ?? motionSpeed;
+                      const delay = deal?.kind === "deal_hole" && index >= 0
+                        ? (ci * deal.seatNumbers.length + index) * 200 / speed + Math.max(80, 260 / speed)
+                        : 0;
                       return <CardBack key={ci} size="xs" style={{ ...holeStyle, "--deal-arrival": delay + "ms" } as CSSProperties} />;
                     })
                   )}

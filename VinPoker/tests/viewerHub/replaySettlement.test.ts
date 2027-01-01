@@ -60,6 +60,29 @@ const verifiedChop = () => ({
 });
 
 describe("parseReplayPublicSettlement", () => {
+  it("accepts legacy repeated ranks only when identical and accounted for by contested pots", () => {
+    const legacy = verifiedChop();
+    const main = legacy.pots[0];
+    main.amount = 1000;
+    for (const allocation of main.allocations) allocation.amount = 500;
+    legacy.pots.push({ ...main, kind: "side", potId: "side-1",
+      allocations: main.allocations.map(a => ({ ...a, potId: "side-1" })) });
+    legacy.handRanks.push(...structuredClone(legacy.handRanks));
+    expect(parseReplayPublicSettlement(legacy)?.handRanks).toEqual(legacy.handRanks.slice(0, 2));
+    const conflict = structuredClone(legacy);
+    conflict.handRanks[2].category = "pair";
+    expect(parseReplayPublicSettlement(conflict)).toBeNull();
+    const wrongSeat = structuredClone(legacy);
+    wrongSeat.pots[1].eligiblePlayerIds = ["B", "C"];
+    expect(parseReplayPublicSettlement(wrongSeat)).toBeNull();
+    const excess = structuredClone(legacy);
+    excess.handRanks.push(excess.handRanks[0]);
+    expect(parseReplayPublicSettlement(excess)).toBeNull();
+    const single = verifiedChop();
+    single.handRanks.push(single.handRanks[0]);
+    expect(parseReplayPublicSettlement(single)).toBeNull();
+  });
+
   it("accepts the RPC public projection without hashes or private evidence", () => {
     const parsed = parseReplayPublicSettlement(verifiedChop());
     expect(parsed?.players.map((player) => [player.playerId, player.potAward, player.refund])).toEqual([

@@ -6,6 +6,7 @@
 //  • the HIDDEN back and the EMPTY slot are untouched by the flag (never an <img>).
 //  • an unmapped card string still yields the text face (safe fallback).
 import { describe, it, expect, afterEach } from "vitest";
+import { fireEvent, render } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PokerCard } from "@/components/cashier/tournament-live/PokerVisuals";
 import { FEATURES } from "@/lib/featureFlags";
@@ -39,6 +40,26 @@ describe("PokerCard face — flag OFF (byte-identical text face)", () => {
 
 describe("PokerCard face — flag ON (xCards deck)", () => {
   const on = () => ((FEATURES as Record<string, unknown>).trackerCardFaces = true);
+
+  it("keeps one card and one reveal while loading and after a failed or successful image", () => {
+    on();
+    for (const loaded of [false,true]) {
+      const view=render(<PokerCard card="As" style={{animationDelay:"90ms"}} />);
+      const check=()=>{
+        expect(view.container.querySelectorAll('[data-card-code="As"]')).toHaveLength(1);
+        expect(view.container.querySelectorAll('.tracker-card-reveal')).toHaveLength(1);
+        expect(view.container.querySelectorAll('[style*="animation-delay"]')).toHaveLength(1);
+      };
+      check();
+      expect(view.container.textContent).toContain("♠");
+      const img=view.container.querySelector("img")!;
+      if(loaded) fireEvent.load(img); else fireEvent.error(img);
+      check();
+      if(loaded) expect(view.container.textContent).toBe("");
+      else expect(view.container.textContent).toContain("♠");
+      view.unmount();
+    }
+  });
 
   it("renders the xCards SVG with the correct rank+suit filename", () => {
     on();

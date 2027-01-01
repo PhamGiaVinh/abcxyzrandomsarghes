@@ -8,7 +8,7 @@ import {
   Pcm16FrameAccumulator,
   pcm16ToLittleEndianBytes,
   DealerMicFilter,
-  resampleMonoToPcm16,
+  StreamingPcm16,
 } from "./geminiPcm";
 import {
   buildGeminiLiveConnectConfig,
@@ -120,6 +120,7 @@ export function createTrackerVoicePreviewOpenAiProvider(): RealtimeTranscription
 
 export interface GeminiLiveSessionCredential {
   silence?:200|300;
+  wordTimestamp?:boolean;
   ephemeralToken: string;
   model: string;
   expiresAt: string;
@@ -374,7 +375,7 @@ export function createTrackerVoiceGeminiProvider(
     getSessionCredential: async () => {
       const { supabase } = await import("@/integrations/supabase/client");
       const { data, error } = await supabase.functions.invoke("tracker-voice-session", {
-        body: { tournament_id: tournamentId, tournament_table_id: tournamentTableId, ...(import.meta.env.VITE_TRACKER_VOICE_V3==="true"?{continuous:true}:{}) },
+        body: { tournament_id: tournamentId, tournament_table_id: tournamentTableId, ...(import.meta.env.VITE_TRACKER_VOICE_V3==="true"?{continuous:true,wordTimestamp:true}:{}) },
       });
       if (
         error
@@ -390,6 +391,7 @@ export function createTrackerVoiceGeminiProvider(
         model: data.model,
         expiresAt: data.expires_at,
         languageProfile: data.silence===200||data.silence===300?"vi_en":"auto",
+        wordTimestamp: data.wordTimestamp===true,
         silence: data.silence===200||data.silence===300?data.silence:undefined,
       };
     },
@@ -397,20 +399,91 @@ export function createTrackerVoiceGeminiProvider(
   });
 }
 
+// Word offsets are relative to audio sent, not the wall clock or callback time.
+// Only reuse a live socket when it has demonstrated this capability.
+export class GeminiCaptureBoundary {
+  private samples = 0;
+  private cutoff = 0;
+  private timed = false;
+  sent(samples:number) { this.samples += samples; }
+  get stable() { return this.samples >= 60 * 16000; }
+  advance() {
+    if (!this.timed) return false;
+    this.cutoff = this.samples;
+    return true;
+  }
+  accepts(message:unknown) {
+    const content = (message as {serverContent?:{
+      inputTranscription?:{words?:Array<{startOffset?:string}>};
+      interimInputTranscription?:unknown;
+    }} | null)?.serverContent;
+    if (!content) return true;
+    const {partial,confirmed} = collectGeminiTranscriptionTexts(content);
+    if (!partial && !confirmed) return true;
+    const words=content.inputTranscription?.words;
+    let last=-1;
+    let valid=true;
+    const timed=Array.isArray(words) && words.length>0 && words.every(word=>{
+      const start=word?.startOffset;
+      if(typeof start!=="string" || !/^\d+(?:\.\d+)?s$/.test(start))return false;
+      const offset=Number(start.slice(0,-1))*16000;
+      if(offset<last || offset>=this.samples)return false;
+      if(offset<this.cutoff)valid=false;
+      last=offset;
+      return true;
+    });
+    // An old, ordered result still demonstrates clock support.
+    if (confirmed) this.timed=timed;
+    if (!this.cutoff) return true;
+    // Transcribe Live emits only the confirmed text, even with an accompanying interim.
+    // Reject partial-only frames and any additional untimed nested confirmations.
+    return timed && valid && !!confirmed && (content.inputTranscription as {text?:string})?.text?.trim()===confirmed;
+  }
+}
+// Only used while awaiting the first response to a local spoken prompt.
+// Require activity across three adjacent 10 ms windows of *sent* audio. A single
+// sample spike (a chip hitting the mic) must not unlock a delayed confirmation.
+function countReplyWindows(frame: Int16Array, activeWindows: number) {
+  for (let start = 0; start + 160 <= frame.length; start += 160) {
+    let activeSamples = 0;
+    for (let i = start; i < start + 160; i++) {
+      if (Math.abs(frame[i]) > 240) activeSamples++;
+    }
+    activeWindows = activeSamples >= 16 ? activeWindows + 1 : 0;
+    if (activeWindows >= 3) break;
+  }
+  return activeWindows;
+}
+
 export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionProvider {
   get promptAudioContext() { return this.audioContext; }
+  private boundary = new GeminiCaptureBoundary();
+  advanceCapture() {
+    if (!this.active || !this.session || !this.acceptingMicrophoneFrames || this.promptMuted
+      || !isTrackerVoiceGeminiTranscribeModel(this.sessionModel)
+      || !this.boundary.advance()) return false;
+    this.pcmFrames.clear();
+    this.transcriptState = expireGeminiTranscriptFlush(this.transcriptState);
+    return true;
+  }
   private promptMuted = false;
-  private waitingForSpeech = false;
+  private replyWindows: number | null = null;
+  private promptId = 0;
 
   muteForPrompt() {
     const generation = this.activeGeneration;
+    const context = this.audioContext;
     this.promptMuted = true;
+    const promptId = ++this.promptId;
+    this.replyWindows = 0;
+    // A final can arrive after speech resumes. Retain a sample cutoff on
+    // sessions that have already demonstrated usable word timestamps.
+    if (isTrackerVoiceGeminiTranscribeModel(this.sessionModel)) this.boundary.advance();
     this.pcmFrames.clear();
     this.transcriptState = expireGeminiTranscriptFlush(this.transcriptState);
     return () => {
-      if (generation === this.activeGeneration) {
+      if (promptId === this.promptId && generation === this.activeGeneration && context === this.audioContext) {
         this.promptMuted = false;
-        this.waitingForSpeech = true;
       }
     };
   }
@@ -465,6 +538,9 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
   }
 
   private async openLiveSession(generation: number): Promise<void> {
+    this.transcriptState = EMPTY_GEMINI_TRANSCRIPT_STATE;
+    this.boundary = new GeminiCaptureBoundary();
+    this.replyWindows = null;
     this.providerEventNamespace = `gemini-live:${crypto.randomUUID()}`;
     await this.beginMicrophoneCapture(generation);
     if (!this.isCurrentGeneration(generation)) return;
@@ -473,7 +549,7 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
     const credential = await this.options.getSessionCredential();
     if (!this.isCurrentGeneration(generation)) return;
     const languageProfile = credential.languageProfile ?? this.options.languageProfile ?? "auto";
-    const profile = buildGeminiVoiceProfile(credential.model, languageProfile, credential.silence);
+    const profile = buildGeminiVoiceProfile(credential.model, languageProfile, credential.silence, credential.wordTimestamp);
     if (!profile || profile.model !== credential.model) {
       throw new Error("GEMINI_PROFILE_MISMATCH: phiên Voice không khớp profile server đã duyệt.");
     }
@@ -530,6 +606,7 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
     try {
       this.flushPendingPcmFrame(generation);
       this.session.sendRealtimeInput({ audioStreamEnd: true });
+      if (this.replyWindows !== null) this.finishFlush("paused", "Voice đã tạm dừng.");
     } catch (error) {
       this.finishFlush("error", "FINAL_TRANSCRIPT_FLUSH_FAILED: không thể hoàn tất câu cuối.");
       throw error;
@@ -539,7 +616,7 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
   }
 
   async disconnect(): Promise<void> {
-    this.activeGeneration += 1;
+    const generation=++this.activeGeneration;
     this.active = false;
     this.acceptingMicrophoneFrames = false;
     this.clearFlush();
@@ -553,6 +630,7 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
     this.pcmFrames.clear();
     this.sessionResumptionHandle = null;
     await this.releaseMicrophoneCapture();
+    if(generation!==this.activeGeneration)return;
     this.transcriptState = EMPTY_GEMINI_TRANSCRIPT_STATE;
     this.readiness = { ...EMPTY_GEMINI_LIVE_AUDIO_READINESS };
     this.handlers?.onStatus("idle");
@@ -562,14 +640,15 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
   private async beginMicrophoneCapture(generation: number): Promise<void> {
     if (!this.isCurrentGeneration(generation)) return;
     this.handlers?.onStatus("requesting_permission");
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
     });
     if (!this.isCurrentGeneration(generation)) {
-      this.stream.getTracks().forEach((track) => track.stop());
+      stream.getTracks().forEach((track) => track.stop());
       return;
     }
-    const audioTrack = this.stream.getAudioTracks()[0];
+    this.stream=stream;
+    const audioTrack = stream.getAudioTracks()[0];
     if (!audioTrack || audioTrack.readyState !== "live") {
       throw new Error("MIC_TRACK_UNAVAILABLE: không nhận được microphone đang hoạt động.");
     }
@@ -616,14 +695,13 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
     source.connect(processor);
     processor.connect(silentSink);
     silentSink.connect(audioContext.destination);
+    const pcm = new StreamingPcm16(audioContext.sampleRate);
     const dealerMic = new DealerMicFilter();
     processor.onaudioprocess = (event) => {
       if (!this.isCurrentGeneration(generation) || !this.acceptingMicrophoneFrames || !this.session || this.promptMuted) return;
-      const samples = resampleMonoToPcm16(event.inputBuffer.getChannelData(0), audioContext.sampleRate);
+      const samples = pcm.push(event.inputBuffer.getChannelData(0));
       if (samples.length === 0) return;
       dealerMic.process(samples);
-      // Ignore late finals until fresh input exists after the speaker stopped.
-      if (this.waitingForSpeech && samples.some(value => Math.abs(value) > 240)) this.waitingForSpeech = false;
       this.pcmFrames.push(samples).forEach((frame) => this.sendPcmFrame(generation, frame));
     };
     this.audioContext = audioContext;
@@ -634,12 +712,14 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
     try {
       await resumeGeminiLiveAudioContext(audioContext);
     } catch (error) {
+      if(!this.isCurrentGeneration(generation) || audioContext!==this.audioContext)return;
       this.handlers?.onStatus(
         "error",
         error instanceof Error ? error.message : "MIC_AUDIO_CONTEXT_SUSPENDED",
       );
       throw error;
     }
+    if(!this.isCurrentGeneration(generation) || audioContext!==this.audioContext)return;
     this.readiness.audioContextRunning = true;
     this.readiness.captureReady = true;
   }
@@ -674,7 +754,7 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
   private handleGeminiMessage(generation: number, message: unknown): void {
     if (!this.isCurrentGeneration(generation) || !this.handlers) return;
     this.captureGeminiSessionResumption(message);
-    if (this.promptMuted || (this.waitingForSpeech && !this.flush)) {
+    if (this.promptMuted || this.replyWindows !== null || (!this.acceptingMicrophoneFrames && !this.flush) || !this.boundary.accepts(message)) {
       if (hasGeminiGoAway(message)) this.beginGeminiRecovery(generation, "Đang kết nối lại Voice.");
       return;
     }
@@ -709,6 +789,11 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
   }
 
   private beginGeminiRecovery(generation: number, message: string): void {
+    if(!this.isCurrentGeneration(generation))return;
+    const oldSession=this.session;
+    // A stable replacement session gets a fresh retry budget. A loop of
+    // immediate failures still stops after one reconnect.
+    if(this.boundary.stable)this.reconnectAttempts=0;
     const shouldRecover = canRecoverGeminiLiveConnection(
       this.active,
       this.acceptingMicrophoneFrames,
@@ -716,6 +801,10 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
     );
     this.session = null;
     this.acceptingMicrophoneFrames = false;
+    const nextGeneration = ++this.activeGeneration;
+    // Never restore pending words or callbacks from a previous segment.
+    this.sessionResumptionHandle=null;
+    try { oldSession?.close(); } catch { /* already closed */ }
     if (!shouldRecover) {
       this.active = false;
       void this.releaseMicrophoneCapture();
@@ -723,7 +812,6 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
       return;
     }
     this.reconnectAttempts += 1;
-    const nextGeneration = ++this.activeGeneration;
     this.handlers?.onStatus("recovering", `${message} Âm thanh cũ sẽ không được gửi lại.`);
     void this.reconnectAfterClose(nextGeneration);
   }
@@ -739,7 +827,7 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
       this.active = false;
       this.acceptingMicrophoneFrames = false;
       await this.releaseMicrophoneCapture();
-      this.handlers?.onStatus("offline", "Gemini Live không thể kết nối lại. Hãy bấm Kết nối microphone.");
+      if(generation===this.activeGeneration)this.handlers?.onStatus("offline", "Gemini Live không thể kết nối lại. Hãy bấm Kết nối microphone.");
     }
   }
 
@@ -747,6 +835,11 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
     if (!this.isCurrentGeneration(generation) || !this.session || this.promptMuted || frame.length === 0) return;
     try {
       this.session.sendRealtimeInput({ audio: createGeminiLiveAudioPayload(pcm16ToLittleEndianBytes(frame)) });
+      this.boundary.sent(frame.length);
+      if (this.replyWindows !== null) {
+        const windows = countReplyWindows(frame, this.replyWindows);
+        this.replyWindows = windows >= 3 ? null : windows;
+      }
       if (!this.readiness.pcmFrameDelivered) {
         this.readiness.pcmFrameDelivered = true;
         this.emitListeningIfReady();
@@ -805,7 +898,6 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
 
   private async releaseMicrophoneCapture(): Promise<void> {
     this.promptMuted = false;
-    this.waitingForSpeech = false;
     this.acceptingMicrophoneFrames = false;
     this.pcmFrames.clear();
     this.stream?.getTracks().forEach((track) => track.stop());
@@ -816,11 +908,7 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
     this.mediaSource?.disconnect();
     this.analyser?.disconnect();
     this.silentSink?.disconnect();
-    try {
-      await this.audioContext?.close();
-    } catch {
-      // Closing an already interrupted browser audio context is safe to ignore.
-    }
+    const context=this.audioContext;
     this.stream = null;
     this.processor = null;
     this.mediaSource = null;
@@ -835,6 +923,8 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
       captureReady: false,
       pcmFrameDelivered: false,
     };
+    // Detach before awaiting. A new connect can already own another context.
+    try { await context?.close(); } catch { /* already closed */ }
   }
 
   private isCurrentGeneration(generation: number): boolean {

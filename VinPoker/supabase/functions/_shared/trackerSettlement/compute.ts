@@ -464,7 +464,7 @@ export async function computeAuthoritativeSettlement(
   const folded = new Set(contributions.filter((row) => row.is_folded).map((row) => entryKeyByPlayerId.get(row.player_id)!));
   const awards = new Map<EntryKey, number>();
   const potAllocations: PotAllocation[] = [];
-  const ranks: PrivateHandRankV1[] = [];
+  const ranksByEntry = new Map<EntryKey, PrivateHandRankV1>();
   const winnerIds = new Set<string>();
 
   for (const [potIndex, layer] of breakdown.pots.entries()) {
@@ -479,8 +479,11 @@ export async function computeAuthoritativeSettlement(
       const best = ranked.reduce((value, item) => compareRankVec(item.rank, value) > 0 ? item.rank : value, ranked[0].rank);
       winners = ranked.filter((item) => compareRankVec(item.rank, best) === 0).map((item) => item.player);
       for (const player of eligible) {
+        // The same entry can contest multiple pots but has one final hand.
+        const key = entryKey(player);
+        if (ranksByEntry.has(key)) continue;
         const rank = handRank(player, board);
-        if (rank) ranks.push(rank);
+        if (rank) ranksByEntry.set(key, rank);
       }
     }
     const ordered = orderClockwiseAfterButton(winners, target.button_seat);
@@ -608,7 +611,7 @@ export async function computeAuthoritativeSettlement(
       allocations: potAllocations.filter((allocation) => allocation.potId === (index === 0 ? "main-0" : `side-${index}`)),
     })),
     refunds,
-    handRanks: ranks,
+    handRanks: [...ranksByEntry.values()],
     totals: {
       startingStack: startingTotal,
       committedTotal: breakdown.totalCommitted,

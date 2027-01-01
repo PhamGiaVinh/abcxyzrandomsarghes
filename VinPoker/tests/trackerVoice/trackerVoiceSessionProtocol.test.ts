@@ -1,3 +1,4 @@
+import { buildGeminiVoiceProfile } from "../../src/lib/trackerVoice/geminiTranscribeProfile";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,6 +9,17 @@ import {
 } from "../../supabase/functions/tracker-voice-session/protocol";
 
 describe("tracker voice realtime session protocol", () => {
+  it.each([200,300,undefined] as const)("keeps negotiated word offsets identical in token and browser at %s ms",silence=>{
+    const model="gemini-3.5-transcribe-live";
+    const config=buildGeminiVoiceProfile(model,silence?"vi_en":"auto",silence,true)!.config;
+    expect(config.inputAudioTranscription).toMatchObject({wordTimestamp:true,mode:"VERBATIM"});
+    expect(buildTrackerVoiceGeminiAuthTokenRequest(1000,model,silence,true)).toMatchObject({
+      bidiGenerateContentSetup:{inputAudioTranscription:config.inputAudioTranscription}
+    });
+    expect(buildTrackerVoiceGeminiAuthTokenRequest(1000,model,silence)).not.toHaveProperty("bidiGenerateContentSetup.inputAudioTranscription.wordTimestamp");
+    expect(buildTrackerVoiceGeminiAuthTokenRequest(1000,"gemini-3.1-flash-live-preview",undefined,true)).not.toHaveProperty("bidiGenerateContentSetup.inputAudioTranscription.wordTimestamp");
+  });
+
   it("binds Gemini token constraints to the configured reviewed model", () => {
     expect(isTrackerVoiceGeminiLiveModel("gemini-3.5-transcribe-live")).toBe(true);
     expect(isTrackerVoiceGeminiLiveModel("gemini-3.1-flash-live-preview")).toBe(true);

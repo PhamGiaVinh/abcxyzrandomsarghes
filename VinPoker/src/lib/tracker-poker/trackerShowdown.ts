@@ -16,7 +16,7 @@
 // confirms/overrides, and the manual `settleSelectedWinners` remains the fallback.
 
 import { evaluate7 } from "@/lib/poker/handEval";
-import { computePotBreakdown, type PotContributor, type PotLayer } from "./potEngine";
+import { computePotBreakdown, type PotBreakdown, type PotContributor, type PotLayer } from "./potEngine";
 import type { EngineSeat, SettleResult } from "./trackerEngine";
 
 const SYMBOL_TO_LETTER: Record<string, string> = { "♠": "s", "♥": "h", "♦": "d", "♣": "c" };
@@ -66,12 +66,14 @@ export function settleShowdown(
   holeCardsBySeat: Record<string, (string | null)[]>,
   board: string[],
   muckedPlayerIds: Set<string> = new Set(),
+  hand?: { breakdown: PotBreakdown; buttonSeat: number },
 ): ShowdownSettlement | null {
   const boardCards = board.filter((c): c is string => !!c);
   if (boardCards.length !== 5) return null; // river not complete → can't auto-rank
   const evalBoard = boardCards.map(toEvalCard);
 
-  const breakdown = computePotBreakdown(
+  // Total commitments alone cannot distinguish a dead BB ante from a live bet.
+  const breakdown = hand?.breakdown ?? computePotBreakdown(
     seats.map<PotContributor>((s) => ({
       player_id: s.player_id,
       total_bet: s.total_committed,
@@ -113,10 +115,14 @@ export function settleShowdown(
 
     const best = Math.max(...ranked.map((x) => x.score));
     const winners = ranked.filter((x) => x.score === best).map((x) => x.pid);
-    // Split evenly; odd chip(s) go to the earliest seat first (mirror settleSelectedWinners).
-    const ordered = [...winners].sort(
-      (a, b) => (seatById.get(a)?.seat_number ?? 0) - (seatById.get(b)?.seat_number ?? 0),
-    );
+    // Match the server's odd chip order. Legacy callers without a button
+    // retain ascending seat order.
+    const button = hand?.buttonSeat ?? 0;
+    const ordered = [...winners].sort((a, b) => {
+      const left = seatById.get(a)?.seat_number ?? 0;
+      const right = seatById.get(b)?.seat_number ?? 0;
+      return Number(left <= button) - Number(right <= button) || left - right;
+    });
     const share = Math.floor(layer.amount / ordered.length);
     let remainder = layer.amount - share * ordered.length;
     for (const pid of ordered) {

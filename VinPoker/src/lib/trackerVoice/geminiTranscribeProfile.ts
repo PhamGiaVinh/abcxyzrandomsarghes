@@ -55,7 +55,7 @@ const continuousVocabulary = TRACKER_VOICE_GEMINI_TRANSCRIBE_VOCABULARY.filter(w
 );
 
 /** The only reviewed profile builder used by Preview and the authenticated Edge session. */
-export function buildGeminiTranscribeProfile(mode: GeminiTranscribeLanguageProfile, silence:VoiceSilenceMs=600): GeminiLiveConnectionProfile {
+export function buildGeminiTranscribeProfile(mode: GeminiTranscribeLanguageProfile, silence:VoiceSilenceMs=600, wordTimestamp=false): GeminiLiveConnectionProfile {
   return {
     model: TRACKER_VOICE_GEMINI_TRANSCRIBE_MODEL,
     config: {
@@ -65,6 +65,7 @@ export function buildGeminiTranscribeProfile(mode: GeminiTranscribeLanguageProfi
         customVocabulary: [...(silence===600 ? TRACKER_VOICE_GEMINI_TRANSCRIBE_VOCABULARY : continuousVocabulary),
           ...(silence===600?[]:["già bích","già tép","đầm cơ","đầm rô","bồi bích","bồi tép","mười chuồn","mười bích","hai bích","hai tép","át rô","át cơ","ba rô","ba cơ","lá một","lá hai","lá ba","tiếp tục"])],
         mode: "VERBATIM",
+        ...(wordTimestamp ? {wordTimestamp:true} : {}),
       },
       realtimeInputConfig: automaticVadConfig(silence),
     },
@@ -76,8 +77,9 @@ export function buildGeminiVoiceProfile(
   model: string,
   mode: GeminiTranscribeLanguageProfile,
   silence:VoiceSilenceMs=600,
+  wordTimestamp=false,
 ): GeminiLiveConnectionProfile | null {
-  if (model === TRACKER_VOICE_GEMINI_TRANSCRIBE_MODEL) return buildGeminiTranscribeProfile(mode,silence);
+  if (model === TRACKER_VOICE_GEMINI_TRANSCRIBE_MODEL) return buildGeminiTranscribeProfile(mode,silence,wordTimestamp);
   if (model !== TRACKER_VOICE_GEMINI_LEGACY_MODEL) return null;
   return {
     model,

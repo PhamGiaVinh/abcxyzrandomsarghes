@@ -121,10 +121,19 @@ export function classifyActionWriteFailure(input: { code?: unknown; message?: un
   return typeof input.code === "string" && isValidationCode(input.code) ? "validation" : "uncertain";
 }
 
-export function isConfirmedActionWrite(data: unknown): boolean {
+export function isConfirmedActionWrite(data: unknown, voiceEventId?: string): boolean {
   if (typeof data !== "object" || data === null) return false;
   const record = data as Record<string, unknown>;
-  return record.status === "success" && Object.prototype.hasOwnProperty.call(record, "data");
+  const receipt = record.data;
+  if (record.status !== "success" || record.error != null || !receipt || typeof receipt !== "object") return false;
+  const proof = receipt as Record<string, unknown>;
+  if (proof.status !== "success" || proof.error != null || proof.ok === false) return false;
+  // Older manual receipts only carry status and trace_id.
+  if (voiceEventId === undefined) {
+    return proof.voice_event_id == null && (proof.source == null || proof.source === "manual");
+  }
+  return voiceEventId.length > 0 && proof.voice_event_id === voiceEventId
+    && proof.source === "voice" && typeof proof.action_id === "string" && proof.action_id.length > 0;
 }
 
 export function isConfirmedCompletedHandReadback(data: unknown, expectedPotSize: number): data is { id: string } {

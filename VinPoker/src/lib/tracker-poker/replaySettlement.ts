@@ -185,7 +185,8 @@ export function parseReplayPublicSettlement(value: unknown): ReplayPublicSettlem
   if (players.some((player) => player.potAward !== (awardsByPlayer.get(player.playerId) ?? 0))) return null;
   if (players.some((player) => player.refund !== (refundsByPlayer.get(player.playerId) ?? 0))) return null;
 
-  const handRanks: ReplaySettlementHandRank[] = [];
+  const ranksByPlayer = new Map<string, ReplaySettlementHandRank>();
+  const rankCounts = new Map<string, number>();
   for (const raw of value.handRanks) {
     if (!isRecord(raw)) return null;
     const playerId = text(raw.playerId);
@@ -193,9 +194,27 @@ export function parseReplayPublicSettlement(value: unknown): ReplayPublicSettlem
     const bestFive = textArray(raw.bestFive);
     const kickers = textArray(raw.kickers);
     if (!playerId || !playerIdSet.has(playerId) || !category || !bestFive || bestFive.length !== 5 || !kickers) return null;
-    handRanks.push({ playerId, category, bestFive, kickers });
+    const rank = { playerId, category, bestFive, kickers };
+    const prior = ranksByPlayer.get(playerId);
+    if (prior && JSON.stringify(prior) !== JSON.stringify(rank)) return null;
+    ranksByPlayer.set(playerId, rank);
+    rankCounts.set(playerId, (rankCounts.get(playerId) ?? 0) + 1);
   }
-  if (!unique(handRanks.map((rank) => rank.playerId))) return null;
+  // Legacy resettlements emitted one rank per contested pot. Accept that
+  // exact multiplicity only when the public eligibility lists explain it.
+  if (ranksByPlayer.size !== value.handRanks.length) {
+    const appearances = new Map<string, number>();
+    for (const raw of value.pots) {
+      const eligible = textArray(raw.eligiblePlayerIds);
+      if (!eligible || !unique(eligible) || eligible.some(id => !playerIdSet.has(id))) return null;
+      if (eligible.length < 2) continue;
+      for (const id of eligible) appearances.set(id, (appearances.get(id) ?? 0) + 1);
+    }
+    for (const [id, count] of rankCounts) {
+      if (appearances.get(id) !== count) return null;
+    }
+  }
+  const handRanks = [...ranksByPlayer.values()];
   if (pots.length === 0 && !(players.length >= 2 && refunds.length === 1 && refunds[0].amount > 0
     && handRanks.length === 0 && players.every((player) => player.potAward === 0 && player.netDelta === 0))) return null;
 

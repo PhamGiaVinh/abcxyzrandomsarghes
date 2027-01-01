@@ -15,7 +15,7 @@ const inputClass = "min-h-12 min-w-0 rounded-lg border bg-background px-2";
 export function RepairDraft({ hook,voice }: { hook: StandaloneHandInput;voice?:StreetEdit }) {
   const [receipt, record] = useState<{ edit: RepairEdit; message: string;revision?:number } | null>(null);
   const request = useRef(0);
-  const firstConflict = useRef<HTMLButtonElement>(null);
+  const actionRows = useRef(new Map<number, HTMLButtonElement>());
 
   const input: RepairInput = {
     button: hook.buttonSeat,
@@ -41,6 +41,17 @@ export function RepairDraft({ hook,voice }: { hook: StandaloneHandInput;voice?:S
   const draft=voice && target!=null?draftAction(input,voice,target):null;
   const [edit,set]=useState<RepairEdit>(draft??{});
   const [active,select]=useState<number|null>(target);
+  function inspectAction(order: number) {
+    select(order);
+    const row = actionRows.current.get(order);
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView?.({ block: "center" });
+  }
+  // Same action at another seat is a review hint, never an automatic correction.
+  const following = voice && target != null && edit.types?.[target] === voice.type
+    ? hook.actions.find(a => a.action_order > target && a.street === voice.street
+        && a.seat_number !== voice.seat && a.action_type === voice.type)
+    : undefined;
   const result = previewRepair(input, edit);
   const conflict = result.conflict;
   const board = edit.board ?? input.board;
@@ -93,12 +104,18 @@ export function RepairDraft({ hook,voice }: { hook: StandaloneHandInput;voice?:S
             pick(a.action_order);select(a.action_order);set(draftAction(input,voice,a.action_order)??{});
           }}>#{a.action_order} · {a.action_type} {a.amount} → {voice.type} {target===a.action_order?edit.amounts?.[target]:voice.total}</button>)}
         {target!=null && !draft && <p role="alert">Lệnh không hợp lệ tại bước này. Kiểm tra lại hành động và số chip.</p>}
+        {following && edit.types?.[following.action_order] == null && edit.amounts?.[following.action_order] == null && (
+          <button type="button" className="min-h-12 w-full rounded-lg border border-amber-500 px-3 text-left text-amber-200"
+            onClick={() => inspectAction(following.action_order)}>
+            Kiểm tra bước #{following.action_order} · G{following.seat_number} · {following.action_type} {following.amount}
+          </button>
+        )}
         <p>Mic tạm dừng. Kiểm tra bản sửa trước khi lưu.</p>
       </div>}
       <p className="text-sm text-amber-200">
         Đối chiếu trên máy chủ trước khi xác nhận. Chỉ xác nhận khi thông tin khớp thực tế.
       </p>
-      <div className="sticky top-0 z-10 rounded-lg border bg-card p-3 text-sm" role="status">
+      <div className="sticky top-0 z-10 rounded-lg border bg-card p-3 pr-14 text-sm" role="status">
         {plan?.setup ? <b>BU {plan.setup.button} · SB {plan.setup.sb ?? "—"} · BB {plan.setup.bb} · Giữ {input.actions.length-plan.dropped} bước</b> : <>
         <b>SB {result.sb ?? "—"} · BB {result.bb} · {result.accepted}/{input.actions.length} bước hợp lệ</b>
         {conflict
@@ -119,17 +136,13 @@ export function RepairDraft({ hook,voice }: { hook: StandaloneHandInput;voice?:S
           <button
             type="button"
             className="min-h-12 underline"
-            onClick={() => {
-              select(conflict.order!);
-              firstConflict.current?.focus({ preventScroll: true });
-              firstConflict.current?.scrollIntoView({ block: "center" });
-            }}
+            onClick={() => inspectAction(conflict.order!)}
           >
             Kiểm tra bước #{conflict.order}
           </button>
         )}
       </div>
-      {voice && hook.actions.some(a=>a.action_order>(target??Infinity)) &&
+      {voice && !following && hook.actions.some(a=>a.action_order>(target??Infinity)) &&
         <p className="text-sm text-amber-200">Kiểm tra cả các lượt sau. Nếu mic đã ghi nhầm sang ghế khác, sửa thêm dòng đó trước khi lưu.</p>}
       {hook.actions.map((a) => {
         const n = a.action_order;
@@ -137,7 +150,10 @@ export function RepairDraft({ hook,voice }: { hook: StandaloneHandInput;voice?:S
           <div key={n} className="rounded-lg border p-2">
             <button
               type="button"
-              ref={n === conflict?.order ? firstConflict : null}
+              ref={row => {
+                if (row) actionRows.current.set(n, row);
+                else actionRows.current.delete(n);
+              }}
               aria-expanded={active === n}
               className="w-full min-h-12 text-left"
               onClick={() => select(active === n ? null : n)}

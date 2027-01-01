@@ -111,7 +111,7 @@ const SEAT_NUMBERS: Record<string, number> = {
 };
 
 const SEAT_PREFIX = new RegExp(
-  `^(?:seat|ghe)\\s+(?:(?:number|so)\\s+)?(${Object.keys(SEAT_NUMBERS).join("|")})\\b\\s*(.*)$`,
+  `^(?:seat|sheet|ghe)\\s+(?:(?:number|so)\\s+)?(${Object.keys(SEAT_NUMBERS).join("|")})\\b\\s*(.*)$`,
 );
 const POSITION_PREFIX = /^(?:(?:utg)(?:\s*\+\s*\d+)?|(?:btn|button)|(?:sb|small blind)|(?:bb|big blind))\s+(.+)$/;
 
@@ -275,6 +275,7 @@ function parseSmallNumber(tokens: string[], start: number): ParsedSmallNumber {
 function parseExplicitAmount(tokens: string[], start: number): number | null {
   const compact = tokens[start]?.match(/^(\d+(?:\.\d+)?)(k|m)$/);
   if (compact) {
+    if (start+1 !== tokens.length) return NaN;
     const base = Number(compact[1]);
     const multiplier = compact[2] === "k" ? 1_000 : 1_000_000;
     const value = base * multiplier;
@@ -291,13 +292,18 @@ function parseExplicitAmount(tokens: string[], start: number): number | null {
   const tail = parseSmallNumber(tokens, first.next + 1);
   if (!MILLION_UNITS.has(unit)) {
     if (first.next + 1 === tokens.length) return value;
+    if ((unit==="nghin" || unit==="ngan") && first.next+2===tokens.length) {
+      const digit = tokens[first.next+1]==="ruoi" ? 5 : VI_DIGITS[tokens[first.next+1]];
+      if (digit>0 && Number.isSafeInteger(value+digit*100)) return value+digit*100;
+    }
     if (!tail.consumed || tail.next !== tokens.length || tail.value < 100 || tail.value > 999
         || !Number.isSafeInteger(value + tail.value)) return NaN;
     return value + tail.value;
   }
-  if (!tail.consumed) return value;
+  if (!tail.consumed) return first.next+1===tokens.length ? value : NaN;
   const tailUnit = tokens[tail.next];
   if (multiplierForUnit(tailUnit) === 1_000) {
+    if (tail.next+1 !== tokens.length) return NaN;
     value += tail.value * 1_000;
   } else if (!tailUnit && tail.halfMillionTail) {
     value += 500_000;
@@ -306,7 +312,7 @@ function parseExplicitAmount(tokens: string[], start: number): number | null {
   } else if (!tailUnit && tail.value >= 100 && tail.value <= 999) {
     value += tail.value * 1_000;
   } else {
-    return null;
+    return NaN;
   }
   return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
@@ -379,7 +385,10 @@ export function parseTrackerVoiceCommandCore(
   if (NOISE_PATTERNS.some((pattern) => pattern.test(inputTranscript))) return null;
 
   const seat = extractSpokenSeatPrefix(inputTranscript);
-  const actionText = seat.actionText;
+  // Restrict near-homophones to a numbered seat and the action position.
+  const actionText = seat.spokenSeatNumber===null ? seat.actionText : seat.actionText
+    .replace(/^(?:ray|rate)\s+(?=\S)/,"raise ")
+    .replace(/^con$/, /(?:^|\s)côn[.,!?]*$/iu.test(transcript.trim()) ? "call" : "con").replace(/^phau$/,"fold").replace(/^chec$/,"check");
   const raiseMatch = actionText.match(RAISE_PATTERN);
   const betMatch = actionText.match(BET_PATTERN);
   const allInAmountMatch = actionText.match(ALL_IN_AMOUNT_PATTERN);
@@ -401,6 +410,10 @@ export function parseTrackerVoiceCommandCore(
   const chipCount = amountText?.match(/^([0-9]+)\s+chips?$/);
   const amountRaw = chipCount?.[1] ?? amountText;
   if (amountRaw !== null && !isStrictAmountExpression(amountRaw)) return null;
+  // Independent numeric groups are not additive. Decimal ASR punctuation
+  // remains subject to the existing ambiguity check below.
+  if (amountRaw && /\b\d+(?:[km])?\s+\d/.test(amountRaw)
+    && classifyNumericPunctuation(transcript)!=="decimal") return null;
   const parsedAmount = amountRaw === null ? null : parseTrackerVoiceAmount(amountRaw, chipCount ? { ...options, spokenAmountUnit: 1, amountUnitConfirmed: true } : options);
   const amount = parsedAmount === null
     ? null

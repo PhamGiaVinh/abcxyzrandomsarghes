@@ -22,6 +22,7 @@ const mock = vi.hoisted(() => ({
   metadataSession: "81100000-0000-4000-8000-000000000006" as string | null,
   readback: null as Promise<unknown> | null,
   resume: false,
+  paidAnte: 0,
   deferred: false,
   tableReadFails: false,
   manualRevision: 12,
@@ -70,7 +71,16 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
   from: (table: string) => {
     let cols = "";
     const filters:Record<string,unknown>={};
-    const result = () => ({ data: table === "tournaments" ? { id: "81100000-0000-4000-8000-000000000002" }
+    const result = () => ({ data: mock.paidAnte && table === "tournament_seats"
+      ? [1000,1000,200+mock.paidAnte].map((chip_count,i)=>({player_id:"p"+(i+1),entry_number:1,seat_number:i+1,chip_count,player_name:"TEST "+(i+1)}))
+      : mock.paidAnte && table === "hand_actions"
+      ? [["p2","post_sb",100],["p3","post_ante",mock.paidAnte],["p3","post_bb",200],["p1","raise",500],["p2","call",400],
+          ...["flop","turn","river"].flatMap(street=>[["p2","check",0,street],["p1","check",0,street]])]
+          .map(([player_id,action_type,action_amount,street="preflop"],i)=>({player_id,action_type,action_amount,street,entry_number:1,action_order:i+1}))
+      : mock.paidAnte && table === "tournament_hands" && (cols === "*" || cols.includes("tracker_level_number"))
+      ? {tracker_level_number:1,tracker_small_blind:100,tracker_big_blind:200,tracker_bba:200,
+          tracker_big_blind_ante_only:true,tracker_sb_position:2,tracker_bb_position:3}
+      : table === "tournaments" ? { id: "81100000-0000-4000-8000-000000000002" }
       : table === "tournament_tables" ? (cols.includes("max_seats") ? { max_seats: 9, table_session_id: mock.metadataSession } : [])
       : table === "tournament_seats" ? (mock.twoPlayerFold ? (mock.sidepot?[1,2,3]:[1,2]).map(n=>({player_id:`p${n}`,entry_number:1,seat_number:n,chip_count:mock.sidepot?n*100:30000,player_name:`TEST ${n}`}))
         : [{ player_id: "p1", entry_number: 1, seat_number: 1, chip_count: mock.seatStack, player_name: "TEST" }])
@@ -92,7 +102,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
       : table === "tournament_hands" && mock.resume && cols.includes("community_cards") ? { id: "81100000-0000-4000-8000-000000000008", hand_number: 1, table_id: "81100000-0000-4000-8000-000000000004", button_seat: 1, community_cards: mock.resumeBoard,
         // Explicit frozen positions required by the existing resume boundary.
         // Single-seat seam models a dead SB; do not infer unknown legacy blinds.
-        tracker_sb_position:mock.twoPlayerFold?1:2,tracker_bb_position:mock.twoPlayerFold?2:1 }
+        tracker_sb_position:mock.paidAnte?2:mock.twoPlayerFold?1:2,tracker_bb_position:mock.paidAnte?3:mock.twoPlayerFold?2:1 }
       : table === "tournament_hands" && mock.resume && (cols === "*" || cols.includes("tracker_level_number")) ? { tracker_level_number: null, tracker_small_blind: null, tracker_big_blind: null, tracker_bba: null }
       : null, error: (cols.includes("is_voided") && mock.readError)
         || (table==='tournament_seats' && mock.seatReadFails) || (table==='hand_players' && mock.resumeCardError)
@@ -117,13 +127,29 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
 } }));
 import { useStandaloneHandInput } from "@/components/cashier/tournament-live/handinput/useStandaloneHandInput";
 beforeEach(() => { mock.handFinished=false; mock.activeBetting=false; vi.stubGlobal("crypto", webcrypto); vi.stubGlobal("TextEncoder", TextEncoder);
-  mock.sidepot=false;mock.resumeBoard=[];mock.resumeCards=undefined;mock.resumeCardError=false;mock.resumeCardRead=null;mock.resumeAllIn=false;
+  mock.paidAnte=0;mock.sidepot=false;mock.resumeBoard=[];mock.resumeCards=undefined;mock.resumeCardError=false;mock.resumeCardRead=null;mock.resumeAllIn=false;
   vi.useRealTimers();mock.seatReadback=null;mock.lastHandReadback=null;
   mock.lineageReadFails=false;mock.seatReadFails=false;mock.seatReadThrows=false;mock.twoPlayerFold=false;mock.lineageReadback=null;
   mock.displayOutcome.mockResolvedValue({ok:true,status:'already_verified'}); });
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); mock.committed = false; mock.readError = false; mock.readId = "81100000-0000-4000-8000-000000000008"; mock.readFilters = []; mock.metadataSession = "81100000-0000-4000-8000-000000000006"; mock.readback = null; mock.resume = false; mock.deferred = false; mock.tableReadFails = false; mock.manualRevision = 12; sessionStorage.clear(); localStorage.clear(); mock.seatStack = 30000; mock.resumeRead = null; });
 describe("void unknown response through the real controller", () => {
+  it.each([100,200])("retains the main pot and side pot when resuming a short BB with %i ante", async ante => {
+    mock.resume = mock.twoPlayerFold = mock.deferred = true;
+    mock.paidAnte = ante;
+    mock.resumeBoard = ["Ah", "5s", "2d", "Jc", "9d"];
+    mock.resumeCards = [["Kh","Ks"],["Qh","Qs"],["As","Ad"]].map((hole_cards,i) =>
+      ({player_id: "p"+(i+1), entry_number: 1, hole_cards}));
+    const {result}=renderHook(()=>useStandaloneHandInput("81100000-0000-4000-8000-000000000002"));
+    await waitFor(()=>expect(result.current.tableLoadState).toBe("ready"));
+    await act(async()=>{await result.current.handleTableChange("81100000-0000-4000-8000-000000000004");});
+    await waitFor(()=>expect(result.current.handStarted).toBe(true));
+    expect(result.current.reviewPotBreakdown.pots.map(p=>p.amount)).toEqual([600+ante,600]);
+    act(()=>result.current.handleAutoSettle());
+    expect(result.current.endingStacks).toEqual({p1:1100,p2:500,p3:600+ante});
+    expect(result.current.showdownLayers.map(p=>p.winner_player_ids)).toEqual([["p3"],["p1"]]);
+    expect(mock.invoke).not.toHaveBeenCalled();
+  });
   it.each([false,true])('does not replace stacks with a whole-pot split when refund or sidepot exists (sidepot=%s)',async sidepot=>{
     mock.resume=true;mock.twoPlayerFold=true;mock.activeBetting=true;mock.deferred=true;mock.sidepot=sidepot;
     if(sidepot)mock.resumeCards=[1,2,3].map(n=>({player_id:'p'+n,entry_number:1,hole_cards:[]}));
@@ -209,14 +235,19 @@ describe("void unknown response through the real controller", () => {
     const {result}=renderHook(()=>useStandaloneHandInput('81100000-0000-4000-8000-000000000002'));
     await waitFor(()=>expect(result.current.tableLoadState).toBe('ready'));
     await act(async()=>{await result.current.handleTableChange('81100000-0000-4000-8000-000000000004');});
-    mock.invoke.mockResolvedValue({data:{status:'success',data:null},error:null});
+    mock.invoke.mockResolvedValue({data:{status:'success',data:{status:'success',source:'manual',action_id:'action-3',voice_event_id:null}},error:null});
     act(()=>{result.current.handleDockAction('all_in');});
     expect(mock.invoke).not.toHaveBeenCalled();expect(result.current.pendingAllIn?.stack).toBeGreaterThan(0);
     act(()=>{result.current.cancelPendingAllIn();});expect(result.current.pendingAllIn).toBeNull();expect(mock.invoke).not.toHaveBeenCalled();
     act(()=>{result.current.handleDockAction('all_in');});
     await act(async()=>{result.current.confirmPendingAllIn();result.current.confirmPendingAllIn();});
     expect(mock.invoke).toHaveBeenCalledOnce();expect(result.current.pendingAllIn).toBeNull();
-    expect(mock.invoke.mock.calls[0][1].body.action).toBe('record_action');
+    const body=mock.invoke.mock.calls[0][1].body;
+    expect(body.action).toBe('record_action');
+    expect(body.idempotency_key).toEqual(expect.any(String));
+    expect(body.idempotency_key.length).toBeGreaterThan(0);
+    expect(body.trace_id).toBe(body.idempotency_key);
+    expect(result.current.actionSyncBlocked).toBe(false);
   });
   it('does not send a retained all-in confirmation after switching tables',async()=>{
     mock.resume=true;mock.twoPlayerFold=true;mock.activeBetting=true;mock.deferred=true;
@@ -271,7 +302,7 @@ describe("void unknown response through the real controller", () => {
     act(()=>{result.current.handleDockAction('call');});
     await waitFor(()=>expect(mock.invoke).toHaveBeenCalledTimes(1));
     expect(JSON.stringify({players:result.current.players,actions:result.current.actions})).toBe(before);
-    await act(async()=>{resolve(success ? {data:{status:'success',data:null},error:null}
+    await act(async()=>{resolve(success ? {data:{status:'success',data:{status:'success',source:'manual',action_id:'action-3',voice_event_id:null}},error:null}
       : {data:null,error:new Error('network unavailable')});});
     if(success) expect(result.current.actions).toHaveLength(3);
     else {

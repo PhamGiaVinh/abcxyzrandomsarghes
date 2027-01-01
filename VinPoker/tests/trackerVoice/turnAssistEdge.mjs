@@ -83,10 +83,12 @@ const contextual = async (text, actionAmount, extra = {}) => send(text, {
       seatNumber:3,street:"preflop",actionAmount,actionOrder:3},
   }), ...extra,
 });
-assert.equal((await contextual("raise 40000",400)).data?.turn_assist,true);
-assert.equal(registered.at(-1).heard_total,40000);
+assert.equal((await contextual("raise 40000",400)).code,"VOICE_AMOUNT_RECHECK");
+assert.equal((await contextual("raise 400",400)).data?.turn_assist,true);
+assert.equal(registered.at(-1).heard_total,undefined);
 assert.equal(registered.at(-1).action_amount,400);
-assert.equal((await contextual("seat nine raise 400",400)).data?.turn_assist,true);
+assert.equal((await contextual("seat nine raise 400",400)).code,"OUT_OF_TURN");
+assert.equal((await contextual("seat nine raise 400",400,{turn_actor_seat:3,seat_confirmed:true})).data?.turn_assist,true);
 assert.equal(registered.at(-1).current_actor_seat_number,3);
 assert.equal(registered.at(-1).heard_seat_number,9);
 assert.equal(registered.at(-1).spoken_seat_number,null);
@@ -96,14 +98,15 @@ assert.equal((await contextual("seat nine raise 400",400,{expected_state_version
 assert.equal((await contextual("seat two raise 400",400)).code,"OUT_OF_TURN");
 // Occupied seat can be corrected only by V3 pinned to the actual actor.
 snapshot.players[0].seat_number = 4;
-assert.equal((await contextual("seat four raise 400",400,{turn_actor_seat:3})).data?.turn_assist,true);
+assert.equal((await contextual("seat four raise 400",400,{turn_actor_seat:3})).code,"OUT_OF_TURN");
+assert.equal((await contextual("seat four raise 400",400,{turn_actor_seat:3,seat_confirmed:true})).data?.turn_assist,true);
 assert.equal(registered.at(-1).heard_seat_number,4);
 assert.equal(registered.at(-1).current_actor_seat_number,3);
 assert.equal((await contextual("seat four raise 400",400,{turn_actor_seat:4})).code,"OUT_OF_TURN");
 assert.equal((await contextual("seat four raise 400",400,{turn_actor_seat:3,expected_state_version:"old"})).code,"STALE_STATE_VERSION");
 snapshot.players[0].seat_number = 1;
 const acceptedCount = registered.length;
-assert.equal((await contextual("raise 40000",500)).code,"intent_mismatch");
+assert.equal((await contextual("raise 400",500)).code,"intent_mismatch");
 assert.equal((await contextual("seat 2 raise 40000",400)).code,"OUT_OF_TURN");
 assert.equal((await contextual("raise 40000",400,{expected_state_version:"expired"})).code,"STALE_STATE_VERSION");
 assert.ok(!(await contextual("raise 40k",400)).data?.turn_assist);
@@ -141,30 +144,25 @@ for (const [street, cards] of [["flop", ["Ks","Qh","2d"]], ["turn", ["As"]], ["r
     assert.equal(accepted.data?.turn_assist, true, JSON.stringify(accepted));
   }
   snapshot.community_cards.push(...cards);
-  // Same transcript, different legal scales as the pot grows. Validate only.
-  const spokenBet = "seat eight bet 80000";
-  const betEnvelope = await buildVoiceActionCanonicalRequest({
-    rawTranscript: spokenBet, expectedStateVersion: version, expectedWorkflowState: street + "_action",
-    expectedStreet: street, payload: { canonicalAction: "bet", actorPlayerId: "p1", entryNumber: 1,
-      seatNumber: 8, street, actionAmount: street === "flop" ? 800 : 8000, actionOrder: snapshot.actions.length + 1 },
+  // Reject an inferred downscale. Only accept a new literal readback.
+  const total = street === "flop" ? 800 : 8000;
+  const bet = async (rawTranscript, extra={}) => send(rawTranscript, {contextual_wager:true,...extra,
+    voice_request: await buildVoiceActionCanonicalRequest({
+      rawTranscript, expectedStateVersion:version, expectedWorkflowState:street+"_action", expectedStreet:street,
+      payload:{canonicalAction:"bet", actorPlayerId:"p1", entryNumber:1, seatNumber:8, street,
+        actionAmount:total,actionOrder:snapshot.actions.length+1},
+    }),
   });
-  const scaledBet = await send(spokenBet, {contextual_wager:true, voice_request:betEnvelope});
-  assert.equal(scaledBet.data?.turn_assist,true,JSON.stringify(scaledBet));
-  assert.equal(registered.at(-1).heard_total,80000);
-  assert.equal(registered.at(-1).interpreted_total,street === "flop" ? 800 : 8000);
-  if (street==="turn") {
-    const text="seat nine bet 40k";
-    const request=await buildVoiceActionCanonicalRequest({
-      rawTranscript:text,expectedStateVersion:version,expectedWorkflowState:"turn_action",expectedStreet:street,
-      payload:{canonicalAction:"bet",actorPlayerId:"p1",entryNumber:1,seatNumber:8,
-        street,actionAmount:4000,actionOrder:snapshot.actions.length+1},
-    });
-    const fixed=await send(text,{contextual_wager:true,voice_request:request});
-    assert.equal(fixed.data?.turn_assist,true,JSON.stringify(fixed));
-    assert.equal(registered.at(-1).heard_seat_number,9);
-    assert.equal(registered.at(-1).heard_total,40000);
-    assert.equal(registered.at(-1).interpreted_total,4000);
+  const before = registered.length;
+  assert.equal((await bet("seat eight bet 80000")).code,"VOICE_AMOUNT_RECHECK");
+  if(street==="turn"){
+    assert.equal((await bet("seat nine bet 40k")).code,"OUT_OF_TURN");
+    assert.equal((await bet("seat nine bet 40k",{turn_actor_seat:8,seat_confirmed:true})).code,"VOICE_AMOUNT_RECHECK");
   }
+  assert.equal(registered.length,before);
+  const reread = await bet("seat eight bet "+total);
+  assert.equal(reread.data?.turn_assist,true,JSON.stringify(reread));
+  assert.equal(registered.at(-1).action_amount,total);
   const text = "seat eight check";
   const voice_request = await buildVoiceActionCanonicalRequest({
     rawTranscript: text, expectedStateVersion: version, expectedWorkflowState: street + "_action",

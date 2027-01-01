@@ -52,6 +52,26 @@ describe("TableMotionVisual", () => {
     expect(html).toBe("");
   });
 
+  it("finishes live deals and rapid folds in sync without speeding up replay", () => {
+    vi.useFakeTimers();
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true, value: vi.fn().mockReturnValue(matchMediaResult(false)),
+    });
+    const events: TableMotionEvent[] = [
+      { id: "live-deal", handId: "h", kind: "deal_hole", seatNumbers: [1, 2], speed: 5 },
+      { id: "live-fold", handId: "h", kind: "fold_muck", seatNumber: 2, speed: 3 },
+      { id: "replay-deal", handId: "h", kind: "deal_hole", seatNumbers: [1, 2] },
+    ];
+    const view = render(<TableMotionLayer enabled handKey="h" events={events} {...base} />);
+    const lastDelay = () => view.container.querySelector<HTMLElement>(".tracker-motion-deal:last-child")?.style.animationDelay;
+    expect(lastDelay()).toBe("120ms");
+    act(() => vi.advanceTimersByTime(220));
+    expect(view.getByTestId("table-motion-layer").getAttribute("data-motion-kind")).toBe("fold_muck");
+    act(() => vi.advanceTimersByTime(100));
+    expect(lastDelay()).toBe("600ms");
+    view.unmount();
+  });
+
   it("plays queued events in order and cancels them when the hand changes", () => {
     vi.useFakeTimers();
     Object.defineProperty(window, "matchMedia", {
