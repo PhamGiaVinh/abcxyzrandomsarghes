@@ -141,6 +141,57 @@ describe("computeRiskFlags", () => {
     const flags = computeRiskFlags([ev({ id: "a" }, { totalEntries: 50 })]);
     expect(flags.some((f) => f.id === "gtd-missing")).toBe(true);
   });
+  it("counts the second buy in B once and the first in C as a fresh entry", () => {
+    const flights = [
+      ev({id:"B"}, {totalEntries:2, uniqueEntries:1, reentries:1}),
+      ev({id:"C"}, {totalEntries:1, uniqueEntries:1, reentries:0}),
+    ];
+    const summary = computeEconomicsSummary(flights);
+    expect(summary.totalEntries.value).toBe(3);
+    expect(summary.uniquePlayers.value).toBe(2); // participant counts per flight, no series deduplication
+    expect(summary.reentries.value).toBe(1);
+    expect(summary.reentryShare).toEqual({entries:3, reentries:1, events:2});
+    expect(computeRiskFlags(flights).some(r=>r.id==="reentry-dependence")).toBe(false);
+  });
+
+  it("measures risk using the same events on both sides of the ratio", () => {
+    const events = [
+      ev({id:"B"}, {totalEntries:2,reentries:1}),
+      ev({id:"C"}, {totalEntries:500}),
+      ev({id:"D"}, {reentries:2}),
+    ];
+    const flag = computeRiskFlags(events).find(f=>f.id==="reentry-dependence");
+    expect(flag?.message).toContain("50%");
+    expect(flag?.basis).toContain("1/3");
+    expect(computeEconomicsSummary(events).reentryShare).toEqual({entries:2,reentries:1,events:1});
+    expect(computeEconomicsSummary(events).totalEntries.value).toBe(502);
+  });
+
+  it("excludes missing and inconsistent counts without inferring from unique players", () => {
+    const events = [
+      ev({id:"a"},{totalEntries:10,uniqueEntries:1}),
+      ev({id:"b"},{reentries:8}),
+      ev({id:"c"},{totalEntries:4,reentries:5}),
+      ev({id:"d"},{totalEntries:3,reentries:0.5}),
+      ev({id:"e"},{totalEntries:0,reentries:0}),
+    ];
+    expect(computeRiskFlags(events).some(f=>f.id==="reentry-dependence")).toBe(false);
+    expect(computeEconomicsSummary(events).reentryShare).toBeNull();
+    expect(computeEconomicsSummary(events).reentries).toMatchObject({ value: 8, contributingCount: 2 });
+    expect(toEventEconomicsRow(events[2]).reentries).toBeNull();
+  });
+
+  it("keeps the independent concentration denominator and the 35 percent threshold", () => {
+    const events = [
+      ev({id:"a"},{totalEntries:20,reentries:7}),
+      ev({id:"b"},{totalEntries:19}),
+      ev({id:"c"},{totalEntries:18}),
+    ];
+    const ids = computeRiskFlags(events).map(f=>f.id);
+    expect(ids).toContain("reentry-dependence");
+    expect(ids).not.toContain("entry-concentration");
+  });
+
   it("flags re-entry dependence when ratio is high", () => {
     const events = [ev({ id: "a" }, { totalEntries: 100, uniqueEntries: 50, reentries: 50 })];
     const flags = computeRiskFlags(events);

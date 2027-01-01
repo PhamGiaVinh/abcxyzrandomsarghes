@@ -1,12 +1,14 @@
+import { useTranslation } from "react-i18next";
+import {TrackerSwitch} from "@/components/tracker/TrackerSwitch";
 import "@/components/tracker/varianceOps.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AlertTriangle, History, Radio, RefreshCw } from "lucide-react";
+import { AlertTriangle, RefreshCw } from "lucide-react";
 import TournamentLivePanel from "@/components/cashier/TournamentLivePanel";
 
 type ClubRow = { id: string; name: string };
@@ -23,9 +25,9 @@ function isTransientReadError(error: unknown): boolean {
 function trackerReadErrorMessage(error: unknown): string {
   if (error instanceof TypeError || (error && typeof error === "object" &&
       "message" in error && typeof error.message === "string" && /failed to fetch|network|timeout/i.test(error.message))) {
-    return "Không kết nối được máy chủ. Kiểm tra mạng rồi thử tải lại.";
+    return "trackerSwitch.network";
   }
-  return "Máy chủ chưa xác minh được danh sách CLB. Vui lòng thử lại.";
+  return "trackerSwitch.verify";
 }
 
 async function readWithRetry<T>(
@@ -47,9 +49,12 @@ async function readWithRetry<T>(
 }
 
 export default function TrackerDashboard() {
-  const { user, loading, isAdmin, rolesLoading, rolesError } = useAuth();
+  const { t } = useTranslation();
+  const { user, loading, isAdmin, isTracker, isClubOwner, rolesLoading, rolesError } = useAuth();
   const userId = user?.id ?? null;
   const nav = useNavigate();
+  const [params]=useSearchParams();
+  const requested=params.get("t");
   const [clubs, setClubs] = useState<ClubRow[] | null>(null);
   // TournamentLivePanel keys its read/subscription effects on this reference.
   // A selected-tour update must not look like a different verified club scope.
@@ -68,6 +73,7 @@ export default function TrackerDashboard() {
   const loadClubs = useCallback(async (requestedUserId: string) => {
     const requestId = ++clubRequestId.current;
     const isCurrentRequest = () => clubRequestId.current === requestId;
+    setHistoryTournamentId(null);
     setClubs(null);
     setClubsError(null);
     setClubsForUserId(null);
@@ -88,7 +94,7 @@ export default function TrackerDashboard() {
 
     if (!Array.isArray(trackerScope.data) || !Array.isArray(floorScope.data)
       || [...trackerScope.data, ...floorScope.data].some((clubId) => typeof clubId !== "string" || !clubId.trim())) {
-      setClubsError("Dữ liệu phạm vi CLB không hợp lệ. Hãy thử lại.");
+      setClubsError("trackerSwitch.invalidScope");
       setClubsForUserId(requestedUserId);
       return;
     }
@@ -111,7 +117,7 @@ export default function TrackerDashboard() {
     if (clubResult.error || !clubResult.data?.length || missingClubId) {
       setClubsError(clubResult.error
         ? trackerReadErrorMessage(clubResult.error)
-        : "Quyền CLB đã được xác nhận nhưng thông tin CLB không khớp. Cần kiểm tra dữ liệu.");
+        : "trackerSwitch.mismatch");
       setClubsForUserId(requestedUserId);
       return;
     }
@@ -134,7 +140,7 @@ export default function TrackerDashboard() {
     return () => { clubRequestId.current += 1; };
   }, [userId, reloadKey, loadClubs]);
 
-  const effectiveClubsError = clubsError || (clubs?.length === 0 && !isAdmin && !rolesLoading ? rolesError : null);
+  const effectiveClubsError = (clubsError && t(clubsError)) || (clubs?.length === 0 && !isAdmin && !rolesLoading ? rolesError : null);
   if (loading || !user || (clubs?.length === 0 && rolesLoading)) {
     return <div className="container mx-auto p-6"><Skeleton className="h-96 rounded-xl" /></div>;
   }
@@ -146,7 +152,7 @@ export default function TrackerDashboard() {
       <div className="container mx-auto p-6">
         <Card className="p-8 text-center space-y-3">
           <AlertTriangle className="w-10 h-10 mx-auto text-destructive" />
-          <div className="text-lg font-bold">Không tải được danh sách CLB</div>
+          <div className="text-lg font-bold">{t("trackerSwitch.clubsFailed")}</div>
           <p className="text-sm text-muted-foreground">{effectiveClubsError}</p>
           <Button
             size="sm"
@@ -156,7 +162,7 @@ export default function TrackerDashboard() {
               setClubsError(null); setClubs(null); setReloadKey((k) => k + 1);
             }}
           >
-            <RefreshCw className="w-3.5 h-3.5 mr-1" /> Thử lại
+            <RefreshCw className="w-3.5 h-3.5 mr-1" /> {t("trackerSwitch.retry")}
           </Button>
         </Card>
       </div>
@@ -170,9 +176,9 @@ export default function TrackerDashboard() {
       <div className="container mx-auto p-6">
         <Card className="p-8 text-center space-y-3">
           <AlertTriangle className="w-10 h-10 mx-auto text-warning" />
-          <div className="text-lg font-bold">Bạn chưa được phân công CLB nào</div>
+          <div className="text-lg font-bold">{t("trackerSwitch.unassigned")}</div>
           <p className="text-sm text-muted-foreground">
-            Liên hệ Super Admin để được gán quyền Tracker cho câu lạc bộ.
+            {t("trackerSwitch.contact")}
           </p>
         </Card>
       </div>
@@ -181,20 +187,11 @@ export default function TrackerDashboard() {
 
   return (
     <div className="variance-ops container mx-auto p-3 md:p-6">
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/15 text-emerald-400 rounded-md text-xs font-bold border border-emerald-500/30">
-            <Radio className="w-3.5 h-3.5" /> LIVE TRACKER
-          </div>
-          <div className="text-sm text-muted-foreground">
-            {clubs.length === 1 ? clubs[0].name : `${clubs.length} CLB`}
-          </div>
-        </div>
-        <Button type="button" variant="outline" className="min-h-11 border-amber-500/35 text-amber-200" onClick={() => nav(historyTournamentId ? `/tracker/history?t=${encodeURIComponent(historyTournamentId)}` : "/tracker/history")}>
-          <History className="mr-2 h-4 w-4" /> Lịch sử & sửa hand
-        </Button>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <TrackerSwitch canBrowse={!!(isTracker || isAdmin || isClubOwner)} tournament={historyTournamentId}/>
+        {clubs.length===1 && <span className="break-words text-sm text-muted-foreground">{clubs[0].name}</span>}
       </div>
-      <TournamentLivePanel mode="tracker" clubIds={clubIds} clubs={clubs} onSelectedTournamentChange={setHistoryTournamentId} />
+      <TournamentLivePanel key={JSON.stringify([userId,clubIds,requested])} requestedTrackerId={requested} mode="tracker" clubIds={clubIds} clubs={clubs} onSelectedTournamentChange={setHistoryTournamentId} />
     </div>
   );
 }

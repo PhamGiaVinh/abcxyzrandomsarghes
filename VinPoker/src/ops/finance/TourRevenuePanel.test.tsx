@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({ live: vi.fn(), final: vi.fn(), notify: [] as Array<() => void>, remove: vi.fn(), client: {} }));
@@ -149,4 +150,298 @@ it("rechecks the snapshot at export click and never exports the live figure", as
   expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   view.unmount();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:report");
+});
+
+const closedAt="2026-10-29T09:28:00.123456Z";
+const closedTour={...tour,buyState:"closed",registrationClosedAt:closedAt};
+const finalRecord={status:"final",canExport:true,capturedAt:closedAt,snapshot:{...closedTour,provisional:false}};
+async function exportFixture(){
+  mock.live.mockResolvedValue({...payload(),tours:[closedTour]});
+  mock.final.mockResolvedValue(finalRecord);
+  const create=vi.fn(()=>"blob:one");
+  Object.defineProperty(URL,"createObjectURL",{configurable:true,value:create});
+  Object.defineProperty(URL,"revokeObjectURL",{configurable:true,value:vi.fn()});
+  const click=vi.spyOn(HTMLAnchorElement.prototype,"click").mockImplementation(()=>{});
+  const view=render(<TourRevenuePanel clubId="club-a"/>);
+  const button=await screen.findByRole("button",{name:"Xuất báo cáo rake đã chốt"});
+  await waitFor(()=>expect(button).toBeEnabled());
+  return {view,button,create,click};
+}
+
+it("discards an export if the selected tournament disappears before the download",async()=>{
+  const {button,create,click}=await exportFixture();
+  let done!:(v:unknown)=>void;
+  mock.final.mockReturnValueOnce(new Promise(resolve=>{done=resolve}));
+  fireEvent.click(button);
+  mock.live.mockResolvedValue({...payload(),tours:[{...tour,tournamentId:"tour-b",name:"Flight B"}]});
+  await act(async()=>{mock.notify[1]()});
+  expect(screen.getByRole("combobox")).toBeEnabled();
+  await act(async()=>done(finalRecord));
+  expect(create).not.toHaveBeenCalled();
+  expect(click).not.toHaveBeenCalled();
+});
+
+it("rejects another close of the same tournament even within the same millisecond",async()=>{
+  const {button,click}=await exportFixture();
+  mock.final.mockResolvedValueOnce({...finalRecord,snapshot:{...finalRecord.snapshot,registrationClosedAt:"2026-10-29T09:28:00.123457Z"}});
+  fireEvent.click(button);
+  await waitFor(()=>expect(screen.getByRole("alert")).toHaveTextContent("Chưa xuất được"));
+  expect(click).not.toHaveBeenCalled();
+});
+it("revokes a prepared download as soon as the same tour reopens",async()=>{
+  const {button}=await exportFixture();
+  fireEvent.click(button);
+  await screen.findByRole("link",{name:/Tải lại/});
+  mock.live.mockResolvedValue(payload());
+  await act(async()=>{mock.notify[1]()});
+  expect(screen.queryByRole("link",{name:/Tải lại/})).toBeNull();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:one");
+});
+
+it("coalesces live registration and tournament changes during a pending read",async()=>{
+  let done!:(v:unknown)=>void;
+  mock.live.mockReturnValueOnce(new Promise(resolve=>{done=resolve}));
+  mock.live.mockResolvedValue(payload("club-a",120000));
+  render(<TourRevenuePanel clubId="club-a"/>);
+  act(()=>{mock.notify[0]();mock.notify[0]();mock.notify[1]()});
+  expect(mock.live).toHaveBeenCalledTimes(1);
+  await act(async()=>done(payload()));
+  expect(mock.live).toHaveBeenCalledTimes(2);
+  expect(screen.getByText("120.000 đ")).toBeVisible();
+});
+
+it("blocks a second capture for the same marker until it is reviewed",async()=>{
+  const {button,click}=await exportFixture();
+  mock.final.mockResolvedValueOnce({...finalRecord,capturedAt:"2026-10-29T09:29:00Z"});
+  fireEvent.click(button);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Chưa xuất được");
+  expect(click).not.toHaveBeenCalled();
+});
+it("does not enable export for an earlier close that arrives on the first read",async()=>{
+  mock.live.mockResolvedValue({...payload(),tours:[closedTour]});
+  mock.final.mockResolvedValue({...finalRecord,snapshot:{...finalRecord.snapshot,registrationClosedAt:"2026-10-29T09:27:00Z"}});
+  render(<TourRevenuePanel clubId="club-a"/>);
+  await screen.findByText(/Chưa tải được báo cáo chốt/);
+  expect(screen.getByRole("button",{name:"Xuất báo cáo rake đã chốt"})).toBeDisabled();
+});
+
+it.each([
+  ["en","Tournament rake"],["ko","대회별 레이크"],["ja","大会別レーキ"],
+  ["zh-CN","各赛事抽水"],["th","เรคตามการแข่งขัน"],["vi","Rake theo giải"]
+])("localizes the rake panel and selected tournament in %s",async (language,heading)=>{
+  try {
+    await i18n.changeLanguage(language);
+    render(<TourRevenuePanel clubId="club-a" />);
+    await screen.findByRole("combobox");
+    expect(screen.getByRole("heading")).toHaveTextContent(heading);
+    expect(document.body.textContent).not.toMatch(/rakePanel\.|{{/);
+    if(language!=="vi") expect(document.body.textContent).not.toMatch(/Làm mới|đang|tạm thu|báo cáo/i);
+  } finally { cleanup(); await i18n.changeLanguage("vi"); }
+});
+it("marks frozen revisions stale and recovers only on a fresh reading",async()=>{
+  vi.useFakeTimers();
+  render(<TourRevenuePanel clubId="club-a" />);
+  await act(async()=>{});
+  expect(screen.getByText("90.000 đ")).toBeVisible();
+  await act(async()=>{await vi.advanceTimersByTimeAsync(16000)});
+  expect(screen.getByText(/Dữ liệu có thể đã cũ/)).toBeVisible();
+  mock.live.mockResolvedValue({...payload(),asOf:"2026-10-29T09:28:20Z"});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(5000)});
+  expect(screen.queryByText(/Dữ liệu có thể đã cũ/)).toBeNull();
+});
+it("indicates offline and resync without discarding the previous amount",async()=>{
+  vi.useFakeTimers();
+  render(<TourRevenuePanel clubId="club-a" />);
+  await act(async()=>{});
+  fireEvent(window,new Event("offline"));
+  expect(screen.getByText(/Mất kết nối/)).toBeVisible();
+  expect(screen.getByText("90.000 đ")).toBeVisible();
+  mock.live.mockReturnValueOnce(new Promise(()=>{}));
+  fireEvent(window,new Event("online"));
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1200)});
+  expect(screen.getByText(/Đang đồng bộ/)).toBeVisible();
+});
+
+it("requires a connection to request an official snapshot",async()=>{
+  mock.live.mockResolvedValue({ ...payload(), tours:[closedTour] });
+  mock.final.mockResolvedValue(finalRecord);
+  render(<TourRevenuePanel clubId="club-a" />);
+  const button = await screen.findByRole("button",{name:"Xuất báo cáo rake đã chốt"});
+  await waitFor(()=>expect(button).toBeEnabled());
+  fireEvent(window,new Event("offline"));
+  expect(button).toBeDisabled();
+  fireEvent.click(button);
+  expect(mock.final).toHaveBeenCalledTimes(1);
+  fireEvent(window,new Event("online"));
+  await waitFor(()=>expect(button).toBeEnabled());
+});
+
+it("revokes the prepared file offline and checks live scope and the official capture before re-enabling export",async()=>{
+  const {button}=await exportFixture();
+  fireEvent.click(button);
+  await screen.findByRole("link");
+  fireEvent(window,new Event("offline"));
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:one");
+  expect(button).toBeDisabled();
+  let resume!:(v:unknown)=>void;
+  mock.live.mockReturnValueOnce(new Promise(resolve=>{resume=resolve}));
+  let verify!:(v:unknown)=>void;
+  mock.final.mockReturnValueOnce(new Promise(resolve=>{verify=resolve}));
+  fireEvent(window,new Event("online"));
+  expect(button).toBeDisabled();
+  await act(async()=>resume({...payload(),tours:[closedTour]}));
+  expect(button).toBeDisabled();
+  expect(mock.final).toHaveBeenCalledTimes(3);
+  await act(async()=>verify(finalRecord));
+  expect(button).toBeEnabled();
+});
+it.each(["offline","hidden"])("never downloads a late CSV after going %s",async event=>{
+  const {button,click,create}=await exportFixture();
+  let finish!:(v:unknown)=>void;
+  mock.final.mockReturnValueOnce(new Promise(resolve=>{finish=resolve}));
+  fireEvent.click(button);
+  if(event==="offline")fireEvent(window,new Event("offline"));
+  else{
+    vi.spyOn(document,"visibilityState","get").mockReturnValue("hidden");
+    fireEvent(document,new Event("visibilitychange"));
+  }
+  await act(async()=>finish(finalRecord));
+  expect(create).not.toHaveBeenCalled();
+  expect(click).not.toHaveBeenCalled();
+  expect(screen.queryByRole("link")).toBeNull();
+});
+it("pauses polling offline, ignores late readings and suppresses a false delta on reconnect",async()=>{
+  vi.useFakeTimers();
+  render(<TourRevenuePanel clubId="club-a"/>);
+  await act(async()=>{});
+  let finish!:(v:unknown)=>void;
+  mock.live.mockReturnValueOnce(new Promise(resolve=>{finish=resolve}));
+  await act(async()=>mock.notify[0]());
+  fireEvent(window,new Event("offline"));
+  await act(async()=>finish(payload("club-a",990000)));
+  expect(screen.getByText("90.000 đ")).toBeVisible();
+  fireEvent.focus(window);
+  await act(async()=>{mock.notify[0]();await vi.advanceTimersByTimeAsync(30000)});
+  expect(mock.live).toHaveBeenCalledTimes(2);
+  mock.live.mockResolvedValue({...payload("club-a",120000),asOf:"2026-10-29T09:29:00Z"});
+  await act(async()=>fireEvent(window,new Event("online")));
+  await act(()=>vi.advanceTimersByTimeAsync(400));
+  expect(screen.getByText("120.000 đ")).toBeVisible();
+  expect(screen.queryByText(/\+30.000/)).toBeNull();
+});
+it("does not regress revenue or reopen an earlier close for out-of-order PostgreSQL microseconds",async()=>{
+  mock.live.mockResolvedValueOnce({...payload(),asOf:"2026-10-29T09:28:00.123457Z"});
+  render(<TourRevenuePanel clubId="club-a"/>);
+  await screen.findByText("90.000 đ");
+  mock.live.mockResolvedValueOnce({...payload("club-a",10000),asOf:"2026-10-29T16:28:00.123456+07:00"});
+  await act(async()=>mock.notify[1]());
+  expect(screen.queryByText("10.000 đ")).toBeNull();
+  expect(screen.getByText("90.000 đ")).toBeVisible();
+});
+it("keeps the official file locked when reconnecting returns a different close",async()=>{
+  const {button}=await exportFixture();
+  fireEvent(window,new Event("offline"));
+  mock.final.mockResolvedValueOnce({...finalRecord,snapshot:{...finalRecord.snapshot,registrationClosedAt:"2026-10-29T09:28:00.123457Z"}});
+  await act(async()=>fireEvent(window,new Event("online")));
+  expect(button).toBeDisabled();
+});
+
+it("uses the same Vietnam time as the flight breakdown even when the device date differs",async()=>{
+  mock.live.mockResolvedValueOnce({...payload(),asOf:"2026-10-29T18:00:01Z"});
+  render(<TourRevenuePanel clubId="club-a"/>);
+  const time=await screen.findByText(/GMT\+7/);
+  expect(time).toHaveTextContent("01:00:01");
+  expect(time).toHaveTextContent("30/10/2026");
+});
+it("does not leave the export link usable after returning with access removed",async()=>{
+  const {button}=await exportFixture();
+  fireEvent.click(button);
+  await screen.findByRole("link");
+  const tick=vi.spyOn(document,"visibilityState","get");
+  tick.mockReturnValue("hidden");
+  fireEvent(document,new Event("visibilitychange"));
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.queryByText("90.000 đ")).toBeNull();
+  tick.mockReturnValue("visible");
+  mock.live.mockRejectedValueOnce(new Error("permission removed"));
+  fireEvent(document,new Event("visibilitychange"));
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.queryByText("90.000 đ")).toBeNull();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:one");
+});
+
+it("labels only differing KPIs with official values and clears the explanation when live catches up", async()=>{
+  mock.live.mockResolvedValue({...payload(),tours:[{...closedTour,rake:120000,paidBuys:10}]});
+  mock.final.mockResolvedValue(finalRecord);
+  render(<TourRevenuePanel clubId="club-a"/>);
+  expect(await screen.findByRole("note")).toHaveTextContent("CSV");
+  expect(screen.getByText("120.000 đ").closest("dd")).toHaveTextContent("Đã chốt · 90.000 đ");
+  expect(screen.getByText("10").closest("dd")).toHaveTextContent("Đã chốt · 9");
+  expect(screen.getByText("45.000 đ").closest("dd")).not.toHaveTextContent("Đã chốt");
+  expect(screen.getByText("8").closest("dd")).not.toHaveTextContent("Đã chốt");
+  mock.live.mockResolvedValue({...payload(),tours:[closedTour],asOf:"2026-10-29T09:29:00Z"});
+  await act(async()=>mock.notify[0]());
+  expect(screen.queryByRole("note")).toBeNull();
+  expect(screen.queryByText("Đã chốt · 9")).toBeNull();
+});
+it("does not turn an absent live amount into zero or conceal the confirmed fee", async()=>{
+  mock.live.mockResolvedValue({...payload(),tours:[{...closedTour,serviceFee:null,unavailableBuys:1}]});
+  mock.final.mockResolvedValue(finalRecord);
+  render(<TourRevenuePanel clubId="club-a"/>);
+  expect(await screen.findByRole("note")).toHaveTextContent("CSV");
+  expect(screen.getByText("Đã chốt · 45.000 đ").closest("dd")).toHaveTextContent("Chưa đủ dữ liệu");
+  expect(screen.queryByText("0 đ")).toBeNull();
+});
+
+it("keeps the initially displayed flight through poll reordering and a newly paid flight",async()=>{
+  const b={...tour,tournamentId:"tour-b",name:"Flight B",rake:180000};
+  mock.live.mockResolvedValue({...payload(),tours:[{...b,paidBuys:0},tour]});
+  render(<TourRevenuePanel clubId="club-a" />);
+  const select=await screen.findByRole("combobox");
+  expect(select).toHaveValue("tour-a");
+  mock.live.mockResolvedValue({...payload(),tours:[b,tour]});
+  await act(async()=>mock.notify[0]());
+  expect(select).toHaveValue("tour-a");
+  expect(screen.getByText("90.000 đ")).toBeVisible();
+  expect(mock.final).not.toHaveBeenCalledWith(mock.client,"tour-b");
+});
+it("requires reselection after a selected flight disappears, even over a temporary empty result",async()=>{
+  const b={...tour,tournamentId:"tour-b",name:"Flight B",rake:180000};
+  mock.live.mockResolvedValue({...payload(),tours:[tour,b]});
+  render(<TourRevenuePanel clubId="club-a" />);
+  fireEvent.change(await screen.findByRole("combobox"),{target:{value:"tour-b"}});
+  await screen.findByText("180.000 đ");
+  mock.final.mockClear();
+  for(const tours of [[],[tour],[tour,b]]){
+    mock.live.mockResolvedValue({...payload(),tours});
+    await act(async()=>mock.notify[0]());
+    expect(screen.queryByText("90.000 đ")).toBeNull();
+    expect(screen.queryByText("180.000 đ")).toBeNull();
+    expect(screen.queryByRole("button",{name:"Xuất báo cáo rake đã chốt"})).toBeNull();
+    expect(mock.final).not.toHaveBeenCalled();
+  }
+  expect(screen.getByRole("combobox")).toHaveValue("");
+  fireEvent.change(screen.getByRole("combobox"),{target:{value:"tour-a"}});
+  expect(await screen.findByText("90.000 đ")).toBeVisible();
+});
+
+it("distinguishes namesake events even when dates and short identifiers collide", async () => {
+  const a = {...tour, tournamentId:"event-a-12345678"};
+  const b = {...tour, tournamentId:"event-b-12345678", rake:180000};
+  const c = {...tour, tournamentId:"event-c-88888888", eventDay:null};
+  mock.live.mockResolvedValue({...payload(), tours:[a,b,c]});
+  render(<TourRevenuePanel clubId="club-a"/>);
+  const select=await screen.findByRole("combobox");
+  const options=screen.getAllByRole("option");
+  expect(new Set(options.map(o=>o.textContent)).size).toBe(3);
+  expect(options[1]).toHaveTextContent("2026-11-04");
+  expect(options[1]).toHaveTextContent("event-b-12345678");
+  fireEvent.change(select,{target:{value:b.tournamentId}});
+  expect(screen.getByText("180.000 đ")).toBeVisible();
+  mock.live.mockResolvedValue({...payload(),tours:[c,b,a]});
+  await act(async()=>mock.notify[0]());
+  expect(select).toHaveValue(b.tournamentId);
+  expect(screen.getByText("180.000 đ")).toBeVisible();
 });

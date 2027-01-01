@@ -1,3 +1,4 @@
+import "@/i18n";
 import {render,screen,cleanup} from "@testing-library/react";
 import {afterEach,it,expect,vi} from "vitest";
 const f=vi.hoisted(()=>({owner:false}));
@@ -19,4 +20,12 @@ it("asks a multi-club cashier to select scope before reading",()=>{
 it("uses the shared finance report for an owner",()=>{
  f.owner=true;render(<RevenueReportTab clubIds={["a"]} clubs={[{id:"a",name:"A"}]}/>);
  expect(screen.getByText("Finance a")).toBeVisible();
+});
+
+it("asks for a new selection after the previous club disappears",()=>{
+ const view=render(<RevenueReportTab clubIds={["a"]} clubs={[{id:"a",name:"A"}]}/>);
+ expect(screen.getByText("Cashflow a")).toBeVisible();
+ view.rerender(<RevenueReportTab clubIds={["b"]} clubs={[{id:"b",name:"B"}]}/>);
+ expect(screen.queryByText(/Cashflow /)).toBeNull();
+ expect(screen.getByText("Chọn CLB để xem báo cáo.")).toBeVisible();
 });

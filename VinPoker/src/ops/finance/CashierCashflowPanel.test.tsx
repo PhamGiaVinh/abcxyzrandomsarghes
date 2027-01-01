@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import i18n from "@/i18n";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import CashierCashflowPanel from "./CashierCashflowPanel";
 
@@ -37,4 +38,62 @@ it("displays the drawer prize outflow from the server", async () => {
   render(<CashierCashflowPanel clubId="club-test" range={range} />);
   expect(await screen.findByText("Thưởng đã chi từ két")).toBeVisible();
   expect(screen.getByText("125.000 VND")).toBeVisible();
+});
+
+it("finishes a slow monthly read before advancing the cutoff and isolates club changes",async()=>{
+  vi.useFakeTimers();
+  try{
+    rpc.mockReset();
+    let finish!:(result:unknown)=>void;
+    let late!:(result:unknown)=>void;
+    rpc.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}))
+      .mockImplementationOnce(()=>new Promise(resolve=>{late=resolve}))
+      .mockResolvedValueOnce({data:{...response,club_id:"B",cash_flow:{...response.cash_flow,cash_in:250000}}});
+    const view=render(<CashierCashflowPanel rolling clubId="club-test" range={range}/>);
+    const next={...range,to:"2026-11-02T00:00:05+07:00"};
+    view.rerender(<CashierCashflowPanel rolling clubId="club-test" range={next}/>);
+    await act(async()=>vi.advanceTimersByTimeAsync(6000));
+    expect(rpc).toHaveBeenCalledTimes(1);
+    await act(async()=>finish({data:response}));
+    expect(screen.getByText("150.000 VND")).toBeVisible();
+    expect(document.querySelector("time")).toHaveAttribute("datetime",range.to);
+    await act(async()=>vi.advanceTimersByTimeAsync(4000));
+    expect(rpc).toHaveBeenLastCalledWith("cashier_cashflow_range_v1",expect.objectContaining({p_to:next.to}));
+    view.rerender(<CashierCashflowPanel rolling clubId="B" range={range}/>);
+    expect(screen.queryByText("150.000 VND")).toBeNull();
+    await act(async()=>late({data:{...response,...next}}));
+    expect(screen.getByText("250.000 VND")).toBeVisible();
+    expect(screen.queryByText("150.000 VND")).toBeNull();
+  }finally{vi.useRealTimers()}
+});
+
+it.each(["vi","en","ko","ja","zh-CN","th"])("labels actual flows and missing price snapshots in %s",async language=>{
+  await i18n.changeLanguage(language);
+  try{
+    rpc.mockResolvedValue({data:{...response,entry_allocation:{...response.entry_allocation,unclassified_entries:2}}});
+    render(<CashierCashflowPanel clubId="club-test" range={range}/>);
+    for(const key of ["cash","bank","allocation","reconcile","note","missing"]){
+      const id="cashflowReport."+key;
+      expect(i18n.getResource(language,"translation",id)).toBeTruthy();
+      expect(await screen.findByText(i18n.t(id,{n:2}))).toBeVisible();
+    }
+    expect(screen.getByText(new Intl.NumberFormat(language).format(150000)+" VND")).toBeVisible();
+  }finally{cleanup();await i18n.changeLanguage("vi")}
+});
+
+it("hides the old snapshot offline and verifies the club again on reconnect",async()=>{
+  const online=vi.spyOn(navigator,"onLine","get");
+  try{
+    rpc.mockReset().mockResolvedValueOnce({data:response}).mockResolvedValueOnce({data:{...response,club_id:"other"}});
+    render(<CashierCashflowPanel clubId="club-test" range={range}/>);
+    await screen.findByText("150.000 VND");
+    online.mockReturnValue(false);
+    fireEvent(window,new Event("offline"));
+    expect(screen.queryByText("150.000 VND")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Mất kết nối");
+    online.mockReturnValue(true);
+    fireEvent(window,new Event("online"));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(rpc).toHaveBeenCalledTimes(2);
+  }finally{online.mockRestore()}
 });

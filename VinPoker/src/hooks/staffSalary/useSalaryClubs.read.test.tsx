@@ -30,8 +30,8 @@ it.each([{data:[{id:'club-a',name:null}]},{data:[{id:'club-a',name:'TEST'},{id:'
  f.read.mockResolvedValue({data,error:null});const v=mount();await waitFor(()=>expect(v.result.current.isFetching).toBe(false));
  expect(v.result.current.isError).toBe(true);expect(v.result.current.data).toBeUndefined();
 });
-it('merges owner and accountant clubs without replacing the stronger owner role',async()=>{
- f.auth={...f.auth,isAdmin:false};f.read.mockImplementation((table,args)=>Promise.resolve({error:null,data:table==='club_accountants'?[{club_id:'club-a'},{club_id:'club-b'}]:args?.owner_id?rows:[{id:'club-b',name:'Accountant TEST'}]}));
+it.each([false,true])('merges owner and accountant clubs without replacing the stronger owner role (club admin %s)',async isClubAdmin=>{
+ f.auth={...f.auth,isAdmin:false,isClubAdmin};f.read.mockImplementation((table,args)=>Promise.resolve({error:null,data:table==='club_accountants'?[{club_id:'club-a'},{club_id:'club-b'}]:args?.owner_id?rows:[{id:'club-b',name:'Accountant TEST'}]}));
  const v=mount();await waitFor(()=>expect(v.result.current.isSuccess).toBe(true));
  expect(v.result.current.data).toEqual([{id:'club-b',name:'Accountant TEST',role:'accountant'},{id:'club-a',name:'LOCAL TEST',role:'owner'}]);
  expect(f.read).toHaveBeenCalledWith('clubs',{owner_id:'owner-a'});expect(f.read).toHaveBeenCalledWith('clubs',{ids:['club-b']});
@@ -43,4 +43,26 @@ it('rejects a returned accountant club outside the requested membership IDs',asy
 it('does not fall back to owner-only success when accountant membership is unavailable',async()=>{
  f.auth={...f.auth,isAdmin:false};f.read.mockImplementation(table=>Promise.resolve({error:null,data:table==='club_accountants'?null:rows}));
  const v=mount();await waitFor(()=>expect(v.result.current.isError).toBe(true));expect(v.result.current.data).toBeUndefined();
+});
+
+it('does not list clubs for a club admin without a payroll membership',async()=>{
+ f.auth={...f.auth,isAdmin:false,isClubAdmin:true};
+ f.read.mockImplementation((table,filter)=>Promise.resolve({data:filter?[]:rows,error:null}));
+ const v=mount();await waitFor(()=>expect(v.result.current.isSuccess).toBe(true));
+ expect(v.result.current.data).toEqual([]);
+ expect(f.read).toHaveBeenCalledWith('club_accountants',{user_id:'owner-a'});
+ expect(f.read).toHaveBeenCalledWith('clubs',{owner_id:'owner-a'});
+ expect(f.read).toHaveBeenCalledTimes(2);
+});
+it('recognises only verified ownership in a Super Admin recovery list', async () => {
+  f.read.mockResolvedValue({data:[
+    {...rows[0], owner_id:'owner-a'},
+    {id:'club-b', name:'Other TEST', owner_id:'owner-b'},
+  ], error:null});
+  const v = mount();
+  await waitFor(() => expect(v.result.current.isSuccess).toBe(true));
+  expect(v.result.current.data).toEqual([
+    {...rows[0], role:'owner'},
+    {id:'club-b', name:'Other TEST', role:'admin'},
+  ]);
 });

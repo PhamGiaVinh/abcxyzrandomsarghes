@@ -1,6 +1,11 @@
+import i18n from "@/i18n";
+import { useTranslation } from "react-i18next";
+import { FEATURES } from "@/lib/featureFlags";
+import { usePayrollActions } from "./PayrollDelegation";
 import { startLiveReportRefresh } from "@/lib/liveReportRefresh";
 import { observeTrackerContextRead } from "@/lib/tournament/observeTrackerContextRead";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { PayrollClubGate } from "./PayrollClubGate";
+import { useLayoutEffect, useState, useEffect, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,7 +33,7 @@ import {
 import DealerPtWageGlobalPolicyControl from "@/components/cashier/DealerPtWageGlobalPolicyControl";
 import { useAuth } from "@/hooks/useAuth";
 import { PtStatementControl } from "./PtStatementControl";
-import { RefreshCw, Loader2, Clock, Coins, Wallet, Info, ShieldCheck, ShieldOff } from "lucide-react";
+import { WifiOff, RefreshCw, Loader2, Clock, Coins, Wallet, Info, ShieldCheck, ShieldOff } from "lucide-react";
 
 /**
  * Salary-C — Operator "Theo giờ · Part-time" sub-tab. Live accruing balances per PT dealer
@@ -101,10 +106,48 @@ function fmtHMS(ms: number): string {
   return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, finalizeStatements = false, ownerClubIds }: Props) {
-  const { isAdmin, isClubAdmin, isClubOwner } = useAuth();
-  const [clubFilter, setClubFilter] = useState<string>(clubIds[0] ?? "");
-  const activeClubId = clubFilter || clubIds[0] || "";
+export default function DealerPtWageTab(props: Props) {
+  const { t } = useTranslation();
+  const [offline, setOffline] = useState(() => navigator.onLine === false);
+  const [connection, setConnection] = useState(0);
+  useLayoutEffect(() => {
+    if (!props.finalizeStatements) return;
+    const disconnect = () => {
+      setOffline(true);
+      // Also invalidate the old dialog if offline and online are batched.
+      setConnection(value => value + 1);
+    };
+    const reconnect = () => setOffline(false);
+    setOffline(navigator.onLine === false);
+    window.addEventListener("offline", disconnect);
+    window.addEventListener("online", reconnect);
+    return () => {
+      window.removeEventListener("offline", disconnect);
+      window.removeEventListener("online", reconnect);
+    };
+  }, [props.finalizeStatements]);
+
+  return <PayrollClubGate clubs={props.clubs} clubIds={props.clubIds}>
+    {club => props.finalizeStatements && offline
+      ? <div role="status" className="flex max-w-lg gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground">
+          <WifiOff aria-hidden="true" className="mt-1 size-5 shrink-0 text-primary" />
+          <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+            <p className="font-semibold">{t("liveFinance.offline")}</p>
+            <p className="text-sm text-muted-foreground">{t("ptStatement.reconnect")}</p>
+          </div>
+        </div>
+      : <PtWageScope key={connection} {...props} activeClub={club} />}
+  </PayrollClubGate>;
+}
+
+function PtWageScope({ activeClub, readOnly = false, finalizeStatements = false, ownerClubIds }: Props & { activeClub: ClubRow }) {
+  const { user, isAdmin } = useAuth();
+  const { t } = useTranslation();
+  const activeClubId = activeClub.id;
+
+  const scoped = finalizeStatements && ownerClubIds !== undefined && FEATURES.ptStatementDelegation
+    && FEATURES.payrollDelegation && FEATURES.ptCashSources;
+  const {rights} = usePayrollActions(scoped ? activeClubId : "", user?.id, null, null);
 
   const [dealers, setDealers] = useState<PtDealer[]>([]);
   const [loading, setLoading] = useState(false);
@@ -120,6 +163,9 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
   const globalPolicySequenceRef = useRef(0);
   const activeClubIdRef = useRef(activeClubId);
   const [nowMs, setNowMs] = useState<number>(Date.now());
+  // This counter only tracks direct balance payments from this mounted tab.
+  // Statement payments are reconciled from their own server receipts below.
+  const showSessionPaid = !readOnly && !finalizeStatements;
   const [paidSession, setPaidSession] = useState(0);
 
   // pay dialog
@@ -136,11 +182,24 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
   const [policyAcknowledged, setPolicyAcknowledged] = useState(false);
   const [savingPolicy, setSavingPolicy] = useState(false);
   const policySubmitRef = useRef(false);
-  const canFinalizeForClub = isAdmin || isClubAdmin || (ownerClubIds ? ownerClubIds.includes(activeClubId) : isClubOwner);
-  const canManagePolicy = !readOnly && canFinalizeForClub;
-  const activeClub = clubs.find((club) => club.id === activeClubId) ?? null;
-
-  useEffect(() => { activeClubIdRef.current = activeClubId; }, [activeClubId]);
+  const canFinalizeForClub = !readOnly && (scoped
+    ? rights?.owner === true
+    : isAdmin || ownerClubIds?.includes(activeClubId) === true);
+  const canManagePolicy = canFinalizeForClub;
+  useLayoutEffect(() => {
+    if (canManagePolicy) return;
+    setPolicyOpen(false);
+    setPolicyReason("");
+    setPolicyAcknowledged(false);
+  }, [canManagePolicy]);
+  useLayoutEffect(() => {
+    activeClubIdRef.current = activeClubId;
+    return () => {
+      activeClubIdRef.current = "";
+      fetchSequenceRef.current += 1;
+      globalPolicySequenceRef.current += 1;
+    };
+  }, [activeClubId]);
 
   const fetchData = useCallback(async () => {
     if (!activeClubId) return;
@@ -156,7 +215,7 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
           || typeof d.dealer_id !== 'string' || !d.dealer_id || typeof d.full_name !== 'string'
           || [d.hourly_rate_vnd,d.accrued_minutes,d.balance_vnd].some(n=>typeof n!=='number'||!Number.isFinite(n)||n<0)
           || typeof d.current_shift_open !== 'boolean')) {
-        throw new Error('Không xác minh được dữ liệu lương part-time.');
+        throw new Error(i18n.t("ptWage.verify"));
       }
       if (sequence !== fetchSequenceRef.current) return;
       snapshotClubRef.current = activeClubId;
@@ -167,7 +226,7 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
     } catch (e: unknown) {
       if (sequence !== fetchSequenceRef.current) return;
       snapshotClubRef.current = null;
-      setError(rpcErrorMessage(e, "Lỗi tải lương part-time"));
+      setError(rpcErrorMessage(e, i18n.t("ptWage.load")));
       setDealers([]);
       setClubAccrualMode(null);
       setStandbyAccrualEnabled(false);
@@ -237,14 +296,6 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
     setPayOpen(true);
   };
 
-  const handleClubChange = (clubId: string) => {
-    fetchSequenceRef.current += 1;
-    setClubFilter(clubId);
-    setPolicyOpen(false);
-    setPolicyReason("");
-    setPolicyAcknowledged(false);
-  };
-
   const openPolicyDialog = () => {
     setPolicyReason("");
     setPolicyAcknowledged(false);
@@ -255,9 +306,9 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
     const targetClubId = activeClubId;
     const nextEnabled = !standbyAccrualEnabled;
 
-    if (policySubmitRef.current) return;
+    if (!canManagePolicy || !policyOpen || policySubmitRef.current) return;
     if (!policyAcknowledged) {
-      toast.error("Cần xác nhận đã hiểu tác động trước khi đổi chính sách.");
+      toast.error(i18n.t("ptWage.ack"));
       return;
     }
 
@@ -266,33 +317,37 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
     try {
       const request = buildDealerPtWagePolicyRequest(targetClubId, nextEnabled, policyReason);
       const { error: rpcError } = await db.rpc("set_dealer_pt_wage_accrual_policy", { ...request });
+      if (!activeClubIdRef.current) return;
       if (rpcError) throw rpcError;
 
       setPolicyOpen(false);
       setPolicyReason("");
       setPolicyAcknowledged(false);
-      toast.success(nextEnabled ? "Đã bật tích lũy liên tục cho CLB đã chọn." : "Đã trở về giới hạn 24 giờ cho CLB đã chọn.");
+      toast.success(nextEnabled ? i18n.t("ptWage.enabled") : i18n.t("ptWage.disabled"));
       if (targetClubId === activeClubIdRef.current) await fetchData();
     } catch (e: unknown) {
-      toast.error(rpcErrorMessage(e, "Không thể cập nhật chính sách lương."));
+      if (!activeClubIdRef.current) return;
+      toast.error(rpcErrorMessage(e, i18n.t("ptWage.failed")));
     } finally {
       policySubmitRef.current = false;
       setSavingPolicy(false);
     }
-  }, [activeClubId, fetchData, policyAcknowledged, policyReason, standbyAccrualEnabled]);
+  }, [activeClubId, canManagePolicy, fetchData, policyAcknowledged, policyOpen, policyReason, standbyAccrualEnabled]);
 
   const handleGlobalPolicySave = useCallback(async (nextEnabled: boolean, reason: string) => {
     try {
       const request = buildDealerPtWageGlobalPolicyRequest(nextEnabled, reason);
       const { error: rpcError } = await db.rpc("set_all_approved_dealer_pt_wage_accrual", { ...request });
+      if (!activeClubIdRef.current) return;
       if (rpcError) throw rpcError;
 
       toast.success(nextEnabled
-        ? "Đã gửi chính sách tích luỹ mới cho toàn bộ CLB đã duyệt."
-        : "Đã dừng chính sách tích luỹ liên tục cho toàn bộ CLB đã duyệt.");
+        ? i18n.t("ptWage.globalOn")
+        : i18n.t("ptWage.globalOff"));
       await Promise.all([fetchData(), fetchGlobalPolicy()]);
     } catch (e: unknown) {
-      toast.error(rpcErrorMessage(e, "Không thể cập nhật chính sách lương toàn hệ thống."));
+      if (!activeClubIdRef.current) return;
+      toast.error(rpcErrorMessage(e, i18n.t("ptWage.globalFail")));
       throw e;
     }
   }, [fetchData, fetchGlobalPolicy]);
@@ -312,15 +367,17 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
         p_idempotency_key: key,
         p_note: null,
       });
+      if (!activeClubIdRef.current) return;
       if (rpcError) throw rpcError;
       const result = (data ?? {}) as { amount_vnd?: number; idempotent?: boolean };
       const amt = Number(result.amount_vnd ?? 0);
       if (!result.idempotent) setPaidSession((p) => p + amt);
-      toast.success(`Đã thanh toán ${formatVND(amt)} cho ${payDealer.full_name}`);
+      toast.success(i18n.t("ptWage.paid", { amount: formatVND(amt), name: payDealer.full_name }));
       setPayOpen(false);
       await fetchData();
     } catch (e: unknown) {
-      toast.error(rpcErrorMessage(e, "Lỗi thanh toán"));
+      if (!activeClubIdRef.current) return;
+      toast.error(rpcErrorMessage(e, i18n.t("ptWage.paymentError")));
     } finally {
       setPaying(false);
     }
@@ -330,30 +387,22 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
     <div className="h-full flex flex-col gap-3">
       {/* Toolbar */}
       <div className="flex items-center gap-2 flex-wrap">
-        {clubs.length > 1 && (
-          <Select value={clubFilter} onValueChange={handleClubChange}>
-            <SelectTrigger className="w-48 h-8 text-xs"><SelectValue placeholder="Chọn CLB" /></SelectTrigger>
-            <SelectContent>
-              {clubs.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        )}
-        <Button size="sm" variant="outline" className="h-8 text-xs" onClick={fetchData} disabled={loading}>
-          <RefreshCw className={`w-3.5 h-3.5 mr-1 ${loading ? "animate-spin" : ""}`} /> Làm mới
+        <Button size="sm" variant="outline" className="h-auto min-h-11 whitespace-normal text-sm" onClick={fetchData} disabled={loading}>
+          <RefreshCw className={`w-3.5 h-3.5 mr-1 ${loading ? "animate-spin" : ""}`} /> {t("ptWage.refresh")}
         </Button>
         <div className="flex-1" />
         {canManagePolicy && activeClubId && (
           <Button
             size="sm"
             variant={standbyAccrualEnabled ? "outline" : "default"}
-            className="h-8 text-xs"
+            className="h-auto min-h-11 whitespace-normal text-sm"
             onClick={openPolicyDialog}
             disabled={loading || savingPolicy}
           >
             {standbyAccrualEnabled
               ? <ShieldOff className="w-3.5 h-3.5 mr-1" />
               : <ShieldCheck className="w-3.5 h-3.5 mr-1" />}
-            {standbyAccrualEnabled ? "Dừng tích lũy liên tục" : "Bật tích lũy liên tục"}
+            {standbyAccrualEnabled ? t("ptWage.stop") : t("ptWage.start")}
           </Button>
         )}
         {!readOnly && isAdmin && globalPolicyReady && (
@@ -363,27 +412,27 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
             onApply={handleGlobalPolicySave}
           />
         )}
-        <div className="text-[11px] text-zinc-500">
+        <div className="text-xs text-foreground/80">
           {clubAccrualMode === "continuous_standby"
-            ? "Tính cả thời gian chờ trong pool · phiếu đã chốt hiển thị riêng"
-            : "Lương theo giờ · số dư chưa chốt và phiếu đã chốt"}
+            ? t("ptWage.standby")
+            : t("ptWage.hourly")}
         </div>
       </div>
 
       {/* Summary */}
-      {!loading && !error && snapshotClubRef.current === activeClubId && <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-2.5">
-          <div className="text-[11px] text-zinc-500 uppercase tracking-wider">PT đang làm</div>
-          <div className="text-base font-semibold text-emerald-400">{workingCount}/{dealers.length}</div>
+      {!loading && !error && snapshotClubRef.current === activeClubId && <div className={showSessionPaid ? "grid gap-2 sm:grid-cols-3" : "grid gap-2 sm:grid-cols-2"}>
+        <div className="bg-card text-card-foreground border border-border rounded-lg px-3 py-2 flex flex-wrap gap-x-3 items-center justify-between sm:block min-w-0 [overflow-wrap:anywhere]">
+          <div className="text-xs text-foreground/80 font-medium">{t("ptWage.working")}</div>
+          <div className="text-lg tabular-nums font-semibold text-foreground">{workingCount}/{dealers.length}</div>
         </div>
-        <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-2.5">
-          <div className="text-[11px] text-zinc-500 uppercase tracking-wider">Tổng tạm tính chưa chốt</div>
-          <div className="text-base font-semibold text-amber-400 font-mono">{formatVND(totalUnpaid)}</div>
+        <div className="bg-card text-card-foreground border border-border rounded-lg px-3 py-2 flex flex-wrap gap-x-3 items-center justify-between sm:block min-w-0 [overflow-wrap:anywhere]">
+          <div className="text-xs text-foreground/80 font-medium">{t("ptWage.total")}</div>
+          <div className="text-lg tabular-nums font-semibold text-primary font-mono">{formatVND(totalUnpaid)}</div>
         </div>
-        <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-2.5">
-          <div className="text-[11px] text-zinc-500 uppercase tracking-wider">Đã trả (phiên này)</div>
-          <div className="text-base font-semibold text-emerald-400 font-mono">{formatVND(paidSession)}</div>
-        </div>
+        {showSessionPaid && <div className="bg-card text-card-foreground border border-border rounded-lg px-3 py-2 flex flex-wrap gap-x-3 items-center justify-between sm:block min-w-0 [overflow-wrap:anywhere]">
+          <div className="text-xs text-foreground/80 font-medium">{t("ptWage.session")}</div>
+          <div className="text-lg tabular-nums font-semibold text-foreground font-mono">{formatVND(paidSession)}</div>
+        </div>}
       </div>}
 
       {loading && <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-20 w-full rounded-lg" />)}</div>}
@@ -393,9 +442,9 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
       )}
 
       {!loading && !error && snapshotClubRef.current === activeClubId && dealers.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-16 text-zinc-500">
+        <div className="flex flex-col items-center justify-center py-16 text-foreground/80">
           <Coins className="w-10 h-10 mb-3 opacity-40" />
-          <p className="text-sm">Chưa có dealer part-time đang hoạt động</p>
+          <p className="text-sm">{t("ptWage.empty")}</p>
         </div>
       )}
 
@@ -406,26 +455,26 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
             const bal = liveBalance(d);
             const accrual = getPtWageAccrualPresentation(d);
             return (
-              <div key={d.dealer_id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-3.5">
+              <div key={d.dealer_id} className="bg-card text-card-foreground border border-border rounded-xl p-3.5">
                 <div className="flex items-center justify-between">
-                  <div className="font-medium text-white">{d.full_name}</div>
+                  <div className="font-semibold text-card-foreground min-w-0 [overflow-wrap:anywhere]">{d.full_name}</div>
                   {d.current_shift_open ? (
-                    <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400 border border-emerald-500/40 rounded-full px-2 py-0.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Đang làm
+                    <span className="inline-flex items-center gap-1.5 text-xs text-foreground border border-emerald-500/40 rounded-full px-2 py-0.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 motion-safe:animate-pulse" /> {t("ptWage.on")}
                     </span>
                   ) : (
-                    <span className="text-[11px] text-zinc-500 border border-zinc-700 rounded-full px-2 py-0.5">Nghỉ</span>
+                    <span className="text-xs text-foreground/80 border border-border rounded-full px-2 py-0.5">{t("ptWage.off")}</span>
                   )}
                 </div>
 
-                <div className="flex items-end justify-between gap-3 mt-3">
+                <div className="flex flex-wrap items-end justify-between gap-3 mt-3 border-t border-border pt-3 [overflow-wrap:anywhere]">
                   <div>
-                    <div className="text-[10px] text-zinc-500 uppercase tracking-wider">Tạm tính chưa chốt</div>
-                    <div className={`text-2xl font-semibold font-mono ${d.current_shift_open ? "text-emerald-400" : "text-white"}`}>
+                    <div className="text-xs text-foreground/80 font-medium">{t("ptWage.estimate")}</div>
+                    <div className="text-2xl font-semibold tabular-nums text-card-foreground">
                       {formatVND(bal)}
                     </div>
                   </div>
-                  <div className="text-right text-[11px] text-zinc-400">
+                  <div className="text-right text-xs text-foreground/80">
                     {d.current_shift_open && d.current_shift_start && (
                       <div><Clock className="w-3 h-3 inline -mt-0.5 mr-1" /><span className="font-mono">{fmtHMS(nowMs - new Date(d.current_shift_start).getTime())}</span></div>
                     )}
@@ -433,32 +482,33 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 mt-3">
-                  <div className="text-[11px] text-zinc-500 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
+                  <div className="text-xs text-foreground/80 min-w-0">
                     <div className="flex items-center gap-1">
                       <Info className="w-3 h-3 shrink-0" />
-                      <span>{accrual.label}</span>
+                      <span>{t(accrual.mode === "continuous_standby" ? "ptWage.pool"
+                        : d.current_shift_cap_reached ? "ptWage.cap" : "ptWage.checkIn")}</span>
                     </div>
-                    <div className="mt-1">
+                    {(d.last_payment || !finalizeStatements) && <div className="mt-1">
                       {d.last_payment
-                        ? <>Lần trả gần nhất: {new Date(d.last_payment.paid_at).toLocaleDateString("vi-VN")} · <span className="font-mono">{formatVND(d.last_payment.amount_vnd)}</span></>
-                        : "Chưa có lịch sử thanh toán"}
-                    </div>
+                        ? <>{t("ptWage.latest")} · {new Date(d.last_payment.paid_at).toLocaleDateString(i18n.resolvedLanguage)} · <span className="font-mono">{formatVND(d.last_payment.amount_vnd)}</span></>
+                        : t("ptWage.none")}
+                    </div>}
                   </div>
                   {!readOnly && !finalizeStatements && (
                     <Button
                       size="sm"
-                      className="h-8 text-xs bg-emerald-600 hover:bg-emerald-500 text-white"
+                      className="min-h-11 text-sm bg-emerald-800 hover:bg-emerald-900 text-white"
                       onClick={() => openPay(d)}
                       disabled={bal < 1}
                     >
-                      <Wallet className="w-3.5 h-3.5 mr-1" /> Thanh toán
+                      <Wallet className="w-3.5 h-3.5 mr-1" /> {t("ptWage.pay")}
                     </Button>
                   )}
                 </div>
-                {finalizeStatements && !readOnly && <PtStatementControl
+                {finalizeStatements && (scoped ? !!rights : !readOnly) && <PtStatementControl
                   clubId={activeClubId} dealerId={d.dealer_id} dealerName={d.full_name} onFinalized={() => { void fetchData(); }}
-                  canFinalize={canFinalizeForClub}
+                  canFinalize={canFinalizeForClub} canPay={scoped ? rights?.pay === true : canFinalizeForClub} showSource={scoped}
                 />}
               </div>
             );
@@ -468,70 +518,70 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
 
       {/* Pay confirm */}
       <Dialog open={!readOnly && !finalizeStatements && payOpen} onOpenChange={setPayOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere]">
           <DialogHeader>
-            <DialogTitle>Thanh toán lương part-time</DialogTitle>
+            <DialogTitle className="px-5 leading-snug sm:pl-0">{t("ptWage.payTitle")}</DialogTitle>
             <DialogDescription>
-              Trả toàn bộ số dư đang tích luỹ cho {payDealer?.full_name ?? "dealer"}. Hệ thống tính lại số tiền ở thời điểm xác nhận, ghi nhận và reset số dư về 0.
+              {t("ptWage.payBody", { name: payDealer?.full_name ?? "dealer" })}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-3 text-center">
-              <div className="text-[10px] text-zinc-500 uppercase tracking-wider">Số dư hiện tại (≈)</div>
-              <div className="text-2xl font-semibold font-mono text-emerald-400 mt-1">
+            <div className="bg-card text-card-foreground border border-border rounded-lg p-3 text-center">
+              <div className="text-xs text-foreground/80 font-medium">{t("ptWage.balance")}</div>
+              <div className="text-2xl font-semibold font-mono text-foreground mt-1">
                 {payDealer ? formatVND(liveBalance(payDealer)) : "—"}
               </div>
-              <div className="text-[10px] text-zinc-500 mt-1">Số tiền cuối cùng do máy chủ tính tại thời điểm xác nhận</div>
+              <div className="text-xs text-foreground/80 mt-1">{t("ptWage.final")}</div>
             </div>
             <div>
-              <Label className="text-xs text-zinc-400">Hình thức</Label>
+              <Label className="text-xs text-foreground/80">{t("ptWage.method")}</Label>
               <Select value={payMethod} onValueChange={setPayMethod}>
-                <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="min-h-11 text-sm"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="cash">Tiền mặt</SelectItem>
-                  <SelectItem value="bank_transfer">Chuyển khoản</SelectItem>
+                  <SelectItem value="cash">{t("ptWage.cash")}</SelectItem>
+                  <SelectItem value="bank_transfer">{t("ptWage.bank")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div>
-              <Label className="text-xs text-zinc-400">Mã tham chiếu (tuỳ chọn)</Label>
-              <Input value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="VD: phiếu chi #123" className="bg-zinc-900 border-zinc-700 text-white" />
+              <Label className="text-xs text-foreground/80">{t("ptWage.ref")}</Label>
+              <Input value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder={t("ptWage.example")} className="min-h-11 bg-background border-input text-foreground" />
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPayOpen(false)} disabled={paying}>Huỷ</Button>
-            <Button className="bg-emerald-600 hover:bg-emerald-500 text-white" onClick={handlePay} disabled={paying}>
+          <DialogFooter className="gap-2 [&_button]:h-auto [&_button]:min-h-11 [&_button]:whitespace-normal">
+            <Button variant="outline" onClick={() => setPayOpen(false)} disabled={paying}>{t("ptWage.cancel")}</Button>
+            <Button className="bg-emerald-800 hover:bg-emerald-900 text-white" onClick={handlePay} disabled={paying}>
               {paying ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Wallet className="w-4 h-4 mr-1" />}
-              Xác nhận &amp; reset
+              {t("ptWage.confirm")}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={policyOpen} onOpenChange={setPolicyOpen}>
-        <DialogContent className="max-w-md">
+      <Dialog open={canManagePolicy && policyOpen} onOpenChange={setPolicyOpen}>
+        <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere]">
           <DialogHeader>
-            <DialogTitle>{standbyAccrualEnabled ? "Dừng tích lũy lương liên tục" : "Bật tích lũy lương liên tục"}</DialogTitle>
+            <DialogTitle className="px-5 leading-snug sm:pl-0">{standbyAccrualEnabled ? t("ptWage.stopTitle") : t("ptWage.startTitle")}</DialogTitle>
             <DialogDescription>
               {standbyAccrualEnabled
-                ? `CLB ${activeClub?.name ?? "đã chọn"} sẽ quay về giới hạn 24 giờ cho các lần đọc lương sau này. Phiếu lương đã trả không thay đổi.`
-                : `CLB ${activeClub?.name ?? "đã chọn"} sẽ tính thời gian từ mốc máy chủ xác nhận trở đi, gồm thời gian chờ pool. Phiếu lương đã trả và thời gian chưa trả trước mốc đó không bị viết lại.`}
+                ? t("ptWage.cappedBody", { club: activeClub.name })
+                : t("ptWage.poolBody", { club: activeClub.name })}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div>
-              <Label htmlFor="pt-wage-policy-reason" className="text-xs text-zinc-400">Lý do thay đổi</Label>
+              <Label htmlFor="pt-wage-policy-reason" className="text-xs text-foreground/80">{t("ptWage.reason")}</Label>
               <Textarea
                 id="pt-wage-policy-reason"
                 value={policyReason}
                 onChange={(event) => setPolicyReason(event.target.value)}
                 maxLength={PT_WAGE_POLICY_REASON_LIMIT}
-                placeholder="Ghi lý do để lưu audit"
-                className="mt-1 bg-zinc-900 border-zinc-700 text-white"
+                placeholder={t("ptWage.audit")}
+                className="mt-1 bg-background border-input text-foreground"
               />
-              <div className="mt-1 text-right text-[11px] text-zinc-500">{policyReason.length}/{PT_WAGE_POLICY_REASON_LIMIT}</div>
+              <div className="mt-1 text-right text-xs text-foreground/80">{policyReason.length}/{PT_WAGE_POLICY_REASON_LIMIT}</div>
             </div>
-            <label className="flex items-start gap-2 text-sm text-zinc-300 cursor-pointer">
+            <label className="flex items-start gap-2 text-sm text-foreground/80 cursor-pointer">
               <Checkbox
                 checked={policyAcknowledged}
                 onCheckedChange={(checked) => setPolicyAcknowledged(checked === true)}
@@ -539,20 +589,20 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
               />
               <span>
                 {standbyAccrualEnabled
-                  ? "Tôi hiểu thay đổi này không sửa phiếu lương đã trả."
-                  : "Tôi hiểu máy chủ chỉ tính giờ từ mốc kích hoạt mới, không tính ngược giờ cũ."}
+                  ? t("ptWage.keep")
+                  : t("ptWage.forward")}
               </span>
             </label>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPolicyOpen(false)} disabled={savingPolicy}>Huỷ</Button>
+          <DialogFooter className="gap-2 [&_button]:h-auto [&_button]:min-h-11 [&_button]:whitespace-normal">
+            <Button variant="outline" onClick={() => setPolicyOpen(false)} disabled={savingPolicy}>{t("ptWage.cancel")}</Button>
             <Button
-              className={standbyAccrualEnabled ? "bg-amber-600 hover:bg-amber-500 text-white" : "bg-emerald-600 hover:bg-emerald-500 text-white"}
+              className={standbyAccrualEnabled ? "bg-amber-800 hover:bg-amber-900 text-white" : "bg-emerald-800 hover:bg-emerald-900 text-white"}
               onClick={handlePolicySave}
               disabled={savingPolicy || !policyAcknowledged || !policyReason.trim()}
             >
               {savingPolicy && <Loader2 className="w-4 h-4 animate-spin mr-1" />}
-              {standbyAccrualEnabled ? "Xác nhận dừng" : "Xác nhận bật"}
+              {standbyAccrualEnabled ? t("ptWage.stopConfirm") : t("ptWage.startConfirm")}
             </Button>
           </DialogFooter>
         </DialogContent>
