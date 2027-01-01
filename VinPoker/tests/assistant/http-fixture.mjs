@@ -608,6 +608,19 @@ export async function httpFixture(
           SELECT club_id,tournament_id,registration_id,shift_id,'in','cash','buyin',600000,600000,actor_id,'ticket-balance'
           FROM public.cashier_buyin_movements WHERE idempotency_key='ticket-partial'`);
         check("--ticket", "VINREGWAIT0001", "waiting", "899", ...pause);
+        if (ticketMode === "service") {
+          const paymentReceipts = () => sql(`SELECT jsonb_agg(r.id ORDER BY r.update_id)
+            FROM public.assistant_lookup_receipts r JOIN public.assistant_links l
+              ON l.id=r.binding AND l.bot=r.bot AND l.club_id=r.club_id
+            WHERE r.club_id='92000000-0000-4000-8000-000000000001' AND r.bot=111 AND l.chat=81
+              AND r.kind='ticket' AND r.update_id BETWEEN 12100 AND 12111 AND r.message_id=5000+r.update_id
+            HAVING count(DISTINCT r.update_id)=12 AND count(DISTINCT r.binding)=1`).trim();
+          const receipts = paymentReceipts();
+          if (!receipts) throw Error("missing paid waiting receipts");
+          check("--ticket", "VINREGWAIT0001", "waiting", "899", ...pause);
+          if (paymentReceipts() !== receipts) throw Error("paid waiting receipts changed on replay");
+          console.log("PASS payment waiting 1,000,000 VND direct and reply vi en zh-CN ja ko th, 12 stable receipts");
+        }
         if (ticketMode === true) console.log("PASS T184 ticket webhook waiting");
         await web?.("VINREGWAIT0001", "paid_waiting_seat", 1000000, 0);
         if (ticketMode === "service") {
@@ -682,7 +695,7 @@ export async function httpFixture(
           if (sql(`SELECT count(*) FROM public.assistant_fnb_quotes WHERE id='${pendingId}' AND order_id IS NULL AND expires_at>now()`).trim() !== "1") throw Error("stale quote committed or expired");
           if (kitchen() !== "review" || original !== foodEvidence()) throw Error("lost kitchen review");
           snapshot(2);
-          console.log("PASS service Owner snapshots before and after replay and unlink, one account, 33 ticket and 7 food receipts");
+          console.log("PASS service Owner snapshots before and after replay and unlink, one account, 45 ticket and 7 food receipts");
           console.log("PASS same ticket partial to paid waiting, seat, duplicate food confirmation, move, kitchen review and unlink");
           return;
         }

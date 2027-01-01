@@ -567,7 +567,7 @@ if (Deno.args[0] === "--ticket") {
         throw Error("refund status mismatch " + state + " " + language_code);
       }
     }
-    if (state === "moved") {
+    if (state === "moved" || state === "waiting") {
       const payments = [
         ["Đã thanh toán chưa?", "Đã nhận"], ["Have I paid?", "Received"],
         ["我付款了吗？", "已收"], ["支払いは完了していますか？", "入金済み"],
@@ -577,18 +577,19 @@ if (Deno.args[0] === "--ticket") {
         const language_code = probes[i][0];
         const before: number = deliveries;
         for (const direct of [false, true]) {
-          const next = 12000 + 2 * i + Number(direct);
+          const next = (state === "waiting" ? 12100 : 12000) + 2 * i + Number(direct);
+          replyId = 5000 + next;
           text = "";
           await send(next, {message:{
             ...message, message_id:next, from:{...from,language_code},
             ...(direct ? {text:question + " " + code} : {text:question, reply_to_message:{
               chat, message_id:123, from:bot.botInfo, has_protected_content:true,
-              text:"Bàn 7 · Ghế 4\n/ticket " + code,
+              text:(state === "moved" ? "Bàn 7 · Ghế 4\n" : "") + "/ticket " + code,
             }}),
           }});
           if (deliveries !== before + 1 + Number(direct) ||
             text !== label + " 1,000,000 VND\n" + probes[i][2+index]) {
-            throw Error("payment and moved seat mismatch " + language_code);
+            throw Error("payment mismatch " + state + " " + language_code);
           }
         }
       }
