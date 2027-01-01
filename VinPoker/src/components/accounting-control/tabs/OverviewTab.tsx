@@ -100,7 +100,7 @@ export function OverviewTab({
               amount={showLiveNumbers ? liveData!.retainedRevenue : data.retainedRevenue}
               state="provisional"
               kind="revenue"
-              sub="Phí giải + phí staking club thực giữ — không gồm tiền pool"
+              sub={showLiveNumbers ? "Báo cáo CLB có thể gồm F&B, phí giải, phí staking và phí chi trả staking. Không gồm quỹ thưởng." : "Phí giải + phí staking club thực giữ — không gồm tiền pool"}
             />
             <MoneyCard
               label={showLiveNumbers ? "Chi phí lương (đã lưu, gồm PT)" : "Chi phí trực tiếp"}

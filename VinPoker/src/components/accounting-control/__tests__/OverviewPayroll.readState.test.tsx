@@ -15,6 +15,7 @@ it('describes the live source including PT and recorded costs without changing v
  const {container}=render(<OverviewTab onNavigate={()=>{}} live={{active:true,loading:false,error:null,data:overview}}/>);
  expect(screen.getByText('Chi phí lương (đã lưu, gồm PT)')).toBeInTheDocument();
  expect(screen.getByText('Biên đóng góp theo báo cáo tài chính')).toBeInTheDocument();
+ expect(screen.getByText(/F&B, phí giải, phí staking và phí chi trả staking/)).toBeInTheDocument();
  expect(container.textContent).toContain('COGS F&B');
  expect(container.textContent).not.toMatch(/chưa (?:có|gồm) (?:trong số này.*)?lương PT|Lương PT chưa có|chờ #656 R2/i);
  for(const value of [overview.retainedRevenue,overview.directCosts,overview.contribution])expect(container.textContent).toContain(formatVND(value));
@@ -50,4 +51,5 @@ it.each([
 it('retains explicit mock mode instead of deleting demonstration data',()=>{
  const {container}=render(<OverviewTab onNavigate={()=>{}} data={sample}/>);
  expect(container.textContent).toContain(formatVND(sample.retainedRevenue));
+ expect(screen.queryByText(/F&B, phí giải, phí staking và phí chi trả staking/)).not.toBeInTheDocument();
 });
