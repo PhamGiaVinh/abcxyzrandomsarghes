@@ -1096,6 +1096,8 @@ export async function httpFixture(
           COMMIT;`);
         await checkRoute(process.env.VINPOKER_OWNER_BUILD,{
           casePaths:JSON.parse(result.stdout.split(/\r?\n/).find(line=>line.startsWith("CASE_PATHS "))?.slice(11) ?? "{}"),
+          reviewPath:result.stdout.split(/\r?\n/).find(line=>line.startsWith("REVIEW_PATH "))?.slice(12),
+          ordersPath:result.stdout.split(/\r?\n/).find(line=>line.startsWith("ORDERS_PATH "))?.slice(12),
           waitingPath:result.stdout.split(/\r?\n/).find(line=>line.startsWith("WAITING_PATH "))?.slice(13),
           ...delivery,destination,seatRefresh:true,closeSession:()=>states(true),restoreSession:()=>states(false),
           read:async(method,payload,denied)=>{

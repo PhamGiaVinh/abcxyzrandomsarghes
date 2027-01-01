@@ -144,15 +144,16 @@ export function createOwnerRuntime(
         : job.orders === 0 ? "Không áp dụng"
         : botOrders + "/" + job.orders + " (" + percentage(botOrders, job.orders) + ")";
       // Count original service orders, never parent journeys, room nights or later milestones.
-      const orderTotal = () => {
+      const orderTotal = (() => {
         const label = "Bot tạo trong ngày (kể cả hủy) · ";
         const parts = [job.botOrders, job.rooms, job.rides, job.foodCreated];
-        if (job.orders == null || parts.some(n => n == null)) return label + "Chưa đủ dữ liệu";
-        if (!withinOrders(job.botOrders) || parts.some(n => count(n) === "—")) return label + "Cần đối soát";
+        if (job.orders == null || parts.some(n => n == null)) return { text: label + "Chưa đủ dữ liệu", count: 0 };
+        const conflict = { text: label + "Cần đối soát", count: 0 };
+        if (!withinOrders(job.botOrders) || parts.some(n => count(n) === "—")) return conflict;
         const sum = parts.reduce((a, b) => a + b, 0);
-        if (!Number.isSafeInteger(sum)) return label + "Cần đối soát";
-        return label + sum + " đơn · Trong đó F&B " + job.foodCreated;
-      };
+        if (!Number.isSafeInteger(sum)) return conflict;
+        return { text: label + sum + " đơn · Trong đó F&B " + job.foodCreated, count: sum };
+      })();
       const bundles = job.bundles;
       const hasBundles = bundles != null &&
         [bundles.confirmed, bundles.partial, bundles.review, bundles.expired,
@@ -218,7 +219,7 @@ export function createOwnerRuntime(
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
         count(job.assigned),
         effortLine(job.effort, job.effortCoverage, job),
-        orderTotal(),
+        orderTotal.text,
         costLine(job.modelCosts),
       ];
       const registrationDetails = [
@@ -347,6 +348,11 @@ export function createOwnerRuntime(
         url: link.replace("#support-day","&supportGroup=backlog#support-day") });
       if (seats.count > 0) actions.push({ text: "Chờ ghế · " + seats.count,
         url: link.replace("#support-day","&supportGroup=seat-waiting#support-day") });
+      const receipts = [];
+      if (seats.review > 0) receipts.push({ text: "Kiểm tra ghế · " + seats.review,
+        url: link.replace("#support-day","&supportGroup=seat-review#support-day") });
+      if (orderTotal.count > 0) receipts.push({ text: "Đơn bot tạo · " + orderTotal.count,
+        url: link.replace("#support-day","&supportGroup=orders#support-day") });
       // Keep AI requests separate from the staff ticket backlog, even when the counts agree.
       const caseRows = [];
       if (intake.length) {
@@ -378,7 +384,8 @@ export function createOwnerRuntime(
               protect_content: true,
               link_preview_options: { is_disabled: true },
               reply_markup: {
-                inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []), ...caseRows],
+                inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []),
+                  ...(receipts.length ? [receipts] : []), ...caseRows],
               },
             },
           );
@@ -908,7 +915,7 @@ function seatSummary(
   orders: number,
   botSeats?: Record<string, number>,
 ) {
-  const missing = { text: "Ghế của nhóm thu đủ · Chưa có dữ liệu", count: 0 };
+  const missing = { text: "Ghế của nhóm thu đủ · Chưa có dữ liệu", count: 0, review: 0 };
   if (!row) return missing;
   const { seated, waiting, review, closed, refunded, botPaid } = row;
   if (
@@ -934,7 +941,7 @@ function seatSummary(
       } else subset += "\nGhế qua bot · Chưa đủ dữ liệu";
     }
   }
-  return { count: waiting, text: "Trong đó qua bot: " + botPaid +
+  return { count: waiting, review, text: "Trong đó qua bot: " + botPaid +
     "\nKhi lập báo cáo, trong " + paid + " lượt thu đủ · Có ghế " + seated +
     " · Chờ ghế " +
     waiting +

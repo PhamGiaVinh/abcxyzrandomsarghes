@@ -1657,7 +1657,8 @@ it("keeps seven-day cohorts separate from today's replies and rejects reused del
   await screen.findByText("Chưa xác minh được số liệu. Vui lòng thử lại.");
 });
 
-it.each(["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown"] as const)("Telegram shortcut opens only the pinned %s list", async sourceGroup=>{
+it.each(["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review"] as const)("Telegram shortcut opens only the pinned %s list", async sourceGroup=>{
+  const dayReview=crypto.randomUUID();
   rpc.mockClear();
   rpc.mockResolvedValueOnce({data:{...data,
     activity:{contacts:["882:1"],answers:["882:1","882:2"],offers:["882:3"],decisions:[],clarifications:[],unconfirmed:["882:4"]},
@@ -1665,14 +1666,18 @@ it.each(["backlog","seat-waiting","case-open","case-verified","case-staff","case
     verifiedCases:{[crypto.randomUUID()]:"882:2"},
     standaloneCases:Object.fromEntries(["open","verified","staff","unknown"].map((outcome,i)=>
       [crypto.randomUUID(),{source:"882:"+(i+1),outcome}])),
+    bookings:{rooms:{},rides:[],review:[],journeys:{}},
+    food:{created:[],paid:[],shipped:[],cancelled:[]},
     registrations:{...data.registrations,
-    created:[id],players:[id],bot:[id],paid:[id],
-    seatCheck:{asOf:data.generatedAt,states:{[id]:"waiting"},botPaid:[id]}}}});
+    created:[id,dayReview],players:[id],bot:[id],paid:[id,dayReview],
+    seatCheck:{asOf:data.generatedAt,states:{[id]:"waiting",[dayReview]:"review"},botPaid:[id]}}}});
   render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup={sourceGroup}/>);
   await screen.findByText(/Bản 1 · Lịch sử/);
   expect(rpc).toHaveBeenCalledTimes(1);
   expect(rpc).toHaveBeenCalledWith("assistant_support_version",{p_club:"a",p_day:day,p_revision:1});
-  for (const key of ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown"]) {
+  await waitFor(()=>expect(document.querySelector(`details[open][data-morning="${sourceGroup}"]`)).not.toBeNull());
+  if (sourceGroup==="orders") await waitFor(()=>expect(document.querySelector('details[data-morning="orders"] li')?.textContent).toBe(id));
+  for (const key of ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review"]) {
     const group=document.querySelector<HTMLDetailsElement>(`details[data-morning="${key}"]`);
     expect(group?.open).toBe(key===sourceGroup);
     if(group?.open) expect(document.activeElement).toBe(group.querySelector("summary"));

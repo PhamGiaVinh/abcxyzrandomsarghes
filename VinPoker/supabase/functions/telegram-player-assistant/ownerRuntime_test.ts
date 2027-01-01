@@ -762,6 +762,19 @@ Deno.test("morning effort keeps half seconds and total hours across staff", () =
   }
 });
 
+Deno.test("paid review shortcut is independent of waiting and requires matching receipts", async () => {
+  for (const review of [0,1,2]) {
+    const { runtime, buttons, enable } = fixture("ok", {
+      seatCheck:{botPaid:1,seated:0,waiting:0,closed:0,review,refunded:0},
+    });
+    enable();
+    if (await runtime.dispatch() !== "accepted") throw Error("dispatch");
+    const json=JSON.stringify(buttons);
+    if (json.includes("Kiểm tra ghế · 1") !== (review===1) || json.includes("seat-waiting") ||
+        json.includes("&supportRevision=1&supportGroup=seat-review#support-day") !== (review===1)) throw Error(json);
+  }
+});
+
 Deno.test("paid waiting shortcut requires a matching paid cohort", async () => {
   for (const waiting of [1,2]) {
     const { runtime, buttons, enable } = fixture("ok", {
@@ -1512,9 +1525,13 @@ Deno.test("daily bot orders count separate service IDs once and never replace mi
     [{ foodCreated: "2" }, "Cần đối soát"],
     [{ rooms: Number.MAX_SAFE_INTEGER }, "Cần đối soát"],
   ] as const) {
-    const { runtime, sends, enable } = fixture("ok", { ...base, ...override });
+    const { runtime, sends, buttons, enable } = fixture("ok", { ...base, ...override });
     enable();
     await runtime.dispatch();
+    const json = JSON.stringify(buttons);
+    const linked = expected.startsWith("7 đơn");
+    if (json.includes("Đơn bot tạo · 7") !== linked ||
+        json.includes("&supportRevision=1&supportGroup=orders#support-day") !== linked) throw Error(expected);
     const label = "Bot tạo trong ngày (kể cả hủy) · ";
     if (sends[0]?.split(label).length !== 2 ||
       !sends[0].split("Lời mời phản hồi trong ngày")[0].includes(label + expected)) throw Error(expected);

@@ -21,6 +21,7 @@ const bot = new Bot("test", {
 const club = "92000000-0000-4000-8000-000000000001";
 const sent: string[] = [];
 let waitingPath = "";
+let reviewPath = "", ordersPath = "";
 const casePaths: Record<string, string> = {};
 bot.api.config.use((_prev, method, payload) => {
   if (
@@ -59,15 +60,24 @@ bot.api.config.use((_prev, method, payload) => {
     const seats = text.match(/Có ghế \d+ · Chờ ghế ([1-9]\d*)/);
     if (pending) actions.push({ text:"Phiếu còn mở · "+pending[1], url:url.replace("#","&supportGroup=backlog#") });
     if (seats) actions.push({ text:"Chờ ghế · "+seats[1], url:url.replace("#","&supportGroup=seat-waiting#") });
+    const review = text.match(/Khi lập báo cáo, trong \d+ lượt thu đủ · Có ghế \d+ · Chờ ghế \d+ · Cần kiểm tra ([1-9]\d*)/);
+    const orders = text.match(/Bot tạo trong ngày \(kể cả hủy\) · ([1-9]\d*) đơn/);
+    const receipts = [];
+    if (review) receipts.push({ text:"Kiểm tra ghế · "+review[1], url:url.replace("#","&supportGroup=seat-review#") });
+    if (orders) receipts.push({ text:"Đơn bot tạo · "+orders[1], url:url.replace("#","&supportGroup=orders#") });
     if (!text.endsWith(url) || !("reply_markup" in payload) ||
         JSON.stringify(payload.reply_markup) !== JSON.stringify({
-          inline_keyboard: [[{ text: "Mở báo cáo CLB", url }], ...(actions.length ? [actions] : []), ...aiRows],
+          inline_keyboard: [[{ text: "Mở báo cáo CLB", url }], ...(actions.length ? [actions] : []),
+            ...(receipts.length ? [receipts] : []), ...aiRows],
         })) throw Error("unmatched digest revision");
     const markup = payload.reply_markup as {inline_keyboard:{url:string}[][]};
     for (const button of markup.inline_keyboard.flat()) {
       const shortcut = new URL(button.url);
       const group = shortcut.searchParams.get("supportGroup");
-      if (group?.startsWith("case-")) casePaths[group] = shortcut.pathname + shortcut.search + shortcut.hash;
+      const path = shortcut.pathname + shortcut.search + shortcut.hash;
+      if (group?.startsWith("case-")) casePaths[group] = path;
+      if (group === "seat-review") reviewPath = path;
+      if (group === "orders") ordersPath = path;
     }
     if (seats) {
       const keyboard = payload.reply_markup as {inline_keyboard:{url:string}[][]};
@@ -172,6 +182,9 @@ if (Deno.args.includes("--bookings")) {
   if (!waitingPath) throw Error("missing paid waiting link");
   if (!casePaths["case-open"]) throw Error("missing open AI request link");
   console.log("CASE_PATHS " + JSON.stringify(casePaths));
+  if (!reviewPath || !ordersPath) throw Error("missing seat review or order list");
+  console.log("REVIEW_PATH " + reviewPath);
+  console.log("ORDERS_PATH " + ordersPath);
   console.log("WAITING_PATH " + waitingPath);
   console.log("BOOKING_PATH " + link.pathname + link.search + link.hash);
   const [brief] = digest.split("Lời mời phản hồi trong ngày");

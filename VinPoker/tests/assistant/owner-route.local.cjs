@@ -130,7 +130,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown"].includes(scenario) ? scenario : null;
+  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review"].includes(scenario) ? scenario : null;
   const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
     : scoped) + (group ? "&supportGroup="+group : "");
@@ -389,11 +389,14 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     if(group) {
       const list=page.locator('details[open][data-morning="'+group+'"]');
       await list.locator("summary").waitFor();
-      const expected=group.startsWith("case-") ? Object.entries(responses[0].data.standaloneCases)
+      const saved=responses[0]?.data;
+      const sources=group==="orders" ? [saved.registrations.bot,Object.keys(saved.bookings.rooms),
+        saved.bookings.rides,saved.food.created] : null;
+      const expected=sources ? sources.flat() : group.startsWith("case-") ? Object.entries(responses[0].data.standaloneCases)
         .filter(([,row])=>"case-"+row.outcome===group).map(([id])=>id)
         :local?.staffRows ? [...responses[0].data.sources.waiting,...responses[0].data.sources.assigned]
         :local ? Object.entries(responses[0].data.registrations.seatCheck.states)
-        .filter(([,state])=>state==="waiting").map(([id])=>id)
+        .filter(([,state])=>"seat-"+state===group).map(([id])=>id)
         :group==="backlog"?[ticket]:[registrations[0],registrations[5]];
       if(local?.staffRows) {
         const report = responses[0].data;
@@ -418,6 +421,15 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         const prior = lines.filter(row=>row.includes(local.ticket));
         assert.equal(prior.length,transferred ? 0 : 1);
         if (!transferred) assert.ok(prior[0].includes("Từ ngày trước") && prior[0].includes("Chờ nhận"));
+      } else if(sources) {
+        await list.locator("li").first().waitFor();
+        assert.deepEqual(sources.map(ids=>ids.length),[3,1,1,3]);
+        assert.equal(await list.locator("ul").count(),4);
+        for (const [index,ids] of sources.entries()) {
+          assert.deepEqual(await list.locator("ul").nth(index).locator("li").allTextContents(),ids);
+        }
+        assert.ok(saved.food.cancelled.some(id=>saved.food.created.includes(id)));
+        assert.equal(await page.locator('details[open][data-morning]').count(),1);
       } else if(local) assert.equal(expected.length,1);
       if(group==="case-staff" && !local?.staffRows) {
         const text = await list.innerText();
@@ -1698,6 +1710,11 @@ async function checkRoute(directory, local) {
     if (local?.seatRefresh && process.env.VINPOKER_TEST_SHORTCUTS==="1") {
       assert.deepEqual(Object.keys(local.casePaths).sort(),["case-open","case-unknown","case-verified"]);
       for (const [group,destination] of Object.entries(local.casePaths)) {
+        for (const width of [390,820,1440]) await run(browser,width,root,
+          {...local,destination},"owner",group);
+      }
+      for(const [group,destination] of [["seat-review",local.reviewPath],["orders",local.ordersPath]]) {
+        assert.ok(destination);
         for (const width of [390,820,1440]) await run(browser,width,root,
           {...local,destination},"owner",group);
       }
