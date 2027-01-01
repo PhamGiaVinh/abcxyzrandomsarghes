@@ -52,6 +52,16 @@ interface Msg {
   _optimistic?: boolean;
 }
 
+// HTTP receipts and Realtime inserts can arrive in either order. Only
+// confirmed rows have a server timestamp. Keep pending sends at the end.
+function placeConfirmed(rows: Msg[], message: Msg) {
+  const next = rows.filter(row => row.id !== message.id);
+  let index = next.length;
+  while (index && (next[index - 1]._optimistic || messageOrder(next[index - 1], message) > 0)) index--;
+  next.splice(index, 0, message);
+  return next;
+}
+
 const MAX_LEN = 2000;
 const PAGE = 50;
 const MAX_FILE_MB = 10;
@@ -125,6 +135,7 @@ const GroupChatScope = () => {
     revoke);
   const scrollRef = useRef<HTMLDivElement>(null);
   const committed = useRef(msgs);
+  const historyStart = useRef<Msg>();
   const reading = useRef<{id: string; offset: number} | null>(null);
   const savePosition = (area: HTMLDivElement, keep?: ReadonlyMap<string, unknown>) => {
     const top = area.getBoundingClientRect().top;
@@ -145,6 +156,7 @@ const GroupChatScope = () => {
   };
   useLayoutEffect(() => {
     committed.current = msgs;
+    historyStart.current = hasMore ? msgs[0] : undefined;
     const anchor = reading.current;
     const area = scrollRef.current;
     if (!area || !anchor || olderLoading) return;
@@ -156,7 +168,7 @@ const GroupChatScope = () => {
       const offset = row.getBoundingClientRect().top - area.getBoundingClientRect().top;
       area.scrollTop += offset - anchor.offset;
     }
-  }, [msgs, olderLoading]);
+  }, [msgs, olderLoading, hasMore]);
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -439,7 +451,7 @@ const GroupChatScope = () => {
           const next = new Map<string,Msg>(rows);
           for (const m of previous) if (!known.has(m.id) && !next.has(m.id)) next.set(m.id,m);
           for (const id of removed) next.delete(id);
-          return Array.from(next.values()).sort(messageOrder);
+          return Array.from(next.values()).sort((a, b) => Number(!!a._optimistic) - Number(!!b._optimistic) || messageOrder(a, b));
         });
         if (follow) scrollToBottom(false);
         else if (Array.from(rows.values()).some(m => !known.has(m.id) && m.sender_id !== user.id &&
@@ -530,19 +542,13 @@ const GroupChatScope = () => {
           if (joined && flight) missed.add(m.id);
           return;
         }
+        // A replay from an unloaded page must not move the pagination cursor
+        // past the intervening messages. That row belongs to loadOlder().
+        if (historyStart.current && messageOrder(m, historyStart.current) < 0) return;
         if (committed.current.some(row => row.id === m.id && !row._optimistic)) return;
         const follow = isNearBottom() && !olderFlight.current;
         const previousTop = scrollRef.current?.scrollTop;
-        setMsgs((prev) => {
-          const idx = prev.findIndex(x => x._optimistic && x.id === m.id);
-          if (idx >= 0) {
-            const next = [...prev];
-            next[idx] = m;
-            return next;
-          }
-          if (prev.find((x) => x.id === m.id)) return prev;
-          return [...prev, m];
-        });
+        setMsgs(prev => placeConfirmed(prev, m));
         if (follow) {
           requestAnimationFrame(() => {
             const area = scrollRef.current;
@@ -693,8 +699,7 @@ const GroupChatScope = () => {
     if (!current.current) return;
     forgetGroup(intent);
     reply.clear();
-    setMsgs(previous => previous.some(m => m.id === result.id)
-      ? previous.map(m => m.id === result.id ? result : m) : [...previous, result]);
+    setMsgs(previous => placeConfirmed(previous, result));
     setPending(null);
     setMissing(false);
     forgetUpload(intent);
