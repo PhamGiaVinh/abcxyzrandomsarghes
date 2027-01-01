@@ -91,3 +91,44 @@ it("waits for a new club verification on same-page navigation", async () => {
   await act(async () => finish(null));
   expect(replace).not.toHaveBeenCalled();
 });
+
+it("removes old search choices when a different club name is entered", async () => {
+  scope.ids = [];
+  scope.superAdmin = true;
+  scope.search.mockResolvedValueOnce([{club_id:"a",club_name:"TEST a"}]).mockResolvedValueOnce([]);
+  mount("/ops/fnb/kitchen");
+  const search = screen.getByRole("searchbox", {name:"Tìm câu lạc bộ"});
+  fireEvent.change(search, {target:{value:"a"}});
+  fireEvent.click(screen.getByRole("button", {name:"Tìm"}));
+  expect(await screen.findByRole("button", {name:/TEST a/})).toBeEnabled();
+  fireEvent.change(search, {target:{value:"b"}});
+  expect(screen.queryByText("TEST a")).toBeNull();
+  fireEvent.submit(screen.getByRole("search"));
+  expect(await screen.findByRole("status")).toHaveTextContent("Không tìm thấy CLB");
+  expect(replace).not.toHaveBeenCalled();
+});
+
+it("explains stale club choices in the selected language without navigating", async () => {
+  const {default:i18n} = await import("@/i18n");
+  const previous = i18n.language;
+  scope.ids = ["a"];
+  mount("/ops/fnb/kitchen?club=b");
+  try {
+    for (const [lang, heading, hint] of [
+      ["vi", "Bếp", "Hãy chọn lại CLB"],
+      ["en", "Kitchen", "Choose another club"],
+      ["ja", "厨房", "別のクラブ"],
+      ["ko", "주방", "다른 클럽"],
+      ["th", "ครัว", "เลือกคลับอื่น"],
+      ["zh-CN", "厨房", "请选择其他俱乐部"],
+    ]) {
+      await act(async () => { await i18n.changeLanguage(lang); });
+      expect(screen.getByRole("heading", {name:heading})).toBeVisible();
+      expect(screen.getByRole("alert")).toHaveTextContent(hint);
+      expect(screen.getByRole("button", {name:/TEST a/})).toBeEnabled();
+      expect(replace).not.toHaveBeenCalled();
+    }
+  } finally {
+    await act(async () => { await i18n.changeLanguage(previous); });
+  }
+});
