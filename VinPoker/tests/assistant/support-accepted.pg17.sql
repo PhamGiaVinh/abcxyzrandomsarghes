@@ -73,6 +73,12 @@ BEGIN
        direction,method,purpose,amount,applied_amount,actor_id,idempotency_key,created_at)
      VALUES(a,tour,reg,till,'in','cash','buyin',117000,117000,owner_a,'TESTFEE'||n,stamp+interval '2 minutes');
    END LOOP;
+   IF current_setting('vinpoker.test_prize',true)='on' THEN
+     INSERT INTO public.tournament_entries(tournament_id,player_id,entry_no,status,registration_id,finished_place)
+       SELECT tour,guest,2,'finished',id,1 FROM public.tournament_registrations
+       WHERE tournament_id=tour AND club_id=a AND player_id=guest AND source_entry_id=first_entry;
+     IF NOT FOUND THEN RAISE EXCEPTION 'missing TEST reentry'; END IF;
+   END IF;
    -- Historical TEST order collected before this day and cancelled just before cutoff.
    -- The counter sale belongs to the club, but neither AI origin.
    DECLARE meal uuid:=gen_random_uuid(); quote uuid:=gen_random_uuid(); registered uuid;
@@ -211,6 +217,17 @@ BEGIN
          WHEN 12 THEN jsonb_build_array(first_piece,middle_piece,last_piece,last_piece)
          ELSE jsonb_build_array(last_piece,first_piece,middle_piece) END)
        FROM generate_series(0,12) n;
+     IF current_setting('vinpoker.test_prize',true)='on' THEN
+       -- Deliberately equal to the outstanding amount of the unrelated prior tournament.
+       UPDATE public.tournaments SET live_status='finished' WHERE id=tour AND club_id=a;
+       INSERT INTO public.tournament_prizes(tournament_id,position,percentage,amount)
+         VALUES(tour,1,100,400000);
+       INSERT INTO public.tournament_payout_runs(tournament_id,status,entries_snapshot,buy_in_snapshot,prize_pool_snapshot,
+         effective_floor,itm_percent,archetype,min_cash_x,rounding_unit,itm_places,source)
+         VALUES(tour,'applied',4,100000,400000,0,25,'DAILY',1,1000,1,'close');
+       IF public.assistant_digest_payout_due(a) IS DISTINCT FROM 3300000
+         THEN RAISE EXCEPTION 'missing reentry prize before capture'; END IF;
+     END IF;
      snap:=public.assistant_digest_operating_projection(a,hi-interval '24 hours',hi)->'sources';
      IF NOT EXISTS(SELECT FROM jsonb_array_elements(snap->'staff') x WHERE x->>'role'='dealer'
        AND x->'shifts' @> jsonb_build_array(att,later) AND jsonb_array_length(x->'shifts')=2)
@@ -412,6 +429,25 @@ BEGIN
      FROM public.assistant_owner_support_days WHERE club_id=a AND business_day=d AND revision=1)
     IS DISTINCT FROM '{"guests":2,"registrations":3,"attended":1}'::jsonb
  THEN RAISE EXCEPTION 'prior registration or manual in wrong owner cohort'; END IF;
+ IF current_setting('vinpoker.test_prize',true)='on' THEN
+   DECLARE target uuid; run_id uuid; frozen jsonb;
+   BEGIN
+     SELECT r.tournament_id,r.id INTO STRICT target,run_id FROM public.tournament_payout_runs r
+       JOIN public.tournament_registrations tr ON tr.tournament_id=r.tournament_id
+       WHERE tr.club_id=a AND tr.reference_code='TESTFEE2' AND r.status='applied';
+     SELECT payout_sources INTO STRICT frozen FROM public.assistant_owner_support_days
+       WHERE club_id=a AND business_day=d AND revision=1;
+     IF frozen->>'total' IS DISTINCT FROM '3300000' OR (frozen->'rows' @>
+       jsonb_build_array(jsonb_build_object('tour',target,'basis','ordinary','run',run_id,'due',400000))) IS NOT TRUE
+       THEN RAISE EXCEPTION 'missing frozen prize'; END IF;
+     INSERT INTO public.tournament_prize_payments(tournament_id,club_id,finished_place,prize_amount,status)
+       VALUES(target,a,1,400000,'paid');
+     IF public.assistant_digest_payout_due(a) IS DISTINCT FROM 2900000 OR
+       (SELECT payout_sources FROM public.assistant_owner_support_days
+        WHERE club_id=a AND business_day=d AND revision=1) IS DISTINCT FROM frozen
+       THEN RAISE EXCEPTION 'payment did not preserve frozen revision'; END IF;
+   END;
+ END IF;
 END $$;
 SELECT business_day FROM public.assistant_owner_support_days
  WHERE club_id='92000000-0000-4000-8000-000000000001' AND report->'supportAccepted'='["422:1"]'::jsonb;

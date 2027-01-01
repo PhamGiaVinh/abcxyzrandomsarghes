@@ -101,7 +101,7 @@ function BotFeeDay({source}:{source:z.infer<typeof evidence>}) {
   </section>;
 }
 
-function DailyBotReceipts({source,daily,payoutRows,zone}:{zone:string;payoutRows?:VerifiedPayoutRows;source:z.infer<typeof evidence>;daily:SupportDaySource["registrations"]}) {
+function DailyBotReceipts({source,daily,payoutRows,zone,asOf}:{zone:string;asOf:string;payoutRows?:VerifiedPayoutRows;source:z.infer<typeof evidence>;daily:SupportDaySource["registrations"]}) {
   if(!daily?.bot.length)return null;
   const groups=dailyTourGroups(daily.bot,daily.botTours);
   const tours=new Map(source.finance?.map(t=>[t.tour,t]));
@@ -149,6 +149,7 @@ function DailyBotReceipts({source,daily,payoutRows,zone}:{zone:string;payoutRows
       {byTour.size>0 && <section aria-label="Phí và nghĩa vụ theo mã giải" className="py-2">
         <h5 className="font-semibold">Phí và nghĩa vụ theo mã giải</h5>
         <p>Phí chỉ gồm đăng ký đã khớp qua bot. Tiền thưởng còn phải trả thuộc về người chơi. Không trừ khoản này khỏi phí để tính biên đóng góp.</p>
+        <p className="my-2 text-amber-200">Nghĩa vụ ghi nhận lúc <time dateTime={asOf}>{new Date(asOf).toLocaleString("vi-VN",{timeZone:zone,hourCycle:"h23"})}</time> ({zone}). Các khoản chi sau đó chưa được trừ.</p>
         <ul className="max-h-80 overflow-auto [overflow-wrap:anywhere]">
           {Array.from(byTour,([tour,rows])=>{
             const p=payouts.get(tour);
@@ -213,7 +214,7 @@ export default function OperatingSources({data,state,load,registrations,payoutRo
     {state==="failed" && <p>Chưa đối chiếu được chứng từ vận hành của bản này.</p>}
     {state && typeof state==="object" && <div className="space-y-2">
       <p>Gồm mọi kênh đăng ký đã xác nhận cho các giải bắt đầu trong ngày nghiệp vụ. Mỗi khách chỉ tính một lần dù đăng ký lại.</p>
-      <DailyBotReceipts zone={data.snapshot!.timezone} payoutRows={payoutRows} source={state} daily={registrations} />
+      <DailyBotReceipts asOf={data.snapshot!.asOf} zone={data.snapshot!.timezone} payoutRows={payoutRows} source={state} daily={registrations} />
       {state.food && <FoodOriginCheck margins={foodMargins} costs={foodCosts} artifact={state.artifact}
         ledger={state.food} value={foodSales} assisted={assistedFoodSales} />}
       {state.finance?.length ? <details>

@@ -785,6 +785,46 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await status.click();
       console.log("PASS generated V2 with simulated RPC",width,scenario);
     }
+    if (local?.prizeRun) {
+      const trigger=page.getByText("Xem đăng ký, chấm công và F&B",{exact:true});
+      const scope=trigger.locator("xpath=ancestor::details[1]");
+      await scope.locator("summary").first().click();
+      await scope.getByText("Kiểm tra các nguồn cùng phiên bản",{exact:true}).click();
+      const linked=scope.getByRole("region",{name:"Phí và nghĩa vụ theo mã giải"});
+      await linked.getByText("Mã chia thưởng · "+local.prizeRun,{exact:true}).waitFor();
+      const [,initial,reentry]=local.feeReceipts;
+      assert.equal(initial.tour,reentry.tour);
+      await linked.getByText("Mã giải · "+reentry.tour,{exact:true}).waitFor();
+      await linked.getByText("2 đăng ký · Rake 24.000 ₫ · Dịch vụ 10.000 ₫",{exact:true}).waitFor();
+      await linked.getByText("Thưởng còn phải trả · 400.000 ₫",{exact:true}).waitFor();
+      assert.equal(await linked.locator("li").count(),1);
+      await scope.getByText("Còn phải trả · 3.300.000 ₫",{exact:true}).waitFor();
+      const args={p_club_id:club,p_business_date:reportDay,p_revision:revision};
+      const read=()=>local.read("assistant_owner_payout_sources",args);
+      const reply=await read();
+      assert.equal(reply.status,200);
+      assert.equal(reply.data.artifact,artifactReads[0].data.artifact_id);
+      assert.equal(reply.data.total,3300000);
+      const same=reply.data.rows.filter(r=>r.due===400000);
+      assert.equal(same.length,2);
+      assert.deepEqual(same.find(r=>r.tour===reentry.tour),{tour:reentry.tour,basis:"ordinary",run:local.prizeRun,due:400000});
+      assert.ok(!(await linked.innerText()).includes(same.find(r=>r.tour!==reentry.tour).run));
+      assert.deepEqual(await read(),reply);
+      assert.equal((await local.read("assistant_owner_payout_sources",args,true)).status,403);
+      assert.equal(await linked.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+      const at=await linked.getByText(/^Nghĩa vụ ghi nhận lúc/).locator("time").getAttribute("datetime");
+      assert.equal(Date.parse(at),Date.parse(responses[0].data.generatedAt));
+      await linked.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+      for(const line of await linked.locator("p").all()){
+        assert.ok(await line.evaluate(el=>{
+          const r=el.getBoundingClientRect();
+          return [r.top+2,r.bottom-2].every(y=>el.contains(document.elementFromPoint(r.left+r.width/2,y)));
+        }),"prize evidence obscured");
+      }
+      await linked.screenshot({path:join(out,"matched-prize-"+width+".png")});
+      console.log("PASS frozen same-tour payout, equal prior amount excluded, replay and foreign denial",width);
+      return;
+    }
     if (local?.supportOnly) {
       const block = page.getByRole("region", {name:"Phản hồi CSKH qua Telegram"});
       await block.getByText("Telegram đã nhận phản hồi CSKH cho 1 tài khoản", {exact:true}).waitFor();
@@ -1819,7 +1859,7 @@ async function checkRoute(directory, local) {
       }
       return;
     }
-    if(local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="finance") {
+    if(local?.archivedOwner && (local.prizeRun || process.env.VINPOKER_TEST_SHORTCUTS==="finance")) {
       assert.equal(process.env.VINPOKER_PG_DIGEST_V2,"1");
       for(const width of [390,820,1440]) await run(browser,width,root,{
         ...local,day:local.supportDay,revision:1,supportOnly:true,

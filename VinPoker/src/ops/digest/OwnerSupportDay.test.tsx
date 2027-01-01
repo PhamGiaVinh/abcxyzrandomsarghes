@@ -203,6 +203,10 @@ it.each(["match","partial","ordinary","individual","absent","wrongArtifact","mis
       if(mode==="wrongArtifact")expect(check.queryByRole("region",{name:linked})).toBeNull();
       else {
         const section=check.getByRole("region",{name:linked});
+        const cutoff=within(section).getByText(/Nghĩa vụ ghi nhận lúc/);
+        expect(cutoff.querySelector("time")?.dateTime).toBe(data.generatedAt);
+        expect(cutoff.textContent).toContain("07:00:00");
+        expect(cutoff.textContent).toContain("Asia/Ho_Chi_Minh");
         expect(section.textContent).toContain(tour);
         expect(section.textContent).not.toContain(extra);
         expect(section.textContent).toContain("2 đăng ký · Rake 24.000 ₫ · Dịch vụ 10.000 ₫");
@@ -218,7 +222,7 @@ it.each(["match","partial","ordinary","individual","absent","wrongArtifact","mis
             expect(section.textContent).toContain("Bù quỹ toàn sự kiện · 50.000 ₫");
             expect(section.textContent).toContain("06:00:00");
             expect(section.textContent).toContain("Asia/Ho_Chi_Minh");
-            expect(section.querySelector("time")?.dateTime).toBe(data.start);
+            expect(within(section).getByText(/Khoản bù chưa phân bổ/).querySelector("time")?.dateTime).toBe(data.start);
           }
           else expect(section.textContent).not.toContain("Bù quỹ toàn sự kiện");
         }

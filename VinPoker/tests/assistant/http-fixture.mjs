@@ -334,8 +334,15 @@ export async function httpFixture(
           if (retry && queued().length) throw Error("expected clean retry fixture");
           // Replay an earlier service day through the owner RPC. The same peer
           // has two accepted replies, another misses cutoff and B shares a chat.
-          const supportDay = archivedOwner ? sql(String.raw`\i tests/assistant/support-accepted.pg17.sql`).trim() : null;
+          const prize=archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="prize";
+          const supportDay = archivedOwner ? sql((prize?"SET vinpoker.test_prize='on';\n":"")+String.raw`\i tests/assistant/support-accepted.pg17.sql`).trim() : null;
           if (archivedOwner && !/^\d{4}-\d\d-\d\d$/.test(supportDay)) throw Error("missing support day");
+          const prizeRun=prize ? sql(`SELECT r.id FROM public.tournament_payout_runs r
+            JOIN public.tournament_registrations tr ON tr.tournament_id=r.tournament_id
+            WHERE tr.club_id='92000000-0000-4000-8000-000000000001' AND tr.reference_code='TESTFEE2'
+              AND r.status='applied'`).trim() : null;
+          if(prize && !/^[a-f0-9-]{36}$/.test(prizeRun)) throw Error("missing TEST prize run");
+          if(prize) console.log("PASS post-snapshot payment reduced live obligations by 400000 while frozen total stayed 3300000");
           const approvals=archivedOwner && process.env.VINPOKER_APPROVAL_TEST==="1";
           const feeReceipts = archivedOwner ? JSON.parse(sql(`SELECT json_agg(json_build_object(
             'order',r.id,'tour',r.tournament_id,'payment',m.id,'at',q.confirmed_at,
@@ -355,7 +362,7 @@ export async function httpFixture(
           await checkRoute(process.env.VINPOKER_OWNER_BUILD, {
             renewMarketing:approvals?()=>sql(String.raw`\i tests/assistant/approval-marketing.pg17.sql`):null,
             changeAudience:approvals ? ()=>sql("UPDATE public.club_channel_integrations SET target_ref='TEST_B' WHERE club_id='92000000-0000-4000-8000-000000000001' AND channel='telegram' AND target_ref='TEST_A'") : null,
-            destination, ...receipt, archivedOwner, supportDay, feeReceipts, staffLinks, staffRows,
+            destination, ...receipt, archivedOwner, supportDay, prizeRun, feeReceipts, staffLinks, staffRows,
             workPath:run.stdout.split(/\r?\n/).find(line=>line.startsWith("WORK_PATH "))?.slice(10),
             servedPath:run.stdout.split(/\r?\n/).find(line=>line.startsWith("SERVED_PATH "))?.slice(12),
             retry: retry ? {queued,text:retryText,uncertainText,dispatch} : null,
