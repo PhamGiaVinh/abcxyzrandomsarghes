@@ -626,8 +626,15 @@ export function ratingLine(score: unknown, samples: unknown) {
     typeof score !== "number" || !Number.isFinite(score) || score < 1 ||
     score > 5
   ) return "CSAT · Chưa đủ dữ liệu";
+  // The server rounds the mean of whole-star ratings to two decimals.
+  // Below 100 ratings at most one integer total can produce the reported mean.
+  const cents = Math.round(score * 100);
+  if (cents / 100 !== score || (samples < 100 &&
+    Math.round(100 * Math.round(cents * samples / 100) / samples) !== cents)) {
+    return "CSAT · Chưa đủ dữ liệu";
+  }
   return "CSAT · " + score.toLocaleString("vi-VN") + "/5 · " + samples +
-    " lượt đánh giá";
+    " lượt đánh giá theo ngày chấm";
 }
 
 function intakeCostLine(total: number, verified: number, usage?: {

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import Papa from "papaparse";
+import { traceOwnerAndCrm } from "./acceptance-owner-crm.mjs";
 import { checkTransactions, checkRecovery, checkJourney, checkTenant, checkCrm, checkSla } from "./acceptance-checks.mjs";
 
 const validators = new Map([
@@ -23,7 +24,7 @@ const files = new Map();
 for (const [path, sha] of Object.entries(pins)) {
   const data = readFileSync(join(root, path));
   assert.equal(createHash("sha256").update(data).digest("hex"), sha, path);
-  files.set(path, data.toString("utf8"));
+  files.set(path, path.endsWith(".png") ? null : data.toString("utf8"));
 }
 
 const records = new Map();
@@ -417,15 +418,21 @@ for (const [path, text] of files) {
 }
 assert.equal(validators.size, 0);
 assert.equal(records.size, 500);
+const ownerAndCrm=traceOwnerAndCrm(files,days);
 const result = matrix.data.map((row, i) => {
   const id = "T" + String(i + 1).padStart(3, "0");
   assert.equal(row["Mã"], id);
   const {path, pointer, layer, shared} = records.get(id);
+  const detail=ownerAndCrm.get(id);
   const ref = row["Tham chiếu bằng chứng"];
   if (path.endsWith(".json")) assert(path.endsWith(ref), id);
   assert(row.UAT?.trim(), id);
   return { ...row, "Lớp bằng chứng":layer, "Tệp":path, "Vị trí":pointer,
     "SHA256":pins[path], "Bằng chứng nhóm":shared, "SHA256 nhóm":pins[shared] ?? "",
+    "Kiểm tra Owner và CRM":detail?.layer??"", "Revision bổ sung":detail?.revision??"",
+    "Log Owner và CRM":detail?.path??"", "Dòng Owner và CRM":detail?.line??"",
+    "SHA256 log Owner và CRM":pins[detail?.path]??"",
+    "Ảnh của nhóm kiểm thử":detail?.photo??"", "SHA256 ảnh nhóm":pins[detail?.photo]??"",
     "Webhook hội thoại":turns.get(id)?.path??"", "Dòng webhook":turns.get(id)?.line??"",
     "SHA256 webhook":turns.has(id)?pins[turns.get(id).path]:"",
     "Đối chiếu đơn sau khởi động lại":turns.get(id)?.path===recoveryHttp?recoveryFile:"",

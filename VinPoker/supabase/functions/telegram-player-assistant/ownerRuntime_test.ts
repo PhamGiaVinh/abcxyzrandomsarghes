@@ -299,9 +299,35 @@ Deno.test("Owner distinguishes missing, empty, held and settled cost", () => {
   ) throw new Error("incorrect cost or effort");
 });
 
+Deno.test("Owner CSAT accepts only two-decimal means attainable from whole stars", () => {
+  const missing = "CSAT · Chưa đủ dữ liệu";
+  for (let n=1; n<=101; n++) {
+    const possible = new Set<number>();
+    for (let total=n; total<=5*n; total++) {
+      possible.add(Math.floor((200*total+n)/(2*n)));
+    }
+    for (let cents=100; cents<=500; cents++) {
+      if ((ratingLine(cents/100,n)!==missing)!==possible.has(cents)) {
+        throw Error("CSAT "+cents+"/100 with "+n+" ratings");
+      }
+    }
+  }
+  if (ratingLine(4.125,8)!==missing || ratingLine(4.13,8)===missing ||
+    ratingLine(4.99,Number.MAX_SAFE_INTEGER)===missing) throw Error("CSAT rounding");
+});
+
+Deno.test("Owner separates the day of a late rating from today's invitation cohort",async()=>{
+  const f=fixture("ok",{csat:1,ratingCount:1,
+    invitationCounts:{sent:1,rated:0,confirmed:0,unresolved:0,unknown:0}});
+  f.enable();
+  if(await f.runtime.dispatch()!=="accepted") throw Error("dispatch");
+  if(!f.sends[0].includes("CSAT · 1/5 · 1 lượt đánh giá theo ngày chấm") ||
+    !f.sends[0].includes("Chấm sao theo lời mời trước 06:00 · 0 (0%)")) throw Error("late rating");
+});
+
 Deno.test("Owner CSAT requires the matching sample size", () => {
   if (
-    ratingLine(3.5, 2) !== "CSAT · 3,5/5 · 2 lượt đánh giá" ||
+    ratingLine(3.5, 2) !== "CSAT · 3,5/5 · 2 lượt đánh giá theo ngày chấm" ||
     ratingLine(null, 0) !== "CSAT · Chưa có đánh giá" ||
     [
       ratingLine(null, undefined),

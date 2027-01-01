@@ -247,7 +247,7 @@ if (Deno.args.includes("--bookings")) {
     !digest.includes("Yêu cầu riêng biệt trong phiếu mở mới: 0\n") ||
     !/Tồn đầu ngày: \d+ · Còn tồn lúc 06:00: \d+ · Trong đó từ trước ngày báo cáo: \d+/.test(digest) ||
     !digest.includes("Chấm sao theo lời mời trước 06:00 · 1 (50%)") ||
-    !digest.includes("Bản 4") || !digest.includes("CSAT · 4/5 · 1 lượt đánh giá") ||
+    !digest.includes("Bản 4") || !digest.includes("CSAT · 4/5 · 1 lượt đánh giá theo ngày chấm") ||
     !digest.includes(
       "Đã sử dụng trong ngày · 1 tài khoản · 1 đơn nhận phòng · 2 đơn lên xe\nTài khoản nhận phòng: 1 · Lên xe: 1 · Dùng cả hai: 1\nLịch đón có xác nhận lên xe: 2",
     ) ||

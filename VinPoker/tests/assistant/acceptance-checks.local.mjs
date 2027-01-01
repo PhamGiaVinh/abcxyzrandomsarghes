@@ -6,7 +6,36 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { checkRecovery, checkTransactions, checkJourney, checkTenant, checkCrm, checkSla } from "./acceptance-checks.mjs";
 
+import { traceOwnerAndCrm } from "./acceptance-owner-crm.mjs";
+
 const pins = JSON.parse(readFileSync(new URL("./acceptance-evidence.json", import.meta.url)));
+test("Owner and CRM trace rejects missing or duplicate markers and missing group photos", () => {
+  const windowPath = Object.keys(pins).find(p => p.endsWith("/owner-windows.json"));
+  const days = JSON.parse(readFileSync(join(process.argv[2],windowPath))).map(({original:r}) =>
+    [r.timezone,r.day,r.start,(Date.parse(r.endExclusive)-Date.parse(r.start))/3600000]);
+  const files = new Map(Object.keys(pins).filter(p => /windows-web-|crm-all-|\.png$/.test(p))
+    .map(p => [p,p.endsWith(".png") ? null : readFileSync(join(process.argv[2],p),"utf8")]));
+  const refs = traceOwnerAndCrm(files,days);
+  assert.equal(refs.get("T391").line,refs.get("T396").line);
+  assert.notEqual(refs.get("T397").line,refs.get("T398").line);
+  assert.match(refs.get("T434").layer,/PT409/);
+  assert.doesNotMatch(refs.get("T446").layer,/Chromium/);
+  for (const id of ["T391","T397","T398","T434","T446","T460"]) {
+    const {path,line,photo} = refs.get(id);
+    const source = files.get(path);
+    const marker = source.split(/\r?\n/)[Number(line.slice(1))-1];
+    for (const wrong of [source.replace(marker,""),source+"\n"+marker]) {
+      assert.throws(() => traceOwnerAndCrm(new Map(files).set(path,wrong),days),assert.AssertionError);
+    }
+    if (photo) {
+      const copy = new Map(files);
+      copy.delete(photo);
+      assert.throws(() => traceOwnerAndCrm(copy,days),assert.AssertionError);
+    }
+  }
+  assert.throws(() => traceOwnerAndCrm(files,days.toReversed()),assert.AssertionError);
+});
+
 function sample(name) {
   const path = Object.keys(pins).find(p => p.endsWith("/"+name+"-checks.json"));
   return JSON.parse(readFileSync(join(process.argv[2],path)));
