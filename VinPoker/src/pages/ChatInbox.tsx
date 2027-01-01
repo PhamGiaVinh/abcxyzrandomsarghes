@@ -46,7 +46,7 @@ function UnreadBadge({ threads }: { threads?: ThreadIndex }) {
 const ChatInbox = () => {
   const {user,session,loading}=useAuth();
   if(loading)return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
-  if(!user)return <Navigate to="/auth" replace />;
+  if(!user)return <Navigate to="/auth" replace state={{ chatPortal: "player" }} />;
   return <ScopedChatInbox key={JSON.stringify([user.id,sessionReadEpoch(session)])}/>;
 };
 
@@ -225,7 +225,7 @@ const ScopedChatInbox = () => {
   }, [scopedBookings, q, tournaments, clubs, profiles]);
 
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
-  if (!user) return <Navigate to="/auth" replace />;
+  if (!user) return <Navigate to="/auth" replace state={{ chatPortal: "player" }} />;
 
   const personalMarks = !showReception && FEATURES.bookingSupport ? marks : undefined;
   const visibleBookings = personalMarks ? filtered.filter(c => marks.visible("booking", c.id)) : filtered;
