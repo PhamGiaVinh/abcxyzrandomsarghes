@@ -4948,3 +4948,10 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Cùng CLB, tài khoản, đăng ký, giải, lượt và phiên bàn. Kiểm trạng thái trả một phần rồi đủ tiền chờ ghế ở sáu ngôn ngữ. Bàn 8 đổi từ ghế 4 sang 6. Một đơn hai món tổng 40.000 đ dù mất phản hồi hai lần. Chọn tiền vé và tiền món riêng bằng cả nút lẫn văn bản. Vé trả ghế mới, món yêu cầu xác minh vị trí. Không ghi đơn từ báo giá cũ sau thu hồi.
 - Trigger Owner chạy trên hai bản chụp cùng cửa sổ TEST UTC. Một tài khoản, đúng 30 biên nhận vé (bao gồm 24 câu hỏi đa ngôn ngữ) và 4 biên nhận món. Đối chiếu từng mã nguồn, không tăng khi phát lại, hỏi chọn khoản hoặc thử lại sau thu hồi. Không coi lượt tra cứu là số đơn hay số việc giải quyết. Không thử gửi bản tin 07:00 ở ca này. Chưa UAT hoặc production.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-77c7e4fa8.sha256 gồm 2 tệp, SHA-256 3F538EA4517F2A4D695EFA76BE415615C0DB0EDC05F29D8A429C57E31B601F12.
+
+## VP-AI-06 và VP-AI-07 · eafa2e89a · 01/01/2027 · Hành trình 3 từ phê duyệt tới bản tin
+
+- Bài thử cũ tạo biên nhận nhóm nhưng thiếu club_id và trigger assistant_capture_telegram_reach. Bổ sung đối chiếu nguồn làm lộ thiếu sót trước khi sửa fixture. Dùng lại migration 20270129000083 trong PostgreSQL 17 tách biệt. Chỉ sửa kiểm thử.
+- --campaign đạt 14 dòng PASS. Kiểm cổng 07:00 bằng múi giờ TEST, lịch phân ca, chặn nội dung thay đổi, biên nhận nhóm, gửi riêng, chi phí và sửa sau chốt. Một bài nhóm đúng mã, hai phản hồi cho một tài khoản Telegram, tin đúng ranh 06:00 của người khác thuộc kỳ sau. Chiến dịch có một tin cho một tài khoản VinPoker, bản điều chỉnh có hai tin vẫn một tài khoản. Nguồn bài nhóm và phản hồi riêng giữ nguyên, bản đầu bất biến và không phát lại.
+- Kết quả claim thật trong giao dịch SQL đã rollback được phát lại cho Deno ngoại tuyến. Kiểm 16 mục bản tin ngày TEST 31/12/2026 bản 1, liên kết và đúng người nhận. RPC khi dựng tin và Telegram mô phỏng, chưa UAT hoặc production. Không tăng số mã T001–T500.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-eafa2e89a.sha256 gồm 3 tệp, SHA-256 648DBDF74745FD436A37A0C99345505F704FE5A5F8721FFAD7E85E0AA0B3C897.
