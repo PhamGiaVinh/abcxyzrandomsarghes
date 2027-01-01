@@ -223,24 +223,33 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
                 <div className="divide-y divide-border">
                   {rows.map((row) => (
                     <div key={row.id} data-expense-id={row.id} tabIndex={focusedExpense===row.id?-1:undefined}
-                      className={`py-3 flex items-start gap-3 ${focusedExpense===row.id?'rounded-md ring-2 ring-primary':''}`}>
-                      <span className="grid place-items-center w-10 h-10 rounded-xl bg-muted text-muted-foreground shrink-0">
-                        <CalendarDays className="w-5 h-5" />
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold text-foreground">{EXPENSE_CATEGORY_LABELS[row.category]}</span>
-                          <Badge variant="outline" className="text-[10px]">
-                            {row.paymentStatus === "paid" ? "Đã trả" : "Chưa trả"}
-                          </Badge>
-                          {row.paymentSource && <span className="text-[11px] text-muted-foreground">{PAYMENT_SOURCE_LABELS[row.paymentSource] ?? row.paymentSource}</span>}
+                      className={`py-3 ${focusedExpense===row.id?'rounded-md ring-2 ring-primary':''}`}>
+                      <div className="flex items-start gap-3">
+                        <span className="grid place-items-center w-10 h-10 rounded-xl bg-muted text-muted-foreground shrink-0">
+                          <CalendarDays className="w-5 h-5" />
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-foreground">{EXPENSE_CATEGORY_LABELS[row.category]}</span>
+                            <Badge variant="outline" className="text-[10px]">
+                              {row.paymentStatus === "paid" ? "Đã trả" : "Chưa trả"}
+                            </Badge>
+                            {row.paymentSource && <span className="text-[11px] text-muted-foreground">{PAYMENT_SOURCE_LABELS[row.paymentSource] ?? row.paymentSource}</span>}
+                          </div>
+                          <p className="text-[12px] text-muted-foreground truncate">{row.description || "Không có mô tả"}</p>
+                          <p className="text-[11px] text-muted-foreground">{formatShortDate(row.incurredAt)}</p>
                         </div>
-                        <p className="text-[12px] text-muted-foreground truncate">{row.description || "Không có mô tả"}</p>
-                        <p className="text-[11px] text-muted-foreground">{formatShortDate(row.incurredAt)}</p>
+                        <div className={row.amountVnd < 0 ? "text-right font-bold tabular-nums text-red-400" : "text-right font-bold tabular-nums text-foreground"}>
+                          {formatVND(row.amountVnd)}
+                        </div>
                       </div>
-                      <div className={row.amountVnd < 0 ? "text-right font-bold tabular-nums text-red-400" : "text-right font-bold tabular-nums text-foreground"}>
-                        {formatVND(row.amountVnd)}
-                      </div>
+                      <details className="mt-1 text-xs text-muted-foreground">
+                        <summary className="cursor-pointer py-2 font-medium text-foreground">Chi tiết chứng từ</summary>
+                        <p>Mã chứng từ chi phí <span className="select-all break-all font-mono">{row.id}</span></p>
+                        {row.paymentStatus === "paid" && row.paymentSource === "bank" && (
+                          <p className="mt-1">Sổ đã ghi nhận khoản chi chuyển khoản. Kiểm tra sao kê ngân hàng để xác nhận giao dịch.</p>
+                        )}
+                      </details>
                     </div>
                   ))}
                 </div>

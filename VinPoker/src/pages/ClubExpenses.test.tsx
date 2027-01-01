@@ -154,3 +154,22 @@ it.each(['club=club-a&reportFrom=2026-02-30&reportTo=2026-03-03','club=club-a&re
  expect(f.read.mock.calls.every(call=>call[1]===null)).toBe(true);
  expect(screen.getByRole('alert')).toHaveTextContent('Kỳ báo cáo không hợp lệ');
 });
+
+it('keeps the complete ledger ID on its own row and distinguishes bank recording from statement matching', () => {
+ verified();
+ const ids = ['11111111-1111-4111-8111-111111111101', '11111111-1111-4111-8111-111111111102'];
+ f.summary.data.rows = ids.map((id, i) => ({
+  id, category:'misc', description:'Cùng nội dung', amountVnd:53000, incurredAt:'2026-12-27T02:00:00Z',
+  paymentStatus:'paid', paymentSource:i === 0 ? 'bank' : 'cash',
+ }));
+ mount();
+ const details = screen.getAllByText('Chi tiết chứng từ');
+ expect(details).toHaveLength(2);
+ for (const [i, id] of ids.entries()) {
+  const row = document.querySelector('[data-expense-id="' + id + '"]')!;
+  expect(row.textContent).toContain(id);
+  expect(row.textContent).not.toContain(ids[1-i]);
+  expect(row.textContent?.includes('sao kê')).toBe(i === 0);
+ }
+ expect(f.write).not.toHaveBeenCalled();
+});
