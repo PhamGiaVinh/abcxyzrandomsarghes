@@ -470,7 +470,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
           const image=FEATURES.bookingSupportImages && actor && m.kind==='image';
           return <div key={m.id} data-find-id={m.id} data-booking-incoming={personalBookingReads&&m.guest&&m.kind!=='image'?m.id:undefined}
             className={'w-fit max-w-[90%] [overflow-wrap:anywhere] '+(m.guest?'':'ml-auto text-right')}>
-            <div className={'whitespace-pre-wrap rounded-2xl px-3 py-2 text-left '+(m.guest?'rounded-bl-sm bg-card dark:bg-[#342729]':'rounded-br-sm bg-[#ab172d] text-white')}>
+            <div data-find-text className={'whitespace-pre-wrap rounded-2xl px-3 py-2 text-left '+(m.guest?'rounded-bl-sm bg-card dark:bg-[#342729]':'rounded-br-sm bg-[#ab172d] text-white')}>
             {image&&actor ? <BookingSupportImage onDenied={onDenied} actor={actor} club={club} chat={item.id} message={m.id} incoming={m.guest===true}/>
               : m.body??t('bookingSupport.attachment')}
             </div>

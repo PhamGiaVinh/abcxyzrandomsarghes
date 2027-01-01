@@ -797,6 +797,11 @@
   }
 }
 
+::highlight(thread-match) {
+  background-color: #ffe0a5;
+  color: #450a12;
+}
+
 [data-find-id][data-found],
 [data-find-id][tabindex="-1"]:focus {
   outline: 2px solid #bd7626;
