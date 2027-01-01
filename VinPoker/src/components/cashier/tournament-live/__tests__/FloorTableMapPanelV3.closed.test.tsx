@@ -180,7 +180,7 @@ it("observes the scoped source tables and coalesces changes into a fresh roster"
   await screen.findByText(/Chưa có bàn đang hoạt động/);
   expect(live.channels).toHaveLength(1);
   const channel = live.channels[0];
-  expect(channel.changes.map(change => change.table)).toEqual(["table_sessions", "tournament_tables", "tournament_seats", "tournament_chip_counts", "tournament_entries"]);
+  expect(channel.changes.map(change => change.table)).toEqual(["tournament_tables", "tournament_seats", "tournament_chip_counts", "tournament_entries"]);
   expect(channel.changes.every(change => change.filter === "tournament_id=eq.tour")).toBe(true);
   state.roster.mockResolvedValue({ ok: true, data: [table(2)] });
   act(() => { channel.changes[0].read(); channel.changes[1].read(); channel.changes[2].read(); });

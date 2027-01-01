@@ -777,8 +777,11 @@ export function useDealerOperationalTables(clubIds: string[], reconcileFloorSess
         error: null,
       };
     },
+    // A private session feed can reject the entire channel. Swing reads sessions via the inventory RPC.
     realtimeTables: FEATURES.floorTableControlV3
-      ? ["game_tables", "table_sessions", "tournament_tables", "dealer_assignments"]
+      ? fastReconciliation
+        ? ["game_tables", "tournament_tables", "dealer_assignments"]
+        : ["game_tables", "table_sessions", "tournament_tables", "dealer_assignments"]
       : ["game_tables"],
     // An unstaffed close changes only Floor rows, which are not all published.
     // Reconcile the authorized inventory while the operational Swing view is visible.

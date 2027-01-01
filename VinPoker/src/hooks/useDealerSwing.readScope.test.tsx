@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ user: { id: "actor-a" } as { id: string } | null, read: vi.fn(), inventoryRead: vi.fn(), subscription: vi.fn(), callbacks: [] as Array<() => void> }));
+const state = vi.hoisted(() => ({ user: { id: "actor-a" } as { id: string } | null, read: vi.fn(), inventoryRead: vi.fn(), subscription: vi.fn(), tables: [] as string[], callbacks: [] as Array<() => void> }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: state.user }) }));
 vi.mock("@/lib/featureFlags", async importOriginal => ({
   FEATURES: { ...(await importOriginal<typeof import("@/lib/featureFlags")>()).FEATURES, floorTableControlV3: true },
@@ -27,7 +27,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
   },
   channel: () => {
     const channel = {
-      on: (_kind: string, _filter: unknown, callback: () => void) => { state.callbacks.push(callback); return channel; },
+      on: (_kind: string, filter: { table: string }, callback: () => void) => { state.tables.push(filter.table); state.callbacks.push(callback); return channel; },
       subscribe: (listener: (status: string) => void) => { state.subscription(listener); return channel; },
     };
     return channel;
@@ -79,6 +79,13 @@ describe("Dealer production read scope", () => {
     expect(hook.result.current.data).toEqual([]);
   });
 
+  it("keeps the overview session subscription when rapid inventory reads are disabled", () => {
+    state.tables.length = 0;
+    const hook = renderHook(() => useDealerOperationalTables(["club-a"]));
+    expect(state.tables).toEqual(["dealer_assignments", "game_tables", "table_sessions", "tournament_tables"]);
+    hook.unmount();
+  });
+
   it("bounds a stalled Swing inventory read and resumes reconciliation after backoff", async () => {
     vi.useFakeTimers();
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
@@ -87,7 +94,9 @@ describe("Dealer production read scope", () => {
         signal.addEventListener("abort", () => resolve({ data: null, error: { message: "inventory timed out" } }), { once: true });
       }))
       .mockResolvedValue({ data: [], error: null });
+    state.tables.length = 0;
     const hook = renderHook(() => useDealerOperationalTables(["club-a"], true));
+    expect(state.tables).toEqual(["dealer_assignments", "game_tables", "tournament_tables"]);
     await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
     expect(state.inventoryRead).toHaveBeenCalledTimes(1);
     await act(async () => { await vi.advanceTimersByTimeAsync(500); });
