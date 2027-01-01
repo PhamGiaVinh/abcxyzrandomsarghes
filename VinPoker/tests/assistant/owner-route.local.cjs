@@ -135,6 +135,12 @@ async function checkServiceMorning(panel,group,snapshot) {
   assert.deepEqual([staff.length,open.length,refs("review").length],[16,72,1]);
   await panel.getByText("Tồn toàn CLB lúc 06:00 · 72",{exact:true}).waitFor();
   const shown=panel.locator("ul li span");
+  if(group==="club-review"){
+    await panel.getByRole("button",{name:"Cần kiểm tra riêng · 1",pressed:true}).waitFor();
+    assert.deepEqual(await shown.allTextContents(),refs("review"));
+    await panel.getByText("Các yêu cầu này chưa tính vào tổng tồn.",{exact:true}).waitFor();
+    return;
+  }
   const captured=[];
   for(let offset=0;offset<open.length;offset+=20){
     if(offset)await panel.getByRole("button",{name:"Trang sau"}).click();
@@ -174,7 +180,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const group = ["guests","club-open","backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","model-costs","lookups","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries","ratings","campaign"].includes(scenario) ? scenario : null;
+  const group = ["guests","club-open","club-review","backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","model-costs","lookups","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries","ratings","campaign"].includes(scenario) ? scenario : null;
   const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
     : scoped) + (group ? "&supportGroup="+group : "");
@@ -634,11 +640,12 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       console.log("PASS prior period food receipts",width);
       return;
     }
-    if (group==="guests" || group==="club-open") {
-      const panel=page.locator('details[open][data-morning="'+group+'"]');
+    if (group==="guests" || group==="club-open" || group==="club-review") {
+      const section=group==="club-review"?"club-open":group;
+      const panel=page.locator('details[open][data-morning="'+section+'"]');
       const summary=panel.locator(":scope > summary");
       await summary.waitFor();
-      await page.waitForFunction(g=>document.activeElement?.parentElement?.dataset.morning===g,group);
+      await page.waitForFunction(g=>document.activeElement?.parentElement?.dataset.morning===g,section);
       assert.equal(page.url().split("#")[0],origin+destination);
       assert.equal(logins,1);
       assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
@@ -671,7 +678,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         const row=Array.from(list.querySelectorAll("li")).at(-1);
         const box=row.getBoundingClientRect();
         return box.bottom<innerHeight && row.contains(document.elementFromPoint(box.left+box.width/2,box.bottom-3));
-      },group);
+      },section);
       await panel.screenshot({path:join(out,group+"-"+width+".png")});
       console.log("PASS morning link after sign-in",group,width);
       return;
@@ -2675,7 +2682,7 @@ async function checkRoute(directory, local) {
   const browser = await chromium.launch({ headless: true });
   try {
     if(local?.morningPaths){
-      for(const width of [390,820,1440]) for(const group of ["guests","club-open"]) {
+      for(const width of [390,820,1440]) for(const group of ["guests","club-open","club-review"]) {
         await run(browser,width,root,{...local,destination:local.morningPaths[group]},"owner",group);
       }
       return;

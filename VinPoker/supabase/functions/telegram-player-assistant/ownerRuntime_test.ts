@@ -468,6 +468,19 @@ Deno.test("club cutoff includes AI backlog even with no staff tickets",async()=>
   }
 });
 
+Deno.test("separate club review shortcut never labels unverified cases as open",async()=>{
+  for (const [aiOpen,aiReview] of [[0,1],[3,2],[3,0],[0,0],[3,-1]]) {
+    const f=fixture("ok",{revision:4,waiting:0,assigned:0,opened:0,closed:0,
+      queue:{opening:0,backlog:0,carried:0,oldestSeconds:null,aiOpen,aiReview}});
+    f.enable();
+    if(await f.runtime.dispatch()!=="accepted") throw Error("dispatch");
+    const keyboard=JSON.stringify(f.buttons);
+    if(keyboard.includes("supportRevision=4&supportGroup=club-review#support-day")!==(aiReview>0) ||
+      keyboard.includes("Cần kiểm tra riêng · "+aiReview)!==(aiReview>0) ||
+      keyboard.includes("supportGroup=club-open")!==(aiOpen>0 && aiReview>=0)) throw Error("review shortcut");
+  }
+});
+
 Deno.test("owner backlog keeps old work distinct from fresh requests", () => {
   const queue = { opening: 4, backlog: 3, carried: 2, oldestSeconds: 90060 };
   const line = queueLine(queue, 2, 3, 1, 2);

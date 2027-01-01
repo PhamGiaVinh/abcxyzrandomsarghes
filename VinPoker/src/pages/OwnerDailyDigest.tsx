@@ -140,7 +140,7 @@ function ScopedDigest({ auth, onRefresh, onDenied }: DigestProps & { onDenied: (
           supportGroup==="food-bot" || supportGroup==="food-staff" ? `section[data-morning="${supportGroup}"] > h4` :
           supportGroup==="model-costs" || supportGroup==="lookups" || supportGroup==="ratings" || supportGroup==="campaign" ? `[data-morning="${supportGroup}"]` :
           supportGroup==="served" ? 'section[data-morning="served"]' :
-            `details[open][data-morning="${supportGroup}"] > summary`);
+            `details[open][data-morning="${supportGroup==="club-review"?"club-open":supportGroup}"] > summary`);
         target?.scrollIntoView({block:digestScrollBlock(supportGroup),behavior:"instant"});
       });
       return ()=>cancelAnimationFrame(frame);

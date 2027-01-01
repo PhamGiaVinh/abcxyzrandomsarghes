@@ -904,10 +904,17 @@ function clubBacklog(report:z.infer<typeof schema>) {
 }
 
 type ClubWork=NonNullable<ReturnType<typeof clubBacklog>>;
-function ClubBacklog({work}:{work:ClubWork}) {
+type ClubJump = {filter:"review"|"all"};
+function ClubBacklog({work,jump}:{work:ClubWork;jump?:ClubJump}) {
   const [filter,setFilter]=useState<keyof ClubWork>(work.all.length?"all":"review");
   const [page,setPage]=useState(0);
   const [query,setQuery]=useState("");
+  useEffect(()=>{
+    if (!jump) return;
+    setFilter(jump.filter);
+    setQuery("");
+    setPage(0);
+  },[jump]);
   const needle=query.trim().toLowerCase();
   const rows=needle?work[filter].filter(row=>row.id.includes(needle)||row.source.includes(needle)):work[filter];
   const size=20;
@@ -1008,7 +1015,7 @@ function periodWorkSource(data:unknown, club:string, day:string, revision:number
   return { ids:workIds(value), verified:value.verifiedCases };
 }
 
-function Morning({club,report,onDenied,sourceGroup,work,guests}:{guests:ReturnType<typeof readGuestReach>;work:ClubWork|null;sourceGroup?:SupportGroup;club:string;report:z.infer<typeof schema>;onDenied:()=>void}) {
+function Morning({club,report,onDenied,sourceGroup,work,guests,onClubJump}:{onClubJump:(jump:ClubJump)=>void;guests:ReturnType<typeof readGuestReach>;work:ClubWork|null;sourceGroup?:SupportGroup;club:string;report:z.infer<typeof schema>;onDenied:()=>void}) {
   const [effort,setEffort]=useState<ReturnType<typeof verifyWork>|"loading"|"missing"|"failed"|null>(null);
   const ids=workIds(report);
   async function readEffort() {
@@ -1039,6 +1046,10 @@ function Morning({club,report,onDenied,sourceGroup,work,guests}:{guests:ReturnTy
     if (nav.current && sourceGroup) jump(nav.current,sourceGroup);
   },[sourceGroup]);
   function jump(button:HTMLElement,key:string) {
+    if (work && (key==="club-open" || key==="club-review")) {
+      onClubJump({filter:key==="club-review" || !work.all.length ? "review" : "all"});
+      key="club-open";
+    }
     const target=button.closest("[data-support-panel]")?.querySelector<HTMLElement>(`[data-morning="${key}"]`);
     if (!target) return;
     if (((key==="served" || key==="model-costs" || key==="ratings" || key==="campaign") && button===nav.current) || key==="lookups" || key==="food-bot" || key==="food-staff") target.querySelectorAll("details").forEach(d=>{d.open=true;});
@@ -1076,7 +1087,7 @@ function Morning({club,report,onDenied,sourceGroup,work,guests}:{guests:ReturnTy
       {metric("Thu đủ, chờ ghế",waiting,"seat-waiting",true)}
     </div>
     <div className="flex flex-wrap gap-x-4 text-sm">
-      {!!work?.review.length && <span className="py-3 text-amber-200">Ngoài tổng tồn · {work.review.length} yêu cầu cần kiểm tra</span>}
+      {!!work?.review.length && <button type="button" className="min-h-11 text-amber-200 underline" onClick={e=>jump(e.currentTarget,"club-review")}>Ngoài tổng tồn · {work.review.length} yêu cầu cần kiểm tra</button>}
       {!!lookupCount && <button className="min-h-11 underline" type="button" onClick={e=>jump(e.currentTarget,"lookups")}>Tra cứu riêng · {lookupCount} lượt</button>}
       {!!count("staff") && <button className="min-h-11 underline" type="button" onClick={e=>jump(e.currentTarget,"case-staff")}>Chuyển người · {count("staff")}</button>}
       {!!count("unknown") && <button className="min-h-11 text-amber-200 underline" type="button" onClick={e=>jump(e.currentTarget,"case-unknown")}>Chưa phân loại · {count("unknown")}</button>}
@@ -1109,6 +1120,7 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
   const [report, setReport] = useState<z.infer<typeof schema>>();
   const guests=useMemo(()=>report?readGuestReach(report):undefined,[report]);
   const work=useMemo(()=>report?clubBacklog(report):null,[report]);
+  const [clubJump,setClubJump]=useState<ClubJump>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [historical, setHistorical] = useState(false);
@@ -1208,7 +1220,7 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
       {report && (
         <>
           <p className="text-sm">{report.timezone} · Bản {report.revision}{historical && " · Lịch sử"}</p>
-          <Morning guests={guests} work={work} sourceGroup={sourceRevision===report.revision ? sourceGroup : undefined} key={"morning:"+report.revision} club={club} report={report} onDenied={onDenied} />
+          <Morning onClubJump={setClubJump} guests={guests} work={work} sourceGroup={sourceRevision===report.revision ? sourceGroup : undefined} key={"morning:"+report.revision} club={club} report={report} onDenied={onDenied} />
           <OwnerDigestSources onDenied={onDenied} club={club} report={report} digest={digest} />
           <DealerBasePay key={["pay",club,day,report.revision].join("/")} club={club} day={day}
             revision={report.revision} zone={report.timezone} endExclusive={report.endExclusive} onDenied={onDenied} />
@@ -1239,7 +1251,7 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
               onClick={() => load(undefined, reason)}>Xác nhận tạo bản {report.revision + 1}</button>
           </details>}
           <div className="rounded-xl bg-emerald-300/10 p-4">
-            {work && <ClubBacklog key={"club-open:"+report.revision} work={work} />}
+            {work && <ClubBacklog jump={clubJump} key={"club-open:"+report.revision} work={work} />}
             <Backlog key={report.revision} report={report} deadlines={deadlines ?? null} categories={categories ?? null} />
             <StandaloneCases report={report} />
             <SlaAtClose snapshot={deadlines ?? null} />

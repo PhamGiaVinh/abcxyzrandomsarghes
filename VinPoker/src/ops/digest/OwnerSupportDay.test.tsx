@@ -1944,6 +1944,26 @@ it.each(["ok","duplicate","missing","unlinked lookup","legacy"])("guest reach tr
   expect(group.getByText("882:3")).toBeTruthy();
 });
 
+it("club cutoff review shortcut isolates exceptions and resets when opening the main queue",async()=>{
+  const item=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,aiBacklog:{
+    [item]:{source:"882:99",carried:true,status:"review"},
+    [crypto.randomUUID()]:{source:"882:12",carried:false,status:"open"},
+  }}});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup="club-review"/>);
+  await waitFor(()=>expect(document.querySelector('details[open][data-morning="club-open"]')).not.toBeNull());
+  const group=within(document.querySelector<HTMLElement>('details[open][data-morning="club-open"]')!);
+  expect(group.getByRole("button",{name:"Cần kiểm tra riêng · 1",pressed:true})).toBeTruthy();
+  expect(group.getByText(item+" · 882:99")).toBeTruthy();
+  expect(group.queryByText(/882:12/)).toBeNull();
+  fireEvent.change(group.getByRole("searchbox"),{target:{value:"882:99"}});
+  fireEvent.click(screen.getByRole("button",{name:"Tồn toàn CLB 2"}));
+  expect(group.getByText(/882:12/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button",{name:/Ngoài tổng tồn/}));
+  expect(group.getByText(item+" · 882:99")).toBeTruthy();
+  expect(rpc).toHaveBeenCalledTimes(1);
+});
+
 it("club cutoff opens review directly with zero known open cases",async()=>{
   rpc.mockResolvedValueOnce({data:{...data,backlog:0,waiting:0,oldestWaitingSeconds:null,
     sources:{...data.sources,waiting:[]},aiBacklog:{

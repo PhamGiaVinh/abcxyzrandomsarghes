@@ -446,8 +446,10 @@ export function createOwnerRuntime(
               link_preview_options: { is_disabled: true },
               reply_markup: {
                 inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []),
-                  ...(clubTotal != null && (clubTotal || aiReview) ? [[{text:"Tồn toàn CLB · " + clubTotal,
+                  ...(clubTotal ? [[{text:"Tồn toàn CLB · " + clubTotal,
                     url:link.replace("#support-day","&supportGroup=club-open#support-day")}]] : []),
+                  ...(clubTotal != null && aiReview ? [[{text:"Cần kiểm tra riêng · " + aiReview,
+                    url:link.replace("#support-day","&supportGroup=club-review#support-day")}]] : []),
                   ...(receipts.length ? [receipts] : []), ...caseRows, ...(guests ? [[{text:guests.button,
                     url:link.replace("#support-day","&supportGroup=guests#support-day")}]] : []), ...reachRow, ...lookupRow, ...effortRow, ...costRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratingRow, ...campaignRow],
               },
