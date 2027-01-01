@@ -709,6 +709,12 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     }
     await page.getByText("Xem báo cáo CSKH · Bản " + revision, { exact: true })
       .click();
+    if(local?.windowCheck){
+      await local.windowCheck(page);
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
+      return;
+    }
     if(local?.ptOverlap) {
       const tour=local.feeReceipts[0].tour;
       const summary=page.getByText("Giải "+tour+" · 2 lượt qua bot",{exact:true});
@@ -1925,6 +1931,15 @@ async function checkRoute(directory, local) {
   );
   const browser = await chromium.launch({ headless: true });
   try {
+    if(!local && process.env.VINPOKER_OWNER_WINDOWS){
+      await require("./owner-window-route.local.cjs")(process.env.VINPOKER_OWNER_WINDOWS,
+        (width,report,windowCheck)=>run(browser,width,root,{
+          day:report.day,revision:report.revision,windowCheck,
+          destination:path+"?club="+club+"&date="+report.day+"&supportRevision="+report.revision+"#support-day",
+          read:async method=>method==="assistant_support_version"?{status:200,data:report}:{status:400,data:null},
+        }),out);
+      return;
+    }
     if (local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="peers") {
       assert.ok(local.servedPath && local.supportDay);
       for (const width of [390,820,1440]) {
