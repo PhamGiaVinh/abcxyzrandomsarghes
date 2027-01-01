@@ -3014,13 +3014,14 @@ it.each(["off","ok","absent","event","mispriced","duplicate","foreign","review",
     }
   }finally{vi.unstubAllEnvs();}
 });
-it.each(["match","pending","foreign","denied","empty","split","refresh","unpaid","orphan","net","changed","delta","owner","stale","lost","mismatch","revoked","wrong-receipt","instant","subtotal","invalid-total","duplicate-cost","no-costs","wrong-category","missing-outside","double-outside","wrong-outside","legacy-cost"])("tour base review · %s",async mode=>{
+it.each(["wages-only","wages-missing","no-journal","empty-total","match","pending","foreign","denied","empty","split","refresh","unpaid","orphan","net","changed","delta","owner","stale","lost","mismatch","revoked","wrong-receipt","instant","subtotal","invalid-total","duplicate-cost","no-costs","wrong-category","missing-outside","double-outside","wrong-outside","legacy-cost"])("tour base review · %s",async mode=>{
   render(panel());
   const tour=crypto.randomUUID();
   rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
   load();
   fireEvent.click(await screen.findByText(/1 lượt qua bot/));
-  const decide=["owner","stale","lost","mismatch","revoked","wrong-receipt","instant","subtotal","invalid-total","duplicate-cost","no-costs","wrong-category","missing-outside","double-outside","wrong-outside","legacy-cost"].includes(mode);
+  const readOnly=["wages-only","wages-missing","no-journal","empty-total"].includes(mode);
+  const decide=readOnly || ["owner","stale","lost","mismatch","revoked","wrong-receipt","instant","subtotal","invalid-total","duplicate-cost","no-costs","wrong-category","missing-outside","double-outside","wrong-outside","legacy-cost"].includes(mode);
   if(decide)vi.stubEnv("VITE_ASSISTANT_WAGE_REVIEW","true");
   const item={assignment:crypto.randomUUID(),session:crypto.randomUUID(),tour,us:1800000000,amount:30000};
   const other={...item,tour:id,assignment:crypto.randomUUID(),session:crypto.randomUUID()};
@@ -3029,7 +3030,8 @@ it.each(["match","pending","foreign","denied","empty","split","refresh","unpaid"
     unassigned:60001,items:[item,other]};
   const row={id:crypto.randomUUID(),category:"salary_topup",amount:mode==="split"?20000:30000,paid:true,at:data.start};
   const rows:(typeof row & {adjusts?:string})[]=mode==="split"?[row,{...row,id:crypto.randomUUID(),amount:10000}]:[row];
-  if(mode==="unpaid")row.paid=false;
+  if(mode==="unpaid" || readOnly)row.paid=false;
+  if(mode==="no-journal" || mode==="empty-total")rows.length=0;
   if(mode==="orphan")rows[0].adjusts=crypto.randomUUID();
   if(mode==="changed" || mode==="delta")rows.push({...row,id:crypto.randomUUID(),amount:mode==="delta"?30000:-10000,adjusts:row.id});
   if(mode==="net"){
@@ -3041,7 +3043,7 @@ it.each(["match","pending","foreign","denied","empty","split","refresh","unpaid"
   }
   const pt={id:crypto.randomUUID(),sessions:[item.session],amount:40000,at:data.start};
   const sum=(paid:boolean)=>rows.filter(x=>x.paid===paid).reduce((n,x)=>n+x.amount,0);
-  const report={club:"a",day,revision:1,tour,asOf:data.generatedAt,paid:sum(true),unpaid:sum(false),ptPaid:40000,ptReceipts:[pt],rows};
+  const report={club:"a",day,revision:1,tour,asOf:data.generatedAt,paid:rows.length?sum(true):null,unpaid:rows.length?sum(false):null,ptPaid:40000,ptReceipts:[pt],rows};
   rpc.mockResolvedValueOnce({data:report});
   const read=screen.getByText("Xem sổ chi theo giải trong ngày");
   fireEvent.click(read);
@@ -3061,6 +3063,25 @@ it.each(["match","pending","foreign","denied","empty","split","refresh","unpaid"
   if(decide){
     try{
       const pay={club:"a",day,revision:1,asOf:data.generatedAt,pending:0,rows:[wage]};
+      if(readOnly){
+        const subtotal=mode==="no-journal"?null:"70000";
+        const costs={base:"30000",partTime:"40000",inside:null,outside:null,pending:0,unpaid:rows.length,holds:[],subtotal};
+        const snapshot={basis:"a".repeat(64),pay,journal:report,decisions:[],...(mode==="wages-missing"?{}:{costs})};
+        const readCosts=screen.getByText("Xem chi phí lương của giải");
+        rpc.mockResolvedValueOnce({data:snapshot});
+        fireEvent.click(readCosts);
+        await waitFor(()=>expect(rpc).toHaveBeenLastCalledWith("assistant_wage_review",{p_club:"a",p_day:day,p_revision:1,p_tour:tour}));
+        if(mode==="wages-only"){
+          await screen.findByText("Chi phí đã đối chiếu · 70.000 ₫");
+          screen.getByText("Loại khỏi phép tính · 1 phiếu chưa trả");
+        }else{
+          await screen.findByText(mode==="no-journal"?"Chưa đủ căn cứ cộng chi phí.":"Chưa xác minh được chi phí lương.");
+          expect(screen.queryByText(/Chi phí đã đối chiếu/)).toBeNull();
+        }
+        expect(screen.queryByRole("button",{name:"Ngoài lương"})).toBeNull();
+        expect(screen.queryByText("Xác nhận và lưu")).toBeNull();
+        return;
+      }
       const journal={...report,rows:[{...row,at:mode==="instant"?"2026-11-30T23:00:00.000001Z":"2026-11-30T23:00:00Z"}]};
       const costs={base:"30000",partTime:"40000",inside:null,outside:null,pending:1,unpaid:0,holds:["decisions"],subtotal:null};
       const snapshot={basis:"a".repeat(64),pay,journal,decisions:[],...(mode==="no-costs"?{}:{costs})};

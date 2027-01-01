@@ -872,7 +872,7 @@ function checkReviewedCosts({costs,journal,pay,decisions,outsideGroups}:z.infer<
   }
   const wages=BigInt(costs.base??0)+BigInt(costs.partTime??0);
   const inside=BigInt(costs.inside??0),outside=BigInt(costs.outside??0);
-  if(costs.holds.length||pending||pay.pending||journal.ptOverlaps?.length||journal.ptMonths?.length||
+  if(journal.paid===null||costs.holds.length||pending||pay.pending||journal.ptOverlaps?.length||journal.ptMonths?.length||
     (!assigned.length&&!journal.ptReceipts.length)||paid.some(r=>r.category==="rent"||r.category==="utilities")||
     [...correctionIssues(journal.rows).values()].some(Boolean)||inside<0n||inside>wages||outside<0n||
     BigInt(costs.subtotal)!==wages+outside)throw Error("cost subtotal");
@@ -917,6 +917,7 @@ function WageDecisionPanel({journal,pay,zone,onDenied}:WageReview & Pick<Scope,"
   const [choice,setChoice]=useState<{id:string;included:boolean}|null>(null);
   const busy=useRef(false);
   const paid=journal.rows.filter(row=>row.paid);
+  const readOnly=paid.length===0;
   const ready=state && typeof state==="object" ? state : null;
   async function request(save:boolean){
     if(busy.current || (save && (!choice || !ready)))return;
@@ -951,12 +952,22 @@ function WageDecisionPanel({journal,pay,zone,onDenied}:WageReview & Pick<Scope,"
         result.decisions.some(d=>!ids.has(d.expense)) ||
         (decision && !result.decisions.some(d=>d.expense===decision.id &&
           d.inSalary===decision.included && d.version===version+1)))throw Error("receipt");
+      if(readOnly && !result.costs)throw Error("missing wage costs");
       checkReviewedCosts(result);
       setState(result);
     }catch{setState("failed");}
     finally{busy.current=false;}
   }
-  if(!paid.length)return null;
+  if(readOnly)return <section aria-label="Chi phí lương của giải" className="space-y-2 border-t border-white/15 pt-3">
+    <p>{journal.rows.length?"Chỉ có phiếu chi chưa trả.":"Chưa có chứng từ chi để đối chiếu với lương."}</p>
+    {state==="changed"?<p role="alert">Nguồn đã thay đổi. Mở lại sổ chi rồi đối chiếu lương.</p>:<>
+      <button type="button" className="py-3 underline" disabled={state==="loading"} onClick={()=>request(false)}>
+        {state==="loading"?"Đang kiểm tra…":"Xem chi phí lương của giải"}
+      </button>
+      {state==="failed"&&<p role="alert">Chưa xác minh được chi phí lương.</p>}
+    </>}
+    {ready?.costs&&<TourCostSummary costs={ready.costs} groups={ready.outsideGroups} rows={paid}/>}
+  </section>;
   return <section aria-label="Quyết định của chủ CLB" className="space-y-2 border-t border-white/15 pt-3">
     <p className="font-medium">Khoản chi nào đã nằm trong lương dealer?</p>
     <p>Chủ CLB xác nhận riêng từng phiếu đã trả, kể cả phiếu điều chỉnh. Quyết định chỉ dùng để đối chiếu, không thay đổi sổ chi hoặc lương.</p>
