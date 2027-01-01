@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, RefreshCw } from "lucide-react";
 import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext";
@@ -74,7 +74,19 @@ function DetailPage({scope,initial}:{scope:Summary;initial?:Drill}){
     return ()=>{clearTimeout(timer);controller.abort()};
   },[client,clubId,tournamentId,eventId,selected,kind,before,requestKey,cursors,breakdown]);
   const data=result?.key===requestKey?result.value:undefined;
-  const reset=()=>{setCursors([]);reload(n=>n+1)};
+  const headingId=useId();
+  const heading=useRef<HTMLHeadingElement>(null);
+  const moveToResults=useRef<ScrollLogicalPosition>();
+  useLayoutEffect(()=>{
+    if(data===undefined || !moveToResults.current)return;
+    const block=moveToResults.current;
+    moveToResults.current=undefined;
+    // A delayed response must not steal focus from another control.
+    if(document.activeElement!==document.body || !heading.current)return;
+    heading.current.focus({preventScroll:true});
+    heading.current.scrollIntoView({block});
+  },[data]);
+  const reset=()=>{moveToResults.current="nearest";setCursors([]);reload(n=>n+1)};
   const refresh=<button type="button" className={button+" flex items-center gap-1.5 text-[#ffda94]"} onClick={reset}>
     <RefreshCw className="size-4" aria-hidden/>{t("flightDetail.refresh")}</button>;
   if(data===undefined)return <p role="status" className="py-4 text-sm">{t("flightDetail.loading")}</p>;
@@ -87,7 +99,10 @@ function DetailPage({scope,initial}:{scope:Summary;initial?:Drill}){
   const last=data.rows.at(-1);
   const money=new Intl.NumberFormat(i18n.language,{style:"currency",currency:"VND",maximumFractionDigits:0});
   const date=new Intl.DateTimeFormat(i18n.language,{dateStyle:"short",timeStyle:"short",timeZone:"Asia/Ho_Chi_Minh"});
-  const change=(id:string|null,filter:Kind)=>{setSelected(id);setKind(filter);setCursors([]);reload(n=>n+1)};
+  const change=(id:string|null,filter:Kind)=>{setSelected(id);setKind(filter);reset()};
+  const offset=cursors.reduce((sum,page)=>sum+page.rows.length,0);
+  const scopeLabel=selected?names.get(selected):t("flightKpi.event");
+  const eventBuys=data.summary.event!.buys;
   return <div className="mt-2 min-w-0 space-y-3 text-sm text-white">
     <div className="flex flex-wrap items-center justify-between text-xs text-[#d4bbb1]">
       <time dateTime={data.summary.asOf}>{date.format(new Date(data.summary.asOf))} · GMT+7</time>{refresh}
@@ -102,7 +117,17 @@ function DetailPage({scope,initial}:{scope:Summary;initial?:Drill}){
             <span className="min-w-0 [overflow-wrap:anywhere]">{f.name}</span>
             <span className="max-w-[48%] text-right tabular-nums [overflow-wrap:anywhere]">{t("flightKpi.buys")} {f.buys}</span>
           </span>
-          <span className="mt-1 block text-xs">{t("flightKpi.firstEntries")} {f.firstEntries} · {t("flightKpi.reentries")} {f.reentries} · {t("flightKpi.uniquePlayers")} {f.uniquePlayers}</span>
+          <span aria-hidden="true" className="my-2 flex h-1.5 overflow-hidden rounded-full bg-black/40">
+            {eventBuys>0 && <>
+              <span className="bg-[#ffda94]" style={{width:(100*f.firstEntries/eventBuys)+"%"}}/>
+              <span className="bg-[#ff8392]" style={{width:(100*f.reentries/eventBuys)+"%"}}/>
+            </>}
+          </span>
+          <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums">
+            <span><span aria-hidden="true" className="me-1 inline-block size-2 rounded-full bg-[#ffda94]"/>{t("flightKpi.firstEntries")} {f.firstEntries}</span>
+            <span><span aria-hidden="true" className="me-1 inline-block size-2 rounded-full bg-[#ff8392]"/>{t("flightKpi.reentries")} {f.reentries}</span>
+            <span>{t("flightKpi.uniquePlayers")} {f.uniquePlayers}</span>
+          </span>
         </button>)}
     </div>
     <div className="flex flex-wrap gap-1 rounded-xl bg-black/25 p-1">
@@ -111,11 +136,15 @@ function DetailPage({scope,initial}:{scope:Summary;initial?:Drill}){
         onClick={()=>change(selected,filter)}>{t(titles[filter])}</button>)}
     </div>
     <p className="text-xs text-[#d4bbb1]">{t("flightDetail.scope")}</p>
-    <div className="flex flex-wrap justify-between gap-2 font-semibold text-[#ffda94]">
-      <span>{t("flightDetail.records")} · {data.count}</span>
-      <span>{t("flightDetail.page")} {cursors.length+1}</span>
-    </div>
-    <ol className="divide-y divide-white/10">
+    <h5 id={headingId} ref={heading} tabIndex={-1}
+      className="scroll-mt-24 space-y-1 rounded-lg border-s-2 border-[#ffda94] bg-black/20 px-3 py-2 text-sm font-semibold text-[#ffda94] [overflow-wrap:anywhere] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ffda94]">
+      <span className="block">{scopeLabel} · {t(titles[kind])}</span>
+      <span className="flex flex-wrap justify-between gap-x-2 text-xs font-normal tabular-nums text-white">
+        <span>{t("flightDetail.records")} · {data.count ? (offset+1)+"–"+(offset+data.rows.length)+" / "+data.count : 0}</span>
+        {data.count>0 && <span>{t("flightDetail.page")} {cursors.length+1}</span>}
+      </span>
+    </h5>
+    <ol aria-labelledby={headingId} start={offset+1} className="divide-y divide-white/10">
       {data.rows.map(row=><li key={row.id} className="space-y-1 py-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <strong className="[overflow-wrap:anywhere]">{row.code}</strong>
@@ -127,9 +156,10 @@ function DetailPage({scope,initial}:{scope:Summary;initial?:Drill}){
     </ol>
     {!data.rows.length && <p role="status">{t("flightDetail.empty")}</p>}
     {(cursors.length>0 || data.more) && <div className="flex flex-wrap justify-between">
-      <button className={button} disabled={!cursors.length} onClick={()=>setCursors(cursors.slice(0,-1))}>{t("flightDetail.prev")}</button>
-      <button className={button} disabled={!data.more||!last} onClick={()=>{
+      <button className={button} disabled={!cursors.length} type="button" onClick={()=>{moveToResults.current="start";setCursors(cursors.slice(0,-1))}}>{t("flightDetail.prev")}</button>
+      <button className={button} type="button" disabled={!data.more||!last} onClick={()=>{
         if(!last||!data.more)return;
+        moveToResults.current="start";
         if(!cursors.length)setBreakdown(entryBreakdown(data));
         setCursors([...cursors,entryCheckpoint(data)]);
       }}>{t("flightDetail.next")}</button>
