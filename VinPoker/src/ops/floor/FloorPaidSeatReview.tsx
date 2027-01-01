@@ -25,6 +25,12 @@ export default function FloorPaidSeatReview({clubId,tournamentId}:{clubId:string
   const [failed,setFailed]=useState(false);
   const refresh=useCallback(async()=>{
     request.current?.abort();
+    if(!navigator.onLine){
+      request.current=null;
+      setResult(null);
+      setFailed(true);
+      return;
+    }
     const active=new AbortController();
     request.current=active;
     const timeout=window.setTimeout(()=>active.abort(),9000);
@@ -54,7 +60,15 @@ export default function FloorPaidSeatReview({clubId,tournamentId}:{clubId:string
     visibility();
     const timer=window.setInterval(()=>{if(!document.hidden&&!request.current)void refresh();},15000);
     document.addEventListener('visibilitychange',visibility);
-    return ()=>{cancel();window.clearInterval(timer);document.removeEventListener('visibilitychange',visibility);};
+    window.addEventListener('offline',visibility);
+    window.addEventListener('online',visibility);
+    return ()=>{
+      cancel();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange',visibility);
+      window.removeEventListener('offline',visibility);
+      window.removeEventListener('online',visibility);
+    };
   },[refresh]);
 
   const rows=result?.club_id===clubId&&result.tournament_id===tournamentId?result.items:[];

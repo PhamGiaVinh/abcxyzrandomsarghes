@@ -41,3 +41,47 @@ it('removes the customer if access is lost and distinguishes failed reads from e
  await screen.findByRole('alert');
  expect(screen.queryByText(row.reference_code)).toBeNull();
 });
+
+it('clears the old list offline and ignores a late response after the seat is resolved',async()=>{
+ const network=vi.spyOn(window.navigator,'onLine','get').mockReturnValue(true);
+ let finish!:(value:unknown)=>void;
+ let signal!:AbortSignal;
+ try {
+  rpc.mockReturnValueOnce(respond(data)).mockReturnValueOnce({abortSignal:(s:AbortSignal)=>{
+   signal=s;
+   return new Promise(resolve=>{finish=resolve});
+  }}).mockReturnValue(respond({...data,items:[]}));
+  render(view());
+  await screen.findByText(row.reference_code);
+  fireEvent.click(screen.getByRole('button',{name:'Kiểm tra lại ghế'}));
+  network.mockReturnValue(false);
+  fireEvent(window,new Event('offline'));
+  expect(signal.aborted).toBe(true);
+  expect(screen.queryByText(row.reference_code)).toBeNull();
+  expect(screen.getByRole('alert')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Kiểm tra lại ghế'}));
+  expect(rpc).toHaveBeenCalledTimes(2);
+  network.mockReturnValue(true);
+  fireEvent(window,new Event('online'));
+  await waitFor(()=>expect(screen.queryByRole('alert')).toBeNull());
+  await act(async()=>finish({data,error:null}));
+  expect(screen.queryByText(row.reference_code)).toBeNull();
+  expect(rpc.mock.calls).toEqual(Array(3).fill(['get_floor_paid_seat_review_v1',{p_club_id:clubId,p_tournament_id:tour}]));
+ } finally {network.mockRestore();}
+});
+
+it('starts offline without reading and checks immediately on reconnect',async()=>{
+ const network=vi.spyOn(window.navigator,'onLine','get').mockReturnValue(false);
+ try {
+  rpc.mockReturnValue(respond(data));
+  const app=render(view());
+  expect(rpc).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert')).toBeTruthy();
+  network.mockReturnValue(true);
+  fireEvent(window,new Event('online'));
+  await screen.findByText(row.reference_code);
+  app.unmount();
+  fireEvent(window,new Event('online'));
+  expect(rpc).toHaveBeenCalledTimes(1);
+ } finally {network.mockRestore();}
+});
