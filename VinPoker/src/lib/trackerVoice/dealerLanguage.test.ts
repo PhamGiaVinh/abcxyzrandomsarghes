@@ -55,3 +55,16 @@ it.each(["một triệu nghìn","một triệu và","hai triệu ba mươi","12k
   const result=parseTrackerVoiceCommand("seat 3 raise "+amount,options);
   expect(!result || result.amountAmbiguous || result.amount===null).toBe(true);
 });
+
+it.each(["bảy raise một nghìn sáu trăm, tám call","7 raise 1.600, 8 call","bảy raise một nghìn sáu trăm ghế tám call"])("V4 preserves both seats and the exact Edge amount in %s",raw=>{
+  const parts=splitSpeech(raw)!;
+  expect(parts).toHaveLength(2);
+  expect(parts.every(p=>!p.problem)).toBe(true);
+  expect(parseTrackerVoiceCommand(parts[0].text,options)).toMatchObject({spokenSeatNumber:7,kind:"raise_to",amount:1600,amountAmbiguous:false});
+  expect(parseTrackerVoiceCommand(parts[1].text,options)).toMatchObject({spokenSeatNumber:8,kind:"call"});
+});
+it("holds the entire ambiguous seatless wager and call",()=>{
+  const parts=splitSpeech("raise một nghìn sáu trăm tám call");
+  expect(parts).toHaveLength(1);
+  expect(parts?.[0].problem).toBeTruthy();
+});

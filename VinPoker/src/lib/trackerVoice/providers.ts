@@ -8,7 +8,7 @@ import {
   Pcm16FrameAccumulator,
   pcm16ToLittleEndianBytes,
   DealerMicFilter,
-  resampleMonoToPcm16,
+  StreamingPcm16,
 } from "./geminiPcm";
 import {
   buildGeminiLiveConnectConfig,
@@ -683,10 +683,11 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
     source.connect(processor);
     processor.connect(silentSink);
     silentSink.connect(audioContext.destination);
+    const pcm = new StreamingPcm16(audioContext.sampleRate);
     const dealerMic = new DealerMicFilter();
     processor.onaudioprocess = (event) => {
       if (!this.isCurrentGeneration(generation) || !this.acceptingMicrophoneFrames || !this.session || this.promptMuted) return;
-      const samples = resampleMonoToPcm16(event.inputBuffer.getChannelData(0), audioContext.sampleRate);
+      const samples = pcm.push(event.inputBuffer.getChannelData(0));
       if (samples.length === 0) return;
       dealerMic.process(samples);
       this.pcmFrames.push(samples).forEach((frame) => this.sendPcmFrame(generation, frame));

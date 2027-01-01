@@ -201,3 +201,30 @@ it.each(["ghế 3 đừng","seat 3 do not","ghế 3 chưa"])("cannot detach a fi
   q.receive(say("seat 3 call","new"));
   expect(q.take()?.text).toBe("seat 3 call");
 });
+
+describe("V4 spoken boundaries", () => {
+  it.each([", ", "; ", " , "])("separates the last seat at %s", separator => {
+    expect(splitSpeech("Bốn fold, năm call, bảy raise một nghìn sáu trăm"+separator+"tám call"))
+      .toEqual(["seat 4 fold","seat 5 call","seat 7 raise một nghìn sáu trăm","seat 8 call"].map(text=>({text})));
+  });
+  it("holds the wager when the last word can also be a seat",()=>{
+    const q=new SpeechQueue();
+    q.receive(say("bảy raise một nghìn sáu trăm tám call"));
+    expect(q.take()).toBeFalsy();
+  });
+  it("keeps explicit units and lẻ with the wager",()=>{
+    expect(splitSpeech("bảy raise một nghìn sáu trăm lẻ tám chip, ghế tám call")?.[0].text)
+      .toBe("seat 7 raise một nghìn sáu trăm lẻ tám chip");
+  });
+  it.each(["Ghế ba đừng fold","Khoan, chưa Call","Đừng Check","Không phải Raise","Không xác nhận","Chưa đến ghế 5","Khoan đã","Ghế 5 không Call đâu"])("blocks %s",raw=>{
+    const parts=splitSpeech(raw);
+    expect(parts).toHaveLength(1);
+    expect(parts?.[0].problem).toBeTruthy();
+  });
+  it.each(["khoan đã","chưa đến ghế 5"])("keeps split negation across skip for %s",prefix=>{
+    const q=new SpeechQueue();
+    q.receive(say(prefix)); q.take(); q.skip(); q.resume();
+    q.receive(say("fold","next"));
+    expect(q.take()).toBeFalsy();
+  });
+});

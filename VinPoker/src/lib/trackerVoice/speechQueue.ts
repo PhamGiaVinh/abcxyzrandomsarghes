@@ -255,7 +255,7 @@ export class SpeechQueue {
     // A provider can finalize "ghế 3 đừng" and "fold" separately. A
     // cancellation between them must not turn the orphan verb into a bet.
     const followsNegation=this.pendingNegation;
-    this.pendingNegation=/\b(?:dung|chua|khoan|khong(?: phai)?|not|never|don['’]?t|no)$/.test(text);
+    this.pendingNegation=/\b(?:dung|chua(?: den ghe (?:so )?\w+)?|khoan(?: da)?|khong(?: phai)?|not|never|don['’]?t|no)$/.test(text);
     if(followsNegation && !/^(?:seat|ghe|sua)\b/.test(text)){
       this.notice="Đã bỏ phần sau câu phủ định. Đọc lại cả ghế và hành động.";
       return true;

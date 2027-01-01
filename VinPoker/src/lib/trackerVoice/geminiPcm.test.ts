@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  StreamingPcm16,
   DealerMicFilter,
   createGeminiLiveAudioPayload,
   GEMINI_LIVE_PCM_BATCH_SAMPLES,
@@ -66,4 +67,13 @@ describe("Gemini Live PCM conversion", () => {
     expect(accumulator.flush()).toHaveLength(1);
     expect(accumulator.flush()).toBeNull();
   });
+});
+
+it.each([48000,44100])("streams %i Hz without losing samples at block boundaries",rate=>{
+  const pcm=new StreamingPcm16(rate);
+  const input=Float32Array.from({length:6144},(_,i)=>Math.sin(i/20));
+  const joined=[0,2048,4096].flatMap(i=>Array.from(pcm.push(input.subarray(i,i+2048))));
+  const expected=resampleMonoToPcm16(input,rate);
+  expect(joined.length).toBe(expected.length);
+  expect(Math.max(...joined.map((x,i)=>Math.abs(x-expected[i])))).toBeLessThanOrEqual(1);
 });
