@@ -1073,7 +1073,9 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       const [row]=responses[1].data.rows;
       assert.equal(row.items.length,1);
       assert.equal(row.items[0].tour,local.feeReceipts[0].tour);
-      for(const label of ["Giữ ở cấp ngày · 90.001 ₫","30.000 ₫ · 30 phút","Phân công · "+row.items[0].assignment,
+      for(const label of ["Tổng lương cơ bản trong ngày · 120.001 ₫","Bàn giải · 30.000 ₫ · 30 phút",
+        "Bàn ngoài giải · 0 ₫ · 0 phút","Ngoài bàn, giữ ở cấp ngày · 90.001 ₫ · 90 phút",
+        "Giữ ở cấp ngày · 90.001 ₫","30.000 ₫ · 30 phút","Phân công · "+row.items[0].assignment,
         "Phiên · "+row.items[0].session,"Giải · "+row.items[0].tour,"Dòng lương · "+row.payroll]){
         await section.getByText(label,{exact:true}).waitFor();
       }

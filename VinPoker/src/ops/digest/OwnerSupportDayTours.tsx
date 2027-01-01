@@ -422,8 +422,8 @@ const tableHours=z.object({
     r.sessions.reduce((n,x)=>n+x.coveredUs,0)===r.coveredUs;
 });
 
-function elapsed(us:number) {
-  const minutes=Math.floor(us/60000000), rest=us%60000000;
+function elapsed(us:number|bigint) {
+  const minutes=BigInt(us)/60000000n, rest=Number(BigInt(us)%60000000n);
   if(!rest)return minutes+" phút";
   return (minutes?minutes+" phút ":"")+(rest/1000000).toLocaleString("vi-VN",{maximumFractionDigits:6})+" giây";
 }
@@ -688,6 +688,29 @@ function TourBaseReview({journal,pay,zone}:WageReview){
   </section>;
 }
 
+function DayBaseSummary({rows}:Pick<z.infer<typeof basePay>,"rows">){
+  const tournament={label:"Bàn giải",amount:0n,us:0n};
+  const other={label:"Bàn ngoài giải",amount:0n,us:0n};
+  const idle={label:"Ngoài bàn, giữ ở cấp ngày",amount:0n,us:0n};
+  let total=0n;
+  for(const row of rows){
+    total+=BigInt(row.dayAmount);
+    idle.amount+=BigInt(row.unassigned);
+    idle.us+=BigInt(row.unassignedUs);
+    for(const item of row.items){
+      const group=item.tour===null?other:tournament;
+      group.amount+=BigInt(item.amount);
+      group.us+=BigInt(item.us);
+    }
+  }
+  return <div className="space-y-1">
+    <p className="font-medium">Tổng lương cơ bản trong ngày · {total.toLocaleString("vi-VN")} ₫</p>
+    {[tournament,other,idle].map(group=><p key={group.label}>
+      {group.label} · {group.amount.toLocaleString("vi-VN")} ₫ · {elapsed(group.us)}
+    </p>)}
+  </div>;
+}
+
 export function DealerBasePay({journal,club,day,revision,zone,endExclusive,onDenied}:Pick<Scope,"club"|"day"|"revision"|"zone"|"endExclusive"|"onDenied">&{journal?:WageReview["journal"]}){
   const [result,setResult]=useState<z.infer<typeof basePay>|"loading"|"failed"|null>(null);
   async function read(){
@@ -714,6 +737,7 @@ export function DealerBasePay({journal,club,day,revision,zone,endExclusive,onDen
       <p>Ngày {day} · Tra cứu lúc <ClubTime at={result.asOf} zone={zone}/> ({zone})</p>
       <p>Phân bổ tạm tính từ lương cơ bản đã lưu theo giờ chấm công trong kỳ. Giờ chờ và thời gian ngoài bàn giữ ở cấp ngày. Chưa gồm tăng ca, điều chỉnh hoặc phiếu bán thời gian.</p>
       {result.pending>0&&<p className="text-amber-200">{result.pending} dòng lương cần đối chiếu thêm.</p>}
+      {!result.pending&&result.rows.length>0&&<DayBaseSummary rows={result.rows}/>}
       {!result.rows.length&&<p>Chưa có dòng lương đủ căn cứ cho ngày này.</p>}
       {result.rows.map(x=><details key={x.payroll} className="border-t border-white/10">
         <summary className="py-3 cursor-pointer">Trong ngày · {vnd(x.dayAmount)}</summary>
