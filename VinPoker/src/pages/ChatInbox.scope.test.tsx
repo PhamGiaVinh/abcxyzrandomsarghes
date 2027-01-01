@@ -276,6 +276,31 @@ it('matches same-name colleagues to authorized staff records through search, cha
   } finally {mounted.unmount();Object.assign(FEATURES,flags)}
 });
 
+it.each(['empty','failed'])('does not open private messages after the work roster becomes %s',async mode=>{
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{clubTasks:true,workChat:true});
+  const clubs=[{id:'00000000-0000-4000-8000-000000000001',name:'CLB A'},
+    {id:'00000000-0000-4000-8000-000000000002',name:'CLB B'}];
+  h.support.mockReset().mockResolvedValue({data:clubs});
+  const mounted=render(view());
+  try{
+    await screen.findByText('inboxSpaces.work');
+    fireEvent.click(screen.getByText('Open work tab'));
+    await screen.findByText('CLB A');
+    h.support.mockResolvedValue(mode==='empty'?{data:[]}:{error:{message:'private failure'}});
+    await act(async()=>{fireEvent(window,new Event('online'))});
+    expect(screen.queryByText('CLB A')).toBeNull();
+    expect(mounted.container.querySelector('[data-selected]')).toHaveAttribute('data-selected','work');
+    expect(screen.getByText(mode==='empty'?'inboxSpaces.unavailable':'clubTasks.failed')).toBeVisible();
+    h.support.mockResolvedValue({data:clubs.slice(1)});
+    fireEvent.click(screen.getByText('clubTasks.retry'));
+    await screen.findByText('CLB B');
+    expect(screen.getByText('clubTasks.chooseClub')).toBeVisible();
+    expect(h.support.mock.calls.every(([name])=>name==='club_task_clubs_v1')).toBe(true);
+    fireEvent.click(screen.getByText('Open booking tab'));
+    expect(mounted.container.querySelector('[data-selected]')).toHaveAttribute('data-selected','bookings');
+  }finally{mounted.unmount();Object.assign(FEATURES,flags)}
+});
 it('offers a separate workspace only to an actor with current club access',async()=>{
   const flags={...FEATURES};
   Object.assign(FEATURES,{clubTasks:true,workChat:true});

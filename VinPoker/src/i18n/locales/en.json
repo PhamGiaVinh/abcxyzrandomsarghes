@@ -2564,6 +2564,7 @@
     "unclaimed": "Unassigned. Accept this request to take responsibility for it."
   },
   "inboxSpaces": {
+    "unavailable": "You currently have no access to any club workspace.",
     "personal": "Personal",
     "groups": "Groups",
     "support": "Support",

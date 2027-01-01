@@ -2562,6 +2562,7 @@
     "unclaimed": "Chưa có người phụ trách. Chọn “Nhận xử lý” để xử lý yêu cầu này."
   },
   "inboxSpaces": {
+    "unavailable": "Hiện bạn chưa có quyền truy cập công việc tại CLB nào.",
     "personal": "Cá nhân",
     "groups": "Nhóm",
     "support": "Hỗ trợ",
