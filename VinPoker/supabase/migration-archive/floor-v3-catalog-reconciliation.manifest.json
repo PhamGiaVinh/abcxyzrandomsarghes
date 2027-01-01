@@ -10553,6 +10553,12 @@
       "filename": "20270129004870_staff_month_actions_v1.sql",
       "sha256": "0e44c58e78cc17edc06db4293436c780a122761095a42b97f33eb4b8086423c9",
       "domain": "staff-month-actions"
+    },
+    {
+      "version": "20270129004871",
+      "filename": "20270129004871_flight_labels_v1.sql",
+      "sha256": "b7e3b24a91503d872175cbd065d8091ffeb54db72bd8f7d41b5ce2754cb1d587",
+      "domain": "flight-labels"
     }
   ],
   "floorActiveAllowlist": [
