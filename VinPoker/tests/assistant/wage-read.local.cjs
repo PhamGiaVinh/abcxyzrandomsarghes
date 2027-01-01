@@ -1,0 +1,57 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=require("playwright");
+// Offline browser replay of synthetic PostgREST reads from --archived-owner-margin.
+(async()=>{
+const css=fs.readFileSync(process.argv[3],"utf8");
+const captures=JSON.parse(require("zlib").gunzipSync(fs.readFileSync(process.argv[2])));
+assert.deepEqual(captures.map(rows=>rows[1].data.rows.length),[0,1]);
+for(const reads of captures){
+ assert.deepEqual(reads.map(x=>x.name),["assistant_owner_support","assistant_tour_expense_groups","assistant_day_base_pay","assistant_wage_review"]);
+ assert.equal(reads[0].args.p_club,"92000000-0000-4000-8000-000000000001");
+ assert.equal(reads[3].args.p_revision,1);
+}
+const result=await require('esbuild').build({write:false,bundle:true,jsx:"automatic",define:{"import.meta.env":JSON.stringify({VITE_ASSISTANT_WAGE_REVIEW:"true"}),"process.env.NODE_ENV":'"production"'},
+ plugins:[{name:"mock",setup(b){b.onResolve({filter:/integrations\/supabase\/client$/},()=>({path:"mock",namespace:"local"}));
+ b.onLoad({filter:/.*/,namespace:"local"},()=>({contents:'export const supabase={rpc:async (name,args)=>{window.requests.push({name,args});return {data:window.fixture.find(x=>x.name===name)?.data}}}'}))}}],
+ stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
+ import {createRoot} from "react-dom/client";
+ import Owner from "./src/ops/digest/OwnerSupportDay";
+ const {p_club:club,p_day:day}=window.fixture[0].args;
+ createRoot(document.getElementById("app")).render(<Owner club={club} day={day}/>);
+ `}});
+const browser=await chromium.launch({headless:true});
+try{
+for(const reads of captures)for(const [width,height] of [[390,844],[820,1180],[1440,900]]){
+const p=await browser.newPage({viewport:{width,height}});p.setDefaultTimeout(5000);
+await p.route("**/*",r=>r.abort());
+await p.setContent('<style>'+css+'</style><main style="padding:12px;max-width:960px;background:#111827;color:white" id="app"></main>');
+await p.evaluate(rows=>{window.requests=[];window.fixture=rows},reads);
+await p.addScriptTag({content:result.outputFiles[0].text});
+await p.getByRole("button",{name:"Xem báo cáo CSKH"}).click();
+await p.getByText(/1 lượt qua bot/).first().click();
+await p.getByText("Xem sổ chi theo giải trong ngày").click();
+
+await p.getByText("Đối chiếu lương cơ bản của giải").click();
+const panel=p.getByRole("region",{name:"Chi phí lương của giải"});
+await panel.getByText("Xem chi phí lương của giải").click();
+const unpaid=reads[1].data.rows.length;
+if(!unpaid){
+ await panel.getByText("Chưa đủ căn cứ cộng chi phí.").waitFor();
+ assert.equal(await panel.getByText(/Chi phí đã đối chiếu/).count(),0);
+}else{
+ await panel.getByText("Chi phí đã đối chiếu · 60.000 ₫").waitFor();
+ await panel.getByText("Loại khỏi phép tính · 1 phiếu chưa trả").waitFor();
+}
+await panel.getByText("Lương cơ bản đứng bàn · 60.000 ₫").waitFor();
+assert.deepEqual(await p.evaluate(()=>window.requests),reads.map(({name,args})=>({name,args})));
+assert.equal(await panel.getByRole("button").count(),1);
+assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1));
+const wage=reads[2].data.rows[0], assignment=wage.items[0];
+const source=await p.getByRole("region",{name:"Lương cơ bản theo giải"}).innerText();
+for(const id of [wage.payroll,assignment.assignment,assignment.session,...reads[1].data.rows.map(row=>row.id)]){
+ assert.ok(source.includes(id),"missing wage or expense source");
+}
+assert.equal(await p.getByRole("button",{name:"Xác nhận và lưu"}).count(),0);
+console.log("PASS",width,unpaid?"60000 assigned, idle and unpaid excluded":"empty journal, no subtotal","exact payroll, assignment, session and receipt IDs, four RPC payloads, no overflow");await p.close()
+}
+}finally{await browser.close()}
+})().catch(e=>{console.error(e.message.slice(0,360));process.exitCode=1})
