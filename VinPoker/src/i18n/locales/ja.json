@@ -105,7 +105,7 @@
     "account": { "title": "Account", "tier": "Dealer tier", "club": "Club", "region": "Region", "role": "Dealer", "verified": "Verified", "language": "Language", "signOut": "Sign out" },
     "notLinked": { "title": "Account not linked to a dealer", "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.", "cta": "View careers" },
     "comingSoon": { "title": "Dealer App coming soon", "body": "The dealer portal will launch soon. Please check back later." },
-    "toast": { "previewOnly": "Preview only — actions enable on rollout" },
+    "toast": { "checkInUnknown": "チェックイン結果を確認できません。再試行する前に勤務予定を確認してください。", "previewOnly": "Preview only — actions enable on rollout" },
     "exitToMain": "メインアプリ"
   },
   "nav": {

@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { formatHm } from "@/lib/dealerApp/selectors";
+import { formatShiftTimestamp } from "@/lib/dealerApp/selectors";
 
 type Props = { scheduledStartAt: string; checkedInAt?: string | null };
 
@@ -13,7 +13,7 @@ export function ScheduleArrival({ scheduledStartAt, checkedInAt }: Props) {
   const minutes = Math.floor(elapsed / 60_000);
   return (
     <span>
-      {t("dealer.checkin.arrival", "Check-in theo lịch")} <b>{formatHm(checkedInAt)}</b>
+      {t("dealer.checkin.arrival", "Check-in theo lịch")} <b>{formatShiftTimestamp(checkedInAt, scheduledStartAt)}</b>
       {elapsed > 0 && (
         <span className="block font-semibold text-amber-500">
           {minutes === 0

@@ -10,6 +10,7 @@ import {
   isNightShift,
   crossesMidnight,
   computeWeeklyAggregates,
+  localDayIndex,
   localWeekBounds,
 } from "@/lib/shiftPlanner";
 import { DEALER_TZ_OFFSET_MINUTES, WEEKLY_TARGET_HOURS } from "./constants";
@@ -27,6 +28,22 @@ function hhmm(iso: string): string {
 /** Club-local "HH:MM" for an ISO instant. */
 export function formatHm(iso: string): string {
   return hhmm(iso);
+}
+
+/** Keep partial minutes visible when comparing scheduled and actual arrivals. */
+export function formatArrivalTime(iso: string): string {
+  const seconds = new Date(iso).getUTCSeconds();
+  if (!Number.isFinite(seconds)) return "—";
+  return seconds ? hhmm(iso) + ":" + String(seconds).padStart(2, "0") : hhmm(iso);
+}
+
+/** Show the club date only when a timestamp falls outside the shift's start day. */
+export function formatShiftTimestamp(iso: string, scheduledStartAt: string): string {
+  const day = localDayIndex(iso, TZ);
+  if (!Number.isFinite(day)) return "—";
+  if (day === localDayIndex(scheduledStartAt, TZ)) return formatArrivalTime(iso);
+  const date = new Date(day * DAY_MS).toISOString().slice(0, 10).split("-").reverse().join("/");
+  return `${formatArrivalTime(iso)} (${date})`;
 }
 
 export function shiftTimeLabel(s: TimeRange): string {

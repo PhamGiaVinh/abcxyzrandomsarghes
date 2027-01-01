@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -59,12 +59,24 @@ function successToast(action: ShiftAction, late: boolean, t: TFunction) {
  *   outcome to a toast, then invalidates the dealer queries.
  * NEVER touches the live Dealer Swing / attendance / payroll system.
  */
-export function useShiftActions() {
+export function useShiftActions(shiftId: string) {
   const qc = useQueryClient();
   const { t } = useTranslation();
   const source = dealerDataSource();
 
+  // A day change can unmount the button while its request is still in flight.
+  const mutationKey = [...dealerKeys.all, "shiftAction", shiftId] as const;
+  const pending = useIsMutating({ mutationKey });
+
   const mutation = useMutation({
+    mutationKey,
+    retry: false,
+    onError: async (_error, { action }) => {
+      if (action !== "checkIn") return;
+      // The server may have committed before the reply was lost. Only retry the read.
+      toast.error(t("dealer.toast.checkInUnknown", "Chưa rõ kết quả check-in. Hãy kiểm tra lịch trước khi thử lại."));
+      await qc.invalidateQueries({ queryKey: dealerKeys.all });
+    },
     mutationFn: async ({ action, shift }: { action: ShiftAction; shift: DealerShiftView }) => {
       if (source === "mock") {
         const patch: Partial<DealerShiftView> = { status: mockNextStatus(action) };
@@ -77,7 +89,7 @@ export function useShiftActions() {
 
       const { data, error } = await db.rpc(RPC[action], { p_assignment_id: shift.id });
       if (error) {
-        toast.error(t("dealer.toast.failed", "Thao tác không thành công. Vui lòng thử lại."));
+        if (action !== "checkIn") toast.error(t("dealer.toast.failed", "Thao tác không thành công. Vui lòng thử lại."));
         throw error;
       }
       const outcome = (data as any)?.outcome as string | undefined;
@@ -114,8 +126,11 @@ export function useShiftActions() {
 
   return {
     confirm: (shift: DealerShiftView) => mutation.mutateAsync({ action: "confirm", shift }),
-    checkIn: (shift: DealerShiftView) => mutation.mutateAsync({ action: "checkIn", shift }),
+    checkIn: (shift: DealerShiftView) => {
+      if (qc.isMutating({ mutationKey })) return;
+      mutation.mutate({ action: "checkIn", shift });
+    },
     checkOut: (shift: DealerShiftView) => mutation.mutateAsync({ action: "checkOut", shift }),
-    isPending: mutation.isPending,
+    isPending: pending > 0,
   };
 }

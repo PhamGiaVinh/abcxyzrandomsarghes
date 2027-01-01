@@ -150,6 +150,7 @@
     "notLinked": { "title": "Tài khoản chưa liên kết dealer", "body": "Tài khoản của bạn chưa được liên kết với hồ sơ dealer. Bạn vẫn có thể xem cơ hội tuyển dụng và ứng tuyển.", "cta": "Xem tuyển dụng" },
     "comingSoon": { "title": "Dealer App đang hoàn thiện", "body": "Cổng dealer sẽ sớm ra mắt. Vui lòng quay lại sau." },
     "toast": {
+      "checkInUnknown": "Chưa rõ kết quả check-in. Hãy kiểm tra lịch trước khi thử lại.",
       "previewOnly": "Bản xem trước — thao tác sẽ bật khi triển khai",
       "confirmed": "Đã xác nhận ca",
       "checkedIn": "Đã check-in. Chúc ca làm việc suôn sẻ!",

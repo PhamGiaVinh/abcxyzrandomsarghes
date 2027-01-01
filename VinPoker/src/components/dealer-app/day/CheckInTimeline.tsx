@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { computeCheckInState } from "@/lib/dealerApp/checkInWindow";
-import { formatHm } from "@/lib/dealerApp/selectors";
+import { formatArrivalTime, formatHm } from "@/lib/dealerApp/selectors";
 import { DEALER_GOLD } from "@/lib/dealerApp/constants";
 import { ScheduleArrival } from "./ScheduleArrival";
 import { ShiftActionButton } from "../ShiftActionButton";
@@ -40,7 +40,7 @@ export function CheckInTimeline({ shift }: { shift: DealerShiftView }) {
       </div>
       <div className="grid grid-cols-3 gap-2">
         <Info label={t("dealer.checkin.earliest", "Check-in mở")} value={formatHm(s.windowOpensAt)} accent="primary" />
-        <Info label={t("dealer.checkin.shiftStart", "Bắt đầu ca")} value={formatHm(shift.scheduledStartAt)} accent="warning" />
+        <Info label={t("dealer.checkin.shiftStart", "Bắt đầu ca")} value={formatArrivalTime(shift.scheduledStartAt)} accent="warning" />
         <Info label={t("dealer.checkin.table", "Bàn")} value={shift.tableName ?? "—"} accent="gold" />
       </div>
       <div className="mt-3 text-sm tabular-nums">
