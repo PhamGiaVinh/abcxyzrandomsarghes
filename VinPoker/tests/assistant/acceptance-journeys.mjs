@@ -51,8 +51,9 @@ export function traceRetestedCases(files) {
       mode+" Owner snapshot, 3 accepted button lookups from quote plus 3 from recovery, 1 original account after replay and relink",
     ]);
   }
-  compare("mealpath-http-20270101125122.log","meal05-food-flow-20270102022005.log",
-    "52d94425db47dc574f3a8a366894558d39576ecc",[
+  compare("mealpath-http-20270101125122.log","retry05-food-flow-20270102031058.log",
+    "8ec237d9a53deaac534dc7ac3c953fb901602e3b",[
+      "repeated meal outage, one read-only retry, unchanged order and no lookup credit",
       "Owner snapshot includes all three recovery lookups for one original account after unlink",
       "lost confirmation and status on replay, pending, seat change, delivery, unlink and three stable meal lookups",
       "one synthetic food order across customer staff and kitchen",
@@ -115,6 +116,10 @@ export function traceJourneys(files, matrix, days) {
   pages(["T237","T238"],
     "two protected pages for 16 orders, unlink after page one stops order nine, inventory unchanged",
     "compact Telegram receipt 16 rides, 15 confirmed, 1 sold out, 1200000 VND, both retries after restart unchanged");
+  const priorFood=suite("meal05-food-flow-20270102022005.log","52d94425d","F&B · lần thử trước"+transport);
+  priorFood(["T277"],"T277 meal webhook two lost responses and replay retain one pending order",
+    "Owner snapshot includes all three recovery lookups for one original account after unlink",
+    "lost confirmation and status on replay, pending, seat change, delivery, unlink and three stable meal lookups");
   const meal=suite("service04-pg-20270101171034.log","77c7e4fa8","Hành trình 2"+transport);
   meal(["T182"],"receipt partial vi en zh-CN ja ko th");
   meal(["T184"],"receipt waiting vi en zh-CN ja ko th");
