@@ -1872,6 +1872,29 @@ it("rejects a request map missing an opened ticket", async () => {
   await screen.findByRole("alert");
 });
 
+it.each(["ok","duplicate","missing","unlinked lookup","legacy"])("guest reach traces a relink and private receipt · %s",async mode=>{
+  const item={linked:[["882:1","882:2",id]],unlinked:[["882:3"]]};
+  if(mode==="duplicate") item.unlinked[0].push("882:2");
+  if(mode==="missing") item.linked[0].shift();
+  if(mode==="unlinked lookup") item.unlinked[0].push(item.linked[0].pop()!);
+  rpc.mockResolvedValueOnce({data:{...data,guestReach:mode==="legacy"?undefined:item,
+    activity:{...data.activity,contacts:["882:1","882:2","882:3"],answers:["882:1","882:2","882:3"]},
+    privateLookups:{accounts:[id],ticket:[id],food:[],journey:[]},
+    telegramServed:{supportOnly:["882:2","882:3"],lookupOnly:[],both:[{support:"882:1",lookup:id}]}}});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup="guests"/>);
+  await screen.findByText(/Bản 1 · Lịch sử/);
+  if(mode!=="ok"){
+    expect(screen.queryByText("Tài khoản VinPoker đã phục vụ · 1")).toBeNull();
+    return;
+  }
+  await waitFor(()=>expect(document.querySelector('details[open][data-morning="guests"]')).not.toBeNull());
+  const group=within(document.querySelector<HTMLElement>('details[open][data-morning="guests"]')!);
+  expect(group.getByText("Tài khoản VinPoker đã phục vụ · 1")).toBeTruthy();
+  expect(group.getByText("882:1 · 882:2 · "+id)).toBeTruthy();
+  expect(group.getByText("Telegram có lượt chưa ghép · 1")).toBeTruthy();
+  expect(group.getByText("882:3")).toBeTruthy();
+});
+
 it("club cutoff opens review directly with zero known open cases",async()=>{
   rpc.mockResolvedValueOnce({data:{...data,backlog:0,waiting:0,oldestWaitingSeconds:null,
     sources:{...data.sources,waiting:[]},aiBacklog:{

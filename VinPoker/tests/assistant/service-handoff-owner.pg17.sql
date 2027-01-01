@@ -83,6 +83,28 @@ BEGIN
  IF (SELECT array_agg(value) FROM jsonb_each_text(res->'verifiedCases')) IS DISTINCT FROM ARRAY['718:5']
  OR res->'verifiedSources' IS DISTINCT FROM '{"718:5":[{"id":"svc-room","version":1},{"id":"svc-menu","version":1},{"id":"svc-policy","version":1}]}'::jsonb THEN RAISE EXCEPTION 'multi evidence eligibility'; END IF;
 END $$;
+CREATE TEMP TABLE guest_probe(club_id uuid,report jsonb);
+CREATE TRIGGER a BEFORE INSERT ON guest_probe FOR EACH ROW EXECUTE FUNCTION public.assistant_snapshot_lookups();
+CREATE TRIGGER b BEFORE INSERT ON guest_probe FOR EACH ROW EXECUTE FUNCTION public.assistant_snapshot_telegram_served();
+CREATE TRIGGER c BEFORE INSERT ON guest_probe FOR EACH ROW EXECUTE FUNCTION public.assistant_snapshot_guest_reach();
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; actor_id uuid:='91000000-0000-4000-8000-000000000001';
+ t timestamptz; bound uuid; receipt uuid; res jsonb;
+BEGIN
+ SELECT queued_at INTO STRICT t FROM public.assistant_replies WHERE event_key='718:1';
+ INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at,revoked_at)
+ VALUES(a,actor_id,718,40001,t,t+interval '2 seconds');
+ INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at,revoked_at)
+ VALUES(a,actor_id,718,40002,t+interval '3 seconds',t+interval '8 seconds') RETURNING id INTO bound;
+ INSERT INTO public.assistant_lookup_receipts(club_id,binding,bot,update_id,message_id,kind,recorded_at)
+ VALUES(a,bound,718,1,1,'ticket',t+interval '5 seconds') RETURNING id INTO receipt;
+ INSERT INTO guest_probe VALUES(a,jsonb_build_object('start',t,'endExclusive',t+interval '10 seconds',
+   'activity','{"answers":["718:1","718:2"],"offers":[],"decisions":[],"clarifications":[]}'::jsonb))
+ RETURNING report->'guestReach' INTO res;
+ IF res->'unlinked' IS DISTINCT FROM '[["718:2"]]'::jsonb OR jsonb_array_length(res->'linked')<>1
+ OR jsonb_array_length(res#>'{linked,0}')<>2 OR NOT (res#>'{linked,0}' ? '718:1' AND res#>'{linked,0}' ? receipt::text)
+ THEN RAISE EXCEPTION 'relinked lookup or retroactive match'; END IF;
+END $$;
 ROLLBACK;
 
 DO $$
@@ -97,6 +119,9 @@ BEGIN
  INSERT INTO public.assistant_request_intake(event_key) SELECT '719:'||i FROM generate_series(1,4) i;
  INSERT INTO public.assistant_feedback_events SELECT '719:3','resolution',1,
    ((d+1)+time '06:00') AT TIME ZONE timezone FROM public.club_settings WHERE club_id=a;
+ INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at,revoked_at)
+ SELECT a,'91000000-0000-4000-8000-000000000001',716,min(chat_id),min(queued_at)-interval '1 minute',max(finished_at)+interval '1 minute'
+ FROM public.assistant_replies WHERE event_key LIKE '716:%' AND state='accepted' AND club_id=a;
  PERFORM public.assistant_run_daily();
  IF public.assistant_run_daily()<>0 THEN RAISE EXCEPTION 'daily replay'; END IF;
  SELECT report INTO STRICT snap FROM public.assistant_owner_support_days WHERE club_id=a AND business_day=d AND revision=1;
@@ -114,6 +139,9 @@ BEGIN
     "intakeVerified":12,"intakeUnknown":0,"intakeOpen":54,"intakeUsage":{"without":84,"pending":0},
     "conversations":{"count":72,"turns":0}}') IS NOT TRUE
  THEN RAISE EXCEPTION 'service totals %',q; END IF;
+ IF jsonb_array_length(snap#>'{guestReach,linked}') IS DISTINCT FROM 1
+ OR jsonb_array_length(snap#>'{guestReach,unlinked}') IS DISTINCT FROM 71
+ OR (snap->'guestReach')::text LIKE '%91000000-%' THEN RAISE EXCEPTION 'guest coverage'; END IF;
  IF jsonb_array_length(snap->'supportAccepted') IS DISTINCT FROM 72
  OR jsonb_array_length(snap#>'{feedback,resolved}') IS DISTINCT FROM 12
  OR jsonb_array_length(snap#>'{feedback,unresolved}') IS DISTINCT FROM 6

@@ -357,6 +357,45 @@ function acceptedPeers(report:z.infer<typeof schema>) {
     }
     return peers;
 }
+const guestSchema=z.object({
+  linked:z.array(z.array(z.union([events.element,ids.element])).min(1)),
+  unlinked:z.array(events.min(1)),
+});
+function readGuestReach(report:z.infer<typeof schema>) {
+  const a=report.activity;
+  if (!a || !report.guestReach) return;
+  const parsed=guestSchema.safeParse(report.guestReach);
+  if (!parsed.success) return;
+  const {linked,unlinked}=parsed.data;
+  const expected=new Set([...a.answers,...a.offers,...a.decisions,...a.clarifications]);
+  if (report.privateLookups!==undefined) {
+    if (!servedGroups(report)) return;
+    const p=lookupSchema.parse(report.privateLookups);
+    const receipts=new Set([...p.ticket,...p.food,...p.journey]);
+    const representatives=new Set(p.accounts);
+    if (linked.some(group=>group.filter(id=>representatives.has(id)).length!==Number(group.some(id=>receipts.has(id))))) return;
+    for (const id of receipts) expected.add(id);
+  } else if (report.telegramServed!==undefined || !acceptedPeers(report)) return;
+  for (const group of [...linked,...unlinked]) {
+    for (const id of group) if (!expected.delete(id)) return;
+  }
+  if (expected.size) return;
+  return parsed.data;
+}
+function GuestReach({guests,combined}:{guests:z.infer<typeof guestSchema>;combined:boolean}) {
+  const rows=(groups:string[][])=><ol className="max-h-52 list-inside list-decimal divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
+    {groups.map(group=><li className="py-2 text-xs" key={group[0]}>{group.join(" · ")}</li>)}
+  </ol>;
+  return <details data-morning="guests" className="space-y-2 rounded-lg border border-white/10 p-3 text-sm">
+    <summary className="cursor-pointer py-2 font-semibold">Tài khoản VinPoker đã phục vụ · {guests.linked.length}</summary>
+    <p>{combined?"CSKH và tra cứu riêng":"Chỉ CSKH, chưa gộp tra cứu riêng"}. Mỗi dòng gom các mã phản hồi của một tài khoản VinPoker, kể cả khi đổi Telegram.</p>
+    {rows(guests.linked)}
+    <h4 className="font-semibold">Telegram có lượt chưa ghép · {guests.unlinked.length}</h4>
+    <p>Không cộng hai nhóm. Một tài khoản Telegram có thể nhận phản hồi cả trước và sau khi liên kết.</p>
+    {rows(guests.unlinked)}
+  </details>;
+}
+
 function ServedAccounts({ report }: { report: z.infer<typeof schema> }) {
   if (report.telegramServed === undefined) {
     if (report.supportAccepted === undefined) return null;
@@ -692,6 +731,7 @@ const schema = z.object({
     .optional().catch(undefined),
   standaloneCases: intakeSchema.optional(),
   intakeUsage: z.unknown().optional(),
+  guestReach: z.unknown().optional(),
   telegramServed: z.unknown().optional(),
   supportAccepted: z.unknown().optional(),
   reminderDelivery: z.unknown().optional(),
@@ -968,7 +1008,7 @@ function periodWorkSource(data:unknown, club:string, day:string, revision:number
   return { ids:workIds(value), verified:value.verifiedCases };
 }
 
-function Morning({club,report,onDenied,sourceGroup,work}:{work:ClubWork|null;sourceGroup?:SupportGroup;club:string;report:z.infer<typeof schema>;onDenied:()=>void}) {
+function Morning({club,report,onDenied,sourceGroup,work,guests}:{guests:ReturnType<typeof readGuestReach>;work:ClubWork|null;sourceGroup?:SupportGroup;club:string;report:z.infer<typeof schema>;onDenied:()=>void}) {
   const [effort,setEffort]=useState<ReturnType<typeof verifyWork>|"loading"|"missing"|"failed"|null>(null);
   const ids=workIds(report);
   async function readEffort() {
@@ -1021,6 +1061,12 @@ function Morning({club,report,onDenied,sourceGroup,work}:{work:ClubWork|null;sou
   return <nav ref={nav} aria-label="Tóm tắt đầu ngày" className="space-y-2 rounded-xl border border-emerald-300/20 p-3">
     <h3 className="font-semibold">Tóm tắt đầu ngày</h3>
     <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+      {guests && <button type="button" onClick={e=>jump(e.currentTarget,"guests")}
+        className="col-span-2 min-h-16 rounded-lg bg-white/5 px-3 py-2 text-left hover:bg-white/10 md:col-span-3">
+        <span className="block text-sm">{supportOnly?"CSKH":"CSKH và tra cứu riêng"}</span>
+        <strong className="text-emerald-200">{guests.linked.length} tài khoản VinPoker</strong>
+        <span className="block text-sm">Telegram có lượt chưa ghép · {guests.unlinked.length}</span>
+      </button>}
       {metric(supportOnly?"Tài khoản nhận CSKH":"Tài khoản nhận phản hồi",served,supportOnly?"support":"served")}
       {metric("Đơn bot tạo",dailyOrders(report).total,"orders")}
       {metric("AI giải quyết",count("verified"),"case-verified")}
@@ -1058,6 +1104,7 @@ function Morning({club,report,onDenied,sourceGroup,work}:{work:ClubWork|null;sou
 
 function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: { sourceGroup?: SupportGroup; club: string; day: string; digest?: OwnerDailyDigestReport; onDenied: () => void; sourceRevision?: number }) {
   const [report, setReport] = useState<z.infer<typeof schema>>();
+  const guests=useMemo(()=>report?readGuestReach(report):undefined,[report]);
   const work=useMemo(()=>report?clubBacklog(report):null,[report]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1158,7 +1205,7 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
       {report && (
         <>
           <p className="text-sm">{report.timezone} · Bản {report.revision}{historical && " · Lịch sử"}</p>
-          <Morning work={work} sourceGroup={sourceRevision===report.revision ? sourceGroup : undefined} key={"morning:"+report.revision} club={club} report={report} onDenied={onDenied} />
+          <Morning guests={guests} work={work} sourceGroup={sourceRevision===report.revision ? sourceGroup : undefined} key={"morning:"+report.revision} club={club} report={report} onDenied={onDenied} />
           <OwnerDigestSources onDenied={onDenied} club={club} report={report} digest={digest} />
           <DealerBasePay key={["pay",club,day,report.revision].join("/")} club={club} day={day}
             revision={report.revision} zone={report.timezone} endExclusive={report.endExclusive} onDenied={onDenied} />
@@ -1389,6 +1436,8 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
             </section>
           )}
           <h3 className="pt-3 font-semibold">Hoạt động của bot Telegram</h3>
+          {guests ? <GuestReach guests={guests} combined={report.privateLookups!==undefined}/> :
+            report.guestReach!==undefined && <p>Tài khoản VinPoker đã phục vụ · Cần đối chiếu nguồn</p>}
           <ServedAccounts report={report} />
           <PrivateLookups value={report.privateLookups} />
           <ReplyDelivery value={report.replyDelivery} unconfirmed={report.activity?.unconfirmed} />

@@ -424,6 +424,17 @@ Deno.test("owner never turns missing coverage into zero or silence into success"
   }
 });
 
+Deno.test("guest reach separates unmatched accounts and pins the source",async()=>{
+  for(const linked of [1,-1,0,1.5]){
+    const {runtime,sends,buttons,enable}=fixture("ok",{contacts:3,answers:3,supportAccepted:3,
+      guestReach:{linked,unlinked:1,replies:3,receipts:0}});
+    enable();
+    if(await runtime.dispatch()!=="accepted" ||
+      sends[0].includes("CSKH · 1 tài khoản VinPoker · 1 tài khoản Telegram có lượt chưa ghép")!==(linked===1) ||
+      JSON.stringify(buttons).includes("&supportRevision=1&supportGroup=guests#support-day")!==(linked===1)) throw Error("guest reach");
+  }
+});
+
 Deno.test("club cutoff includes AI backlog even with no staff tickets",async()=>{
   for(const ai of [3,-1]) {
     const {runtime,sends,buttons,enable}=fixture("ok",{waiting:0,assigned:0,opened:0,closed:0,

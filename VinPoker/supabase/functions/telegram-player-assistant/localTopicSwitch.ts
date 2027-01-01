@@ -750,6 +750,7 @@ if (Deno.args[0] === "selector") {
   const { text, markup } = sent[0];
   for (const line of [
     "Telegram đã nhận phản hồi CSKH cho 72 tài khoản",
+    "CSKH · 1 tài khoản VinPoker · 71 tài khoản Telegram có lượt chưa ghép",
     "Yêu cầu độc lập qua Telegram: 84",
     "CSAT · 3,5/5 · 12 lượt đánh giá theo ngày chấm",
     "AI giải quyết có xác nhận: 12 (14,3%) · Chuyển nhân viên: 18 (21,4%)",
@@ -763,13 +764,13 @@ if (Deno.args[0] === "selector") {
   if (!link.includes("club=" + club(1) + "&date=") || !link.endsWith("&supportRevision=1#support-day") ||
     /716:|900 TEST|svc-room|chưa đủ điều kiện tính cho AI|supportGroup=case-unknown/.test(text + JSON.stringify(markup))) throw Error("service owner scope");
   const buttons = (markup as {inline_keyboard: {text:string;url:string}[][]}).inline_keyboard.flat();
-  for (const [group,count] of [["case-open",54],["case-staff",18],["case-verified",12],["backlog",16],["club-open",72]] as const) {
+  for (const [group,count] of [["case-open",54],["case-staff",18],["case-verified",12],["backlog",16],["club-open",72],["guests",1]] as const) {
     const matches = buttons.filter(b => b.url === link.replace("#", "&supportGroup=" + group + "#"));
     if (matches.length !== 1 || !matches[0].text.endsWith(" · " + count)) throw Error("service link " + group);
   }
   const scores=buttons.filter(b=>b.url===link.replace("#","&supportGroup=ratings#"));
   if(scores.length!==1 || scores[0].text!=="CSAT · 3,5/5 · 12 lượt") throw Error("service rating link");
-  console.log("PASS Owner V1, 69 known open requests, 16 outstanding tickets, 6 revision links and delivery replay");
+  console.log("PASS Owner V1, 69 known open requests, 16 outstanding tickets, 7 revision links and delivery replay");
 } else if (Deno.args[0] === "staff-owner") {
   const { bot, sent } = offline(723);
   const owner = ownerService({

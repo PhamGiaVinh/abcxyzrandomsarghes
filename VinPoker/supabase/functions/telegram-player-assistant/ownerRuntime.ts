@@ -202,6 +202,20 @@ export function createOwnerRuntime(
           " · Chỉ tra cứu " + lookupOnly + " · Cả hai " + both,
           button: { group: "served", text: "Đã phục vụ · " + total + " tài khoản Telegram" } };
       })();
+      const guests = (() => {
+        const g=job.guestReach;
+        if (!g || !reach.button) return;
+        const {linked,unlinked,replies,receipts}=g;
+        const peers=served ? served.supportOnly+served.both : support;
+        if (![linked,unlinked,replies,receipts,linked+unlinked].every(n=>Number.isSafeInteger(n)&&n>=0) ||
+          peers>replies || unlinked>peers || linked+unlinked>replies+receipts ||
+          (linked===0 && peers!==unlinked) ||
+          (served ? receipts!==lookupCount || linked<lookups.accounts || linked>lookups.accounts+replies :
+            receipts!==0 || lookups!=null)) return;
+        const scope=served ? "CSKH và tra cứu" : "CSKH";
+        return {text:scope+" · "+linked+" tài khoản VinPoker · "+unlinked+" tài khoản Telegram có lượt chưa ghép",
+          button:"Tài khoản VinPoker · "+linked};
+      })();
       const contribution = foodRevenueLine(job.foodRevenue, job.foodMargins, job.foodSupportCounts);
       // A prior-day booking can belong to today's tournament. Never divide by today's orders.
       const cohort = job.tourCohort;
@@ -218,6 +232,7 @@ export function createOwnerRuntime(
         "CSKH · " + clubLabel(job.name),
         job.day + " · Bản " + count(job.revision),
         reach.text,
+        ...(guests ? [guests.text] : []),
       ];
       const contactDetails = [
         "Tài khoản có tin CSKH xếp hàng: " + count(job.contacts),
@@ -433,7 +448,8 @@ export function createOwnerRuntime(
                 inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []),
                   ...(clubTotal != null && (clubTotal || aiReview) ? [[{text:"Tồn toàn CLB · " + clubTotal,
                     url:link.replace("#support-day","&supportGroup=club-open#support-day")}]] : []),
-                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...lookupRow, ...effortRow, ...costRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratingRow, ...campaignRow],
+                  ...(receipts.length ? [receipts] : []), ...caseRows, ...(guests ? [[{text:guests.button,
+                    url:link.replace("#support-day","&supportGroup=guests#support-day")}]] : []), ...reachRow, ...lookupRow, ...effortRow, ...costRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratingRow, ...campaignRow],
               },
             },
           );

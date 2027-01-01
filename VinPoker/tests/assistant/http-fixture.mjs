@@ -273,7 +273,10 @@ export async function httpFixture(
         if(result.status!==0) throw Error((result.stderr||"service runtime").replaceAll(token,"[hidden]").slice(-800));
         console.log(result.stdout.trim());
       });
-      console.log(sql(String.raw`\i supabase/pending-migrations/20270130000032_assistant_support_accepted.sql
+      console.log(sql(String.raw`\i supabase/pending-migrations/20270130000015_assistant_lookup_receipts.sql
+\i supabase/pending-migrations/20270130000016_assistant_telegram_served.sql
+\i supabase/pending-migrations/20270130000032_assistant_support_accepted.sql
+\i supabase/pending-migrations/20270130000110_assistant_guest_reach.sql
 \i tests/assistant/service-handoff-owner.pg17.sql`).trim());
       const report = runWebhook("service-owner");
       if(report.status!==0) throw Error((report.stderr||"service owner").replaceAll(token,"[hidden]").slice(-800));
