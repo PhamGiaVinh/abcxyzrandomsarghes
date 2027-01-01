@@ -906,6 +906,7 @@ function clubBacklog(report:z.infer<typeof schema>) {
 type ClubWork=NonNullable<ReturnType<typeof clubBacklog>>;
 type ClubJump = {filter:"review"|"all"};
 function ClubBacklog({work,jump}:{work:ClubWork;jump?:ClubJump}) {
+  const summary=useRef<HTMLElement>(null);
   const [filter,setFilter]=useState<keyof ClubWork>(work.all.length?"all":"review");
   const [page,setPage]=useState(0);
   const [query,setQuery]=useState("");
@@ -915,6 +916,13 @@ function ClubBacklog({work,jump}:{work:ClubWork;jump?:ClubJump}) {
     setQuery("");
     setPage(0);
   },[jump]);
+  // A shorter tab can leave its only row below the viewport after pagination.
+  useEffect(()=>{
+    const el=summary.current;
+    if (!el?.closest("details[open]")) return;
+    const frame=requestAnimationFrame(()=>el.scrollIntoView?.({block:"start",behavior:"instant"}));
+    return ()=>cancelAnimationFrame(frame);
+  },[filter,jump]);
   const needle=query.trim().toLowerCase();
   const rows=needle?work[filter].filter(row=>row.id.includes(needle)||row.source.includes(needle)):work[filter];
   const size=20;
@@ -922,7 +930,7 @@ function ClubBacklog({work,jump}:{work:ClubWork;jump?:ClubJump}) {
     ["carried","Từ ngày trước"],["review","Cần kiểm tra riêng"]] as const;
   const button="min-h-11 rounded-lg border border-white/20 px-3 disabled:opacity-50 aria-pressed:border-emerald-300 aria-pressed:bg-emerald-300/15";
   return <details data-morning="club-open" className="space-y-2 text-sm">
-    <summary className="scroll-mt-24 cursor-pointer py-2 text-xl font-semibold">Tồn toàn CLB lúc 06:00 · {work.all.length}</summary>
+    <summary ref={summary} className="scroll-mt-24 cursor-pointer py-2 text-xl font-semibold">Tồn toàn CLB lúc 06:00 · {work.all.length}</summary>
     <p>AI còn mở · {work.ai.length} · Nhân viên · {work.staff.length}</p>
     <div role="group" aria-label="Lọc tồn toàn CLB" className="flex flex-wrap gap-2">
       {tabs.map(([key,label])=><button key={key} type="button" className={button}
