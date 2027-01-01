@@ -79,7 +79,7 @@ export default function OpsFinanceWorkspace() {
     />
     {clubId && !capabilities.loading && !capabilities.scopeError && <TourRevenuePanel headingRef={rakeHeading} key={clubId} clubId={clubId} />}
     {clubId && !capabilities.loading && !capabilities.scopeError && state.clubId === clubId && state.summary
-      && OPS_CASHIER_MUTATIONS_ENABLED && <CashierCashflowPanel key={`${clubId}:${range.from}:${range.to}`} clubId={clubId} range={range} />}
+      && OPS_CASHIER_MUTATIONS_ENABLED && <CashierCashflowPanel rolling clubId={clubId} range={range} />}
   </>);
 }
 
