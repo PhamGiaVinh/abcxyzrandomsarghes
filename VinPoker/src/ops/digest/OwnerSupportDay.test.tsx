@@ -119,6 +119,35 @@ it.each(["ok","missing","wrong","retry","denied","stale","newRevision"])(
     }
   });
 
+it.each(["negative","partial","missing","wrong","denied"])("Telegram shortcut reads only the frozen effort receipt · %s",async mode=>{
+  const ticket=crypto.randomUUID(),sample=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,closed:1,sources:{...data.sources,closed:[ticket]}}});
+  rpc.mockResolvedValueOnce(mode==="denied"?{status:403}:{data:mode==="missing"?null:{
+    club:"a",day,revision:mode==="wrong"?2:1,from:"2026-11-01",until:"2026-11-30",savedSeconds:mode==="partial"?null:-20,
+    cases:[{id:ticket,kind:"faq",locale:"vi",complexity:1,handling:65,rework:15,
+      ...(mode==="partial"?{n:null,samples:null,median:null,saved:null}:{n:1,samples:[sample],median:60,saved:-20})}],
+    sampleEvidence:mode==="partial"?{}:{[sample]:{day:"2026-11-12",seconds:60,locale:"vi",kind:"faq",complexity:1}},
+  }});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup="work"/>);
+  await waitFor(()=>expect(rpc.mock.calls).toEqual(["assistant_support_version","assistant_effort_receipt"]
+    .map(name=>[name,{p_club:"a",p_day:day,p_revision:1}])));
+  if(mode==="denied") {
+    await screen.findByText(/Quyền xem báo cáo đã thay đổi/);
+    expect(document.querySelector("[data-support-panel]")).toBeNull();
+    return;
+  }
+  const work=within(document.querySelector<HTMLElement>('details[open][data-morning="work"]')!);
+  if(mode==="negative"){
+    await work.findByText("Tốn thêm 20 giây");
+    expect(work.getByText(/Xử lý 65 giây · Sửa lại 15 giây/)).toBeTruthy();
+    expect(work.getByText(sample)).toBeTruthy();
+  } else if(mode==="partial") await work.findByText(/Thiếu mẫu thủ công phù hợp/);
+  else await work.findByText(mode==="missing"?/Chưa có số liệu bản tin/:/Chưa đối chiếu được báo cáo/);
+  expect(work.queryByText("Đối chiếu thời gian")).toBeNull();
+  expect(work.queryByText("Thêm mẫu trước khi dùng AI")).toBeNull();
+  expect(rpc).toHaveBeenCalledTimes(2);
+});
+
 it.each(["negative","missing","wrong","denied"])("loads morning effort only from the matching delivery · %s",async mode=>{
   const ticket=crypto.randomUUID(),sample=crypto.randomUUID();
   rpc.mockResolvedValueOnce({data:{...data,closed:1,sources:{...data.sources,closed:[ticket]}}});

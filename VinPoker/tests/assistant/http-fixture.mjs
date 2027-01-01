@@ -356,6 +356,7 @@ export async function httpFixture(
             renewMarketing:approvals?()=>sql(String.raw`\i tests/assistant/approval-marketing.pg17.sql`):null,
             changeAudience:approvals ? ()=>sql("UPDATE public.club_channel_integrations SET target_ref='TEST_B' WHERE club_id='92000000-0000-4000-8000-000000000001' AND channel='telegram' AND target_ref='TEST_A'") : null,
             destination, ...receipt, archivedOwner, supportDay, feeReceipts, staffLinks, staffRows,
+            workPath:run.stdout.split(/\r?\n/).find(line=>line.startsWith("WORK_PATH "))?.slice(10),
             servedPath:run.stdout.split(/\r?\n/).find(line=>line.startsWith("SERVED_PATH "))?.slice(12),
             retry: retry ? {queued,text:retryText,uncertainText,dispatch} : null,
             read: async (method, payload, denied) => {
@@ -1097,12 +1098,13 @@ export async function httpFixture(
           COMMIT;`);
         await checkRoute(process.env.VINPOKER_OWNER_BUILD,{
           casePaths:JSON.parse(result.stdout.split(/\r?\n/).find(line=>line.startsWith("CASE_PATHS "))?.slice(11) ?? "{}"),
+          workPath:result.stdout.split(/\r?\n/).find(line=>line.startsWith("WORK_PATH "))?.slice(10),
           reviewPath:result.stdout.split(/\r?\n/).find(line=>line.startsWith("REVIEW_PATH "))?.slice(12),
           ordersPath:result.stdout.split(/\r?\n/).find(line=>line.startsWith("ORDERS_PATH "))?.slice(12),
           waitingPath:result.stdout.split(/\r?\n/).find(line=>line.startsWith("WAITING_PATH "))?.slice(13),
           ...delivery,destination,seatRefresh:true,closeSession:()=>states(true),restoreSession:()=>states(false),
           read:async(method,payload,denied)=>{
-            if (!["assistant_support_version","assistant_owner_paid_seats"].includes(method)) throw Error("unexpected seat RPC");
+            if (!["assistant_support_version","assistant_owner_paid_seats","assistant_effort_receipt"].includes(method)) throw Error("unexpected seat RPC");
             const actor=denied?"91000000-0000-4000-8000-000000000002":"91000000-0000-4000-8000-000000000001";
             const response=await fetch("http://127.0.0.1:56484/rpc/"+method,{
               method:"POST",redirect:"error",body:JSON.stringify(payload),

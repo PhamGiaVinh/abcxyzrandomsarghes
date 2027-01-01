@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
 import { effortLabel, kinds, levels, locales, uuid, schema, shift, verifyWork, type Props } from "./ownerWorkEvidence";
@@ -17,7 +17,10 @@ function Coverage({cases}:{cases:z.infer<typeof schema>["cases"]}) {
   </div>;
 }
 
-export default function Work({ club, day, revision, ids, verified }: Props) {
+export default function Work({ club, day, revision, ids, verified, pinned, onDenied }: Props & {
+  pinned?: boolean;
+  onDenied?: () => void;
+}) {
   const [from, setFrom] = useState(() => shift(day, -30));
   const [until, setUntil] = useState(() => shift(day, -1));
   const [report, setReport] = useState<z.infer<typeof schema>>();
@@ -29,7 +32,7 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
   const sample = editor === "sample";
   const [frozen, setFrozen] = useState(false);
   async function run(form?: FormData, receipt = false) {
-    if (lock.current || (receipt ? !!form : !from || !until || from > until || until >= day)) return;
+    if ((pinned && !receipt) || lock.current || (receipt ? !!form : !from || !until || from > until || until >= day)) return;
     const start = receipt ? shift(day, -30) : from;
     const end = receipt ? shift(day, -1) : until;
     const id = sample ? String(form?.get("reference") ?? "").trim() : editor;
@@ -71,7 +74,7 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
         setNotice("Đã lưu số đo · " + id);
         setEditor("");
       }
-      const { data, error } = await supabase.rpc(
+      const { data, error, status } = await supabase.rpc(
         (receipt ? "assistant_effort_receipt" : "assistant_work_report") as never,
         {
           p_club: club,
@@ -80,6 +83,7 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
           ...(receipt ? {} : { p_from: from, p_until: until }),
         } as never,
       );
+      if (onDenied && (status===401 || status===403 || error?.code==="42501")) return onDenied();
       if (receipt && !error && data === null) {
         setNotice("Chưa có số liệu bản tin được Telegram xác nhận tiếp nhận cho phiên bản này.");
         return;
@@ -98,6 +102,13 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
       setBusy(false);
     }
   }
+  // The parent remounts this panel on club, day or revision changes.
+  const requested = useRef(false);
+  useEffect(()=>{
+    if (!pinned || !ids.length || requested.current) return;
+    requested.current=true;
+    void run(undefined,true);
+  },[pinned,ids.length]);
   if (!ids.length) return null;
   return (
     <details data-morning="work" className="border-t border-white/10 py-3">
@@ -105,12 +116,13 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
         Thời gian tiết kiệm · {verified ? "Phiếu AI đủ điều kiện và phiếu nhân viên đã đóng" : "Phiếu đã chuyển nhân viên và đóng"}
       </summary>
       <p className="my-2 text-sm">
-        Ước tính cập nhật riêng cho bản{" "}
+        {pinned ? "Số đo đã lưu khi lập bản tin" : "Ước tính cập nhật riêng cho bản"}{" "}
         {revision}. Lấy trung vị thời gian làm thủ công cùng loại, ngôn ngữ và
         độ phức tạp trừ thời gian xử lý và sửa lại. Loại phiếu đóng do đổi liên
         kết.
       </p>
       <fieldset disabled={busy} className="space-y-3">
+        {!pinned && <>
         <div className="grid gap-2 sm:grid-cols-2">
           <label>
             Mẫu từ ngày<input
@@ -148,9 +160,11 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
         >
           Đối chiếu thời gian
         </button>
-        <button type="button" className={button} onClick={() => run(undefined, true)}>
-          Xem số liệu bản tin Telegram
-        </button>
+        </>}
+        {busy && <p role="status">Đang đọc số đo…</p>}
+        {(!pinned || (!busy && !report)) && <button type="button" className={button} onClick={() => run(undefined, true)}>
+          {pinned ? "Thử đọc lại bản tin" : "Xem số liệu bản tin Telegram"}
+        </button>}
         {notice && <p role="status" className="break-all">{notice}</p>}
         {error && <p role="alert">{error}</p>}
         {report && (

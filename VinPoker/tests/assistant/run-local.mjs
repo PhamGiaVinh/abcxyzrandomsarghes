@@ -1077,6 +1077,7 @@ $$;`);
     console.log(sql(String.raw`\i tests/assistant/cancellation-digest.pg17.sql
 \i supabase/pending-migrations/20270130000011_assistant_effort_samples.sql
 \i supabase/pending-migrations/20270130000012_assistant_bot_seat_counts.sql
+\i supabase/pending-migrations/20270129000096_assistant_effort_receipt.sql
 \i tests/assistant/bot-seats.pg17.sql
 \i supabase/pending-migrations/20270130000021_assistant_owner_paid_seats.sql
 \i tests/assistant/owner-seat-refresh.pg17.sql

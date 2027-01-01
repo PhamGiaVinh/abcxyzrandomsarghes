@@ -1,6 +1,6 @@
 const digestPath = "/club/admin/daily-digest";
 
-const supportGroups = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","support"] as const;
+const supportGroups = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","support","work"] as const;
 export type SupportGroup = typeof supportGroups[number];
 export function digestSourceGroup(search: URLSearchParams): SupportGroup | undefined {
   const group = search.get("supportGroup");

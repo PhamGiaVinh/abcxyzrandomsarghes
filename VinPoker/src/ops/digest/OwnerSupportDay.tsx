@@ -1204,6 +1204,7 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
               <li key={id}>{id} · Tin {event}</li>)}</ul>
           </details>}
           <Work key={"work:"+report.revision} club={club} day={day} revision={report.revision}
+              pinned={sourceGroup==="work" && sourceRevision===report.revision} onDenied={onDenied}
             verified={report.verifiedCases} ids={workIds(report)} />
           <AnswerReview key={"answers:"+report.revision} club={club} ids={[...new Set([
             ...(report.feedback?.unresolved ?? []), ...(report.activity?.answers ?? []),

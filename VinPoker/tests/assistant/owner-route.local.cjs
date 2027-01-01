@@ -130,7 +130,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","support"].includes(scenario) ? scenario : null;
+  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","support","work"].includes(scenario) ? scenario : null;
   const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
     : scoped) + (group ? "&supportGroup="+group : "");
@@ -233,7 +233,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         cases:[{...row,id:followup,previous,saved:-60},
           {...row,id:Object.keys(snap.verifiedCases)[0],saved:40}],savedSeconds:-20});
     }
-    if (local?.archivedOwner && p === "/rest/v1/rpc/assistant_effort_receipt") {
+    if (local?.archivedOwner && group!=="work" && p === "/rest/v1/rpc/assistant_effort_receipt") {
       const result=await local.read("assistant_effort_receipt",req.postDataJSON(),denied);
       return send(result.data,result.status);
     }
@@ -384,6 +384,50 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         assert.deepEqual(artifactReads, []);
       }
       console.log("PASS no support read", mode);
+      return;
+    }
+    if(group==="work") {
+      const panel=page.locator('details[open][data-morning="work"]');
+      await panel.getByText(/Số liệu tại lúc lập bản tin/).waitFor();
+      assert.deepEqual(calls,["assistant_support_version","assistant_effort_receipt"].map(name=>
+        [name,{p_club:club,p_day:reportDay,p_revision:revision}]));
+      const receipt=responses[1].data;
+      assert.equal(await panel.locator("input,button").count(),0);
+      assert.equal(receipt.revision,revision);
+      assert.equal(receipt.day,reportDay);
+      assert.equal(receipt.club,club);
+      // Check the landing position before clicking the samples can scroll the page.
+      await page.waitForTimeout(600);
+      const summary=await panel.locator(":scope > summary").boundingBox();
+      assert.ok(summary && summary.y>=65 && summary.y+summary.height<=825,JSON.stringify(summary));
+      assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth));
+      await page.screenshot({path:join(out,"time-"+width+".png")});
+      if(local.archivedOwner) {
+        assert.equal(receipt.savedSeconds,null);
+        await panel.getByText("Chưa đủ số đo để ước tính",{exact:true}).waitFor();
+        await panel.getByText("Đủ dữ liệu 1/10 phiếu",{exact:true}).waitFor();
+        await panel.getByText("Thiếu thời gian xử lý và sửa lại · 8 phiếu",{exact:true}).waitFor();
+        await panel.getByText("Thiếu mẫu thủ công phù hợp · 1 phiếu",{exact:true}).waitFor();
+      } else {
+        assert.equal(receipt.savedSeconds,-24.5);
+        await panel.getByText("Tốn thêm 24,5 giây",{exact:true}).waitFor();
+        const [row]=receipt.cases;
+        assert.equal(row.samples.length,2);
+        assert.equal(row.median-row.handling-row.rework,-24.5);
+        await panel.locator("details summary").click();
+        for(const id of row.samples) {
+          const sample=panel.getByText(id,{exact:true});
+          await sample.waitFor();
+          await sample.scrollIntoViewIfNeeded();
+          assert.ok(await sample.evaluate(el=>{
+            const r=el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+          }),"sample hidden");
+          assert.ok((await panel.innerText()).includes(receipt.sampleEvidence[id].seconds+" giây"));
+        }
+      }
+      await panel.screenshot({path:join(out,"receipt-"+width+".png")});
+      console.log("PASS frozen effort receipt",local.archivedOwner?"partial 1/10":"negative with two samples",width);
       return;
     }
     if(group==="served" || group==="support") {
@@ -1736,6 +1780,12 @@ async function checkRoute(directory, local) {
         await run(browser,width,root,{...local,day:local.supportDay,revision:1,
           destination:path+"?club="+club+"&date="+local.supportDay+"&supportRevision=1&supportGroup=support#support-day"},"owner","support");
       }
+      return;
+    }
+    if (local && process.env.VINPOKER_TEST_SHORTCUTS==="work") {
+      assert.ok(local.workPath);
+      for (const width of [390,820,1440]) await run(browser,width,root,
+        {...local,destination:local.workPath},"owner","work");
       return;
     }
     if (local?.staffLinks) {

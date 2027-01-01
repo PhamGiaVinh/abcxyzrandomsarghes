@@ -216,11 +216,12 @@ export function createOwnerRuntime(
         "Tài khoản có tin CSKH xếp hàng: " + count(job.contacts),
         ...lookupLines,
       ];
+      const effort = effortSummary(job.effort, job.effortCoverage, job);
       const core = [
         verified,
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
         count(job.assigned),
-        effortLine(job.effort, job.effortCoverage, job),
+        typeof effort === "string" ? effort : effort.text,
         orderTotal.text,
         costLine(job.modelCosts),
       ];
@@ -371,6 +372,8 @@ export function createOwnerRuntime(
         if (pending.length) caseRows.push(pending);
         if (outcomes.length) caseRows.push(outcomes);
       }
+      const effortRow = typeof effort === "string" ? [] : [[{ text: effort.button,
+        url: link.replace("#support-day","&supportGroup=work#support-day") }]];
       const reachRow = "button" in reach && reach.button ? [[{ text: reach.button.text,
         url: link.replace("#support-day","&supportGroup=" + reach.button.group + "#support-day") }]] : [];
       let message = null;
@@ -389,7 +392,7 @@ export function createOwnerRuntime(
               link_preview_options: { is_disabled: true },
               reply_markup: {
                 inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []),
-                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow],
+                  ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...effortRow],
               },
             },
           );
@@ -781,7 +784,12 @@ function effortDuration(total: number) {
   ].filter(Boolean).join(" ");
 }
 
-export function effortLine(
+export function effortLine(...args: Parameters<typeof effortSummary>) {
+  const result = effortSummary(...args);
+  return typeof result === "string" ? result : result.text;
+}
+
+function effortSummary(
   row?: { cases: number; samples: number; savedSeconds: number | null; followups?: number;
     seconds?: { manual: number; handling: number; rework: number } },
   coverage?: { cases: number; measured: number; missingTime: number; missingSample: number },
@@ -820,11 +828,11 @@ export function effortLine(
       || cases !== measured + missingTime + missingSample) return unknown;
     if (!cases) return label + "Không có phiếu đủ điều kiện";
     if (measured === cases) return unknown;
-    return [
+    return { button: "Thiếu số đo · " + (cases - measured) + "/" + cases + " phiếu", text: [
       unknown, "Đã đo " + measured + "/" + cases + " phiếu",
       missingTime ? "Thiếu thời gian xử lý và sửa lại: " + missingTime : "",
       missingSample ? "Thiếu mẫu thủ công: " + missingSample : "",
-    ].filter(Boolean).join(" · ") + breakdown;
+    ].filter(Boolean).join(" · ") + breakdown };
   }
   if (
     !row || !Number.isSafeInteger(row.cases) || row.cases < 1 ||
@@ -850,12 +858,13 @@ export function effortLine(
       effortDuration(handling) + " · Sửa lại " + effortDuration(rework);
   }
   const duration = effortDuration(Math.abs(row.savedSeconds));
-  return (row.savedSeconds < 0 ? "Tốn thêm ước tính · " : label) +
+  return { button: "Đối chiếu thời gian · " + row.cases + " phiếu",
+    text: (row.savedSeconds < 0 ? "Tốn thêm ước tính · " : label) +
     duration + " · " +
     row.cases + " phiếu · " + row.samples +
     " mẫu trong 30 ngày trước ngày báo cáo" + breakdown +
     (row.seconds ? "\nTheo trung vị cùng loại, ngôn ngữ và độ khó." :
-      "\nSo với trung vị xử lý thủ công cùng loại, ngôn ngữ và độ khó, đã trừ thời gian xử lý và sửa sai.");
+      "\nSo với trung vị xử lý thủ công cùng loại, ngôn ngữ và độ khó, đã trừ thời gian xử lý và sửa sai.") };
 }
 
 export function usageLine(

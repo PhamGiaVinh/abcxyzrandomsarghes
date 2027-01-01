@@ -20,7 +20,7 @@ const bot = new Bot("test", {
 });
 const club = "92000000-0000-4000-8000-000000000001";
 const sent: string[] = [];
-let waitingPath = "";
+let waitingPath = "", workPath = "";
 let reviewPath = "", ordersPath = "";
 const casePaths: Record<string, string> = {};
 bot.api.config.use((_prev, method, payload) => {
@@ -70,10 +70,15 @@ bot.api.config.use((_prev, method, payload) => {
       text: reach[1] ? "CSKH · "+reach[2]+" tài khoản" : "Đã phục vụ · "+reach[2]+" tài khoản Telegram",
       url: url.replace("#","&supportGroup="+(reach[1]?"support":"served")+"#"),
     }]] : [];
+    const measured = text.match(/(?:Tiết kiệm|Tốn thêm) ước tính · [^\n]+? · (\d+) phiếu · \d+ mẫu/);
+    const partial = text.match(/Đã đo (\d+)\/(\d+) phiếu/);
+    const effort = measured ? "Đối chiếu thời gian · "+measured[1]+" phiếu" :
+      partial ? "Thiếu số đo · "+(Number(partial[2])-Number(partial[1]))+"/"+partial[2]+" phiếu" : null;
+    const workRow = effort ? [[{text:effort,url:url.replace("#","&supportGroup=work#")}]] : [];
     if (!text.endsWith(url) || !("reply_markup" in payload) ||
         JSON.stringify(payload.reply_markup) !== JSON.stringify({
           inline_keyboard: [[{ text: "Mở báo cáo CLB", url }], ...(actions.length ? [actions] : []),
-            ...(receipts.length ? [receipts] : []), ...aiRows, ...reachRow],
+            ...(receipts.length ? [receipts] : []), ...aiRows, ...reachRow, ...workRow],
         })) throw Error("unmatched digest revision");
     const markup = payload.reply_markup as {inline_keyboard:{url:string}[][]};
     for (const button of markup.inline_keyboard.flat()) {
@@ -83,6 +88,7 @@ bot.api.config.use((_prev, method, payload) => {
       if (group?.startsWith("case-")) casePaths[group] = path;
       if (group === "seat-review") reviewPath = path;
       if (group === "orders") ordersPath = path;
+      if (group === "work") workPath = path;
     }
     if (seats) {
       const keyboard = payload.reply_markup as {inline_keyboard:{url:string}[][]};
@@ -189,6 +195,8 @@ if (Deno.args.includes("--bookings")) {
   console.log("CASE_PATHS " + JSON.stringify(casePaths));
   if (!reviewPath || !ordersPath) throw Error("missing seat review or order list");
   console.log("REVIEW_PATH " + reviewPath);
+  if (!workPath) throw Error("missing time receipt");
+  console.log("WORK_PATH " + workPath);
   console.log("ORDERS_PATH " + ordersPath);
   console.log("WAITING_PATH " + waitingPath);
   console.log("BOOKING_PATH " + link.pathname + link.search + link.hash);

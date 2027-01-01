@@ -1333,6 +1333,24 @@ Deno.test("follow-up effort explains why the same baseline is not counted twice"
   }
 });
 
+Deno.test("time shortcut follows valid complete or partial receipts only", async () => {
+  for (const [values,label] of [
+    [{effort:{cases:2,samples:2,savedSeconds:-24.5}},"Đối chiếu thời gian · 2 phiếu"],
+    [{effortCoverage:{cases:2,measured:1,missingTime:0,missingSample:1}},"Thiếu số đo · 1/2 phiếu"],
+    [{effort:{cases:2,samples:1,savedSeconds:0.5}},null],
+    [{effortCoverage:{cases:2,measured:1,missingTime:1,missingSample:1}},null],
+    [{effort:{cases:3,samples:2,savedSeconds:20}},null],
+    [{},null],
+  ] as const) {
+    const {runtime,buttons,enable}=fixture("ok",{closed:2,closedForRelink:0,verifiedCases:0,resolved:0,...values});
+    enable();
+    await runtime.dispatch();
+    const action=JSON.stringify(buttons);
+    if(action.includes("&supportRevision=1&supportGroup=work#support-day")!==!!label ||
+      (label && !action.includes(label))) throw Error("time shortcut scope");
+  }
+});
+
 Deno.test("effort explains the mixed cohort and excludes closures for relinking", async () => {
   const { runtime, sends, enable } = fixture("ok", {
     closed: 4, closedForRelink: 2, verifiedCases: 1,
