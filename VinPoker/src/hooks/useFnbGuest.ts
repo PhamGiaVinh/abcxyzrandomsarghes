@@ -36,6 +36,8 @@ export type FnbGuestOrderStatus = {
     subtotal_vnd: number; payment_method: "cash" | "bank_transfer";
     reference_code: string | null; guest_seat: number | null;
     created_at: string; paid_at: string | null; expires_at: string;
+    amendment_revision?:number;
+    items?:{id:string;menu_item_id:string;name_snapshot:string;qty:number;unit_price_snapshot:number;refund_due_vnd?:number}[];
   };
   bank: FnbGuestBank | null;
 };
@@ -50,9 +52,18 @@ const guestStatusSchema=z.object({status:z.literal('ok'),bank_source:z.enum(['sn
  order_status:z.enum(['pending','paid','shipped','cancelled','expired']),
  subtotal_vnd:guestVnd,payment_method:z.enum(['cash','bank_transfer']),
  reference_code:z.string().nullable(),guest_seat:z.number().int().min(1).max(20).nullable(),
- created_at:guestTimestamp,paid_at:guestTimestamp.nullable(),expires_at:guestTimestamp}),
+ created_at:guestTimestamp,paid_at:guestTimestamp.nullable(),expires_at:guestTimestamp,
+ amendment_revision:guestVnd.optional(),items:z.array(z.object({id:z.string().uuid(),menu_item_id:z.string().uuid(),name_snapshot:z.string(),
+ qty:z.number().int().min(1).max(2147483647),unit_price_snapshot:guestVnd,refund_due_vnd:guestVnd.optional()})).optional()}),
  bank:z.object({bank_name:z.string().nullable(),bank_bin:z.string().nullable(),account_number:z.string().min(1),
- account_holder:z.string().nullable(),qr_code_url:z.string().nullable()}).nullable()});
+ account_holder:z.string().nullable(),qr_code_url:z.string().nullable()}).nullable()}).refine(value=>{
+ const {items,amendment_revision,subtotal_vnd}=value.order;if(!items)return amendment_revision===undefined;
+ const total=items.reduce((sum,l)=>sum+l.qty*l.unit_price_snapshot,0);
+ return items.every(l=>l.refund_due_vnd===undefined || (value.order.paid_at!==null &&
+  (value.order.order_status==="paid"||value.order.order_status==="shipped") && l.refund_due_vnd>0 && l.refund_due_vnd===l.qty*l.unit_price_snapshot))
+  &&items.length>0&&Number.isSafeInteger(total)&&total===subtotal_vnd
+  &&new Set(items.map(l=>l.id)).size===items.length&&new Set(items.map(l=>l.menu_item_id)).size===items.length;
+});
 
 /** Token → "Bạn đang ở Bàn X" + the club's active menu. Errors carry the RPC's {error:CODE}. */
 export function useFnbGuestLookup(token: string | null) {
@@ -120,25 +131,31 @@ export async function fnbGuestAbandonIntent(intent:FnbGuestIntent):Promise<Retur
 
 /** Poll one order's status (pending → paid → shipped | expired | cancelled). 4s while waiting. */
 export function useFnbGuestOrderStatus(token: string | null, orderId: string | null) {
-  return useQuery({
+  return useQuery<FnbGuestOrderStatus>({
     queryKey: ["fnb", "guest", "status", token, orderId],
     enabled: !!token && !!orderId && FEATURES.fnbGuestOrder,
+    staleTime: 0,
+    refetchOnMount: "always",
     refetchInterval: (q) => {
-      const st = (q.state.data as FnbGuestOrderStatus | undefined)?.order?.order_status;
+      const st = q.state.data?.order?.order_status;
       return st === "pending" || st === "paid" ? 4000 : false; // stop once terminal (shipped/expired/cancelled)
     },
-    queryFn: async (): Promise<FnbGuestOrderStatus> => {
+    queryFn: async ({ signal }): Promise<FnbGuestOrderStatus> => {
       if(!token||!orderId)throw Error('TOKEN_INVALID');
       const { data, error } = await waitForManualPlayerResponse(Promise.resolve(supabase.rpc("fnb_guest_order_status", {
         p_token: token, p_order_id: orderId,
       })));
       if (error) throw error;
+      if(signal.aborted)throw Error('FNB_GUEST_STATUS_CANCELLED');
       const parsed=guestStatusSchema.safeParse(data);
       if(!parsed.success||parsed.data.order.id!==orderId)throw Error('FNB_GUEST_STATUS_INVALID');
       const value = parsed.data, order = value.order, bank = value.bank;
       return { ...value, order: { id: order.id, order_status: order.order_status, subtotal_vnd: order.subtotal_vnd,
         payment_method: order.payment_method, reference_code: order.reference_code, guest_seat: order.guest_seat,
-        created_at: order.created_at, paid_at: order.paid_at, expires_at: order.expires_at },
+        created_at: order.created_at, paid_at: order.paid_at, expires_at: order.expires_at,
+        ...(order.amendment_revision===undefined?{}:{amendment_revision:order.amendment_revision}),...(order.items===undefined?{}:{items:order.items.map(l=>({
+          id:l.id,menu_item_id:l.menu_item_id,name_snapshot:l.name_snapshot,qty:l.qty,unit_price_snapshot:l.unit_price_snapshot,
+          ...(l.refund_due_vnd===undefined?{}:{refund_due_vnd:l.refund_due_vnd})}))}) },
         bank: bank === null ? null : { bank_name: bank.bank_name, bank_bin: bank.bank_bin,
           account_number: bank.account_number, account_holder: bank.account_holder, qr_code_url: bank.qr_code_url } };
     },
