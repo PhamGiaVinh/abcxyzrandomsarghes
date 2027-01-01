@@ -1062,7 +1062,7 @@ it.each(["initial","reentry","wrongKind","late","missing","review"])("checks con
   else await screen.findByText(/Chưa xác minh được phí qua bot/);
 });
 
-it.each(["split","combined","both","different","missingRoot","unpaidRoot"])("compares paid salary supplements with the PT batch · %s", async mode => {
+it.each(["split","partial","ties","combined","both","different","missingRoot","unpaidRoot"])("compares paid salary supplements with the PT batch · %s", async mode => {
   render(panel());
   const tour=crypto.randomUUID();
   rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
@@ -1076,7 +1076,7 @@ it.each(["split","combined","both","different","missingRoot","unpaidRoot"])("com
   const rows:(typeof root & {adjusts?:string})[]=[correction,root,unpaid,other,...(mode==="combined"?[]:[next])];
   if(mode==="missingRoot") rows.push({...correction,id:crypto.randomUUID(),adjusts:crypto.randomUUID()});
   if(mode==="unpaidRoot") rows.push({...correction,id:crypto.randomUUID(),adjusts:unpaid.id});
-  const amounts=mode==="split"?[71000]:[20000,mode==="different"?51001:51000];
+  const amounts=mode==="partial"?[71000,26000]:mode==="ties"?[71000,71000,26000]:mode==="split"?[71000]:[20000,mode==="different"?51001:51000];
   const ptReceipts=amounts.map(amount=>({id:crypto.randomUUID(),sessions:[crypto.randomUUID()],at:data.start,amount}));
   rpc.mockResolvedValueOnce({data:{club:"a",day,revision:1,tour,asOf:data.generatedAt,rows,ptReceipts,
     paid:rows.reduce((n,x)=>x.paid?n+x.amount:n,0),unpaid:20000,ptPaid:amounts.reduce((n,x)=>n+x,0)}});
@@ -1085,6 +1085,15 @@ it.each(["split","combined","both","different","missingRoot","unpaidRoot"])("com
   const region=screen.queryByRole("region",{name:"Đối chiếu sổ chi và lương dealer"});
   if (["different","missingRoot","unpaidRoot"].includes(mode)) return expect(region).toBeNull();
   expect(region).toBeTruthy();
+  if (mode==="partial" || mode==="ties") {
+    expect(within(region!).queryByText(/Tổng bổ sung lương bằng tổng/)).toBeNull();
+    const candidates=within(region!).getByText("Tổng bổ sung lương · 71.000 ₫ · "+(amounts.length-1)+" phiếu cùng số tiền").closest("details")!;
+    for (const row of [root,next,correction,...ptReceipts.slice(0,-1)])
+      expect(candidates.textContent?.split(row.id)).toHaveLength(2);
+    for (const row of [other,unpaid,ptReceipts[amounts.length-1]])
+      expect(candidates.textContent).not.toContain(row.id);
+    return;
+  }
   expect(within(region!).getByText("Tổng bổ sung lương bằng tổng lương dealer · 71.000 ₫")).toBeTruthy();
   for (const row of [...rows.filter(x=>x.paid&&x.category==="salary_topup"),...ptReceipts])
     expect(region?.textContent?.split(row.id)).toHaveLength(2);

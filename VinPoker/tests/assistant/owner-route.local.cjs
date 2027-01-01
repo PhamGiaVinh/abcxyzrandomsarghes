@@ -749,6 +749,20 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.equal(await monthly.evaluate(el=>el.scrollWidth>el.clientWidth),false);
       await monthly.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
       await page.screenshot({path:join(out,"pt-month-"+width+".png")});
+      const split=panel.getByText("Tổng bổ sung lương · 71.000 ₫ · 1 phiếu cùng số tiền",{exact:true});
+      await split.click();
+      const comparison=split.locator("..");
+      const entries=await comparison.locator("li").allInnerTexts();
+      const supplements=journal.rows.filter(r=>r.category==="salary_topup" && r.paid);
+      assert.equal(supplements.length,2);
+      assert.equal(entries.length,3);
+      for (const id of [base,...supplements.map(r=>r.id)])
+        assert.equal(entries.filter(line=>line.includes(id)).length,1);
+      assert.equal(await comparison.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+      await comparison.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+      await page.screenshot({path:join(out,"pt-split-"+width+".png")});
+      assert.deepEqual(calls.slice(1),[["assistant_tour_expense_groups",args]]);
+      console.log("PASS split supplement total vs one of three PT receipts",width);
       console.log("PASS monthly PT evidence, paid pairs and gross total, foreign denied",width);
       return;
     }

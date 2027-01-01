@@ -314,10 +314,14 @@ function ExpenseReview(props:ExpenseReviewProps) {
   const matches=[...groups].filter(([,g])=>g.items.length);
   // Compare entire batches only. Every paid correction must belong to a paid
   // supplement in this journal, and that chain must not cross categories.
-  const batch=journal.ptPaid!==null && (journal.ptReceipts.length>1 ||
-    supplements.filter(x=>!x.adjusts).length>1) && linked.size===supplements.length &&
-    supplements.every(x=>linked.has(x.id) && !issues.get(x.id)) &&
-    supplements.reduce((sum,x)=>sum+BigInt(x.amount),BigInt(0))===BigInt(journal.ptPaid);
+  const split=supplements.filter(x=>!x.adjusts).length>1;
+  const complete=linked.size===supplements.length &&
+    supplements.every(x=>linked.has(x.id) && !issues.get(x.id));
+  const total=supplements.reduce((sum,x)=>sum+BigInt(x.amount),BigInt(0));
+  const batch=complete && journal.ptPaid!==null && (journal.ptReceipts.length>1 || split) &&
+    total===BigInt(journal.ptPaid);
+  const candidates=batch ? journal.ptReceipts : complete && split && total>0
+    ? journal.ptReceipts.filter(w=>BigInt(w.amount)===total) : [];
   return <>
     {!!journal.ptMonths?.length && <section aria-label="Phiếu bán thời gian cần đối chiếu với lương tháng"
       className="space-y-2 rounded-lg border border-amber-200/30 p-3">
@@ -356,18 +360,22 @@ function ExpenseReview(props:ExpenseReviewProps) {
         </li>)}
       </ul>
     </section>}
-    {(matches.length>0 || batch) && <section aria-label="Đối chiếu sổ chi và lương dealer" className="rounded-lg border border-amber-200/30 p-3">
+    {(matches.length>0 || candidates.length>0) && <section aria-label="Đối chiếu sổ chi và lương dealer" className="rounded-lg border border-amber-200/30 p-3">
     <h4 className="font-semibold text-amber-200">Cần đối chiếu khoản đã trả cùng số tiền</h4>
     <p>So phiếu lương cùng giải với số tiền gốc và số đã điều chỉnh trong ngày. Chỉ tính các khoản đã trả. Chưa có mã chung để xác nhận trùng. Không cộng hai nguồn hoặc tự loại khoản chi.</p>
-    {batch && <details>
-      <summary className="cursor-pointer py-3">Tổng bổ sung lương bằng tổng lương dealer · {journal.ptPaid?.toLocaleString("vi-VN")} ₫</summary>
-      <p>So toàn bộ khoản bổ sung lương đã trả sau điều chỉnh với các phiếu lương dealer bán thời gian của giải trong ngày. Một khoản có thể xuất hiện cả ở phần so từng chứng từ.</p>
+    {candidates.length>0 && <details>
+      <summary className="cursor-pointer py-3">{batch
+        ? "Tổng bổ sung lương bằng tổng lương dealer · "+total.toLocaleString("vi-VN")+" ₫"
+        : "Tổng bổ sung lương · "+total.toLocaleString("vi-VN")+" ₫ · "+candidates.length+" phiếu cùng số tiền"}</summary>
+      <p>{batch
+        ? "So toàn bộ khoản bổ sung lương đã trả sau điều chỉnh với các phiếu lương dealer bán thời gian của giải trong ngày."
+        : "So tổng bổ sung lương đã trả sau điều chỉnh với từng phiếu bên dưới. Mỗi phiếu khớp riêng, không cộng các phiếu lại."} Một khoản có thể xuất hiện cả ở phần so từng chứng từ.</p>
       <ul className="max-h-72 overflow-auto [overflow-wrap:anywhere]">
         {supplements.map(x=><li key={"expense:"+x.id} className="py-2">
           <p>{x.adjusts?"Điều chỉnh bổ sung lương":"Bổ sung lương"} · {x.amount.toLocaleString("vi-VN")} ₫ · {x.id}</p>
           <ClubTime at={x.at} zone={zone} />
         </li>)}
-        {journal.ptReceipts.map(w=><li key={"wage:"+w.id} className="py-2">
+        {candidates.map(w=><li key={"wage:"+w.id} className="py-2">
           <p>Phiếu dealer · {w.amount.toLocaleString("vi-VN")} ₫ · {w.id}</p>
           <ClubTime at={w.at} zone={zone} />
         </li>)}
