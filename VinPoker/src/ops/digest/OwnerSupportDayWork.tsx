@@ -5,7 +5,16 @@ import { effortLabel, kinds, levels, locales, uuid, schema, shift, verifyWork, t
 const field = "block min-h-11 w-full rounded-lg bg-slate-900 px-2";
 const button =
   "min-h-11 rounded-lg border border-emerald-300/40 px-3 disabled:opacity-50";
-function Coverage({cases}:{cases:z.infer<typeof schema>["cases"]}) {
+type Baseline = {kind:keyof typeof kinds;locale:typeof locales[number];complexity:number};
+function Coverage({cases,onSample}:{cases:z.infer<typeof schema>["cases"];onSample?:(group:Baseline)=>void}) {
+  const gaps=new Map<string,Baseline & {count:number}>();
+  for (const c of cases) {
+    if (!c.kind || !c.complexity || c.samples) continue;
+    const key=[c.kind,c.locale,c.complexity].join("/");
+    const existing=gaps.get(key);
+    if (existing) existing.count++;
+    else gaps.set(key,{kind:c.kind,locale:c.locale,complexity:c.complexity,count:1});
+  }
   const measured = cases.filter(c => c.saved !== null).length;
   const missingTime = cases.filter(c => c.kind === null).length;
   const missingSample = cases.length - measured - missingTime;
@@ -14,6 +23,14 @@ function Coverage({cases}:{cases:z.infer<typeof schema>["cases"]}) {
     <p>Đủ dữ liệu {measured}/{cases.length} phiếu</p>
     {missingTime > 0 && <p>Thiếu thời gian xử lý và sửa lại · {missingTime} phiếu</p>}
     {missingSample > 0 && <p>Thiếu mẫu thủ công phù hợp · {missingSample} phiếu</p>}
+    {gaps.size>0 && <ul className="mt-2 space-y-2">
+      {Array.from(gaps,([key,group])=>{
+        const label=[kinds[group.kind],group.locale,levels[group.complexity-1],group.count+" phiếu"].join(" · ");
+        return <li key={key}>{onSample
+          ? <button type="button" className={button+" text-left"} onClick={()=>onSample(group)}>Bổ sung mẫu · {label}</button>
+          : label}</li>;
+      })}
+    </ul>}
   </div>;
 }
 
@@ -27,15 +44,16 @@ export default function Work({ club, day, revision, ids, verified, pinned, onDen
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [editor, setEditor] = useState("");
+  const [editor, setEditor] = useState<string | Baseline>("");
   const lock = useRef(false);
-  const sample = editor === "sample";
+  const group = typeof editor==="string" ? undefined : editor;
+  const sample = editor === "sample" || !!group;
   const [frozen, setFrozen] = useState(false);
   async function run(form?: FormData, receipt = false) {
     if ((pinned && !receipt) || lock.current || (receipt ? !!form : !from || !until || from > until || until >= day)) return;
     const start = receipt ? shift(day, -30) : from;
     const end = receipt ? shift(day, -1) : until;
-    const id = sample ? String(form?.get("reference") ?? "").trim() : editor;
+    const id = sample ? String(form?.get("reference") ?? "").trim() : String(editor);
     if (
       form &&
       (!uuid.safeParse(id).success ||
@@ -44,10 +62,15 @@ export default function Work({ club, day, revision, ids, verified, pinned, onDen
       setError("Kiểm tra mã UUID của phiếu gốc.");
       return;
     }
-    if (
-      form &&
-      !window.confirm("Lưu số đo cho " + id + "? Không thể ghi đè sau khi lưu.")
-    ) return;
+    if (form) {
+      const kind = String(form.get("kind")) as keyof typeof kinds;
+      const details = sample
+        ? kinds[kind]+" · "+form.get("locale")+" · "+levels[Number(form.get("level"))-1]+
+          "\n"+form.get("date")+" · "+form.get("seconds")+" giây"
+        : kinds[kind]+" · "+levels[Number(form.get("level"))-1]+"\nXử lý "+form.get("seconds")+
+          " giây · Sửa lại "+form.get("rework")+" giây";
+      if (!window.confirm("Lưu số đo cho "+id+"?\n"+details+"\nKhông thể ghi đè sau khi lưu.")) return;
+    }
     lock.current = true;
     setFrozen(receipt);
     if (receipt) setEditor("");
@@ -173,7 +196,7 @@ export default function Work({ club, day, revision, ids, verified, pinned, onDen
             <strong className="block">
               {report.cases.length > 0 && effortLabel(report.savedSeconds)}
             </strong>
-            <Coverage cases={report.cases}/>
+            <Coverage cases={report.cases} onSample={frozen ? undefined : setEditor}/>
             {!frozen && (
               <button type="button" className={button} onClick={() => setEditor("sample")}>
                 Thêm mẫu trước khi dùng AI
@@ -184,7 +207,7 @@ export default function Work({ club, day, revision, ids, verified, pinned, onDen
         )}
         {editor && (
           <form
-            key={editor}
+            key={group ? [group.kind,group.locale,group.complexity].join("/") : String(editor)}
             className="grid gap-3 rounded-lg border p-3"
             onSubmit={(e) => {
               e.preventDefault();
@@ -192,7 +215,7 @@ export default function Work({ club, day, revision, ids, verified, pinned, onDen
             }}
           >
             <strong className="break-all">
-              {sample ? "Mẫu thủ công chưa dùng AI" : editor}
+              {sample ? "Mẫu thủ công chưa dùng AI" : String(editor)}
             </strong>
             {sample && (
               <>
@@ -200,6 +223,7 @@ export default function Work({ club, day, revision, ids, verified, pinned, onDen
                   Mã phiếu gốc (UUID)<input
                     className={field}
                     name="reference"
+                    autoFocus={!!group}
                     required
                   />
                 </label>
@@ -214,21 +238,21 @@ export default function Work({ club, day, revision, ids, verified, pinned, onDen
                   />
                 </label>
                 <label>
-                  Ngôn ngữ<select className={field} name="locale">
+                  Ngôn ngữ<select className={field} name="locale" defaultValue={group?.locale}>
                     {locales.map((l) => <option key={l}>{l}</option>)}
                   </select>
                 </label>
               </>
             )}
             <label>
-              Nghiệp vụ<select className={field} name="kind">
+              Nghiệp vụ<select className={field} name="kind" defaultValue={group?.kind}>
                 {Object.entries(kinds).map(([k, v]) => (
                   <option key={k} value={k}>{v}</option>
                 ))}
               </select>
             </label>
             <label>
-              Độ phức tạp<select className={field} name="level">
+              Độ phức tạp<select className={field} name="level" defaultValue={group?.complexity}>
                 {levels.map((l, i) => (
                   <option key={l} value={i + 1}>{l}</option>
                 ))}

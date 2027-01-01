@@ -26,6 +26,49 @@ function open() {
   fireEvent.click(screen.getByText(/Thời gian tiết kiệm/));
   fireEvent.click(screen.getByText("Đối chiếu thời gian"));
 }
+const gap = { ...row, kind:"ride", locale:"ja", complexity:3, samples:null, n:null, median:null, saved:null };
+it("groups missing baselines and keeps the chosen evidence on declined confirmation and retry",async()=>{
+  const reference=crypto.randomUUID();
+  const cases=[gap,{...gap,id:crypto.randomUUID()},{...gap,id:crypto.randomUUID(),locale:"en"},
+    {...gap,id:crypto.randomUUID(),complexity:2},{...gap,id:crypto.randomUUID(),kind:"room"}, {...row,id:crypto.randomUUID()}];
+  const data={...base,cases,savedSeconds:null};
+  rpc.mockResolvedValueOnce({data}).mockRejectedValueOnce(Error("offline"))
+    .mockResolvedValueOnce({data:true}).mockResolvedValueOnce({data});
+  const confirm=vi.spyOn(window,"confirm").mockReturnValueOnce(false).mockReturnValue(true);
+  try {
+    render(<Work {...scope} ids={cases.map(c=>c.id)}/>);
+    fireEvent.click(screen.getByText(/Thời gian tiết kiệm/));
+    fireEvent.click(screen.getByText("Đối chiếu thời gian"));
+    const add=await screen.findByText("Bổ sung mẫu · Xe · ja · Phức tạp · 2 phiếu");
+    expect(screen.getAllByText(/^Bổ sung mẫu ·/)).toHaveLength(4);
+    fireEvent.click(add);
+    for(const [name,value] of [["locale","ja"],["kind","ride"],["level","3"],["reference",""],["date",""],["seconds",""]]){
+      expect((document.querySelector('[name="'+name+'"]') as HTMLInputElement).value).toBe(value);
+    }
+    for(const [label,value] of [["Mã phiếu gốc (UUID)",reference],["Ngày làm thủ công","2026-11-14"],
+      ["Tổng giây thực làm, kể cả sửa lại","150"]]) fireEvent.change(screen.getByLabelText(label),{target:{value}});
+    const save=screen.getByText("Lưu số đo");
+    fireEvent.click(save);
+    expect(confirm.mock.calls[0][0]).toContain("Xe · ja · Phức tạp");
+    expect(confirm.mock.calls[0][0]).toContain("2026-11-14 · 150 giây");
+    expect(rpc).toHaveBeenCalledTimes(1);
+    fireEvent.click(save);
+    await screen.findByRole("alert");
+    fireEvent.click(save);
+    await screen.findByText(/Đã lưu số đo/);
+    expect(rpc.mock.calls[1]).toEqual(rpc.mock.calls[2]);
+    expect(rpc.mock.calls[1][1]).toMatchObject({p_id:reference,p_locale:"ja",p_kind:"ride",p_complexity:3,p_seconds:150,p_rework:null});
+  } finally {confirm.mockRestore();}
+});
+it("shows missing baseline groups read-only on a pinned morning receipt",async()=>{
+  rpc.mockResolvedValueOnce({data:{...base,cases:[gap],savedSeconds:null}});
+  render(<Work {...scope} ids={[id]} pinned/>);
+  fireEvent.click(screen.getByText(/Thời gian tiết kiệm/));
+  await screen.findByText("Xe · ja · Phức tạp · 1 phiếu");
+  expect(screen.queryByText(/^Bổ sung mẫu/)).toBeNull();
+  expect(screen.queryByText("Lưu số đo")).toBeNull();
+  expect(rpc).toHaveBeenCalledTimes(1);
+});
 it("retains negative effort and invalidates on reference period change", async () => {
   rpc.mockResolvedValueOnce({ data: report });
   open();
