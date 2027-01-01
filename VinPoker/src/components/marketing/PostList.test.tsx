@@ -75,3 +75,40 @@ it("ignores a late read after the club changes", async () => {
   expect(screen.getByText("Post B")).toBeVisible();
   expect(h.deliveries).toHaveBeenCalledTimes(1);
 });
+
+it("reviews the full selected post without dispatching it and clears the preview when switching clubs", async () => {
+  const body = "One\nTwo\nThree\n<em>Final line</em>";
+  h.posts.mockResolvedValueOnce({ data: [
+    row("1"), { ...row("2", "draft"), body, channels: ["telegram", "facebook"], created_at: "2026-12-29T08:00:00Z" },
+  ] }).mockResolvedValueOnce({data:[]});
+  const { rerender } = render(view());
+  const open = (await screen.findAllByRole("button", { name: /marketing.list.review/ }))[1];
+  fireEvent.click(open);
+  const dialog = screen.getByRole("dialog");
+  expect(dialog).toHaveTextContent("Post 2");
+  expect(dialog).toHaveTextContent("telegram, facebook");
+  expect(dialog).toHaveTextContent("<em>Final line</em>");
+  expect(dialog.querySelector("em")).toBeNull();
+  expect(dialog.querySelector("time")).toHaveAttribute("datetime", "2026-12-29T08:00:00Z");
+  expect(dialog).not.toHaveTextContent("marketing.list.publishNow");
+  fireEvent.click(screen.getByRole("button", { name: "marketing.list.closeReview" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(open);
+  expect(screen.getByRole("dialog")).toBeVisible();
+  rerender(view("b"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByText(/Final line/)).toBeNull();
+  await screen.findByText("marketing.list.empty");
+  expect(h.rpc).not.toHaveBeenCalled();
+});
+it("can review an untitled blocked post without presenting an invalid date", async () => {
+  h.posts.mockResolvedValueOnce({data:[{...row("3","draft"), title:null, created_at:"bad",
+    compliance_status:"blocked", compliance_flags:["review needed"]}]});
+  render(view());
+  fireEvent.click(await screen.findByRole("button", { name: /marketing.list.review/ }));
+  const dialog = screen.getByRole("dialog");
+  expect(dialog).toHaveAccessibleName("marketing.list.review");
+  expect(dialog).toHaveTextContent("review needed");
+  expect(dialog.querySelector("time")).toBeNull();
+  expect(h.rpc).not.toHaveBeenCalled();
+});
