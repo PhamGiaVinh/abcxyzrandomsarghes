@@ -4969,3 +4969,9 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Cây ghép thử c80daf6094ab73aca3e515005bd7c721f12e3811 tại 9225cbd88 khớp toàn bộ khóa và giá trị từ main cộng ba phần bổ sung ownerApproval, tourAgenda và paymentHold trong mỗi ngôn ngữ. FnbServe.tsx khớp mã nhánh cùng lớp giao diện mới của main. Không chạy lại giao diện do không thay nội dung hiển thị.
 - Trạng thái Vercel target-source tại 6ab443e77 là failure. Không có quyền đọc danh sách preview qua Vercel (403), chưa kết luận nguyên nhân, chưa xác nhận CI bắt buộc, UAT hoặc production.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-9225cbd88.sha256 gồm 2 log, SHA-256 6E8B17579140A5292D7467B02675F63BCBD1C82C1C66BE2E4C4070EDCA7E683D.
+
+## VP-AI-07 · 391605a60 · 01/01/2027 · Yêu cầu trong bản tin sáng
+
+- Đưa nhóm yêu cầu Telegram lên trước phần đăng ký, giữ trong bản rút gọn. Khi số phiếu AI vượt số xác nhận đã giải quyết hoặc thiếu căn cứ thì báo chưa đủ dữ liệu. Không hiện tỷ lệ, chi phí bình quân hoặc liên kết của nhóm đó. Không thay đổi số liệu gốc, SQL hay cấu hình phát hành.
+- Ca mới tái hiện việc hiển thị sai khi chỉ có hai xác nhận cho ba phiếu. Sau sửa Deno ownerRuntime_test.ts 87/87 đạt. --topic-http lần đầu dừng mã -1073740791 trước kết quả, đã xác minh và đóng đúng PostgreSQL thử còn lại. Lần tiếp theo đạt với PostgreSQL 17, PostgREST, Deno và Telegram mô phỏng. Hai CLB, 52 sự kiện được chấp nhận và 12 yêu cầu. Bản tin CLB thứ hai chỉ gửi một lần, 12 tài khoản nhận CSKH, 13 xếp hàng, 6 yêu cầu, 3 đã xác nhận và 3 còn mở. Nút mở đúng nhóm và revision, kiểm chi phí và hoàn tác đạt.
+- Chưa UAT hoặc production. D:/wt/vp-ai-deno-cache/continue-1230/evidence-391605a60.sha256 gồm 4 log, SHA-256 9E634275311244AEDC3414044C6D3C863CC8E33AD9775FE376DB0B5680D7D8F5.
