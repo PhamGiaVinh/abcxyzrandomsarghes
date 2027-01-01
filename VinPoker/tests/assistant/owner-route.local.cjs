@@ -352,6 +352,8 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         }
         if (result.status===204) return route.fulfill({headers,status:204});
         responses.push(result);
+        if(local.archivedOwner && method==="assistant_wage_review" && req.postDataJSON().p_expense &&
+          width===390 && result.status===200)return send({message:"TEST lost decision response"},503);
         if(local.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="correction" &&
           method==="assistant_correct_support_day" && width===390 && result.status===200)
           return send({message:"TEST lost correction response"},503);
@@ -1332,6 +1334,35 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await review.screenshot({path:join(out,"tour-base-"+width+".png")});
       console.log("PASS tour salary 41000 - 13000 + 2000 matches once, 30000 - 1000 does not, unpaid 5000 and idle excluded",width);
       console.log("PASS base pay source, assigned and day-only costs, foreign refusal",width);
+      if(process.env.VINPOKER_WAGE_REVIEW==="1"){
+        const decisions=panel.getByRole("region",{name:"Quyết định của chủ CLB"});
+        await decisions.getByText("Xem quyết định của chủ CLB").click();
+        const receipt=decisions.getByText("Phiếu "+root.id,{exact:true}).locator("..");
+        await receipt.waitFor();
+        assert.equal(await decisions.getByText("Phiếu "+entries.find(x=>!x.paid).id,{exact:true}).count(),0);
+        const version=[390,820,1440].indexOf(width);
+        const selected=width!==820;
+        const label=selected?"Đã nằm trong lương":"Ngoài lương";
+        const scope={...args,p_tour:tour};
+        assert.deepEqual(calls[4],["assistant_wage_review",scope]);
+        await receipt.getByRole("button",{name:label,exact:true}).click();
+        await receipt.getByRole("button",{name:"Quay lại"}).click();
+        assert.equal(calls.length,5);
+        await receipt.getByRole("button",{name:label,exact:true}).click();
+        await receipt.getByRole("button",{name:"Xác nhận và lưu"}).click();
+        if(width===390){
+          await decisions.getByText(/Chưa xác minh được kết quả/).waitFor();
+          await decisions.getByRole("button",{name:"Đọc lại quyết định",exact:true}).click();
+        }
+        await receipt.getByText(new RegExp(label+" · Lần "+(version+1))).waitFor();
+        assert.deepEqual(calls[5],["assistant_wage_review",{...scope,p_expense:root.id,p_in_salary:selected,
+          p_expected:version,p_basis:responses[4].data.basis}]);
+        assert.equal(calls.length,width===390?7:6);
+        assert.equal((await local.read("assistant_wage_review",calls[5][1],true)).status,403);
+        assert.equal(await decisions.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+        await receipt.screenshot({path:join(out,"wage-choice-"+width+".png")});
+        console.log("PASS paid receipt decision, cancel, scope, version, foreign refusal",width,version+1);
+      }
       return;
     }
     if (local?.prizeRun || local?.multiProof) {

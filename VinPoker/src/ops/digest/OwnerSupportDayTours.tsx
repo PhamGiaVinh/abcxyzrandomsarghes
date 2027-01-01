@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { dailyTourGroups } from "./OwnerSupportDayOrders";
 import { z } from "zod";
 import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABELS, type ExpenseCategory } from "@/lib/clubExpenses/types";
@@ -660,6 +660,89 @@ const basePay=z.object({
 });
 
 type WageReview={journal:z.infer<typeof expenses>;pay:z.infer<typeof basePay>;zone:string};
+const wageDecision = z.object({
+  basis:z.string().regex(/^[0-9a-f]{64}$/),journal:expenses,pay:basePay,
+  decisions:z.array(z.object({
+    expense:z.string().uuid(),version:z.number().int().positive().safe(),
+    at:z.string().datetime({offset:true}),inSalary:z.boolean().nullable(),
+  }).strict()),
+}).strict();
+
+function WageDecisionPanel({journal,pay,zone,onDenied}:WageReview & Pick<Scope,"onDenied">){
+  const [state,setState]=useState<z.infer<typeof wageDecision>|"loading"|"failed"|"changed"|null>(null);
+  const [choice,setChoice]=useState<{id:string;included:boolean}|null>(null);
+  const busy=useRef(false);
+  const paid=journal.rows.filter(row=>row.paid);
+  const ready=state && typeof state==="object" ? state : null;
+  async function request(save:boolean){
+    if(busy.current || (save && (!choice || !ready)))return;
+    busy.current=true;
+    const decision=save ? choice : null;
+    const version=ready?.decisions.find(d=>d.expense===decision?.id)?.version??0;
+    setState("loading");
+    setChoice(null);
+    try{
+      const {supabase}=await import("@/integrations/supabase/client");
+      const {data,error,status}=await supabase.rpc("assistant_wage_review" as never,{
+        p_club:journal.club,p_day:journal.day,p_revision:journal.revision,p_tour:journal.tour,
+        ...(decision?{p_expense:decision.id,p_in_salary:decision.included,p_expected:version,p_basis:ready?.basis}:{}),
+      } as never);
+      if(status===401 || status===403 || error?.code==="42501")return onDenied();
+      if(status===409 || error?.code==="PT409")return setState("changed");
+      if(error)throw error;
+      const result=wageDecision.parse(data);
+      // The journal can use the session time zone while the review uses UTC.
+      // Keep PostgreSQL's sub-millisecond digits when comparing the two instants.
+      const source=(row:WageReview["journal"]|WageReview["pay"])=>JSON.stringify({...row,asOf:undefined},(key,value)=>{
+        if(key!=="at")return value;
+        const instant=Date.parse(value);
+        if(!Number.isFinite(instant))throw Error("timestamp");
+        const fraction=/\.(\d+)/.exec(value)?.[1]??"";
+        return [instant,fraction.padEnd(6,"0").slice(3)];
+      });
+      if(source(result.journal)!==source(journal) || source(result.pay)!==source(pay) ||
+        (decision && ready?.basis!==result.basis))return setState("changed");
+      const ids=new Set(paid.map(row=>row.id));
+      if(new Set(result.decisions.map(d=>d.expense)).size!==result.decisions.length ||
+        result.decisions.some(d=>!ids.has(d.expense)) ||
+        (decision && !result.decisions.some(d=>d.expense===decision.id &&
+          d.inSalary===decision.included && d.version===version+1)))throw Error("receipt");
+      setState(result);
+    }catch{setState("failed");}
+    finally{busy.current=false;}
+  }
+  if(!paid.length)return null;
+  return <section aria-label="Quyết định của chủ CLB" className="space-y-2 border-t border-white/15 pt-3">
+    <p className="font-medium">Khoản chi nào đã nằm trong lương dealer?</p>
+    <p>Chủ CLB xác nhận riêng từng phiếu đã trả, kể cả phiếu điều chỉnh. Quyết định chỉ dùng để đối chiếu, không thay đổi sổ chi hoặc lương.</p>
+    {state==="changed"?<p role="alert">Nguồn hoặc quyết định đã thay đổi. Mở lại sổ chi rồi đối chiếu lương trước khi xác nhận.</p>:<>
+      <button type="button" className="py-3 underline" disabled={state==="loading"} onClick={()=>request(false)}>
+        {state==="loading"?"Đang kiểm tra…":state?"Đọc lại quyết định":"Xem quyết định của chủ CLB"}
+      </button>
+      {state==="failed"&&<p role="alert">Chưa xác minh được kết quả. Đọc lại quyết định trước khi thử lại.</p>}
+    </>}
+    {ready&&paid.map(row=>{
+      const previous=ready.decisions.find(d=>d.expense===row.id);
+      const label=(included:boolean)=>included?"Đã nằm trong lương":"Ngoài lương";
+      return <div key={row.id} className="space-y-1 border-t border-white/10 py-2">
+        <p>{EXPENSE_CATEGORY_LABELS[row.category]} · {row.amount.toLocaleString("vi-VN")} ₫ · <ClubTime at={row.at} zone={zone}/></p>
+        <p>Phiếu {row.id}</p>
+        {row.adjusts&&<p>Điều chỉnh cho {row.adjusts}</p>}
+        <p>{!previous?"Chưa quyết định":previous.inSalary===null?"Cần xác nhận lại":label(previous.inSalary)}
+          {previous&&<> · Lần {previous.version} · <ClubTime at={previous.at} zone={zone}/></>}</p>
+        {choice?.id===row.id?<div>
+          <p role="status">Xác nhận phiếu {row.amount.toLocaleString("vi-VN")} ₫ · {label(choice.included)}?</p>
+          <button type="button" className="py-3 pr-4 font-semibold underline" onClick={()=>request(true)}>Xác nhận và lưu</button>
+          <button type="button" className="py-3 underline" onClick={()=>setChoice(null)}>Quay lại</button>
+        </div>:<div className="flex flex-wrap gap-x-4">
+          {[true,false].map(included=><button type="button" className="py-3 underline" key={String(included)}
+            disabled={!!choice || previous?.inSalary===included} onClick={()=>setChoice({id:row.id,included})}>{label(included)}</button>)}
+        </div>}
+      </div>;
+    })}
+  </section>;
+}
+
 function TourBaseReview({journal,pay,zone}:WageReview){
   const lines=pay.rows.flatMap(row=>{
     const items=row.items.filter(x=>x.tour===journal.tour);
@@ -753,7 +836,11 @@ export function DealerBasePay({journal,club,day,revision,zone,endExclusive,onDen
       {result==="loading"?"Đang đối chiếu…":journal?"Đối chiếu lương cơ bản của giải":"Xem phân bổ lương cơ bản dealer"}
     </button>
     {result==="failed"&&<p role="alert">Chưa xác minh được phân bổ lương.</p>}
-    {result&&typeof result==="object"&&(journal?<TourBaseReview pay={result} journal={journal} zone={zone}/>:<>
+    {result&&typeof result==="object"&&(journal?<>
+      <TourBaseReview pay={result} journal={journal} zone={zone}/>
+      {import.meta.env.VITE_ASSISTANT_WAGE_REVIEW==="true" &&
+        <WageDecisionPanel pay={result} journal={journal} zone={zone} onDenied={onDenied}/>}
+    </>:<>
       <p>Ngày {day} · Tra cứu lúc <ClubTime at={result.asOf} zone={zone}/> ({zone})</p>
       <p>Phân bổ tạm tính từ lương cơ bản đã lưu theo giờ chấm công trong kỳ. Giờ chờ và thời gian ngoài bàn giữ ở cấp ngày. Chưa gồm tăng ca, điều chỉnh hoặc phiếu bán thời gian.</p>
       {result.pending>0&&<p className="text-amber-200">{result.pending} dòng lương cần đối chiếu thêm.</p>}

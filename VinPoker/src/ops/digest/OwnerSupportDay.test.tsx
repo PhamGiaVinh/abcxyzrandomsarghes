@@ -2679,12 +2679,14 @@ it.each(["ok","mixed","amount","duration","wrongDay","wrongClub","wrongVersion",
     else await screen.findByText("Chưa xác minh được phân bổ lương.");
     if(!["ok","mixed"].includes(mode))expect(screen.queryByText(/^Tổng lương cơ bản trong ngày/)).toBeNull();
   });
-it.each(["match","pending","foreign","denied","empty","split","refresh","unpaid","orphan","net","changed","delta"])("tour base review · %s",async mode=>{
+it.each(["match","pending","foreign","denied","empty","split","refresh","unpaid","orphan","net","changed","delta","owner","stale","lost","mismatch","revoked","wrong-receipt","instant"])("tour base review · %s",async mode=>{
   render(panel());
   const tour=crypto.randomUUID();
   rpc.mockResolvedValueOnce({data:{...data,registrations:{...data.registrations,created:[id],bot:[id],botTours:{[id]:tour}}}});
   load();
   fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+  const decide=["owner","stale","lost","mismatch","revoked","wrong-receipt","instant"].includes(mode);
+  if(decide)vi.stubEnv("VITE_ASSISTANT_WAGE_REVIEW","true");
   const item={assignment:crypto.randomUUID(),session:crypto.randomUUID(),tour,us:1800000000,amount:30000};
   const other={...item,tour:id,assignment:crypto.randomUUID(),session:crypto.randomUUID()};
   const wage={payroll:crypto.randomUUID(),period:crypto.randomUUID(),from:"2026-12-01",to:"2026-12-31",
@@ -2721,6 +2723,38 @@ it.each(["match","pending","foreign","denied","empty","split","refresh","unpaid"
   if(mode==="pending")expect(review.textContent).not.toContain("Tổng phân bổ");
   else within(review).getByText("Tổng phân bổ · 30.000 ₫");
   if(mode==="split")within(review).getByText(/Tổng chi bổ sung đã trả bằng tổng phân bổ/);
+  if(decide){
+    try{
+      const pay={club:"a",day,revision:1,asOf:data.generatedAt,pending:0,rows:[wage]};
+      const journal={...report,rows:[{...row,at:mode==="instant"?"2026-11-30T23:00:00.000001Z":"2026-11-30T23:00:00Z"}]};
+      const snapshot={basis:"a".repeat(64),pay,journal,decisions:[]};
+      const panel=within(screen.getByRole("region",{name:"Quyết định của chủ CLB"}));
+      rpc.mockResolvedValueOnce({data:mode==="mismatch"?{...snapshot,journal:{...report,tour:id}}:snapshot});
+      fireEvent.click(panel.getByText("Xem quyết định của chủ CLB"));
+      if(mode==="mismatch" || mode==="instant")return void await panel.findByText(/Nguồn hoặc quyết định/);
+      await panel.findByText("Chưa quyết định");
+      const before=rpc.mock.calls.length;
+      fireEvent.click(panel.getByText("Ngoài lương"));
+      fireEvent.click(panel.getByText("Quay lại"));
+      fireEvent.click(panel.getByText("Đã nằm trong lương"));
+      expect(rpc.mock.calls.length).toBe(before);
+      const decision={expense:mode==="wrong-receipt"?id:row.id,at:data.generatedAt,version:1,inSalary:true};
+      if(mode==="lost")rpc.mockRejectedValueOnce(new Error("lost"));
+      else rpc.mockResolvedValueOnce(mode==="stale"?{status:409}:mode==="revoked"?{status:403}:
+        {data:{...snapshot,decisions:[decision]}});
+      fireEvent.click(panel.getByText("Xác nhận và lưu"));
+      await waitFor(()=>expect(rpc).toHaveBeenLastCalledWith("assistant_wage_review",{
+        p_club:"a",p_day:day,p_revision:1,p_tour:tour,p_expense:row.id,p_in_salary:true,p_expected:0,p_basis:snapshot.basis,
+      }));
+      if(mode==="revoked")await waitFor(()=>expect(screen.queryByRole("region",{name:"Quyết định của chủ CLB"})).toBeNull());
+      else if(mode==="stale")await panel.findByText(/Nguồn hoặc quyết định/);
+      else if(mode==="owner")await panel.findByText(/Đã nằm trong lương · Lần 1/);
+      else await panel.findByText(/Chưa xác minh được kết quả/);
+      expect(rpc.mock.calls.length).toBe(before+1);
+      return;
+    }finally{vi.unstubAllEnvs();}
+  }
+  expect(screen.queryByRole("region",{name:"Quyết định của chủ CLB"})).toBeNull();
   if(mode==="match" || mode==="net")within(review).getByText(/Cùng số tiền với một dòng lương/);
   if(mode==="net")within(review).getByText("Sau điều chỉnh đã trả trong ngày · 30.000 ₫");
   if(["unpaid","orphan","changed","delta"].includes(mode)){
