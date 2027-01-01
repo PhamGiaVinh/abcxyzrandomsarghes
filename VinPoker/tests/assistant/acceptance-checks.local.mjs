@@ -47,13 +47,13 @@ test("Retested cases keep individual receipts separate from shared Owner checks"
 test("Journey trace verifies language, source, replay and management revision", () => {
   const matrix=Papa.parse(readFileSync(new URL("./acceptance.csv",import.meta.url),"utf8"),
     {header:true,skipEmptyLines:true}).data;
-  const files=new Map(Object.keys(pins).filter(p=>/meal05-food-flow|joined01-|recover05-|bunread05-|service04-|again0[45]-pg-|matched04-pg-|location05-final-pg-|compact05-pg-|pages05-pg-|four05-pg-|choice06-pg-|unlink06-pg-|vote07-windows|reach06-|guard-reminder-|management-eafa2e89a/.test(p))
+  const files=new Map(Object.keys(pins).filter(p=>/meal05-food-flow|joined01-|recover05-|bunread05-|rideagain05-|service04-|again0[45]-pg-|matched04-pg-|location05-final-pg-|compact05-pg-|pages05-pg-|four05-pg-|choice06-pg-|unlink06-pg-|vote07-windows|reach06-|guard-reminder-|management-eafa2e89a/.test(p))
     .map(p=>[p,readFileSync(join(process.argv[2],p),"utf8")]));
   const refs=traceJourneys(files,matrix,days);
   assert.equal(refs.size,114);
   assert.deepEqual(refs.get("T436").map(r=>r.revision),["23e48eda3"]);
   for(const id of ["T433","T434","T435"]) assert.deepEqual(refs.get(id).map(r=>r.revision),["b92b928d9"]);
-  for(const id of ["T237","T238"]) assert.deepEqual(refs.get(id).map(r=>r.revision),["58548572d","8b17ad87a","e1b5c8a63","a2e353007",...(id==="T237"?["3475d474b"]:[])]);
+  for(const id of ["T237","T238"]) assert.deepEqual(refs.get(id).map(r=>r.revision),["58548572d","8b17ad87a","d3c5b5bb5","e1b5c8a63","a2e353007",...(id==="T237"?["3475d474b"]:[])]);
   for(const id of ["T279","T287"]) assert.equal(refs.get(id).at(-1).revision,"5584466d9");
   assert.equal(refs.get("T005").length,2);
   assert.deepEqual(refs.get("T392").map(r=>r.revision),["77c7e4fa8","5d6a49294","1f66807d3","87ddf9691","eafa2e89a"]);
@@ -71,6 +71,7 @@ test("Journey trace verifies language, source, replay and management revision", 
     ["joined01-pg","T005 vi","T005 en"],
     ["joined01-regress","joined public questions ko","joined public questions ja"],
     ["recover05","three stable lookup receipts","one receipt"],
+    ["rideagain05","private retry after restart","missing retry"],
     ["bunread05","exact order IDs after restart","missing order"],
     ["bunread05","one original lookup receipt","two receipts"],
     ["service04","one account, 30 ticket","two accounts, 30 ticket"],

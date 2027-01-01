@@ -114,6 +114,12 @@ export function traceJourneys(files, matrix, days) {
     "replacement ride double loss, read-only button after restart and one original lookup receipt",
     "recent partial bundle and standalone replacement after restart, three stable lookup receipts",
     "webhook partial trip, ride-only replacement, both receipts recovered after restart");
+  const manualLoss=suite("rideagain05-trip-20270102032543.log","d3c5b5bb5","Xe thay thế · mất cả phản hồi tra cứu thủ công"+transport);
+  manualLoss(["T237","T238","T240"],
+    "replacement ride lost manual lookup, private retry after restart without duplicate order or lookup",
+    "replacement ride double loss, read-only button after restart and one original lookup receipt",
+    "recent partial bundle and standalone replacement after restart, three stable lookup receipts",
+    "webhook partial trip, ride-only replacement, both receipts recovered after restart");
   const compact=suite("compact05-pg-20270101202942.log","e1b5c8a63",
     "Biên nhận dài · chỉ xe, không có phòng"+transport);
   compact(["T237","T238"],
