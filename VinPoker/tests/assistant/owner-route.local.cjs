@@ -650,6 +650,42 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       console.log("PASS prior period food receipts",width);
       return;
     }
+    if (local?.morningPaths && (group==="invitations" || group==="ratings")) {
+      const panel=page.locator('[data-morning="'+group+'"]');
+      await panel.waitFor();
+      await page.waitForFunction(key=>document.activeElement?.dataset.morning===key,group);
+      assert.equal(page.url().split("#")[0],origin+destination);
+      assert.equal(logins,1);
+      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
+      assert.deepEqual(responses,[{status:200,data:local.snapshot}]);
+      const {invitations:i,feedback:f}=local.snapshot;
+      if(group==="invitations"){
+        assert.deepEqual([i.sent.length,i.confirmed.length,i.unresolved.length,i.rated.length],[24,12,6,12]);
+        await panel.getByText("Đã chấm sao · 12/24 · 50%",{exact:true}).waitFor();
+        await panel.getByText("Xác nhận đã giải quyết · 12/24 · 50%",{exact:true}).waitFor();
+        assert.deepEqual(await panel.locator("details[open] li").allInnerTexts(),i.sent.map(id=>
+          id+" · "+(i.confirmed.includes(id)?"Đã giải quyết":i.unresolved.includes(id)?"Chưa giải quyết":"Chưa trả lời")+
+          (i.rated.includes(id)?" · Đã chấm sao":"")));
+        assert.ok(!i.sent.includes("719:1"));
+      }else{
+        await panel.getByText("CSAT 3,31/5 · 13 lượt chấm",{exact:true}).waitFor();
+        assert.equal(await panel.locator("details[open]").count(),3);
+        for(const [score,count,status] of [[1,1,"Chưa xác nhận"],[2,6,"Chưa giải quyết"],[5,6,"Đã giải quyết"]]){
+          const rows=panel.locator("details[open]").filter({hasText:score+" sao · "+count+" lượt"});
+          const expected=Object.keys(f.ratings).filter(id=>f.ratings[id]===score);
+          assert.equal(expected.length,count);
+          if(score===1) assert.deepEqual(expected,["719:1"]);
+          assert.deepEqual((await rows.locator("li").allInnerTexts()).sort(),expected.map(id=>id+" · "+status).sort());
+        }
+      }
+      assert.equal(calls.length,1);
+      assert.deepEqual(errors,[]);
+      assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth));
+      await page.getByText("Đăng nhập thành công!",{exact:true}).waitFor({state:"hidden"});
+      await panel.screenshot({path:join(out,group+"-"+width+".png")});
+      console.log("PASS morning link after sign-in",group,width);
+      return;
+    }
     if (local?.checkMismatch) {
       const alert=page.getByText("Tồn toàn CLB lúc 06:00 · Cần đối soát mã yêu cầu",{exact:true});
       await alert.waitFor();
@@ -2720,7 +2756,7 @@ async function checkRoute(directory, local) {
   const browser = await chromium.launch({ headless: true });
   try {
     if(local?.morningPaths){
-      for(const width of [390,820,1440]) for(const group of ["guests","club-open","club-review","reopen-7"]) {
+      for(const width of [390,820,1440]) for(const group of ["guests","club-open","club-review","reopen-7","invitations","ratings"]) {
         await run(browser,width,root,{...local,destination:local.morningPaths[group]},"owner",group);
       }
       return;

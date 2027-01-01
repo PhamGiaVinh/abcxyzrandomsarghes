@@ -119,6 +119,9 @@ BEGIN
    now()-interval '3 days',now()-interval '3 days'+interval '1 second',nullif(i,2),i<>2
  FROM generate_series(1,4) i;
  INSERT INTO public.assistant_request_intake(event_key) SELECT '719:'||i FROM generate_series(1,4) i;
+ -- A star received today on a previous invitation affects CSAT only.
+ INSERT INTO public.assistant_feedback_events SELECT '719:1','rating',1,
+   (d+time '08:00') AT TIME ZONE timezone FROM public.club_settings WHERE club_id=a;
  INSERT INTO public.assistant_feedback_events SELECT '719:3','resolution',1,
    ((d+1)+time '06:00') AT TIME ZONE timezone FROM public.club_settings WHERE club_id=a;
  INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at,revoked_at)
@@ -180,8 +183,9 @@ BEGIN
  IF jsonb_array_length(snap->'supportAccepted') IS DISTINCT FROM 72
  OR jsonb_array_length(snap#>'{feedback,resolved}') IS DISTINCT FROM 12
  OR jsonb_array_length(snap#>'{feedback,unresolved}') IS DISTINCT FROM 6
- OR (snap#>>'{feedback,csat}')::numeric IS DISTINCT FROM 3.5
- OR (SELECT count(*) FROM jsonb_object_keys(snap#>'{feedback,ratings}'))<>12
+ OR (snap#>>'{feedback,csat}')::numeric IS DISTINCT FROM 3.31
+ OR (SELECT count(*) FROM jsonb_object_keys(snap#>'{feedback,ratings}'))<>13
+ OR snap#>>'{feedback,ratings,719:1}' IS DISTINCT FROM '1'
  OR EXISTS(SELECT FROM public.assistant_feedback_events f WHERE f.event_key LIKE '716:%' AND
    CASE WHEN f.kind='rating' THEN (snap#>ARRAY['feedback','ratings',f.event_key]) IS DISTINCT FROM to_jsonb(f.value)
    ELSE (snap->'feedback'->(CASE WHEN f.value=1 THEN 'resolved' ELSE 'unresolved' END) ? f.event_key) IS NOT TRUE END)
@@ -189,6 +193,14 @@ BEGIN
  OR NOT EXISTS(SELECT FROM public.assistant_support_cases WHERE decision_key='422:2'
    AND snap#>'{sources,waiting}' ? id::text AND NOT (snap#>'{sources,opened}' ? id::text))
  THEN RAISE EXCEPTION 'service coverage, tickets or carryover'; END IF;
+ IF snap->'invitations' IS DISTINCT FROM (
+   SELECT jsonb_build_object('sent',jsonb_agg(k ORDER BY k),'unknown','[]'::jsonb,
+     'confirmed',jsonb_agg(k ORDER BY k) FILTER(WHERE off IN (250,264)),
+     'unresolved',jsonb_agg(k ORDER BY k) FILTER(WHERE off=270),
+     'rated',jsonb_agg(k ORDER BY k) FILTER(WHERE off IN (250,270)))
+   FROM (SELECT '716:'||(30000+300*i+off) AS k,off FROM generate_series(0,5) i
+     CROSS JOIN (VALUES(250),(260),(264),(270)) AS offsets(off)) keys
+ ) THEN RAISE EXCEPTION 'service invitation mismatch %',snap->'invitations'; END IF;
  IF (SELECT count(*) FROM jsonb_object_keys(snap->'verifiedSources')) IS DISTINCT FROM 6 THEN RAISE EXCEPTION 'multi count'; END IF;
  FOR x IN SELECT i.case_id::text AS id,r.event_key AS k,c.id::text AS ticket,c.state,r.chat_id,
    f.value,jsonb_array_length(r.sources) AS articles
@@ -210,5 +222,5 @@ BEGIN
    END IF;
  END LOOP;
 END $$;
-SELECT 'PASS 30 webhook votes, 12 resolved, 6 unresolved, 12 ratings, CSAT 3.5 by event';
+SELECT 'PASS 24 invitations, 12 confirmed, 6 unresolved, 12 rated, one late star among 13 daily ratings, CSAT 3.31';
 SELECT 'PASS service sources 72 peers, 84 requests, 12 verified, 0 unknown, 54 open, 18 staff including 3 closed, 3 assigned, 12 waiting plus 1 carried';

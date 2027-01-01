@@ -752,7 +752,7 @@ if (Deno.args[0] === "selector") {
     "Telegram đã nhận phản hồi CSKH cho 72 tài khoản",
     "CSKH · 1 tài khoản VinPoker · 71 tài khoản Telegram có lượt chưa ghép",
     "Yêu cầu độc lập qua Telegram: 84",
-    "CSAT · 3,5/5 · 12 lượt đánh giá theo ngày chấm",
+    "CSAT · 3,31/5 · 13 lượt đánh giá theo ngày chấm",
     "AI giải quyết có xác nhận: 12 (14,3%) · Chuyển nhân viên: 18 (21,4%)",
     "Còn mở phía AI: 54 (64,3%) · Chưa phân loại: 0 (0%)",
     "Trong nhóm đã chuyển: Còn mở 15 · Đã đóng 3",
@@ -761,14 +761,19 @@ if (Deno.args[0] === "selector") {
     "Chờ nhận: 13 · Đang xử lý: 3",
   ]) if (!text.includes(line)) throw Error("missing service owner line " + line);
   const link = text.split("\n").at(-1)!;
+  const fullSurvey = text.includes("Lời mời phản hồi trong ngày: 24 · Trả lời trước 06:00: 18 (75%)") &&
+    text.includes("Đã giải quyết: 12 (50%)") && text.includes("Chấm sao theo lời mời trước 06:00 · 12 (50%)") &&
+    text.includes("Đánh giá ngoài nhóm lời mời trong ngày: 1");
+  const shortSurvey = text.includes("24 lời mời trong ngày · Trước 06:00 · Khách xác nhận đã giải quyết 12 (50%) · Chấm sao 12 (50%)");
+  if (fullSurvey === shortSurvey || text.length>4096) throw Error("service invitation cohort");
   if (!link.includes("club=" + club(1) + "&date=") || !link.endsWith("&supportRevision=1#support-day") ||
     /716:|900 TEST|svc-room|chưa đủ điều kiện tính cho AI|supportGroup=case-unknown/.test(text + JSON.stringify(markup))) throw Error("service owner scope");
   const buttons = (markup as {inline_keyboard: {text:string;url:string}[][]}).inline_keyboard.flat();
   const morningPaths:Record<string,string>={};
-  for (const [group,count] of [["case-open",54],["case-staff",18],["case-verified",12],["backlog",16],["club-open",72],["club-review",1],["guests",1]] as const) {
+  for (const [group,count] of [["case-open",54],["case-staff",18],["case-verified",12],["backlog",16],["club-open",72],["club-review",1],["guests",1],["invitations",24]] as const) {
     const matches = buttons.filter(b => b.url === link.replace("#", "&supportGroup=" + group + "#"));
     if (matches.length !== 1 || !matches[0].text.endsWith(" · " + count)) throw Error("service link " + group);
-    if(group==="guests" || group==="club-open" || group==="club-review"){
+    if(group==="invitations" || group==="guests" || group==="club-open" || group==="club-review"){
       const url=new URL(matches[0].url);
       morningPaths[group]=url.pathname+url.search+url.hash;
     }
@@ -778,9 +783,11 @@ if (Deno.args[0] === "selector") {
   const observation=new URL(reopen[0].url);
   morningPaths["reopen-7"]=observation.pathname+observation.search+observation.hash;
   const scores=buttons.filter(b=>b.url===link.replace("#","&supportGroup=ratings#"));
-  if(scores.length!==1 || scores[0].text!=="CSAT · 3,5/5 · 12 lượt") throw Error("service rating link");
+  if(scores.length!==1 || scores[0].text!=="CSAT · 3,31/5 · 13 lượt") throw Error("service rating link");
+  const ratings=new URL(scores[0].url);
+  morningPaths.ratings=ratings.pathname+ratings.search+ratings.hash;
   console.log("MORNING_PATHS "+JSON.stringify(morningPaths));
-  console.log("PASS Owner V1, 69 known open requests, 16 outstanding tickets, 9 revision links and delivery replay");
+  console.log("PASS Owner V1, 69 known open requests, 16 outstanding tickets, 10 revision links and delivery replay");
 } else if (Deno.args[0] === "staff-owner") {
   const { bot, sent } = offline(723);
   const owner = ownerService({

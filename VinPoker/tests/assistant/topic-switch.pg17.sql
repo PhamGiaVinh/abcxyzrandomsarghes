@@ -36,6 +36,7 @@ ALTER TABLE public.assistant_support_cases ADD COLUMN closed_for_relink boolean 
  CHECK (NOT closed_for_relink OR state='closed');
 \i supabase/pending-migrations/20270129000140_assistant_staff_reopen_window.sql
 \i supabase/pending-migrations/20270129000141_assistant_staff_reopen_digest.sql
+\i supabase/pending-migrations/20270129000155_assistant_invitation_rating_digest.sql
 \endif
 \i supabase/pending-migrations/20270130000006_assistant_intake_handoffs.sql
 \i supabase/pending-migrations/20270130000007_assistant_empty_intake.sql
