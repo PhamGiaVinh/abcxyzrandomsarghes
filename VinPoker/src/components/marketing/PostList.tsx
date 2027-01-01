@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { Loader2, Trash2, RefreshCw, Send, CalendarClock, Bot } from "lucide-react";
+import { Loader2, Trash2, RefreshCw, Send, CalendarClock, BookOpen, Bot } from "lucide-react";
 
 const sb = supabase as any;
 
@@ -188,6 +189,36 @@ const ClubPosts = ({ clubId, refreshKey, onChanged }: Props) => {
               </div>
             </div>
 
+            <Dialog>
+              <DialogTrigger asChild>
+                <button type="button" aria-label={[t("marketing.list.review"), p.title || p.body?.slice(0, 60)].join(" · ")} className="flex min-h-11 max-w-full items-center gap-2 text-sm font-semibold text-[#841226] underline-offset-4 hover:underline dark:text-[#f0ca8d]">
+                  <BookOpen aria-hidden className="size-4 shrink-0" />
+                  {t("marketing.list.review")}
+                </button>
+              </DialogTrigger>
+              <DialogContent closeLabel={t("marketing.list.closeReview")}
+                className="flex max-h-[90dvh] w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 [&>button]:right-1.5 [&>button]:top-1.5 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center [&>button]:text-white [&>button]:opacity-100 motion-reduce:!animate-none dark:border-[#704337] dark:bg-[#210f12]">
+                <div className="flex flex-wrap items-center gap-2 border-b bg-[#64101c] py-4 pl-5 pr-14 text-sm font-semibold text-[#ffe4b0]">
+                  <BookOpen aria-hidden className="size-4 shrink-0" />
+                  <DialogTitle className="text-base leading-snug">{t("marketing.list.review")}</DialogTitle>
+                </div>
+                <div tabIndex={0} className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-5 [overflow-wrap:anywhere]">
+                  <DialogDescription className="space-y-1 text-sm" asChild>
+                    <div>
+                      <div className="font-medium text-foreground">{t(`marketing.status.${p.status}`)} · {t("marketing.list.channels")} · {p.channels.join(", ") || "—"}</div>
+                      {Number.isFinite(Date.parse(p.created_at)) && <div>{t("marketing.list.created")} <time dateTime={p.created_at}>{fmtTime(p.created_at)}</time></div>}
+                      {p.scheduled_at && <div>{t("marketing.list.scheduledAt")} <time dateTime={p.scheduled_at}>{fmtTime(p.scheduled_at)}</time></div>}
+                      {p.sent_at && <div>{t("marketing.list.sentAt")} <time dateTime={p.sent_at}>{fmtTime(p.sent_at)}</time></div>}
+                    </div>
+                  </DialogDescription>
+                  {p.compliance_status === "blocked" && <p className="text-sm font-semibold text-red-700 dark:text-red-300">
+                    {[t("marketing.list.blocked"), ...(p.compliance_flags ?? [])].join(" · ")}
+                  </p>}
+                  {p.title && <h3 className="whitespace-pre-wrap text-xl font-semibold leading-snug">{p.title}</h3>}
+                  <p className="whitespace-pre-wrap text-base leading-relaxed">{p.body}</p>
+                </div>
+              </DialogContent>
+            </Dialog>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span>{t("marketing.list.channels")}: {(p.channels ?? []).join(", ") || "—"}</span>
               {p.scheduled_at && <span>{t("marketing.list.scheduledAt")}: {fmtTime(p.scheduled_at)}</span>}
