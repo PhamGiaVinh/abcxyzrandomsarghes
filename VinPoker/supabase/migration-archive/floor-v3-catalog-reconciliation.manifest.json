@@ -10541,6 +10541,12 @@
       "filename": "20270129004868_booking_conflict_v1.sql",
       "sha256": "2f77eea2e2955f8a40aac2d9a56f3c016e780fdd0189a48913695aabcc2fc93e",
       "domain": "booking-conflict"
+    },
+    {
+      "version": "20270129004869",
+      "filename": "20270129004869_task_conflict_v1.sql",
+      "sha256": "01c9374a55b14b89e45fafe713fc742aa48a5fa86162c6abaf4a33d9f649d243",
+      "domain": "task-conflict"
     }
   ],
   "floorActiveAllowlist": [
