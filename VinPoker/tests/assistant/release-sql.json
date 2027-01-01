@@ -259,6 +259,7 @@
   "20270130000096_assistant_reminder_zone.sql": "40a02651428033ca2591a2091a78fa7099502fbce52e252447999dd4ab14b788",
   "20270130000097_assistant_period_peers.sql": "f00c3eeafb4c4c03ba526555b0439f46a156670d17be8a0a1eca3b0a419ceec6",
   "20270130000098_assistant_wage_review.sql": "9751fee3a1bff683983fcb000271a6b06bce9385b98acb5d477d22c86b793dba",
+  "20270130000099_assistant_tour_costs.sql": "a8ef0f74af6674465aecad3c903bb17ef7a4186001b283fcc0844cea4a22e694",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -356,5 +357,6 @@
   "ROLLBACK_20270130000095_assistant_service_zone.sql": "75543788fc5f4aad587ea708cf4994534a7cd353cb62a7797612870724beee92",
   "ROLLBACK_20270130000096_assistant_reminder_zone.sql": "cc194acd33e4b4553b24c6661a82ba91fdc3c93d9eccbd3b67db79294ce912c0",
   "ROLLBACK_20270130000097_assistant_period_peers.sql": "737a9ff3dedb55f1c4a81a17885753782502c642150ca987ee1ed1ae1e18808b",
-  "ROLLBACK_20270130000098_assistant_wage_review.sql": "eee5fc412f5bf2197becb6de02e4e70b280fc06faeb8bfe77c2d4dc756301fff"
+  "ROLLBACK_20270130000098_assistant_wage_review.sql": "eee5fc412f5bf2197becb6de02e4e70b280fc06faeb8bfe77c2d4dc756301fff",
+  "ROLLBACK_20270130000099_assistant_tour_costs.sql": "ab65467912577c29c53d314ac920e0b8e2a0aad620c42139f041f4ed131e281c"
 }

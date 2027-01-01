@@ -15,8 +15,8 @@ const digest = name => createHash("sha256").update(readFileSync(join(dir,name),"
 test("targeted archive sequence never mixes replacement, activation or rollback", () => {
   const plan = reviewSequence(files,catalog,digest);
   const staged = [...plan.base,...plan.extensions];
-  assert.equal(staged.length,255);
-  assert.equal(new Set(staged).size,255);
+  assert.equal(staged.length,256);
+  assert.equal(new Set(staged).size,256);
   assert.deepEqual(staged.slice(81,84).map(x=>x.slice(8,14)),["000084","000111","000086"]);
   assert.deepEqual(plan.activations.map(x=>x.slice(8,14)),["000106","000107"]);
   assert.deepEqual(plan.excluded.map(x=>x.slice(8,14)),["000017","000048","000085"]);
