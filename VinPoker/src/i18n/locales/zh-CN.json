@@ -2600,6 +2600,8 @@
     "unnamed": "未命名俱乐部"
   },
   "dispatch": {
+    "selected": "通知中的分配",
+    "changed": "分配已更改或在当前俱乐部已失效。请向 Dealer Control 确认。",
     "linkFailed": "无法验证你的俱乐部。请检查网络后重试。",
     "retryLink": "重新加载俱乐部列表",
     "unreadTables": "未读的牌桌分配",

@@ -101,7 +101,10 @@ function DispatchList({scope}:{scope:DealerScope}) {
       {row.tournament && <p className="break-words text-sm">{row.tournament}</p>}
       <p className="text-xs text-muted-foreground">{t("dispatch.hint")}</p>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link to="/dealer#table-arrivals" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary">
+        <Link to="/dealer#table-arrivals"
+          state={{ dispatchKey: JSON.stringify([scope.userId, scope.clubId, scope.dealerId, row.assignment,
+            row.session, row.attendance, row.dispatched, row.incoming]) }}
+          className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary">
           {t("dispatch.open")}<ArrowUpRight size={15}/>
         </Link>
         {row.seen ? <span className="inline-flex items-center gap-1 text-sm"><CheckCheck size={16}/>{t("dispatch.seen")}</span> :
