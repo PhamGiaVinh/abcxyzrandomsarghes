@@ -18,15 +18,17 @@ const days = JSON.parse(readFileSync(join(process.argv[2],windowPath))).map(({or
 test("Journey trace verifies language, source, replay and management revision", () => {
   const matrix=Papa.parse(readFileSync(new URL("./acceptance.csv",import.meta.url),"utf8"),
     {header:true,skipEmptyLines:true}).data;
-  const files=new Map(Object.keys(pins).filter(p=>/joined01-|recover05-|service04-|again0[45]-pg-|matched04-pg-|location05-final-pg-|compact05-pg-|pages05-pg-|vote07-windows|reach06-|guard-reminder-|management-eafa2e89a/.test(p))
+  const files=new Map(Object.keys(pins).filter(p=>/joined01-|recover05-|service04-|again0[45]-pg-|matched04-pg-|location05-final-pg-|compact05-pg-|pages05-pg-|four05-pg-|vote07-windows|reach06-|guard-reminder-|management-eafa2e89a/.test(p))
     .map(p=>[p,readFileSync(join(process.argv[2],p),"utf8")]));
   const refs=traceJourneys(files,matrix,days);
-  assert.equal(refs.size,107);
-  for(const id of ["T237","T238"]) assert.deepEqual(refs.get(id).map(r=>r.revision),["58548572d","e1b5c8a63","a2e353007"]);
+  assert.equal(refs.size,110);
+  for(const id of ["T237","T238"]) assert.deepEqual(refs.get(id).map(r=>r.revision),["58548572d","e1b5c8a63","a2e353007",...(id==="T237"?["3475d474b"]:[])]);
   for(const id of ["T279","T287"]) assert.equal(refs.get(id).at(-1).revision,"5584466d9");
   assert.equal(refs.get("T005").length,2);
   assert.deepEqual(refs.get("T392").map(r=>r.revision),["77c7e4fa8","5d6a49294","1f66807d3","87ddf9691","eafa2e89a"]);
-  assert.equal(refs.get("T184").at(-1).revision,"87ddf9691");
+  assert.equal(refs.get("T184").at(-2).revision,"87ddf9691");
+  for(const id of ["T181","T184","T185","T236","T237","T276","T277","T278","T282","T288","T289"])
+    assert.equal(refs.get(id).at(-1).revision,"3475d474b");
   assert.deepEqual(refs.get("T398").map(r=>r.revision),["eafa2e89a","1804efd99","1601a39c4"]);
   for (const incomplete of [days.slice(0,-1),days.toReversed()]) {
     assert.throws(()=>traceJourneys(files,matrix,incomplete),assert.AssertionError);
@@ -41,6 +43,10 @@ test("Journey trace verifies language, source, replay and management revision", 
     ["service04","one account, 30 ticket","two accounts, 30 ticket"],
     ["again04-pg","33 ticket and 4 food","32 ticket and 4 food"],
     ["again05-pg","33 ticket and 7 food","33 ticket and 4 food"],
+    ["four05-pg","one paid meal","two paid meals"],
+    ["four05-pg","four order IDs","three order IDs"],
+    ["four05-pg","two Cashier receipts","one Cashier receipt"],
+    ["four05-pg","no replay after both restarts","replayed"],
     ["pages05-pg","stops order nine","continues sending"],
     ["pages05-pg","inventory unchanged","inventory changed"],
     ["compact05-pg","15 confirmed, 1 sold out","16 confirmed, 0 sold out"],

@@ -87,6 +87,18 @@ export function traceJourneys(files, matrix, days) {
   matched(["T289"],"same ticket partial to paid waiting, seat, duplicate food confirmation, move, kitchen review and unlink");
   matched(["T292"],"pre-unlink ticket and food buttons and typed replies refused after unlink");
   matched(["T392"],"service Owner snapshots before and after replay and unlink, one account, 45 ticket and 7 food receipts");
+  const combined=suite("four05-pg-20270101211544.log","3475d474b",
+    "Cùng vé 1.100.000 VND · F&B sau giờ chốt, bếp và Telegram mô phỏng · PostgreSQL 17, PostgREST TEST");
+  combined(["T181"],"bundle matches ticket trip-unpaid");
+  combined(["T184"],"bundle matches ticket trip-partial","receipt waiting vi en zh-CN ja ko th",
+    "bundle matches ticket waiting","webhook registration selection, Cashier installments and retries, protected ticket and move");
+  combined(["T185"],"bundle matches ticket service","bundle matches ticket service-moved");
+  combined(["T236","T237"],"webhook registration selection, two nights, ride, double confirm and restarted lookup",
+    "recent bundle command and replay after restart, two accepted lookup receipts");
+  combined(["T276","T277","T278","T282","T288","T289"],
+    "same trip registration and binding, one paid meal after two lost replies, seat 4 to 6, kitchen current to review",
+    "three original bot orders in both Owner deliveries, one later meal in expanded TEST window, four order IDs and two Cashier receipts",
+    "protected trip revisions, lost response, correction and no replay after both restarts");
   const management=suite("reach06-pg-20270101171350.log","eafa2e89a",
     "Hành trình 3 · PostgreSQL 17, RPC phát lại, Telegram mô phỏng");
   management(["T392","T398"],
