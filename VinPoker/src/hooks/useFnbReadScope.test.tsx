@@ -36,6 +36,17 @@ describe('F&B private financial and stock cache identity',()=>{
   h.read.mockReset().mockResolvedValue({data:[row],error:null});
   h.rpc.mockReset().mockResolvedValue({data:{shift:{...row,id:'shift-a'},revenue:12345,cogs:34,grossProfit:12311,orderCount:1,statusCounts:{paid:1},topItems:[],lowStock:[],dailyTrend:[],compCount:0,compCogs:0,byTable:[{name:'private-old',revenue:12345,cogs:34,count:1}],byPlayer:[],sales_vnd:12345,refunds_vnd:0,expected_cash_vnd:12345,expected_drawer_vnd:12345,comp_count:0,orders:[]},error:null});
  });
+ it.each(['list','report'])('refreshes cached shift %s when the cashier returns',async kind=>{
+  const client=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:60000}}});
+  const wrapper=({children}:{children:ReactNode})=><QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const mount=()=>renderHook(()=>kind==='list'?useFnbShifts('club-a'):useFnbShiftReport('shift-a'),{wrapper});
+  const first=mount();
+  await waitFor(()=>expect(first.result.current.isSuccess).toBe(true));
+  first.unmount();
+  const second=mount();
+  try{await waitFor(()=>expect(kind==='list'?h.read:h.rpc).toHaveBeenCalledTimes(2));}
+  finally{second.unmount();client.clear();}
+ });
  for(const [name,useRead] of Object.entries(hooks))for(const change of ['actor','logout','loading','replacement','in-place']){
   it(`${name} discards cached private values during ${change}`,async()=>{
    const client=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:Infinity}}});

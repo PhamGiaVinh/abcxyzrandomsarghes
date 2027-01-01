@@ -40,11 +40,11 @@ export function ShiftReconciliationPanel({ clubId, canClose }: { clubId: string;
 }
 function ScopedShiftPanel({clubId,canClose,actorId}:{clubId:string;canClose:boolean;actorId:string}) {
   const qc = useQueryClient();
-  const { data, isLoading, isError, refetch } = useFnbShifts(clubId);
+  const { data, isLoading, isFetchedAfterMount: shiftsChecked, isError, refetch } = useFnbShifts(clubId);
   const openShift = isError ? null : data?.open ?? null;
   const closedRows = (data?.recent ?? []).filter((r) => r.status === "closed");
 
-  const { data: report, isLoading: reportLoading, isError: reportError, refetch: refetchReport } = useFnbShiftReport(openShift?.id ?? null);
+  const { data: report, isLoading: reportLoading, isFetchedAfterMount: reportChecked, isError: reportError, refetch: refetchReport } = useFnbShiftReport(openShift?.id ?? null);
 
   const [floatInput, setFloatInput] = useState("");
   const [countedInput, setCountedInput] = useState("");
@@ -89,14 +89,14 @@ function ScopedShiftPanel({clubId,canClose,actorId}:{clubId:string;canClose:bool
     </Card>
   );
 
-  if (isLoading) return <Skeleton className="h-40 w-full" />;
+  if (isLoading || (!isError && shiftsChecked === false)) return <Skeleton className="h-40 w-full" />;
   if (isError || !data) return (
     <Card role="alert" className="p-4 space-y-3">
       <p>Không xác minh được danh sách ca. Chưa thể mở hoặc chốt ca.</p>
       <Button variant="outline" onClick={() => void refetch()}>Thử tải lại ca</Button>
     </Card>
   );
-  if (openShift && reportLoading) return <p role="status">Đang tải số liệu ca…</p>;
+  if (openShift && (reportLoading || (!reportError && reportChecked === false))) return <p role="status">Đang tải số liệu ca…</p>;
   if (openShift && (reportError || !report)) return (
     <Card role="alert" className="p-4 space-y-3">
       <p>Không xác minh được số liệu ca. Chưa thể chốt ca.</p>

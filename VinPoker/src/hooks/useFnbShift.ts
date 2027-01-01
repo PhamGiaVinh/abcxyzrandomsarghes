@@ -35,6 +35,7 @@ export function useFnbShifts(clubId: string | undefined) {
   return useQuery({
     queryKey: ["fnb", "shifts", clubId, actor, epoch],
     enabled: !!actor && !!clubId && FEATURES.fnbShifts,
+    refetchOnMount: 'always',
     refetchInterval: 15000,
     queryFn: async (): Promise<{ open: FnbShiftRow | null; recent: FnbShiftRow[] }> => {
       const sb = supabase as any;
@@ -62,6 +63,7 @@ export function useFnbShiftReport(shiftId: string | null | undefined) {
   return useQuery({
     queryKey: ["fnb", "shiftReport", shiftId, actor, epoch],
     enabled: !!actor && !!shiftId && FEATURES.fnbShifts,
+    refetchOnMount: 'always',
     refetchInterval: 15000,
     queryFn: async (): Promise<FnbShiftReport> => {
       const { data, error } = await (supabase.rpc as any)("fnb_get_shift_report", { p_shift_id: shiftId });
