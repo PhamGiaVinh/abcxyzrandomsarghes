@@ -84,7 +84,7 @@ it("keeps the server cursor precise, including ties, and restores page one",asyn
  await screen.findByText("Ticket 25");
  const second=screen.getByRole("heading",{name:/flightKpi.event · flightKpi.buys/});
  expect(second).toHaveFocus();
- expect(second).toHaveTextContent("26–26 / 26");
+ expect(second).toHaveTextContent("flightDetail.records · 26 / 26");
  expect(screen.getByRole("list")).toHaveAttribute("start","26");
  expect(h.rpc.mock.calls[1][1]).toMatchObject({p_before_time:created,p_before_id:uid(66)});
  fireEvent.click(screen.getByText("flightDetail.prev"));
@@ -223,13 +223,15 @@ it("discards a pending C response when reselecting the original B metric",async(
 it("keeps the active flight and entry type with the receipts, including an empty filter",async()=>{
  await open();
  expect(screen.getByRole("heading")).toHaveTextContent("flightKpi.event · flightKpi.buys");
- expect(screen.getByRole("heading")).toHaveTextContent("1–3 / 3");
+ expect(screen.getByRole("heading")).toHaveTextContent("flightDetail.records · 3");
+ expect(screen.getByRole("heading")).not.toHaveTextContent("flightDetail.page");
  expect(screen.getByRole("heading")).not.toHaveFocus();
  fireEvent.click(screen.getByText("Flight B"));
  await screen.findByText("R-B2");
  fireEvent.click(screen.getByRole("button",{name:"flightKpi.reentries"}));
  await screen.findByText("R-B2");
  expect(screen.getByRole("heading")).toHaveTextContent("Flight B · flightKpi.reentries");
+ expect(screen.getByRole("heading")).toHaveTextContent("flightDetail.records · 1");
  expect(screen.getByRole("heading")).toHaveFocus();
  fireEvent.click(screen.getByText("Flight C"));
  await screen.findByText("flightDetail.empty");

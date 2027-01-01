@@ -101,6 +101,8 @@ function DetailPage({scope,initial}:{scope:Summary;initial?:Drill}){
   const date=new Intl.DateTimeFormat(i18n.language,{dateStyle:"short",timeStyle:"short",timeZone:"Asia/Ho_Chi_Minh"});
   const change=(id:string|null,filter:Kind)=>{setSelected(id);setKind(filter);reset()};
   const offset=cursors.reduce((sum,page)=>sum+page.rows.length,0);
+  const paginated=cursors.length>0 || data.more;
+  const range=data.rows.length===1 ? String(offset+1) : (offset+1)+"–"+(offset+data.rows.length);
   const scopeLabel=selected?names.get(selected):t("flightKpi.event");
   const eventBuys=data.summary.event!.buys;
   return <div className="mt-2 min-w-0 space-y-3 text-sm text-white">
@@ -140,8 +142,8 @@ function DetailPage({scope,initial}:{scope:Summary;initial?:Drill}){
       className="scroll-mt-24 space-y-1 rounded-lg border-s-2 border-[#ffda94] bg-black/20 px-3 py-2 text-sm font-semibold text-[#ffda94] [overflow-wrap:anywhere] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ffda94]">
       <span className="block">{scopeLabel} · {t(titles[kind])}</span>
       <span className="flex flex-wrap justify-between gap-x-2 text-xs font-normal tabular-nums text-white">
-        <span>{t("flightDetail.records")} · {data.count ? (offset+1)+"–"+(offset+data.rows.length)+" / "+data.count : 0}</span>
-        {data.count>0 && <span>{t("flightDetail.page")} {cursors.length+1}</span>}
+        <span>{t("flightDetail.records")} · {paginated ? range+" / "+data.count : data.count}</span>
+        {paginated && <span>{t("flightDetail.page")} {cursors.length+1}</span>}
       </span>
     </h5>
     <ol aria-labelledby={headingId} start={offset+1} className="divide-y divide-white/10">
@@ -155,7 +157,7 @@ function DetailPage({scope,initial}:{scope:Summary;initial?:Drill}){
       </li>)}
     </ol>
     {!data.rows.length && <p role="status">{t("flightDetail.empty")}</p>}
-    {(cursors.length>0 || data.more) && <div className="flex flex-wrap justify-between">
+    {paginated && <div className="flex flex-wrap justify-between">
       <button className={button} disabled={!cursors.length} type="button" onClick={()=>{moveToResults.current="start";setCursors(cursors.slice(0,-1))}}>{t("flightDetail.prev")}</button>
       <button className={button} type="button" disabled={!data.more||!last} onClick={()=>{
         if(!last||!data.more)return;
