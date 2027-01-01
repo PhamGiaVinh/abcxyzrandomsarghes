@@ -1,4 +1,16 @@
 {
+  "opsAccess": {
+    "open": "Mở cổng vận hành",
+    "note": "Dùng tài khoản VBacker để đăng nhập và quay lại công việc của bạn.",
+    "login": "Đăng nhập VBacker",
+    "recover": "Đặt lại mật khẩu",
+    "hint": "Nhập email tài khoản VBacker để nhận liên kết đặt lại mật khẩu.",
+    "send": "Gửi liên kết",
+    "sent": "Nếu email này đã đăng ký, bạn sẽ nhận được hướng dẫn đặt lại mật khẩu.",
+    "back": "Về trang đăng nhập",
+    "invalid": "Liên kết không hợp lệ hoặc đã hết hạn. Hãy yêu cầu liên kết mới.",
+    "checking": "Đang xác nhận phiên đăng nhập…"
+  },
   "rankingFinalization": {"confirm":"Chốt thứ hạng","note":"Chốt thứ hạng để thu ngân nhận danh sách trả thưởng.","pending":"Yêu cầu chốt thứ hạng chưa có kết quả xác minh. Hãy kiểm tra yêu cầu đã lưu.","recorded":"Đã chốt thứ hạng chính thức. Thu ngân có thể đối chiếu và ghi nhận trả thưởng."},
   "ownerDigest": {
     "reportPeriod": "Kỳ báo cáo",

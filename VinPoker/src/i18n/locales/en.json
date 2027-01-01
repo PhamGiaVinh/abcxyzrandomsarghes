@@ -1,4 +1,16 @@
 {
+  "opsAccess": {
+    "open": "Open Operations",
+    "note": "Sign in with your VBacker account to return to your workspace.",
+    "login": "Sign in to VBacker",
+    "recover": "Reset your password",
+    "hint": "Enter your VBacker account email to receive a password reset link.",
+    "send": "Send reset link",
+    "sent": "If this email is registered, you’ll receive instructions to reset your password.",
+    "back": "Back to sign in",
+    "invalid": "This link is invalid or has expired. Request a new link.",
+    "checking": "Checking your session…"
+  },
   "rankingFinalization": {"confirm":"Finalize official results","note":"Finalize official results so Cashier can verify prize recipients.","pending":"The results request is unverified. Check the saved request.","recorded":"Official results finalized. Cashier can verify and record prize payments."},
   "ownerDigest": {
     "reportPeriod": "Reporting period",

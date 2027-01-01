@@ -1,3 +1,5 @@
+import * as XLSX from 'xlsx';
+vi.mock('xlsx', async (original) => ({...await original<typeof import('xlsx')>(), writeFile: vi.fn()}));
 import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {formatVND} from '@/lib/format';
 import type {DealerPayrollRow} from '@/hooks/useDealerPayroll';
@@ -28,6 +30,19 @@ function editablePayroll(){
     total_adjustments_vnd:0,tips_amount_vnd:0,bhxh_deduction_vnd:0,bhyt_deduction_vnd:0,bhtn_deduction_vnd:0,pit_deduction_vnd:0,net_pay_vnd:0,net_pay_after_tax_vnd:0}];
 }
 describe('payroll saved-state availability',()=>{
+
+  it('preserves numeric hours in the exported payroll workbook', async () => {
+    editablePayroll();
+    Object.assign(state.rows[0], {total_shifts: 1, total_hours: 8.58, regular_hours: 8.56, ot_hours: 0.02});
+    render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]} />);
+    fireEvent.click(await screen.findByRole('button', {name:'Xuất Excel'}));
+    await waitFor(() => expect(XLSX.writeFile).toHaveBeenCalledOnce());
+    const book = vi.mocked(XLSX.writeFile).mock.calls[0][0];
+    const saved = XLSX.read(XLSX.write(book, {type:'array', bookType:'xlsx'}));
+    const [names, cells] = XLSX.utils.sheet_to_json<(string|number)[]>(saved.Sheets['Bảng lương'], {header:1});
+    expect(['Tổng giờ','Giờ chuẩn','OT'].map(name => cells[names.indexOf(name)])).toEqual([8.58, 8.56, 0.02]);
+  });
+
   it('identifies current shift evidence without treating it as a saved payroll snapshot', async () => {
     editablePayroll();
     state.rows[0].shifts = [{ attendance_id: 'overnight-shift', check_in_time: '2026-11-18T16:00:00Z',

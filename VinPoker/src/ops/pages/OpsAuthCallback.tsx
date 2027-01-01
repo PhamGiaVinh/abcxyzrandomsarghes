@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { OpsAccessPanel } from "./OpsAccessPanel";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
@@ -65,9 +67,10 @@ async function completeCallback(
 }
 
 export default function OpsAuthCallback() {
+  const { t } = useTranslation();
   const client = useSupabaseClient();
   const navigate = useNavigate();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -75,9 +78,7 @@ export default function OpsAuthCallback() {
       const { authError, destination, invite } = await completeCallback(client);
       if (!active) return;
       if (authError) {
-        setError(
-          "Link đăng nhập hoặc khôi phục không hợp lệ. Vui lòng yêu cầu link mới.",
-        );
+        setError(true);
         return;
       }
       if (invite) markInvitePasswordSetupRequired();
@@ -95,25 +96,25 @@ export default function OpsAuthCallback() {
   }, [client, navigate]);
 
   return (
-    <main className="flex min-h-[100dvh] items-center justify-center bg-[#060b09] px-4 text-white">
+    <OpsAccessPanel>
       {error
         ? (
           <div className="max-w-md text-center">
-            <p className="text-rose-300">{error}</p>
+            <p role="alert">{t("opsAccess.invalid")}</p>
             <button
-              className="mt-4 min-h-11 text-emerald-300 underline"
+              className="mt-4 min-h-11 text-[color:var(--ops-neon)] underline"
               onClick={() => navigate("/ops/login", { replace: true })}
             >
-              Về đăng nhập Ops
+              {t("opsAccess.back")}
             </button>
           </div>
         )
         : (
-          <div className="flex items-center gap-3 text-zinc-300">
-            <Loader2 className="h-5 w-5 animate-spin text-emerald-300" />
-            Đang xác nhận phiên Ops…
+          <div role="status" className="flex items-center gap-3 text-[color:var(--ops-muted)]">
+            <Loader2 className="h-5 w-5 shrink-0 motion-safe:animate-spin text-[color:var(--ops-neon)]" />
+            {t("opsAccess.checking")}
           </div>
         )}
-    </main>
+    </OpsAccessPanel>
   );
 }
