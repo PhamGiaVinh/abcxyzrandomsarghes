@@ -2868,6 +2868,8 @@
     "bookingsCount": "예약 {{n}}건",
     "tabDM": "쪽지",
     "tabBookings": "예약",
+    "clearSearch": "검색어 지우기",
+    "noBookingMatches": "검색과 일치하는 예약이 없습니다.",
     "searchBookings": "토너먼트, 클럽 또는 플레이어로 검색…",
     "retry": "다시 시도",
     "loadFail": "받은 메시지 로드 실패",
