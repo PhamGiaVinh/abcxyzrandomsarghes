@@ -1,4 +1,4 @@
--- Local synthetic time only. No payroll calculations, close or money movement RPCs.
+-- Local synthetic time and expense corrections only. No payroll close or external payment.
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
@@ -49,5 +49,28 @@ BEGIN
    IF (public.assistant_day_base_pay(a,d,1)->'rows') IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'hours drift'; END IF;
    RAISE SQLSTATE 'Z0088';
  EXCEPTION WHEN SQLSTATE 'Z0088' THEN NULL; END;
+ -- Keep two original receipts. Only the adjusted 41,000 root now matches the allocation.
+ DECLARE root uuid; other uuid; correction uuid; journal jsonb; cutoff timestamptz;
+ BEGIN
+   cutoff:=lo+interval '24 hours';
+   journal:=public.assistant_tour_expense_groups(a,d,1,tour);
+   SELECT (r->>'id')::uuid INTO STRICT root FROM jsonb_array_elements(journal->'rows') r
+     WHERE r->>'category'='salary_topup' AND r->>'amount'='41000';
+   SELECT (r->>'id')::uuid INTO STRICT other FROM jsonb_array_elements(journal->'rows') r
+     WHERE r->>'category'='salary_topup' AND r->>'amount'='30000';
+   correction:=(public.record_club_expense(a,'salary_topup',-13000,cutoff-interval '45 minutes',
+     p_payment_status=>'paid',p_payment_source=>'cash',p_tournament_id=>tour,p_adjusts_id=>root)->>'expense_id')::uuid;
+   PERFORM public.record_club_expense(a,'salary_topup',2000,cutoff-interval '40 minutes',
+     p_payment_status=>'paid',p_payment_source=>'cash',p_tournament_id=>tour,p_adjusts_id=>correction);
+   PERFORM public.record_club_expense(a,'salary_topup',-1000,cutoff-interval '35 minutes',
+     p_payment_status=>'paid',p_payment_source=>'cash',p_tournament_id=>tour,p_adjusts_id=>other);
+   PERFORM public.record_club_expense(a,'salary_topup',5000,cutoff-interval '25 minutes',
+     p_payment_status=>'unpaid',p_tournament_id=>tour,p_adjusts_id=>root);
+   journal:=public.assistant_tour_expense_groups(a,d,1,tour);
+   IF correction IS NULL OR (journal @> '{"paid":198000,"unpaid":17000,
+     "categories":{"salary_topup":{"count":6,"paid":59000,"unpaid":5000}}}') IS NOT TRUE
+     OR proof-'asOf' IS DISTINCT FROM public.assistant_day_base_pay(a,d,1)-'asOf'
+   THEN RAISE EXCEPTION 'adjusted expense totals or salary allocation changed'; END IF;
+ END;
 END $$;
 COMMIT;
