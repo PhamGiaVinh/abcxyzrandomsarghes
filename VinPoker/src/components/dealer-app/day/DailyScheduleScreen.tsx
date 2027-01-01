@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { matchesDealer } from "@/lib/dealerApp/scheduleScope";
+import { useScheduleDate } from "../DealerSchedule";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight, CalendarX2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -16,12 +17,13 @@ export function DailyScheduleScreen() {
   const { dealer, isDealer, loading } = useDealerLink();
   const today = localTodayDate();
   const tomorrow = addDays(today, 1);
-  const [date, setDate] = useState(today);
-  const { data: shift, isLoading, isError, isFetching, refetch } = useTodayShift(dealer?.dealerId, date);
+  const [date, setDate] = useScheduleDate();
+  const { data: shift, isLoading, isPaused, isError, isFetching, refetch } = useTodayShift(dealer, date);
 
   if (loading) return <Skeleton className="h-64 w-full rounded-2xl" />;
   if (!isDealer) return <DealerNotLinkedScreen />;
 
+  const failed = isError || isPaused || (!!shift && (!matchesDealer(shift, dealer) || shift.workDate !== date));
   const dateLabel = new Date(`${date}T00:00:00Z`).toLocaleDateString(i18n.language, {
     weekday: "long",
     day: "2-digit",
@@ -37,8 +39,8 @@ export function DailyScheduleScreen() {
       <div className="flex items-center gap-2 mb-3">
         <button
           onClick={() => setDate(addDays(date, -1))}
-          aria-label="prev"
-          className="w-9 h-9 grid place-items-center rounded-xl bg-card border border-border text-muted-foreground hover:text-primary"
+          aria-label={t("dealer.week.prevDay")}
+          className="w-11 h-11 shrink-0 grid place-items-center rounded-xl bg-card border border-border text-muted-foreground hover:text-primary"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
@@ -47,8 +49,8 @@ export function DailyScheduleScreen() {
         </div>
         <button
           onClick={() => setDate(addDays(date, 1))}
-          aria-label="next"
-          className="w-9 h-9 grid place-items-center rounded-xl bg-card border border-border text-muted-foreground hover:text-primary"
+          aria-label={t("dealer.week.nextDay")}
+          className="w-11 h-11 shrink-0 grid place-items-center rounded-xl bg-card border border-border text-muted-foreground hover:text-primary"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
@@ -59,9 +61,9 @@ export function DailyScheduleScreen() {
         <SegBtn active={date === tomorrow} onClick={() => setDate(tomorrow)} label={t("dealer.day.tomorrow", "Ngày mai")} />
       </div>
 
-      {isLoading ? (
+      {!failed && (isLoading || shift === undefined) ? (
         <Skeleton className="h-40 w-full rounded-2xl" />
-      ) : isError ? (
+      ) : failed ? (
         <Card className="p-6 text-center space-y-3">
           <p role="alert">{t("dealer.day.readError", "Chưa tải được lịch làm việc.")}</p>
           <button
