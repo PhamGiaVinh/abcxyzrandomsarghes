@@ -392,6 +392,27 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       console.log("PASS no support read", mode);
       return;
     }
+    if(local?.periodOrders){
+      await page.getByText("Tổng hợp CSKH theo kỳ",{exact:true}).click();
+      await page.getByText("Xem kỳ đã chọn",{exact:true}).click();
+      const block=page.getByRole("region",{name:"Đơn bot tạo trong kỳ"});
+      await block.getByText("5 đơn",{exact:true}).waitFor();
+      await block.getByText("Xem đơn theo ngày",{exact:true}).click();
+      const links=block.getByRole("link");
+      assert.deepEqual(await links.allInnerTexts(),["01/07/2024 · Bản 1 · 3 đơn","02/07/2024 · Bản 1 · 2 đơn"]);
+      for(const [i,date] of ["2024-07-01","2024-07-02"].entries()){
+        assert.equal(await links.nth(i).getAttribute("href"),path+"?club="+club+"&date="+date+"&supportRevision=1&supportGroup=orders#support-day");
+      }
+      await block.getByText("Đăng ký 2 · Phòng 1 · Xe 0 · F&B 0",{exact:true}).waitFor();
+      await block.getByText("Đăng ký 0 · Phòng 0 · Xe 1 · F&B 1",{exact:true}).waitFor();
+      assert.deepEqual(calls,[["assistant_owner_period",{p_club:club,p_day:"2024-07-02",p_period:"from:2024-07-01"}]]);
+      assert.deepEqual(errors,[]);
+      assert.ok(await block.evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth));
+      await block.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+      await block.screenshot({path:join(out,"period-orders-"+width+".png")});
+      console.log("PASS five service orders on two pinned days and matching daily links",width);
+      return;
+    }
     if(group==="bot-entries" && local?.archivedOwner) {
       const panel=page.locator('details[open][data-morning="bot-entries"]');
       await panel.getByText("Đăng ký qua bot · 2 lượt",{exact:true}).waitFor();
@@ -2154,6 +2175,16 @@ async function checkRoute(directory, local) {
   );
   const browser = await chromium.launch({ headless: true });
   try {
+    if(!local && process.env.VINPOKER_TEST_PERIOD_ORDERS){
+      const report=JSON.parse(readFileSync(process.env.VINPOKER_TEST_PERIOD_ORDERS,"utf8"));
+      assert.equal(report.club,club);
+      for(const width of [390,820,1440]) await run(browser,width,root,{
+        day:report.until,revision:1,periodOrders:true,
+        destination:path+"?club="+club+"&date="+report.until+"&supportRevision=1#support-day",
+        read:async method=>method==="assistant_owner_period"?{status:200,data:report}:{status:400,data:null},
+      });
+      return;
+    }
     if(backlogFixture){
       const report=backlogFixture.report;
       assert.equal(report.revision,1);

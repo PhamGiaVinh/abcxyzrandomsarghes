@@ -39,6 +39,13 @@ ALTER TABLE public.assistant_support_cases ADD COLUMN closed_for_relink boolean 
 \i supabase/pending-migrations/20270130000010_assistant_direct_turns.sql
 \i supabase/pending-migrations/20270130000059_assistant_chat_day.sql
 \i supabase/pending-migrations/20270130000065_assistant_period_intake_costs.sql
+\i supabase/pending-migrations/20270130000093_assistant_period_orders.sql
+DO $$ BEGIN
+ IF EXISTS(SELECT FROM unnest(ARRAY['anon','authenticated','service_role']) actor
+   WHERE has_function_privilege(actor,'public.assistant_period_before_orders(uuid,date,text)','EXECUTE')
+   OR has_function_privilege(actor,'public.assistant_owner_period(uuid,date,text)','EXECUTE') IS DISTINCT FROM (actor='authenticated'))
+ THEN RAISE EXCEPTION 'period order grants'; END IF;
+END $$;
 -- Inject frozen daily evidence after collection in this disposable database only.
 -- The production collection trigger has its own coverage in followup.pg17.sql.
 CREATE FUNCTION pg_temp.period_sample() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -89,6 +96,18 @@ BEGIN
       'micros',CASE WHEN NEW.revision>1 THEN '11' END)));
    END;
  END IF;
+ IF NEW.business_day BETWEEN '2024-07-01' AND '2024-07-04' THEN
+   NEW.report:=NEW.report||jsonb_build_object(
+     'registrations',jsonb_build_object('bot',CASE WHEN NEW.business_day='2024-07-01'
+       THEN '["83000000-0000-4000-8000-000000000011","83000000-0000-4000-8000-000000000012"]'::jsonb ELSE '[]'::jsonb END),
+     'bookings',CASE WHEN NEW.business_day='2024-07-01'
+       THEN '{"rooms":{"83000000-0000-4000-8000-000000000021":3},"rides":[]}'::jsonb
+       ELSE '{"rooms":{},"rides":["83000000-0000-4000-8000-000000000031"]}'::jsonb END,
+     'food',CASE WHEN NEW.business_day='2024-07-02'
+       THEN '{"created":["83000000-0000-4000-8000-000000000041"]}'::jsonb
+       WHEN NEW.business_day='2024-07-04' THEN '{"created":[null]}'::jsonb
+       ELSE '{"created":[]}'::jsonb END);
+ END IF;
  RETURN NEW;
 END $$;
 CREATE TRIGGER z_period_sample BEFORE INSERT ON public.assistant_owner_support_days
@@ -121,6 +140,22 @@ BEGIN
  BEGIN PERFORM public.assistant_owner_period(a,d,'week'); RAISE EXCEPTION 'nonowner';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ FOR i IN 1..4 LOOP
+   PERFORM public.assistant_owner_support(a,date '2024-06-30'+i);
+ END LOOP;
+ FOREACH z IN ARRAY ARRAY['week','month','from:2024-07-01'] LOOP
+   r:=public.assistant_owner_period(a,date '2024-07-02',z);
+   IF r->'orderDays' IS DISTINCT FROM '[
+     {"day":"2024-07-01","revision":1,"registrations":2,"rooms":1,"rides":0,"meals":0},
+     {"day":"2024-07-02","revision":1,"registrations":0,"rooms":0,"rides":1,"meals":1}]'::jsonb
+   THEN RAISE EXCEPTION 'missing pinned service counts for %',z; END IF;
+ END LOOP;
+ PERFORM set_config('fixture.period_orders',r::text,false);
+ r:=public.assistant_owner_period(a,date '2024-07-03','week');
+ IF r ? 'orderDays' OR r#>'{metrics,rides}' IS DISTINCT FROM 'null'::jsonb OR r#>>'{metrics,rooms}' IS DISTINCT FROM '1'
+ THEN RAISE EXCEPTION 'repeated ride counted twice'; END IF;
+ r:=public.assistant_owner_period(a,date '2024-07-04','from:2024-07-04');
+ IF r ? 'orderDays' OR r#>'{metrics,meals}' IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'null order counted'; END IF;
  BEGIN PERFORM public.assistant_owner_period(a,d,'year'); RAISE EXCEPTION 'invalid period';
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  FOREACH z IN ARRAY ARRAY['from:2024-05-02','from:2024-02-30','from:2024-4-30','from:2023-05-01','from:infinity'] LOOP
@@ -272,6 +307,15 @@ BEGIN
  THEN RAISE EXCEPTION 'custom period mixed timezones'; END IF;
 END $$;
 SELECT 'PASS period scope, missing days, repeated account, month boundary, latest revision and timezone drift';
+SELECT 'TEST_ORDERS='||current_setting('fixture.period_orders');
+\i supabase/pending-migrations/ROLLBACK_20270130000093_assistant_period_orders.sql
+DO $$ BEGIN
+ IF to_regprocedure('public.assistant_period_before_orders(uuid,date,text)') IS NOT NULL
+   OR NOT has_function_privilege('authenticated','public.assistant_owner_period(uuid,date,text)','EXECUTE')
+ THEN RAISE EXCEPTION 'period orders rollback'; END IF;
+END $$;
+SELECT 'PASS service counts on pinned revisions, duplicates across days, missing keys, owner grants and rollback';
+\i supabase/pending-migrations/ROLLBACK_20270130000065_assistant_period_intake_costs.sql
 \i supabase/pending-migrations/ROLLBACK_20270130000064_assistant_period_costs.sql
 \i supabase/pending-migrations/ROLLBACK_20270130000063_assistant_period_effort.sql
 \i supabase/pending-migrations/ROLLBACK_20270130000062_assistant_period_food.sql

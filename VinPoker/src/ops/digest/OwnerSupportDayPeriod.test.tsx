@@ -13,6 +13,30 @@ function open(data:unknown) {
   fireEvent.click(screen.getByText("Tổng hợp CSKH theo kỳ"));
   fireEvent.click(screen.getByText("Từ thứ Hai"));
 }
+const orderDays=report.sources.map((source,i)=>({...source,registrations:i?2:4,rooms:0,rides:i?7:0,meals:4}));
+it("pins each service order day and uses counts rather than people or payments",async()=>{
+  open({...report,orderDays});
+  const panel=await screen.findByRole("region",{name:"Đơn bot tạo trong kỳ"});
+  expect(panel.textContent).toContain("21 đơn");
+  fireEvent.click(screen.getByText("Xem đơn theo ngày"));
+  const links=panel.querySelectorAll("a");
+  expect([...links].map(a=>a.textContent)).toEqual(["30/11/2026 · Bản 1 · 8 đơn","01/12/2026 · Bản 2 · 13 đơn"]);
+  expect(links[1].getAttribute("href")).toBe("/club/admin/daily-digest?club=a&date=2026-12-01&supportRevision=2&supportGroup=orders#support-day");
+});
+it.each([undefined,[],[orderDays[0],orderDays[0]],[...orderDays].reverse(),
+  [orderDays[0],{...orderDays[1],revision:1}],[orderDays[0],{...orderDays[1],meals:5,rides:6}],
+  [orderDays[0],{...orderDays[1],rooms:null}]].map(value=>({value})))("withholds period order totals on missing or inconsistent evidence %#",async ({value})=>{
+  open({...report,orderDays:value});
+  await screen.findByText("Chưa đủ căn cứ cộng đơn cho cả kỳ.");
+  expect(screen.queryByText("Xem đơn theo ngày")).toBeNull();
+  expect(screen.getByText("Phiếu còn tồn cuối kỳ")).toBeTruthy();
+});
+it("distinguishes a verified empty period from missing order sources",async()=>{
+  const empty={registrations:0,rooms:0,rides:0,meals:0};
+  open({...report,metrics:{...report.metrics,...empty},orderDays:report.sources.map(s=>({...s,...empty}))});
+  await screen.findByText("0 đơn");
+  expect(screen.queryByText("Xem đơn theo ngày")).toBeNull();
+});
 const cohort={...report,metrics:{...report.metrics,verified:1},
   intake:{total:3,verified:1,staff:0,open:2,unknown:0}};
 const intakeCosts={cases:3,verified:1,chatDays:2,turns:2,pending:0,without:1,

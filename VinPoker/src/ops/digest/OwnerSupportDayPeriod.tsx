@@ -22,6 +22,7 @@ const intakeSchema = z.object({
   total: measured, verified: measured, staff: measured, open: measured, unknown: measured,
 });
 const schema = z.object({
+  orderDays: z.unknown().optional(),
   intake: intakeSchema.optional(),
   served: z.unknown().optional(),
   foodRevenue: z.unknown().optional(),
@@ -57,6 +58,42 @@ function periodDuration(value:number|null) {
 
 function daySource(club:string,source:z.infer<typeof schema>["sources"][number]) {
   return `/club/admin/daily-digest?club=${encodeURIComponent(club)}&date=${source.day}&supportRevision=${source.revision}#support-day`;
+}
+
+const serviceKeys = ["registrations","rooms","rides","meals"] as const;
+const orderDaysSchema = z.array(z.object({
+  day:z.string().date(), revision:measured.positive().max(2147483647),
+  registrations:measured, rooms:measured, rides:measured, meals:measured,
+})).max(366);
+
+function PeriodOrders({report}:{report:z.infer<typeof schema>}) {
+  const days=orderDaysSchema.safeParse(report.orderDays).data;
+  const missing=<p className="my-2 text-sm text-amber-200">Chưa đủ căn cứ cộng đơn cho cả kỳ.</p>;
+  if (!days || days.length!==report.sources.length ||
+    days.some((row,i)=>row.day!==report.sources[i].day || row.revision!==report.sources[i].revision) ||
+    serviceKeys.some(key=>days.reduce((sum,row)=>sum+row[key],0)!==report.metrics?.[key])) return missing;
+  const rows=days.map(day=>({...day,total:serviceKeys.reduce((sum,k)=>sum+day[k],0)}));
+  const total=rows.reduce((sum,row)=>sum+row.total,0);
+  if (!Number.isSafeInteger(total)) return missing;
+  return <section aria-label="Đơn bot tạo trong kỳ" className="my-3 space-y-2 rounded-xl border border-white/10 p-3 tabular-nums">
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <h3 className="font-semibold">Đơn bot tạo trong kỳ</h3>
+      <strong className="text-lg">{total.toLocaleString("vi-VN")} đơn</strong>
+    </div>
+    <p className="text-sm">Mỗi mã tính một lần theo dịch vụ, kể cả đơn đã hủy. Phòng và xe tính khi xác nhận đặt.</p>
+    {total>0 && <details>
+      <summary className="cursor-pointer py-3">Xem đơn theo ngày</summary>
+      <ul className="max-h-64 divide-y divide-white/10 overflow-auto text-sm">
+        {rows.filter(row=>row.total>0).map(row=><li key={row.day} className="pb-2">
+          <a className="inline-flex min-h-11 items-center text-emerald-200 underline"
+            href={daySource(report.club,row).replace("#support-day","&supportGroup=orders#support-day")}>
+            {date(row.day)} · Bản {row.revision} · {row.total.toLocaleString("vi-VN")} đơn
+          </a>
+          <p>Đăng ký {row.registrations} · Phòng {row.rooms} · Xe {row.rides} · F&B {row.meals}</p>
+        </li>)}
+      </ul>
+    </details>}
+  </section>;
 }
 
 function PeriodEffort({report}:{report:z.infer<typeof schema>}) {
@@ -377,6 +414,7 @@ export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;d
     {report && <>
       <strong>{date(report.from)} – {date(report.until)}</strong>
       {report.metrics && <Served data={report.served} contacts={report.metrics.contacts} days={report.sources.length}/>}
+      {report.metrics && <PeriodOrders report={report}/>}
       {report.metrics && (report.intake ? <Intake data={report.intake}/> :
         <p className="my-2 text-sm">Chưa đủ dữ liệu để tính yêu cầu độc lập qua Telegram cho cả kỳ.</p>)}
       {report.metrics && <StaffReopen data={report.staffReopen7}/>}
