@@ -130,7 +130,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const group = ["backlog","seat-waiting","case-open"].includes(scenario) ? scenario : null;
+  const group = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown"].includes(scenario) ? scenario : null;
   const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
     : scoped) + (group ? "&supportGroup="+group : "");
@@ -389,12 +389,16 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     if(group) {
       const list=page.locator('details[open][data-morning="'+group+'"]');
       await list.locator("summary").waitFor();
-      const expected=group==="case-open" ? Object.entries(responses[0].data.standaloneCases)
-        .filter(([,row])=>row.outcome==="open").map(([id])=>id)
+      const expected=group.startsWith("case-") ? Object.entries(responses[0].data.standaloneCases)
+        .filter(([,row])=>"case-"+row.outcome===group).map(([id])=>id)
         :local ? Object.entries(responses[0].data.registrations.seatCheck.states)
         .filter(([,state])=>state==="waiting").map(([id])=>id)
         :group==="backlog"?[ticket]:[registrations[0],registrations[5]];
       if(local) assert.equal(expected.length,1);
+      if(group==="case-staff") {
+        const text = await list.innerText();
+        assert.ok(text.includes(ticket) && text.includes("Chờ nhận") && !text.includes(followup));
+      }
       assert.deepEqual((await list.locator("li").allTextContents()).map(row=>expected.find(id=>row.includes(id))),expected);
       assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
       await page.evaluate(()=>document.fonts.ready.then(()=>true));
@@ -1660,12 +1664,30 @@ async function checkRoute(directory, local) {
       return;
     }
     if (local?.seatRefresh && process.env.VINPOKER_TEST_SHORTCUTS==="1") {
-      assert.ok(local.aiPath);
-      for (const width of [390,820,1440]) await run(browser,width,root,
-        {...local,destination:local.aiPath},"owner","case-open");
+      assert.deepEqual(Object.keys(local.casePaths).sort(),["case-open","case-unknown","case-verified"]);
+      for (const [group,destination] of Object.entries(local.casePaths)) {
+        for (const width of [390,820,1440]) await run(browser,width,root,
+          {...local,destination},"owner",group);
+      }
       assert.ok(local.waitingPath);
       for (const width of [390,820,1440]) await run(browser,width,root,
         {...local,destination:local.waitingPath},"owner","seat-waiting");
+      return;
+    }
+    if (!local && process.env.VINPOKER_TEST_SHORTCUTS==="staff") {
+      // The booking fixture has no handoffs. Keep this separate from PostgREST evidence.
+      const data = {...snap,
+        activity:{...snap.activity,answers:["882:1","882:3","882:4"],offers:["882:2"]},
+        standaloneCases:{...snap.standaloneCases,[other]:{source:"882:2",outcome:"staff"}},
+        staffRequestRoots:{[ticket]:ticket},intakeHandoffs:{[other]:ticket},
+      };
+      for (const width of [390,820,1440]) await run(browser,width,root,{
+        destination:target+"&supportGroup=case-staff#support-day",
+        read:async method=>{
+          assert.equal(method,"assistant_support_version");
+          return {status:200,data};
+        },
+      },"owner","case-staff");
       return;
     }
     if (!local && process.env.VINPOKER_TEST_SHORTCUTS==="1") {

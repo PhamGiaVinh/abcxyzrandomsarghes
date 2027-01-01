@@ -348,9 +348,21 @@ export function createOwnerRuntime(
       if (seats.count > 0) actions.push({ text: "Chờ ghế · " + seats.count,
         url: link.replace("#support-day","&supportGroup=seat-waiting#support-day") });
       // Keep AI requests separate from the staff ticket backlog, even when the counts agree.
-      const openAI = intake.length ? job.queue.intakeOpen : 0;
-      const aiRow = openAI > 0 ? [[{ text: "Phía AI còn mở · " + openAI,
-        url: link.replace("#support-day","&supportGroup=case-open#support-day") }]] : [];
+      const caseRows = [];
+      if (intake.length) {
+        const { intakeOpen, intakeUnknown, intakeVerified, intakeStaff } = job.queue;
+        const button = (group: string, label: string, value: number) => ({
+          text: label + " · " + value,
+          url: link.replace("#support-day", "&supportGroup=case-" + group + "#support-day"),
+        });
+        const pending = [], outcomes = [];
+        if (intakeOpen) pending.push(button("open", "Phía AI còn mở", intakeOpen));
+        if (intakeUnknown) pending.push(button("unknown", "Chưa phân loại", intakeUnknown));
+        if (intakeVerified) outcomes.push(button("verified", "AI giải quyết", intakeVerified));
+        if (intakeStaff) outcomes.push(button("staff", "Chuyển nhân viên", intakeStaff));
+        if (pending.length) caseRows.push(pending);
+        if (outcomes.length) caseRows.push(outcomes);
+      }
       let message = null;
       if (enabled() && current()) {
         try {
@@ -366,7 +378,7 @@ export function createOwnerRuntime(
               protect_content: true,
               link_preview_options: { is_disabled: true },
               reply_markup: {
-                inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []), ...aiRow],
+                inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []), ...caseRows],
               },
             },
           );

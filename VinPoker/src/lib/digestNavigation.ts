@@ -1,9 +1,10 @@
 const digestPath = "/club/admin/daily-digest";
 
-export type SupportGroup = "backlog" | "seat-waiting" | "case-open";
+const supportGroups = ["backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown"] as const;
+export type SupportGroup = typeof supportGroups[number];
 export function digestSourceGroup(search: URLSearchParams): SupportGroup | undefined {
   const group = search.get("supportGroup");
-  return group === "backlog" || group === "seat-waiting" || group === "case-open" ? group : undefined;
+  return supportGroups.find(value => value === group);
 }
 
 // Undefined means an unversioned link. Null means a malformed source.

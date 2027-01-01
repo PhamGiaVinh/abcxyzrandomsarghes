@@ -920,6 +920,11 @@ Deno.test("independent requests use the frozen intake denominator, not votes or 
     if (action.includes("Phía AI còn mở · 8") !== eligible ||
         action.includes("&supportRevision=1&supportGroup=case-open#support-day") !== eligible)
       throw Error("incorrect AI open shortcut");
+    for (const key of ["verified", "staff"]) {
+      if (action.includes("&supportRevision=1&supportGroup=case-"+key+"#support-day") !== eligible)
+        throw Error("incorrect "+key+" shortcut");
+    }
+    if (action.includes("case-unknown")) throw Error("empty group");
     if (Object.keys(patch).length) {
       if (digest.includes("Yêu cầu độc lập qua Telegram: 156") ||
         digest.includes("Yêu cầu độc lập qua Telegram: 155")) throw Error("invalid cohort");
