@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import { loadSequence } from "./release-order.mjs";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
@@ -148,11 +149,11 @@ try {
       native("native_baseline");
       console.log("PASS native Tournament, Cashier, Floor, Dealer Swing, F&B, reentry access and intent conflicts before assistant migrations");
       const all = [...selected, ...next];
-      const finalChanges=all.slice(-35);
-      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql,20270130000085_assistant_food_order_counts.sql,20270130000086_assistant_flight_payout.sql,20270130000087_assistant_shift_basis.sql,20270130000088_assistant_day_base_pay.sql,20270130000089_assistant_marketing_conflict.sql,20270130000090_assistant_sla_conflict.sql,20270130000091_assistant_correction_receipt.sql,20270130000092_assistant_bot_entries.sql,20270130000093_assistant_period_orders.sql,20270130000094_assistant_registration_zone.sql,20270130000095_assistant_service_zone.sql,20270130000096_assistant_reminder_zone.sql,20270130000097_assistant_period_peers.sql,20270130000098_assistant_wage_review.sql,20270130000099_assistant_tour_costs.sql,20270130000100_assistant_tour_funding.sql,20270130000101_assistant_refund_proof.sql,20270130000102_assistant_fee_revenue.sql,20270130000103_assistant_food_support.sql,20270130000104_assistant_journey_older.sql,20270130000105_assistant_verified_sources.sql,20270130000106_assistant_daily_food_counts.sql,20270130000107_assistant_outside_cost_groups.sql,20270130000108_assistant_tour_expense_family.sql,20270130000109_assistant_club_backlog.sql,20270130000110_assistant_guest_reach.sql,20270130000111_assistant_tour_base_days.sql") throw Error("Unexpected final migrations");
-      const rest=all.at(-36);
+      const finalChanges=all.slice(-36);
+      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql,20270130000085_assistant_food_order_counts.sql,20270130000086_assistant_flight_payout.sql,20270130000087_assistant_shift_basis.sql,20270130000088_assistant_day_base_pay.sql,20270130000089_assistant_marketing_conflict.sql,20270130000090_assistant_sla_conflict.sql,20270130000091_assistant_correction_receipt.sql,20270130000092_assistant_bot_entries.sql,20270130000093_assistant_period_orders.sql,20270130000094_assistant_registration_zone.sql,20270130000095_assistant_service_zone.sql,20270130000096_assistant_reminder_zone.sql,20270130000097_assistant_period_peers.sql,20270130000098_assistant_wage_review.sql,20270130000099_assistant_tour_costs.sql,20270130000100_assistant_tour_funding.sql,20270130000101_assistant_refund_proof.sql,20270130000102_assistant_fee_revenue.sql,20270130000103_assistant_food_support.sql,20270130000104_assistant_journey_older.sql,20270130000105_assistant_verified_sources.sql,20270130000106_assistant_daily_food_counts.sql,20270130000107_assistant_outside_cost_groups.sql,20270130000108_assistant_tour_expense_family.sql,20270130000109_assistant_club_backlog.sql,20270130000110_assistant_guest_reach.sql,20270130000111_assistant_tour_base_days.sql,20270130000112_assistant_tour_dealer_days.sql") throw Error("Unexpected final migrations");
+      const rest=all.at(-37);
       if(rest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
-      sql(all.slice(0,-36).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
+      sql(all.slice(0,-37).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
       const reader=()=>sql("SELECT pg_get_functiondef('public.assistant_shift_review_state(uuid,date)'::regprocedure)",db);
       const priorReader=reader();
       sql("\\i supabase/pending-migrations/"+rest,db);
@@ -221,8 +222,8 @@ try {
       if (!ownerTiming && !reminderMode && !ownerMargin && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
-      const finalChanges=next.splice(-35);
-      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql,20270130000085_assistant_food_order_counts.sql,20270130000086_assistant_flight_payout.sql,20270130000087_assistant_shift_basis.sql,20270130000088_assistant_day_base_pay.sql,20270130000089_assistant_marketing_conflict.sql,20270130000090_assistant_sla_conflict.sql,20270130000091_assistant_correction_receipt.sql,20270130000092_assistant_bot_entries.sql,20270130000093_assistant_period_orders.sql,20270130000094_assistant_registration_zone.sql,20270130000095_assistant_service_zone.sql,20270130000096_assistant_reminder_zone.sql,20270130000097_assistant_period_peers.sql,20270130000098_assistant_wage_review.sql,20270130000099_assistant_tour_costs.sql,20270130000100_assistant_tour_funding.sql,20270130000101_assistant_refund_proof.sql,20270130000102_assistant_fee_revenue.sql,20270130000103_assistant_food_support.sql,20270130000104_assistant_journey_older.sql,20270130000105_assistant_verified_sources.sql,20270130000106_assistant_daily_food_counts.sql,20270130000107_assistant_outside_cost_groups.sql,20270130000108_assistant_tour_expense_family.sql,20270130000109_assistant_club_backlog.sql,20270130000110_assistant_guest_reach.sql,20270130000111_assistant_tour_base_days.sql") throw Error("Unexpected final migrations");
+      const finalChanges=next.splice(-36);
+      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql,20270130000085_assistant_food_order_counts.sql,20270130000086_assistant_flight_payout.sql,20270130000087_assistant_shift_basis.sql,20270130000088_assistant_day_base_pay.sql,20270130000089_assistant_marketing_conflict.sql,20270130000090_assistant_sla_conflict.sql,20270130000091_assistant_correction_receipt.sql,20270130000092_assistant_bot_entries.sql,20270130000093_assistant_period_orders.sql,20270130000094_assistant_registration_zone.sql,20270130000095_assistant_service_zone.sql,20270130000096_assistant_reminder_zone.sql,20270130000097_assistant_period_peers.sql,20270130000098_assistant_wage_review.sql,20270130000099_assistant_tour_costs.sql,20270130000100_assistant_tour_funding.sql,20270130000101_assistant_refund_proof.sql,20270130000102_assistant_fee_revenue.sql,20270130000103_assistant_food_support.sql,20270130000104_assistant_journey_older.sql,20270130000105_assistant_verified_sources.sql,20270130000106_assistant_daily_food_counts.sql,20270130000107_assistant_outside_cost_groups.sql,20270130000108_assistant_tour_expense_family.sql,20270130000109_assistant_club_backlog.sql,20270130000110_assistant_guest_reach.sql,20270130000111_assistant_tour_base_days.sql,20270130000112_assistant_tour_dealer_days.sql") throw Error("Unexpected final migrations");
       const shiftRest=next.pop();
       if(shiftRest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
       const dailyZone=next.pop();
@@ -704,12 +705,18 @@ try {
         await wageRace({sql:q=>sql(q,db),env,port,password});
         console.log(sql("\\i tests/assistant/wage-costs.pg17.sql",db).trim());
         console.log(sql("\\i tests/assistant/expense-family.pg17.sql",db).trim());
+        const mixed=JSON.parse(sql("\\i tests/assistant/mixed-wages.pg17.sql",db));
+        if(mixed.subtotal!=="161000")throw Error("mixed wage subtotal");
+        writeFileSync(join(dir,"mixed-wages.json.gz"),gzipSync(JSON.stringify(mixed)),{flag:"wx"});
+        console.log("PASS 90000 base plus one 71000 PT receipt over two sessions, missing, partial, duplicate and Owner checks");
         const before=receipts();
         const rows=JSON.parse(before);
         if(rows.length!==2 || new Set(rows.map(x=>x.club_id)).size!==2 ||
           rows.some(x=>x.state!=="accepted" || !x.includes_digest_v2 || x.revision!==1 || x.message_id!==101))
           throw Error("wrong delivery evidence");
         stopRecovery();
+        if(sql("SELECT to_regprocedure('public.assistant_tour_dealer_days(uuid,date,integer,uuid)') IS NULL",db).trim()!=="t")
+          throw Error("mixed wage rollback drift");
         if(sql("SELECT to_regprocedure('public.assistant_tour_base_days(uuid,date,integer,uuid)') IS NULL",db).trim()!=="t")
           throw Error("tour base days rollback drift");
         if(before!==receipts())throw Error("lost margin delivery receipt");

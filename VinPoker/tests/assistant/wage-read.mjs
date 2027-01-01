@@ -45,6 +45,12 @@ export async function wageRead(sql, dir, rpc) {
   }
   const cross=await rpc("assistant_tour_base_days",detail);
   assert.equal(cross.amount,"90000");
+  const dealer=await rpc("assistant_tour_dealer_days",detail);
+  assert.equal(dealer.subtotal,"90000");
+  assert.equal(dealer.base.amount,cross.amount);
+  assert.deepEqual(dealer.receipts,[]);
+  assert.equal(dealer.conflict,false);
+  console.log("PASS Owner PostgREST two-day dealer subtotal without PT matches base");
   assert.equal(cross.assignments,1);
   assert.equal(cross.verified,1);
   assert.equal(cross.pendingDays,0);
