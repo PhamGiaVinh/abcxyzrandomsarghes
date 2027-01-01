@@ -41,7 +41,7 @@ type Config = {
   feedbackEnabled?: () => boolean;
   feedback?: (chat: number, message: number, vote: string) => Promise<boolean>;
   menuEnabled?: () => boolean;
-  mealReceipt?: (chat: number, quote: string, locale: Locale) => Promise<{ text: string; recorded: boolean }>;
+  mealReceipt?: (chat: number, quote: string, locale: Locale) => Promise<{ text: string; recorded: boolean; retry?: boolean }>;
   ticketEnabled?: () => boolean;
   pairEnabled?: () => boolean;
   ticket?: (chat: number, reference: string, sent: number) => Promise<unknown>;
@@ -92,7 +92,7 @@ export function createCustomerWebhook(config: Config) {
     if (enabled?.() !== true || typeof sent !== "number" || !Number.isSafeInteger(sent)) return true;
     const locale = language(ctx.from?.language_code || "vi");
     const mealTap = kind === "food" && ctx.callbackQuery ? Math.floor(now() / 1000) : undefined;
-    let answer: string, found = false;
+    let answer: string, found = false, retryMeal = false;
     if (kind === "ticket" && config.ticket) {
       // The ticket RPC checks the original Telegram timestamp. Never refresh it on a tap.
       if (ctx.callbackQuery && Math.floor(now() / 1000) - sent >= 120) {
@@ -110,11 +110,12 @@ export function createCustomerWebhook(config: Config) {
     } else if (kind === "food" && config.mealReceipt) {
       const meal = await config.mealReceipt(chat, id, locale);
       answer = meal.text;
-      found = meal.recorded;
+      retryMeal = meal.retry === true;
+      found = meal.recorded && !retryMeal;
     } else return true;
     if (enabled()) {
       const response = await ctx.reply(answer, { protect_content: true, disable_notification: true,
-        reply_markup: !found ? undefined : kind === "ticket" ? ticketButtons(locale, id) : mealButton(locale, id) });
+        reply_markup: !found && !retryMeal ? undefined : kind === "ticket" ? ticketButtons(locale, id) : mealButton(locale, id) });
       if (found) await config.recordLookup?.(ctx, kind === "ticket" ? "ticket" : "food", response, mealTap);
     }
     return true;

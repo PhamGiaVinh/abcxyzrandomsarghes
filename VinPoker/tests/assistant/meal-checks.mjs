@@ -88,11 +88,15 @@ export async function mealChecks({sql,check,ref,sign}) {
     (SELECT jsonb_agg(to_jsonb(i) ORDER BY menu_item_id) FROM public.fnb_order_items i),
     (SELECT to_jsonb(q) FROM public.assistant_fnb_quotes q WHERE id='${id}'))`);
   const saved=evidence();
-  const warning=JSON.parse(check("--meal-flow","loss",JSON.stringify(replay),"2771",order));
+  const firstWarning=JSON.parse(check("--meal-flow","loss",JSON.stringify(replay),"2769",order));
   const recoveryEvents=()=>read(`SELECT r.id,r.update_id,r.message_id FROM public.assistant_lookup_receipts r
     JOIN public.assistant_fnb_quotes q ON q.binding=r.binding AND q.id='${id}' AND q.order_id='${order}'
-    WHERE r.bot=111 AND r.kind='food' AND r.update_id BETWEEN 2771 AND 2775 ORDER BY r.update_id`);
+    WHERE r.bot=111 AND r.kind='food' AND r.update_id BETWEEN 2769 AND 2775 ORDER BY r.update_id`);
   if (evidence()!==saved || recoveryEvents()) throw Error("automatic meal recovery changed records");
+  const warning=JSON.parse(check("--meal-flow","retry-loss",JSON.stringify(firstWarning),"2771",order));
+  assert.equal(warning.callback_query.data,firstWarning.callback_query.data);
+  if (evidence()!==saved || recoveryEvents()) throw Error("lost meal read credited or changed records");
+  console.log("PASS repeated meal outage, one read-only retry, unchanged order and no lookup credit");
   const recover = (n,expected,snapshot) => {
     const result=tap(warning,n);
     if(result.text!==expected || evidence()!==snapshot || result.buttons.join()!=="vp_meal:"+id)

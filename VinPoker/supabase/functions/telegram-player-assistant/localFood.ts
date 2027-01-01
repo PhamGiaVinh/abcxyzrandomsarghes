@@ -29,7 +29,7 @@ bot.api.config.use((_prev, method, payload) => {
     throw Error("unsafe recovery");
   }
   if (p.reply_markup) rows = p.reply_markup.inline_keyboard;
-  if (method === "sendMessage" && Deno.args[0] === "--meal-flow" && Deno.args[1] === "loss" &&
+  if (method === "sendMessage" && Deno.args[0] === "--meal-flow" && ["loss","retry-loss"].includes(Deno.args[1]) &&
     (!p.disable_notification || p.chat_id!==81)) throw Error("unsafe meal recovery");
   if (method === "sendMessage" && !p.protect_content) {
     throw Error("unprotected reply");
@@ -811,8 +811,8 @@ if (Deno.args[0] === "--closed-bundle") {
 if (Deno.args[0] === "--meal-flow") {
   const [,phase,input,seq,extra] = Deno.args;
   const n = Number(seq);
-  if (n >= 2771 && n <= 2775) replyId = 5000+n;
-  if (phase==="loss") {
+  if (n >= 2769 && n <= 2775) replyId = 5000+n;
+  if (phase==="loss" || phase==="retry-loss") {
     const callback = JSON.parse(input);
     const quote = callback.callback_query.data.split(":")[1];
     const originalFetch = globalThis.fetch;
@@ -832,7 +832,7 @@ if (Deno.args[0] === "--meal-flow") {
       globalThis.fetch = originalFetch;
     }
     const data = rows[0]?.[0]?.callback_data;
-    if (operations.join()!=="confirm,status" || !text.includes("Chưa xác minh được đơn món") ||
+    if (operations.join()!==(phase==="loss"?"confirm,status":"status") || !text.includes("Chưa xác minh được đơn món") ||
       /VND|Ghế|Bàn/.test(text) || text.includes(quote) || text.includes(extra) ||
       rows.flat().length!==1 || data!=="vp_meal:"+quote) throw Error("meal recovery warning");
     console.log(JSON.stringify({callback_query:{id:String(n+1),from,data,message:{

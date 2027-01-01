@@ -48,10 +48,11 @@ export async function readFoodStatus(
   request: (path: string, init: RequestInit) => Promise<Response>,
   club: string, botId: number, chat: number, id: string, code: keyof typeof food,
 ) {
-  let text = food[code][2], recorded = false;
+  let text = food[code][2], recorded = false, retry = false;
   if (uuid.test(id)) {
     try {
       const r = await request("/rest/v1/rpc/assistant_fnb_status", {
+        signal: AbortSignal.timeout(5000),
         method: "POST",
         cache: "no-store",
         headers: { "Content-Type": "application/json" },
@@ -66,10 +67,15 @@ export async function readFoodStatus(
         const value = await r.json();
         recorded = isFoodReceipt(value);
         text = foodStatus(value, code);
+      } else {
+        retry = r.status === 408 || r.status === 429 || r.status >= 500;
       }
-    } catch { /* keep the uncertainty message */ }
+    } catch {
+      retry = true;
+    }
   }
-  return { text, recorded };
+  // A failed read can be repeated by the customer. It is never a receipt.
+  return { text: retry ? mealRecovery[code] : text, recorded, retry };
 }
 
 export function bindMenu(
@@ -90,10 +96,10 @@ export function bindMenu(
       !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0
     ) return;
     const code = language(m.from.language_code || "vi");
-    const { text, recorded } = await readFoodStatus(request, club, bot.botInfo.id, m.chat.id, extra.length ? "" : id, code);
+    const { text, recorded, retry } = await readFoodStatus(request, club, bot.botInfo.id, m.chat.id, extra.length ? "" : id, code);
     if (enabled()) {
       const response = await ctx.reply(text, { protect_content: true, disable_notification: true,
-        reply_markup: recorded ? mealButton(code, id) : undefined });
+        reply_markup: recorded || retry ? mealButton(code, id) : undefined });
       if (recorded) await recordLookup(ctx, "food", response);
     }
   });
@@ -482,6 +488,7 @@ export function foodStatus(
   code: keyof typeof states,
 ) {
   if (v?.status === "quote_cancelled") {
+    if (Object.keys(v).length !== 1) return food[code][2];
     return {
       vi: "Đã hủy báo giá. Chưa tạo đơn món.",
       en: "Quote cancelled. No food order placed.",

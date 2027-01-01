@@ -1,5 +1,6 @@
 import { createServerWebhook } from "./serverWebhook.ts";
 import { Bot } from "grammy";
+import { mealRecovery } from "./ticket.ts";
 for (const [locale, question] of [
   ["vi","Món đã giao chưa?"], ["en","Where is my food?"], ["zh-CN","我的餐在哪里？"],
   ["ja","料理はどこですか？"], ["ko","음식은 어디에 있나요?"], ["th","อาหารอยู่ไหน"],
@@ -11,6 +12,7 @@ for (const [locale, question] of [
     const now = 1800000000, chat = { id:81, type:"private" }, from = { id:81, is_bot:false, language_code:locale };
     const quote = crypto.randomUUID(), order = crypto.randomUUID();
     let update = 0, reads = 0, live = true, linked = true;
+    let failure: number | "offline" | "contradiction" | undefined;
     const metrics: number[] = [];
     const replies: { text:string; reply_markup?:{inline_keyboard:{text:string;callback_data:string}[][]} }[] = [];
     bot.api.config.use((_prev, method, payload) => {
@@ -31,6 +33,9 @@ for (const [locale, question] of [
       }
       if (!path.endsWith("assistant_fnb_status") || p.p_quote !== quote) throw Error("unexpected operation");
       reads++;
+      if (failure==="offline") return Promise.reject(Error("connection lost"));
+      if (failure==="contradiction") return Promise.resolve(Response.json({status:"quote_cancelled",order,total:40000}));
+      if (failure) return Promise.resolve(new Response(null,{status:failure}));
       return Promise.resolve(Response.json(!linked ? null : {order,total:40000,status:reads===1?"pending":"paid",
         destination:reads===1?"current":"review",tableNumber:37,seatNumber:14}));
     });
@@ -59,6 +64,28 @@ for (const [locale, question] of [
     await tap();
     if (reads!==4 || metrics.join()!=="1,2,3" || Number(replies.length)!==4 ||
       replies[3].text.includes(order) || replies[3].reply_markup) throw Error("food lookup after stop or unlink");
+    linked=true;
+    failure=408;
+    await send({message:{...message,text:"/food "+quote}});
+    let source=parent(replies.length-1);
+    if (source.reply_markup?.inline_keyboard[0][0].callback_data!==button.callback_data) throw Error("command retry");
+    const warning=mealRecovery[locale as keyof typeof mealRecovery];
+    for (failure of ["offline",503,429] as const) {
+      await tap(source);
+      source=parent(replies.length-1);
+      if (source.text!==warning || source.reply_markup?.inline_keyboard.flat().length!==1 ||
+        source.reply_markup.inline_keyboard[0][0].callback_data!==button.callback_data ||
+        metrics.join()!=="1,2,3") throw Error("missing read-only retry");
+    }
+    failure=undefined;
+    await tap(source);
+    const accepted="1,2,3,"+update;
+    if (!replies.at(-1)?.text.includes(order) || metrics.join()!==accepted) throw Error("retry receipt");
+    for (failure of [403,404,"contradiction"] as const) {
+      await tap(source);
+      if (replies.at(-1)?.text!==replies[3].text || replies.at(-1)?.reply_markup ||
+        metrics.join()!==accepted) throw Error("invalid status must not imply cancellation or offer retry");
+    }
   });
 }
 
