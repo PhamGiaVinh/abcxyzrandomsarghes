@@ -115,6 +115,44 @@ async function generatedDigest(revision) {
   const event = materializeSnapshotCreatedEvent({club:tenant,scheduled,snapshot});
   return buildDigestArtifactFromCanonicalSnapshot({event,club:{...tenant,canonical_snapshot:snapshot}});
 }
+async function checkServiceMorning(panel,group,snapshot) {
+  if(group==="guests"){
+    const {linked,unlinked}=snapshot.guestReach;
+    assert.deepEqual([linked.length,unlinked.length],[1,71]);
+    await panel.getByText("Tài khoản VinPoker đã phục vụ · 1",{exact:true}).waitFor();
+    await panel.getByText("Telegram có lượt chưa ghép · 71",{exact:true}).waitFor();
+    const lists=panel.locator("ol");
+    assert.equal(await lists.count(),2);
+    for(const [index,groups] of [linked,unlinked].entries()){
+      assert.deepEqual(await lists.nth(index).locator("li").allTextContents(),groups.map(ids=>ids.join(" · ")));
+    }
+    return;
+  }
+  const ai=Object.entries(snapshot.aiBacklog);
+  const refs=status=>ai.filter(([,r])=>r.status===status).map(([id,r])=>id+" · "+r.source);
+  const staff=[...snapshot.sources.waiting,...snapshot.sources.assigned];
+  const open=[...staff,...refs("open")];
+  assert.deepEqual([staff.length,open.length,refs("review").length],[16,72,1]);
+  await panel.getByText("Tồn toàn CLB lúc 06:00 · 72",{exact:true}).waitFor();
+  const shown=panel.locator("ul li span");
+  const captured=[];
+  for(let offset=0;offset<open.length;offset+=20){
+    if(offset)await panel.getByRole("button",{name:"Trang sau"}).click();
+    await panel.getByText((offset+1)+"–"+Math.min(offset+20,open.length)+" / 72",{exact:true}).waitFor();
+    captured.push(...await shown.allTextContents());
+  }
+  assert.deepEqual(captured.sort(),open.sort());
+  await panel.getByRole("button",{name:"Nhân viên · 16"}).click();
+  assert.deepEqual((await shown.allTextContents()).sort(),staff.sort());
+  await panel.getByRole("button",{name:"Từ ngày trước · 3"}).click();
+  assert.deepEqual((await shown.allTextContents()).sort(),[
+    ...staff.filter(id=>!snapshot.sources.opened.includes(id)),
+    ...ai.filter(([,r])=>r.status==="open" && r.carried).map(([id,r])=>id+" · "+r.source),
+  ].sort());
+  await panel.getByRole("button",{name:"Cần kiểm tra riêng · 1"}).click();
+  assert.deepEqual(await shown.allTextContents(),refs("review"));
+}
+
 async function run(browser, width, root, local, mode = "owner", scenario = "matching", clubId = local?.club ?? club) {
   const club = clubId;
   const changedTotal = scenario === "changed";
@@ -603,10 +641,14 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await page.waitForFunction(g=>document.activeElement?.parentElement?.dataset.morning===g,group);
       assert.equal(page.url().split("#")[0],origin+destination);
       assert.equal(logins,1);
-      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:day,p_revision:2}]]);
+      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
       assert.ok(await summary.evaluate(el=>el.getBoundingClientRect().top>=0 &&
         el.getBoundingClientRect().bottom<=innerHeight));
-      if (group==="guests") {
+      if(local?.morningPaths){
+        assert.deepEqual(responses,[{status:200,data:local.snapshot}]);
+        await checkServiceMorning(panel,group,local.snapshot);
+        assert.equal(calls.length,1);
+      } else if (group==="guests") {
         await panel.getByText("Tài khoản VinPoker đã phục vụ · 1").waitFor();
         await panel.getByText("882:1 · 882:3 · 882:4",{exact:true}).waitFor();
         await panel.getByText("Telegram có lượt chưa ghép · 1").waitFor();
@@ -2608,6 +2650,14 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   }
 }
 async function checkRoute(directory, local) {
+  if (typeof directory==="string" && directory.endsWith(".gz")) {
+    // Only a trusted local test bundle with a separately supplied build checksum.
+    const archive=readFileSync(directory);
+    assert.equal(require("node:crypto").createHash("sha256").update(archive).digest("hex"),
+      process.env.VINPOKER_OWNER_BUILD_SHA256);
+    directory=require("node:v8").deserialize(require("node:zlib").gunzipSync(archive));
+    assert.ok(directory instanceof Map);
+  }
   const root = directory instanceof Map ? directory : resolve(directory);
   assert.match(
     root instanceof Map ? root.get("index.html").toString() : readFileSync(join(root, "index.html"), "utf8"),
@@ -2615,6 +2665,12 @@ async function checkRoute(directory, local) {
   );
   const browser = await chromium.launch({ headless: true });
   try {
+    if(local?.morningPaths){
+      for(const width of [390,820,1440]) for(const group of ["guests","club-open"]) {
+        await run(browser,width,root,{...local,destination:local.morningPaths[group]},"owner",group);
+      }
+      return;
+    }
     if (!local && process.env.VINPOKER_TEST_SHORTCUTS==="morning") {
       const report={...snap,supportAccepted:["882:1"],
         guestReach:{linked:[["882:1","882:3","882:4"]],unlinked:[["882:2"]]},

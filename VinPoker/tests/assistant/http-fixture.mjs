@@ -282,6 +282,30 @@ export async function httpFixture(
       if(report.status!==0) throw Error((report.stderr||"service owner").replaceAll(token,"[hidden]").slice(-800));
       if(sql("SELECT count(*) FROM public.assistant_owner_deliveries WHERE bot=717 AND state='accepted' AND message_id>0").trim()!=="1")
         throw Error("service owner receipt");
+      if(process.env.VINPOKER_TEST_SHORTCUTS==="service-morning"){
+        const paths=JSON.parse(report.stdout.split(/\r?\n/).find(line=>line.startsWith("MORNING_PATHS "))?.slice(14)??"{}");
+        if(!paths.guests || !paths["club-open"] || !process.env.VINPOKER_OWNER_BUILD) throw Error("Missing service paths or build");
+        const evidence=()=>sql(`SELECT jsonb_build_object('report',s.report,'delivery',to_jsonb(d))
+          FROM public.assistant_owner_support_days s JOIN public.assistant_owner_deliveries d
+            ON s.club_id=d.club_id AND s.business_day=d.business_day AND s.revision=d.revision
+          WHERE d.bot=717 AND d.state='accepted' AND s.revision=1`).trim();
+        const before=evidence();
+        const {report:snapshot}=JSON.parse(before);
+        const {default:checkRoute}=await import("./owner-route.local.cjs");
+        await checkRoute(process.env.VINPOKER_OWNER_BUILD,{
+          morningPaths:paths,snapshot,day:snapshot.day,revision:snapshot.revision,
+          read:async(method,payload)=>{
+            if(method!=="assistant_support_version") throw Error("unexpected morning RPC");
+            const result=await fetch("http://127.0.0.1:56484/rpc/"+method,{
+              method:"POST",redirect:"error",body:JSON.stringify(payload),
+              headers:{"Content-Type":"application/json",Authorization:"Bearer "+sign("authenticated","91000000-0000-4000-8000-000000000001")},
+            });
+            return {status:result.status,data:await result.json()};
+          },
+        });
+        if(evidence()!==before) throw Error("Morning shortcuts changed stored report or delivery");
+        console.log("PASS unchanged service report and delivery after six signed-in PostgREST reads");
+      }
       console.log(report.stdout.trim());
       return;
     }

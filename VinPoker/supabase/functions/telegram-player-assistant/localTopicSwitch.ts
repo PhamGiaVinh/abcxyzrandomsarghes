@@ -764,12 +764,18 @@ if (Deno.args[0] === "selector") {
   if (!link.includes("club=" + club(1) + "&date=") || !link.endsWith("&supportRevision=1#support-day") ||
     /716:|900 TEST|svc-room|chưa đủ điều kiện tính cho AI|supportGroup=case-unknown/.test(text + JSON.stringify(markup))) throw Error("service owner scope");
   const buttons = (markup as {inline_keyboard: {text:string;url:string}[][]}).inline_keyboard.flat();
+  const morningPaths:Record<string,string>={};
   for (const [group,count] of [["case-open",54],["case-staff",18],["case-verified",12],["backlog",16],["club-open",72],["guests",1]] as const) {
     const matches = buttons.filter(b => b.url === link.replace("#", "&supportGroup=" + group + "#"));
     if (matches.length !== 1 || !matches[0].text.endsWith(" · " + count)) throw Error("service link " + group);
+    if(group==="guests" || group==="club-open"){
+      const url=new URL(matches[0].url);
+      morningPaths[group]=url.pathname+url.search+url.hash;
+    }
   }
   const scores=buttons.filter(b=>b.url===link.replace("#","&supportGroup=ratings#"));
   if(scores.length!==1 || scores[0].text!=="CSAT · 3,5/5 · 12 lượt") throw Error("service rating link");
+  console.log("MORNING_PATHS "+JSON.stringify(morningPaths));
   console.log("PASS Owner V1, 69 known open requests, 16 outstanding tickets, 7 revision links and delivery replay");
 } else if (Deno.args[0] === "staff-owner") {
   const { bot, sent } = offline(723);
