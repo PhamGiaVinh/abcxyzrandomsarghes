@@ -518,6 +518,32 @@ describe('booking reconnect identity',()=>{
   expect(h.write).not.toHaveBeenCalled();
  });
 
+ it.each([true,false])('rechecks restored booking before showing history, permitted %s', async permitted=>{
+  render(<BookingChat/>);
+  await screen.findByText(row.content);
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'Draft for this booking'}});
+  h.read.mockClear();
+  fireEvent(window,new PageTransitionEvent('pageshow',{persisted:false}));
+  expect(h.read).not.toHaveBeenCalled();
+  fireEvent(window,new PageTransitionEvent('pagehide',{persisted:true}));
+  expect(screen.getByText(row.content)).not.toBeVisible();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  let resolve!:(value:unknown)=>void;
+  h.metadata=new Promise(done=>{resolve=done});
+  await act(async()=>{fireEvent(window,new PageTransitionEvent('pageshow',{persisted:true}));});
+  expect(screen.getByText(row.content)).not.toBeVisible();
+  expect(h.read).toHaveBeenCalledWith('booking_chats',{id:h.chat,club_id:h.club,tournament_id:h.tour,player_id:h.player});
+  await act(async()=>resolve({data:permitted?current:null}));
+  if(permitted){
+    expect(screen.getByText(row.content)).toBeVisible();
+    expect(screen.getByRole('textbox')).toHaveValue('Draft for this booking');
+  }else{
+    expect(screen.queryByText(row.content)).toBeNull();
+    expect(screen.getByText('bookingSupport.unavailable')).toBeVisible();
+  }
+  expect(h.write).not.toHaveBeenCalled();
+ });
+
  it('applies a missed close for the exact conversation and preserves readable history',async()=>{
   render(<BookingChat/>);
   await screen.findByText(row.content);
