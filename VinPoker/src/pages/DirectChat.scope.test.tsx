@@ -226,6 +226,33 @@ describe('DirectChat scope and read failures',()=>{
   expect(screen.queryByText('dmResume.disconnected')).toBeNull();
   expect(screen.getAllByText('Resume 2')).toHaveLength(1);
  });
+ it('keeps the history cursor when an older DM is replayed',async()=>{
+  const normal=h.read.getMockImplementation()!;
+  const page=Array.from({length:61},(_,i)=>row(121-i));
+  h.read.mockImplementation((table,f)=>table!=='direct_messages'?normal(table,f):{data:f.or?[row(61)]:page});
+  render(<MemoryRouter><DirectChat/></MemoryRouter>);
+  await screen.findByText('Resume 62');
+  act(()=>h.realtime!({new:row(1)}));
+  fireEvent.click(screen.getByText('directChat.older'));
+  await screen.findByText('Resume 61');
+  expect(h.read.mock.calls.find(([table,f])=>table==='direct_messages'&&f.or)?.[1].or).toContain(row(62).id);
+  expect(screen.queryByText('Resume 1')).toBeNull();
+ });
+ it.each(['live','reconnect'])('keeps the reader anchored for a delayed DM on %s',async mode=>{
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,f)=>table!=='direct_messages'?normal(table,f):{data:f.since?[row(3),row(2),row(1)]:[row(3),row(1)]});
+  render(<MemoryRouter><DirectChat/></MemoryRouter>);
+  const target=(await screen.findByText('Resume 3')).closest<HTMLElement>('[data-find-id]')!;
+  const area=target.closest<HTMLElement>('[data-thread-history]')!;
+  Object.defineProperties(area,{clientHeight:{value:420},scrollHeight:{value:1800}});
+  area.scrollTop=500;fireEvent.scroll(area);
+  target.getBoundingClientRect=()=>({top:510+(screen.queryByText('Resume 2')?64:0)-area.scrollTop,bottom:80} as DOMRect);
+  const y=target.getBoundingClientRect().top;
+  await act(async()=>{if(mode==='live')h.realtime!({new:row(2)});else h.status!('SUBSCRIBED')});
+  await screen.findByText('Resume 2');
+  expect(target.getBoundingClientRect().top).toBe(y);
+  expect(screen.queryByText('directChat.newMessages')).toBeNull();
+ });
  it('keeps a reader on the old page with a new message prompt on reconnect',async()=>{
   const normal=h.read.getMockImplementation()!;
   h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters):{data:filters.since?[row(2),row(1)]:[row(1)]});

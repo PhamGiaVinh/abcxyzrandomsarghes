@@ -48,6 +48,9 @@ type Message=z.infer<typeof thread>[number];
 type Action='claim'|'wait'|'resume'|'resolve'|'close'|'reply'|'transfer';
 type Rpc='booking_support_queue_v2'|'booking_support_clubs_v1'|'booking_support_queue_v1'|'booking_support_thread_v1'|'booking_support_act_v1'|'set_booking_agent_v1';
 class TemporarySupportError extends Error {}
+function denied(error:unknown){
+  return !!error&&typeof error==='object'&&'code' in error&&error.code==='42501';
+}
 type SupportRpc=(n:Rpc,a:Record<string,unknown>)=>PromiseLike<{data:unknown;error:unknown;status?:number}>;
 async function request(name:Rpc,args:Record<string,unknown>={}){
   // A queue and its thread must both finish within one 15s refresh period.
@@ -61,8 +64,7 @@ async function request(name:Rpc,args:Record<string,unknown>={}){
       }),
     ]);
     if(error){
-      const denied=typeof error==='object'&&'code' in error&&error.code==='42501';
-      if(!denied&&(status===0||status===408||status===429||status===502||status===503||status===504)){
+      if(!denied(error)&&(status===0||status===408||status===429||status===502||status===503||status===504)){
         throw new TemporarySupportError();
       }
       throw error;
@@ -84,6 +86,12 @@ function SupportInbox({actor,onAccess,tabActive=true,visible=true}:SupportProps)
   const [error,setError]=useState(false);
   const [verified,setVerified]=useState(false);
   const requireChoice=useRef(false);
+  // Suspend queue polling. Retry must discover the current club list first,
+  // retaining the selection only if the server still returns that club.
+  const queueDenied=useCallback(()=>{
+    setVerified(false);
+    setError(true);
+  },[]);
   useLayoutEffect(()=>{
     if(!tabActive){setVerified(false);return}
     let version=0;
@@ -161,12 +169,12 @@ function SupportInbox({actor,onAccess,tabActive=true,visible=true}:SupportProps)
       <div className="flex flex-wrap gap-2">{list.map(c=><Button className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]" type="button" key={c.id} aria-pressed={club===c.id}
         variant={club===c.id?'default':'outline'} onClick={()=>setClub(c.id)}>{c.name}</Button>)}</div>}
     </>}
-    {club&&<ClubQueue embedded={!!onAccess} visible={ready} actor={actor} key={club} club={club} onDenied={()=>{setClub('');setList([]);setError(true);onAccess?.(false)}}/>}
+    {club&&<ClubQueue onQueueDenied={queueDenied} embedded={!!onAccess} visible={ready} actor={actor} key={club} club={club} onDenied={()=>{setClub('');setList([]);setError(true);onAccess?.(false)}}/>}
   </section>}
   </>;
 }
 
-function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club:string;actor?:string;visible:boolean;onDenied:()=>void}){
+function ClubQueue({club,actor,visible,onDenied,onQueueDenied,embedded}:{onQueueDenied:()=>void;embedded:boolean;club:string;actor?:string;visible:boolean;onDenied:()=>void}){
   const {t,i18n}=useTranslation();
   const dateFormat=useMemo(()=>new Intl.DateTimeFormat(i18n?.language,{dateStyle:'short',timeStyle:'medium'}),[i18n?.language]);
   const [filter,setFilter]=useState<'mine'|'new'|'working'|'waiting'|'history'|'unread'>();
@@ -247,10 +255,12 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
   const refresh=useCallback(async()=>{
     const stamp=epoch.current, poll=++queuePoll.current;
     const current=()=>mounted.current&&stamp===epoch.current&&poll===queuePoll.current;
+    let queueVerified=false;
     try{
       const result=queue.parse(await request(personalBookingReads?'booking_support_queue_v2':'booking_support_queue_v1',{p_club:club}));
       if(result.club!==club||(personalBookingReads&&result.items.some(i=>i.unread===undefined)))throw new Error('support_scope');
       if(!current())return;
+      queueVerified=true;
       result.agents=recipientLabels(result.agents);
       const active=result.items.find(i=>i.id===selected);
       const writable=new Set(result.items.filter(i=>i.mine&&(i.state==='working'||i.state==='waiting')).map(i=>i.id));
@@ -308,9 +318,13 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
       });
 
     }catch(cause){
-      if(current())hideQueue(cause);
+      if(!current())return;
+      hideQueue(cause);
+      // A closed thread can also return 42501. Only a queue refusal
+      // invalidates the club selection.
+      if(!queueVerified&&denied(cause))onQueueDenied();
     }
-  },[club,selected,clearReply,hideQueue]);
+  },[club,selected,clearReply,hideQueue,onQueueDenied]);
   useEffect(()=>{
     // Recheck the assignment on return even if an older page is still in flight.
     // Writes keep their lock until the original command has settled.

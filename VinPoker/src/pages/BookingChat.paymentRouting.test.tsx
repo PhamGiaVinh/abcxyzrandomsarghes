@@ -83,6 +83,20 @@ describe('booking retry identity',()=>{
   });
   afterEach(()=>{sessionStorage.clear();Object.assign(FEATURES,{bookingSendRecovery:false});});
   const inserts=()=>h.write.mock.calls.filter(([table,op])=>table==='chat_messages'&&op==='insert').map(row=>row[2]);
+  it('preserves multiline booking requests and sends only on plain Enter', async () => {
+    render(<BookingChat/>);
+    const field = await screen.findByPlaceholderText('bookingChat.typeMsg');
+    fireEvent.change(field, {target: {value: '予約'}});
+    expect(fireEvent.keyDown(field, {key: 'Enter', shiftKey: true})).toBe(true);
+    expect(inserts()).toHaveLength(0);
+    const content = '予約\n19:30';
+    fireEvent.change(field, {target: {value: content}});
+    expect(field).toHaveValue(content);
+    expect(fireEvent.keyDown(field, {key: 'Enter'})).toBe(false);
+    await waitFor(() => expect(inserts()).toHaveLength(1));
+    expect(inserts()[0]).toMatchObject({content});
+  });
+
   it('keeps the draft while choosing IME candidates or holding Enter', async () => {
     render(<BookingChat/>);
     const field=await screen.findByPlaceholderText('bookingChat.typeMsg');
@@ -198,9 +212,9 @@ describe('booking retry identity',()=>{
     h.receipt.mockReturnValueOnce({data:{...receipt,sender_id:h.player}}).mockReturnValue({data:receipt});
     fireEvent.click(await screen.findByText('bookingRetry.check'));
     await screen.findByText('bookingRetry.failed');
-    expect(screen.queryByText('Private request')).toBeNull();
+    expect(screen.queryByText('Private request', { selector: '[data-find-text]' })).toBeNull();
     fireEvent.click(screen.getByText('bookingRetry.check'));
-    await screen.findByText('Private request');
+    await screen.findByText('Private request', { selector: '[data-find-text]' });
     expect(h.receipt).toHaveBeenCalledWith({chat_id:h.chat,sender_id:'owner',id:receipt.id});
     expect(inserts()).toHaveLength(1);expect(sessionStorage.length).toBe(0);
     retry.unmount();
@@ -769,6 +783,20 @@ it('closes the booking on read denial and rechecks access before restoring a fre
   expect(h.write.mock.calls.filter(([table,op])=>table==='chat_messages'&&op==='insert')).toHaveLength(0);
   fireEvent.click(screen.getByRole('button'));
   expect(await screen.findByRole('textbox')).toHaveValue('');
+});
+
+it('keeps the history cursor when an older booking is replayed',async()=>{
+  h.personal=true;
+  const row=(n:number)=>({chat_id:h.chat,id:'b1150000-0000-4000-8000-'+String(n).padStart(12,'0'),
+    created_at:'2026-10-18T00:00:00Z',kind:'text',sender_id:h.player,content:'Booking row '+n});
+  h.history.mockImplementation(({cursor})=>({data:cursor?[row(61)]:Array.from({length:61},(_,i)=>row(121-i))}));
+  render(<BookingChat/>);
+  await screen.findByText('Booking row 62');
+  act(()=>h.insert({new:row(1)}));
+  fireEvent.click(screen.getByRole('button',{name:'bookingSupport.older'}));
+  await screen.findByText('Booking row 61');
+  expect(h.history.mock.calls.find(([f])=>f.cursor)?.[0].cursor).toContain(row(62).id);
+  expect(screen.queryByText('Booking row 1')).toBeNull();
 });
 
 it.each(['delayed','older','both','queued-scroll'] as const)('anchors the actual visible booking row on %s arrivals',async mode=>{

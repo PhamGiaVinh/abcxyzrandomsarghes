@@ -1,7 +1,7 @@
 import { flushSync } from "react-dom";
 import { isThreadShortcut } from "@/lib/threadKeyboard";
 import { bookingImageMatches } from "@/lib/bookingMedia";
-import {bookingDraftKey,threadFrame,useThreadViewport,useThreadDraft} from '@/hooks/useThreadScreen';
+import {bookingDraftKey,threadField,threadFrame,useThreadViewport,useThreadDraft} from '@/hooks/useThreadScreen';
 import {bookingWindow,checkBookingPage,compareBookingRows} from '@/lib/bookingHistory';
 import { isQuiet } from "@/lib/threadSound";
 import { ThreadSound } from "@/components/groups/ThreadSound";
@@ -25,7 +25,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { ArrowLeft, Loader2, Send, X, ImagePlus, ArchiveRestore, ChevronDown } from "lucide-react";
 import { playNotifySound } from "@/lib/notifySound";
@@ -113,7 +112,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
     info.scrollTop = compact ? 0 : info.scrollTop + entries.getBoundingClientRect().top - info.getBoundingClientRect().top - 8;
   }, [compact]);
   const frame=useThreadViewport(!authLoading&&!loading&&!setupError&&!!chat&&!!club&&!!tournament);
-  const replyInput = useRef<HTMLInputElement>(null);
+  const replyInput = useRef<HTMLTextAreaElement>(null);
   const recovery = FEATURES.bookingSendRecovery;
   const [pending, setPending] = useState<DirectTextIntent | null>(null);
   const showRecovery = pending && !sending && !uploading;
@@ -223,6 +222,8 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   };
 
   const lastPage=useRef<Message>();
+  // Keep the history cursor independent of live inserts and delivery receipts.
+  const historyStart=useRef<Message>();
   const readMessages = async (chatId: string, signal: AbortSignal, before?: Message) => {
     const source = supabase.from("chat_messages").select("*").eq("chat_id",chatId);
     if (before) {
@@ -242,6 +243,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
       const older = checkBookingPage(msgs.slice(0,60).reverse(),before);
       if(!before)lastPage.current=older.at(-1);
       if (before) rememberReader(true);
+      historyStart.current=msgs.length>60?older[0]:undefined;
       setMore(msgs.length>60);
       setMessages(current=>{
         const ids=new Set(older.map(m=>m.id));
@@ -359,13 +361,17 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
         if(!batch||!current())return;
         const {rows}=batch;
         if(previous&&!rows.some(row=>row.id===previous.id))throw new Error('booking_missing_history');
-        if(!previous)setMore(batch.more);
+        if(!previous){
+          historyStart.current=batch.more?rows[0]:undefined;
+          setMore(batch.more);
+        }
         setRestoring(false);
         lastPage.current=rows.at(-1);
         rememberReader();
+        const start=historyStart.current;
         setMessages(existing=>{
           const ids=new Set(existing.map(m=>m.id));
-          const incoming=rows.filter(m=>!ids.has(m.id));
+          const incoming=rows.filter(m=>!ids.has(m.id)&&(!start||compareBookingRows(m,start)>=0));
           return incoming.length?[...existing,...incoming].sort(compareBookingRows):existing;
         });
       }catch{
@@ -409,6 +415,7 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
         (payload) => {
           if(!alive||!mounted.current||payload.new.chat_id!==chat.id)return;
           const message=payload.new as Message;
+          if(historyStart.current && compareBookingRows(message,historyStart.current)<0)return;
           rememberReader();
           setMessages(prev => prev.some(row=>row.id===message.id)?prev:[...prev,message].sort(compareBookingRows));
           // Play sound + mark read for messages from the other party
@@ -453,13 +460,14 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   }, [chat?.id,setupError,loading]);
 
   const loadOlder = async () => {
-    if (!chat || !messages[0] || pagingRef.current) return;
+    const before=historyStart.current;
+    if (!chat || !before || pagingRef.current) return;
     pagingRef.current=true;
     setPage("busy");
     const controller=new AbortController();
     const timer=window.setTimeout(()=>controller.abort(),15000);
     try {
-      await loadMessages(chat.id,controller.signal,messages[0]);
+      await loadMessages(chat.id,controller.signal,before);
       if(mounted.current)setPage(controller.signal.aborted?"failed":"idle");
     } catch {
       if(mounted.current)setPage("failed");
@@ -844,7 +852,16 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
         </Button>
         </>}
-        <Input className="h-11 min-w-0 rounded-full text-base" maxLength={recovery ? 2000 : undefined} ref={replyInput} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && isThreadShortcut(e.nativeEvent)) void send(); }}
+        <textarea ref={replyInput} rows={1} className={threadField}
+          maxLength={recovery ? 2000 : undefined} value={text}
+          onChange={e => setText(e.target.value)}
+          onKeyDown={e => {
+            if (e.key !== "Enter" || e.shiftKey) return;
+            if (e.repeat) e.preventDefault();
+            if (!isThreadShortcut(e.nativeEvent)) return;
+            e.preventDefault();
+            void send();
+          }}
           placeholder={chat?.status === "closed" ? t("bookingChat.conversationClosed") : chat.archived_at ? t("bookingChat.archivedNote") : t("bookingChat.typeMsg")}
           disabled={locked || !writable || sending ||uploading} />
         <Button className="size-11 shrink-0 rounded-full p-0" aria-label={t('bookingDesk.send')} onClick={send} disabled={checkingChat || locked || sending ||uploading|| !text.trim() || !writable}>

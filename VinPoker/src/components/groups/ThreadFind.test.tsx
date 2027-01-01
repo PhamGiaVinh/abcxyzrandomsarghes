@@ -111,3 +111,58 @@ it("centers the matched line of a tall message, not its quote, without scrolling
     else Reflect.deleteProperty(Range.prototype,"getClientRects");
   }
 });
+
+it("returns to the original reading position after loading older rows, new arrivals and query edits", () => {
+  const history = createRef<HTMLDivElement>();
+  const view = (ids: string[]) => <>
+    <ThreadFind history={history} messages={ids.map(id => ({id, content: id === "first" ? "Bàn" : "new"}))}/>
+    <div ref={history}>{ids.map(id => <div key={id} data-find-id={id}>{id}</div>)}</div>
+  </>;
+  const {rerender} = render(view(["first", "reading"]));
+  const area = history.current!;
+  Object.defineProperty(area, "clientHeight", {value: 300});
+  area.getBoundingClientRect = () => ({top: 90, bottom:390} as DOMRect);
+  area.scrollTop = 500;
+  const first = screen.getByText("first");
+  first.getBoundingClientRect = () => ({top:-410,bottom:-350} as DOMRect);
+  first.scrollIntoView = () => {area.scrollTop = 0};
+  const row = screen.getByText("reading");
+  let offset = 475;
+  row.getBoundingClientRect = () => ({top:90+offset-area.scrollTop,bottom:180+offset-area.scrollTop} as DOMRect);
+  fireEvent.click(screen.getByRole("button"));
+  const input = screen.getByRole("searchbox");
+  fireEvent.change(input, {target:{value:"ban"}});
+  expect(screen.queryByLabelText(/Quay lại vị trí đang đọc|Return to reading position|threadFind.returnToReading/)).toBeNull();
+  fireEvent.keyDown(input, {key:"Enter"});
+  expect(area.scrollTop).toBe(0);
+  offset += 150;
+  rerender(view(["older", "first", "reading", "incoming"]));
+  fireEvent.change(input, {target:{value:"another"}});
+  expect(area.scrollTop).toBe(0);
+  fireEvent.click(screen.getByLabelText(/Quay lại vị trí đang đọc|Return to reading position|threadFind.returnToReading/));
+  expect(area.scrollTop).toBe(650);
+  expect(screen.queryByRole("searchbox")).toBeNull();
+  expect(first).not.toHaveAttribute("data-found");
+});
+
+it("forgets the reading position when the anchored message leaves this history", () => {
+  const history = createRef<HTMLDivElement>();
+  const view = (ids:string[]) => <>
+    <ThreadFind history={history} messages={ids.map(id=>({id,content:id}))}/>
+    <div ref={history}>{ids.map(id=><div key={id} data-find-id={id}>{id}</div>)}</div>
+  </>;
+  const {rerender}=render(view(["reading","target"]));
+  Object.defineProperty(history.current!,"clientHeight",{value:200});
+  history.current!.getBoundingClientRect=()=>({top:0,bottom:200} as DOMRect);
+  screen.getByText("reading").getBoundingClientRect=()=>({top:10,bottom:60} as DOMRect);
+  screen.getByText("target").scrollIntoView=vi.fn();
+  fireEvent.click(screen.getByRole("button"));
+  const input=screen.getByRole("searchbox");
+  fireEvent.change(input,{target:{value:"target"}});
+  fireEvent.keyDown(input,{key:"Enter"});
+  expect(screen.getByLabelText(/Quay lại vị trí đang đọc|Return to reading position|threadFind.returnToReading/)).toBeVisible();
+  rerender(view(["target"]));
+  expect(screen.queryByLabelText(/Quay lại vị trí đang đọc|Return to reading position|threadFind.returnToReading/)).toBeNull();
+  rerender(view(["reading","target"]));
+  expect(screen.queryByLabelText(/Quay lại vị trí đang đọc|Return to reading position|threadFind.returnToReading/)).toBeNull();
+});

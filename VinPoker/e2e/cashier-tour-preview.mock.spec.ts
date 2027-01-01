@@ -92,6 +92,7 @@ for (const width of [375, 430, 1280]) {
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await installMockSession(page, requests);
     await page.setViewportSize({ width, height: 844 });
+    await page.addInitScript(()=>localStorage.setItem('vinpoker.lang','vi'));
     await page.goto(`/ops/cashier/tour?club=${clubId}`);
     await expect(page.getByText("ACTIVE", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: /Tour A · 10:00/ }).first().click();
@@ -119,6 +120,7 @@ test("Tour B scan opens its registration without changing serving Tour A", async
     if (request.url().endsWith("/rpc/resolve_cashier_cash_buyin_intent_v1")) cashBodies.push(request.postDataJSON().p_intent);
   });
   await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(()=>localStorage.setItem('vinpoker.lang','vi'));
   await page.goto(`/ops/cashier/tour?club=${clubId}`);
   await page.getByRole("button", { name: /Tour A · 10:00/ }).first().click();
   await page.getByRole("button", { name: new RegExp(playerA) }).click();
@@ -151,6 +153,7 @@ test("cash double-click sends one server intent and cannot switch tours in fligh
     }
   });
   await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(()=>localStorage.setItem('vinpoker.lang','vi'));
   await page.goto(`/ops/cashier/tour?club=${clubId}`);
   await page.getByRole("button", { name: /Tour A · 10:00/ }).first().click();
   await page.getByRole("button", { name: new RegExp(playerA) }).click();

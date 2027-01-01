@@ -410,9 +410,9 @@ describe('GroupChat scoped reads',()=>{
  });
  it('keeps the visible row when history and a new message arrive together', async () => {
   const normal=h.read.getMockImplementation()!,older=deferred();
-  h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?(filters.before_created_at?older.promise:{data:page(),error:null}):normal(table,filters));
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?(filters.before_created_at?older.promise:{data:page().reverse(),error:null}):normal(table,filters));
   render(view());
-  const row=(await screen.findByText('CURRENT PAGE 49')).closest<HTMLElement>('[data-find-id]')!;
+  const row=(await screen.findByText('CURRENT PAGE 0')).closest<HTMLElement>('[data-find-id]')!;
   const area=row.closest<HTMLElement>('[data-thread-history]')!;
   Object.defineProperties(area,{
     clientHeight:{get:()=>450},
@@ -426,14 +426,58 @@ describe('GroupChat scoped reads',()=>{
   fireEvent.scroll(area);
   await waitFor(()=>expect(h.read.mock.calls.some(([table,filters])=>table==='chat_group_messages'&&filters.before_created_at)).toBe(true));
   await act(async()=>{
-    older.resolve({data:[{...page()[0],id:'older',content:'EARLIER'}],error:null});
-    await h.insert({new:{...page()[0],id:'incoming',content:'INCOMING'}});
+    older.resolve({data:[{...page()[0],id:'older',content:'EARLIER',created_at:'2026-10-17T23:59:59Z'}],error:null});
+    await h.insert({new:{...page()[0],id:'incoming',content:'INCOMING',created_at:'2026-10-18T00:01:00Z'}});
   });
   await screen.findByText('EARLIER');
   expect(screen.getByText('INCOMING')).toBeVisible();
   expect(screen.getByText('directChat.newMessages')).toBeVisible();
   await act(async()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve())));
   expect(row.getBoundingClientRect().top).toBe(5);
+ });
+ it('anchors a reader above the fold when a late insert lands before their position',async()=>{
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,f)=>table==='chat_group_messages'?{data:page().reverse(),error:null}:normal(table,f));
+  render(view());
+  const anchor=(await screen.findByText('CURRENT PAGE 12')).closest<HTMLElement>('[data-find-id]')!;
+  const area=anchor.closest<HTMLElement>('[data-thread-history]')!;
+  Object.defineProperties(area,{clientHeight:{value:400},scrollHeight:{value:2600}});
+  area.scrollTop=605;
+  area.querySelectorAll<HTMLElement>('[data-find-id]').forEach((node,index)=>{
+   node.getBoundingClientRect=()=>{
+    const top=index*50-area.scrollTop+(index>5&&screen.queryByText('LATE INSERT')?62:0);
+    return {top,bottom:top+50} as DOMRect;
+   };
+  });
+  const top=anchor.getBoundingClientRect().top;
+  await act(async()=>h.insert({new:{...page()[5],id:'insert',created_at:'2026-10-18T00:00:05.000001Z',content:'LATE INSERT'}}));
+  expect(screen.getByText('LATE INSERT')).toBeInTheDocument();
+  expect(anchor.getBoundingClientRect().top).toBe(top);
+  expect(screen.queryByText('directChat.newMessages')).toBeNull();
+ });
+ it('orders delayed live inserts by server microseconds and id, even during pagination',async()=>{
+  const normal=h.read.getMockImplementation()!,older=deferred();
+  h.read.mockImplementation((table,f)=>table!=='chat_group_messages'?normal(table,f):
+    f.before_created_at?older.promise:{data:page().reverse(),error:null});
+  render(view());await screen.findByText('CURRENT PAGE 1');
+  fireEvent.click(screen.getByRole('button',{name:'directChat.older'}));
+  await waitFor(()=>expect(h.read.mock.calls.some(([,f])=>f.before_created_at)).toBe(true));
+  const rows=['C','A','B'].map((tag,i)=>({...page()[0],id:'live-'+tag,content:'LIVE '+tag,
+    created_at:'2026-10-18T00:01:00.00000'+(i===1?'1':'2')+'Z'}));
+  for(const row of [...rows,rows[1]])await act(async()=>h.insert({new:row}));
+  await act(async()=>older.resolve({data:[{...page()[0],id:'old',content:'OLDER',created_at:'2026-10-17T12:00:00Z'}],error:null}));
+  await screen.findByText('OLDER');
+  expect(screen.getAllByText(/^LIVE /).map(el=>el.textContent)).toEqual(['LIVE A','LIVE B','LIVE C']);
+ });
+ it('does not let a delayed live replay outside the loaded page skip intervening history',async()=>{
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,f)=>table!=='chat_group_messages'?normal(table,f):
+    {data:f.before_created_at?[]:page().reverse(),error:null});
+  render(view());await screen.findByText('CURRENT PAGE 1');
+  await act(async()=>h.insert({new:{...page()[0],id:'stale',content:'OLDER REPLAY',created_at:'2026-10-17T12:00:00Z'}}));
+  expect(screen.queryByText('OLDER REPLAY')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'directChat.older'}));
+  await waitFor(()=>expect(h.read.mock.calls.some(([,f])=>f.before_created_at===page()[0].created_at)).toBe(true));
  });
  it('does not raise a new message prompt on a duplicate event while reading history', async () => {
   const normal=h.read.getMockImplementation()!;
