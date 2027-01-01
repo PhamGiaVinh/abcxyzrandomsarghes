@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -18,7 +19,6 @@ import { Stepper } from "./Stepper";
 import { ArrowRight, CheckCircle2, Loader2, Undo2 } from "lucide-react";
 
 const sb = supabase as any;
-const fmt = (n: number) => (n ?? 0).toLocaleString("vi-VN");
 const ERR: Record<string, string> = {
   Unauthorized: "Bạn chưa đăng nhập.",
   Forbidden: "Bạn không có quyền.",
@@ -67,6 +67,8 @@ interface MutationIntent {
 }
 
 function ScopedColorUpTab({ tournamentId, clubId, scope, actorId, onRereadJournal, onOpenSetup, onInventoryChanged }: { tournamentId: string; clubId: string | null; scope: string; actorId: string | null; onRereadJournal: () => void; onOpenSetup?: () => void; onInventoryChanged?: () => void }) {
+  const { t, i18n } = useTranslation();
+  const fmt = (n: number) => n.toLocaleString(i18n.resolvedLanguage || i18n.language);
   const removedFieldId = useId();
   const targetFieldId = useId();
   const addedFieldId = useId();
@@ -170,7 +172,7 @@ function ScopedColorUpTab({ tournamentId, clubId, scope, actorId, onRereadJourna
       setBigBlind(snapshot.bigBlind);
       setHistory(snapshot.history);
     } catch {
-      if (current()) setReadError("Không xác minh được tồn chip hoặc lịch sử. Chưa cho phép thao tác; hãy tải lại.");
+      if (current()) setReadError("chipRace.loadFail");
     } finally {
       if (current()) setLoading(false);
       accepting = false;
@@ -200,10 +202,12 @@ function ScopedColorUpTab({ tournamentId, clubId, scope, actorId, onRereadJourna
   // pre-fill suggested when target picked and field empty
   useEffect(() => { if (removed && target && added === "") setAdded(String(suggested)); }, [targetId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const addedN = Number(added) || 0;
+  // A blank field is not an instruction to issue zero replacement chips.
+  const addedN = added.trim() === "" ? Number.NaN : Number(added);
+  const validCount = Number.isSafeInteger(addedN) && addedN >= 0;
   const valueAdded = addedN * targetVal;
   const rounding = valueRemoved - valueAdded;
-  const withinTol = targetVal > 0 && Math.abs(rounding) < targetVal && !!removed && removed.current_count > 0;
+  const withinTol = validCount && targetVal > 0 && Math.abs(rounding) < targetVal && !!removed && removed.current_count > 0;
   const step = !removed || !target ? 0 : !withinTol ? 1 : 2;
 
   const acceptResult = (intent: MutationIntent, data: any) => {
@@ -306,7 +310,7 @@ function ScopedColorUpTab({ tournamentId, clubId, scope, actorId, onRereadJourna
     }
   };
   const confirm = async () => {
-    if (uncertain || !removed || !target || !withinTol || !Number.isSafeInteger(addedN) || addedN < 0) return;
+    if (uncertain || !removed || !target || !withinTol) return;
     await submitIntent({ fn: "chip_ops_color_up", args: {
       p_tournament_id: tournamentId, p_denom_removed: removedId, p_denom_target: targetId,
       p_target_added: addedN, p_level_number: currentLevel, p_idempotency_key: crypto.randomUUID(),
@@ -318,29 +322,29 @@ function ScopedColorUpTab({ tournamentId, clubId, scope, actorId, onRereadJourna
   };
 
   if (!tournamentId || !clubId) {
-    return <Card className="border-border"><CardContent className="py-8 text-sm text-muted-foreground">Chọn một giải để color-up.</CardContent></Card>;
+    return <Card className="border-border"><CardContent className="py-8 text-sm text-muted-foreground">{t("chipRace.choose")}</CardContent></Card>;
   }
   if (journalError) {
     return <Card><CardContent className="py-6 text-sm" role="alert">
-      Không xác minh được yêu cầu chip đã lưu. Chưa cho phép thao tác mới; cần đối chiếu yêu cầu trước khi tiếp tục.
-      {uncertain && <Button disabled={busy} onClick={() => void reconcileIntent(uncertain)}>Đối chiếu thao tác</Button>}
-      <Button disabled={busy} onClick={onRereadJournal}>Đọc lại yêu cầu đã lưu</Button>
+      {t("chipRace.journal")}
+      {uncertain && <Button className="h-auto min-h-11 w-full whitespace-normal" disabled={busy} onClick={() => void reconcileIntent(uncertain)}>{t("chipRace.check")}</Button>}
+      <Button className="h-auto min-h-11 w-full whitespace-normal" disabled={busy} onClick={onRereadJournal}>{t("chipRace.reread")}</Button>
     </CardContent></Card>;
   }
   if (loading) {
-    return <Card className="border-border"><CardContent className="space-y-3 py-6" role="status" aria-busy="true" aria-label="Đang tải tồn chip và lịch sử color-up"><Skeleton className="h-6 w-1/3" /><Skeleton className="h-24 w-full" /></CardContent></Card>;
+    return <Card className="border-border"><CardContent className="space-y-3 py-6" role="status" aria-busy="true" aria-label={t("chipRace.loading")}><Skeleton className="h-6 w-1/3" /><Skeleton className="h-24 w-full" /></CardContent></Card>;
   }
   const pendingRecovery = uncertain && <Card><CardContent className="space-y-2 py-4" role="alert">
-    <p className="text-sm">Chưa xác minh được thao tác vừa gửi. Đang giữ nguyên mã và dữ liệu; chưa được tạo thao tác chip mới.</p>
-    <Button disabled={busy} onClick={() => void reconcileIntent(uncertain)}>Đối chiếu thao tác</Button>
-    <Button disabled={busy} onClick={() => void submitIntent(uncertain)}>Gửi lại cùng yêu cầu</Button>
-    <p className="text-sm">Hủy chỉ chặn yêu cầu chưa chốt, không hoàn tác thao tác đã chốt.</p>
-    <Button disabled={busy} onClick={() => void reconcileIntent(uncertain, true)}>Hủy yêu cầu đang chờ</Button>
+    <p className="text-sm">{t("chipRace.pending")}</p>
+    <Button className="h-auto min-h-11 w-full whitespace-normal" disabled={busy} onClick={() => void reconcileIntent(uncertain)}>{t("chipRace.check")}</Button>
+    <Button variant="outline" className="h-auto min-h-11 w-full whitespace-normal" disabled={busy} onClick={() => void submitIntent(uncertain)}>{t("chipRace.resend")}</Button>
+    <p className="text-sm">{t("chipRace.cancelHint")}</p>
+    <Button className="h-auto min-h-11 w-full whitespace-normal" disabled={busy} variant="ghost" onClick={() => void reconcileIntent(uncertain, true)}>{t("chipRace.cancel")}</Button>
   </CardContent></Card>;
   if (readError) {
     return <div className="space-y-4">{pendingRecovery}<Card><CardContent className="space-y-3 py-6" role="alert">
-      <p className="text-sm">{readError}</p>
-      <Button onClick={() => void reload()}>Tải lại</Button>
+      <p className="text-sm">{t(readError)}</p>
+      <Button onClick={() => void reload()}>{t("chipRace.retry")}</Button>
     </CardContent></Card></div>;
   }
 
@@ -351,31 +355,31 @@ function ScopedColorUpTab({ tournamentId, clubId, scope, actorId, onRereadJourna
         <CardHeader className="pb-3"><CardTitle className="text-base text-foreground">Color-Up / Chip race {currentLevel != null && <span className="text-sm text-muted-foreground">· Level {currentLevel}{bigBlind ? ` · BB ${fmt(bigBlind)}` : ""}</span>}</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           {denoms.length === 0 ? <div className="space-y-3" role="status">
-            <p className="text-sm">Chưa có mệnh giá chip để color-up. Mở Setup stack để kiểm tra bộ chip, mẫu stack và số bộ đã phát của giải.</p>
-            {onOpenSetup && <Button className="min-h-11" onClick={onOpenSetup}>Mở Setup stack</Button>}
+            <p className="text-sm">{t("chipRace.empty")}</p>
+            {onOpenSetup && <Button className="min-h-11" onClick={onOpenSetup}>{t("chipRace.setup")}</Button>}
           </div> : <>
-          <Stepper steps={["Chọn mệnh giá", "Nhập số chip race", "Xác nhận"]} current={step} />
+          <Stepper steps={[t("chipRace.pick"), t("chipRace.enter"), t("chipRace.review")]} current={step} />
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <Label htmlFor={removedFieldId} className="text-xs">Rút mệnh giá</Label>
+              <Label htmlFor={removedFieldId} className="text-xs">{t("chipRace.remove")}</Label>
               <Select value={removedId} onValueChange={setRemovedId}>
-                <SelectTrigger id={removedFieldId}><SelectValue placeholder="Chọn mệnh giá rút" /></SelectTrigger>
+                <SelectTrigger className="h-auto min-h-11 text-left [&>span]:line-clamp-none" id={removedFieldId}><SelectValue placeholder={t("chipRace.removeHint")} /></SelectTrigger>
                 <SelectContent>
                   {sorted.map((d) => (
                     <SelectItem key={d.denomination_id} value={d.denomination_id} disabled={d.current_count <= 0}>
-                      T{fmt(d.value)} · còn {fmt(d.current_count)}
-                      {bigBlind != null && d.value < bigBlind ? " · đến hạn" : ""}
-                      {confirmedValues.has(d.value) && d.current_count > 0 ? " · đã color-up (chip mới)" : ""}
+                      T{fmt(d.value)} · {t("chipRace.left", { value: fmt(d.current_count) })}
+                      {bigBlind != null && d.value < bigBlind ? " · " + t("chipRace.due") : ""}
+                      {confirmedValues.has(d.value) && d.current_count > 0 ? " · " + t("chipRace.again") : ""}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div>
-              <Label htmlFor={targetFieldId} className="text-xs">Race lên</Label>
+              <Label htmlFor={targetFieldId} className="text-xs">{t("chipRace.target")}</Label>
               <Select value={targetId} onValueChange={setTargetId}>
-                <SelectTrigger id={targetFieldId}><SelectValue placeholder="Chọn mệnh giá nhận" /></SelectTrigger>
+                <SelectTrigger className="h-auto min-h-11 text-left [&>span]:line-clamp-none" id={targetFieldId}><SelectValue placeholder={t("chipRace.targetHint")} /></SelectTrigger>
                 <SelectContent>
                   {sorted.filter((d) => !removed || d.value > removed.value).map((d) => (
                     <SelectItem key={d.denomination_id} value={d.denomination_id}>T{fmt(d.value)}</SelectItem>
@@ -395,25 +399,28 @@ function ScopedColorUpTab({ tournamentId, clubId, scope, actorId, onRereadJourna
                 <ArrowRight className="h-5 w-5 text-muted-foreground" />
                 <div className="flex flex-col items-center gap-1">
                   <ChipDisc value={target.value} color={target.color} size={48} />
-                  <div className="text-xs tabular-nums text-muted-foreground">{fmt(target.current_count)} → <span className="text-foreground">{fmt(target.current_count + addedN)}</span></div>
+                  <div className="text-xs tabular-nums text-muted-foreground">{fmt(target.current_count)} → <span className="text-foreground">{validCount ? fmt(target.current_count + addedN) : "—"}</span></div>
                 </div>
               </div>
 
-              <div className="text-sm text-muted-foreground">Giá trị rút: <b className="tabular-nums text-foreground">{fmt(valueRemoved)}</b></div>
+              <div className="text-sm text-muted-foreground">{t("chipRace.withdrawn")}: <b className="tabular-nums text-foreground">{fmt(valueRemoved)}</b></div>
 
               <div>
-                <Label htmlFor={addedFieldId} className="text-xs">Số chip T{fmt(target.value)} race ra (gợi ý {fmt(suggested)})</Label>
+                <Label htmlFor={addedFieldId} className="text-xs">{t("chipRace.label", { value: fmt(target.value), suggestion: fmt(suggested) })}</Label>
                 <div className="flex items-center gap-3">
-                  <Input id={addedFieldId} type="number" inputMode="numeric" value={added} onChange={(e) => setAdded(e.target.value)} className="w-32" />
-                  <span className={`text-sm ${rounding === 0 ? "text-primary" : withinTol ? "text-warning" : "text-destructive"}`}>
-                    {rounding === 0 ? "khớp ✓" : withinTol ? `dư ${fmt(Math.abs(rounding))} — trao 1 chip cho high card` : "sai số lớn ✗"}
+                  <Input id={addedFieldId} type="number" min={0} step={1} aria-invalid={!validCount} aria-describedby={addedFieldId + "-hint"} inputMode="numeric" value={added} onChange={(e) => setAdded(e.target.value)} className="h-11 w-24 shrink-0 text-base" />
+                  <span id={addedFieldId + "-hint"} aria-live="polite" className={`text-sm ${rounding === 0 ? "text-primary" : withinTol ? "text-warning" : "text-destructive"}`}>
+                    {!validCount ? t("chipRace.invalid")
+                      : rounding === 0 ? t("chipRace.exact")
+                      : !withinTol ? t("chipRace.large")
+                      : t(rounding > 0 ? "chipRace.positive" : "chipRace.negative", { value: fmt(Math.abs(rounding)) })}
                   </span>
                 </div>
               </div>
 
               <div className="flex justify-end">
-                <Button onClick={confirm} disabled={busy || !!uncertain || !withinTol || !Number.isSafeInteger(addedN) || addedN < 0}>
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Xác nhận color-up
+                <Button className="h-auto min-h-11 w-full whitespace-normal sm:w-auto" onClick={confirm} disabled={busy || !!uncertain || !withinTol}>
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} {t("chipRace.confirm")}
                 </Button>
               </div>
             </>
@@ -423,27 +430,27 @@ function ScopedColorUpTab({ tournamentId, clubId, scope, actorId, onRereadJourna
       </Card>
 
       <Card className="border-border">
-        <CardHeader className="pb-3"><CardTitle className="text-base text-foreground">Lịch sử color-up</CardTitle></CardHeader>
+        <CardHeader className="pb-3"><CardTitle className="text-base text-foreground">{t("chipRace.history")}</CardTitle></CardHeader>
         <CardContent>
           {history.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Chưa có color-up nào.</p>
+            <p className="text-sm text-muted-foreground">{t("chipRace.none")}</p>
           ) : (
-            <Table>
-              <TableHeader><TableRow>
-                <TableHead>Level</TableHead><TableHead>Rút → Nhận</TableHead><TableHead className="text-right">Số rút</TableHead>
-                <TableHead className="text-right">Race ra</TableHead><TableHead className="text-right">Dư</TableHead><TableHead className="text-right">Hoàn tác</TableHead>
+            <Table className="block lg:table">
+              <TableHeader className="sr-only lg:not-sr-only lg:table-header-group"><TableRow>
+                <TableHead>Level</TableHead><TableHead>{t("chipRace.swap")}</TableHead><TableHead className="text-right">{t("chipRace.out")}</TableHead>
+                <TableHead className="text-right">{t("chipRace.added")}</TableHead><TableHead className="text-right">{t("chipRace.diff")}</TableHead><TableHead className="text-right">{t("chipRace.reverse")}</TableHead>
               </TableRow></TableHeader>
-              <TableBody>
+              <TableBody className="block lg:table-row-group">
                 {history.map((h) => (
-                  <TableRow key={h.id} className={h.status === "reversed" ? "opacity-50" : ""}>
-                    <TableCell className="tabular-nums">{h.level_number}</TableCell>
-                    <TableCell className="tabular-nums">T{fmt(h.denom_removed_value)} → T{fmt(h.denom_target_value)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmt(h.removed_count)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmt(h.target_added)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{Number(h.rounding_delta) === 0 ? "—" : fmt(Number(h.rounding_delta))}</TableCell>
-                    <TableCell className="text-right">
-                      {h.status === "reversed" ? <span className="text-xs text-muted-foreground">đã hoàn tác</span> : (
-                        <Button size="sm" variant="ghost" aria-label={`Hoàn tác color-up level ${h.level_number}`} disabled={busy || !!uncertain} onClick={() => reverse(h.id)}><Undo2 className="h-4 w-4" /></Button>
+                  <TableRow key={h.id} className="grid grid-cols-2 items-center py-2 lg:table-row">
+                    <TableCell className="block p-2 [overflow-wrap:anywhere] lg:table-cell lg:p-4 tabular-nums"><span className="block text-xs text-muted-foreground lg:hidden">Level</span>{h.level_number}</TableCell>
+                    <TableCell className="block p-2 [overflow-wrap:anywhere] lg:table-cell lg:p-4 tabular-nums"><span className="block text-xs text-muted-foreground lg:hidden">{t("chipRace.swap")}</span>T{fmt(h.denom_removed_value)} → T{fmt(h.denom_target_value)}</TableCell>
+                    <TableCell className="block p-2 [overflow-wrap:anywhere] lg:table-cell lg:p-4 lg:text-right tabular-nums"><span className="block text-xs text-muted-foreground lg:hidden">{t("chipRace.out")}</span>{fmt(h.removed_count)}</TableCell>
+                    <TableCell className="block p-2 [overflow-wrap:anywhere] lg:table-cell lg:p-4 text-right tabular-nums"><span className="block text-xs text-muted-foreground lg:hidden">{t("chipRace.added")}</span>{fmt(h.target_added)}</TableCell>
+                    <TableCell className="block p-2 [overflow-wrap:anywhere] lg:table-cell lg:p-4 lg:text-right tabular-nums"><span className="block text-xs text-muted-foreground lg:hidden">{t("chipRace.diff")}</span>{Number(h.rounding_delta) === 0 ? "—" : fmt(Number(h.rounding_delta))}</TableCell>
+                    <TableCell className="block p-2 [overflow-wrap:anywhere] lg:table-cell lg:p-4 text-right">
+                      {h.status === "reversed" ? <span className="text-xs text-muted-foreground">{t("chipRace.reversed")}</span> : (
+                        <Button className="h-11 min-w-11" size="sm" variant="ghost" aria-label={t("chipRace.undo", { level: h.level_number })} disabled={busy || !!uncertain} onClick={() => reverse(h.id)}><Undo2 className="h-4 w-4" /></Button>
                       )}
                     </TableCell>
                   </TableRow>

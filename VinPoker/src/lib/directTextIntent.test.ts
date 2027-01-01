@@ -45,3 +45,22 @@ describe('direct text intent boundary',()=>{
   const{intent}=await fixture();expect(await matchDirectTextReceipt(intent,value)).toBeNull();
  });
 });
+
+describe("booking retry storage", () => {
+  it("keeps identical actor and room keys independent from personal chat", async () => {
+    const s = storage(), { intent } = await fixture();
+    retainDirectTextIntent(s, intent);
+    expect(readDirectTextIntent(s, actor, chat, "booking")).toBeNull();
+    retainDirectTextIntent(s, intent, "booking");
+    settleDirectTextIntent(s, intent, "booking");
+    expect(readDirectTextIntent(s, actor, chat)).toEqual(intent);
+    expect(readDirectTextIntent(s, actor, chat, "booking")).toBeNull();
+  });
+
+  it.each(["dm", "group", "booking/other"])("rejects %s references in a booking", async space => {
+    const s = storage(), { intent } = await fixture();
+    const attachment = ["private-chat:v1:" + actor, space, chat, intent.messageId + ".jpg"].join("/");
+    retainDirectTextIntent(s, { ...intent, kind: "image", attachment }, "booking");
+    expect(() => readDirectTextIntent(s, actor, chat, "booking")).toThrow();
+  });
+});
