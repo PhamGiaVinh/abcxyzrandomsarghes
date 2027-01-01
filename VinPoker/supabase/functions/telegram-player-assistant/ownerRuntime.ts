@@ -970,8 +970,11 @@ function effortSummary(
   const conflict = label + "Cần đối soát thời gian";
   // Durations use whole seconds. A half-second median needs an even-sized
   // group. Distinct samples may span several groups for a multi-case day.
-  if ((row.samples === 1 || (row.cases === 1 && row.samples % 2 === 1)) &&
-    !Number.isInteger(row.savedSeconds)) return conflict;
+  // With two distinct samples, either both are singletons or every
+  // credited case shares one median. Follow-ups only debit whole seconds.
+  const fractional = !Number.isInteger(row.savedSeconds);
+  if (fractional && (row.samples === 1 || (row.cases === 1 && row.samples % 2 === 1) ||
+    (row.samples === 2 && original % 2 === 0))) return conflict;
   if (!original && (row.savedSeconds > 0 || !Number.isInteger(row.savedSeconds))) return conflict;
   if (row.seconds !== undefined) {
     if (!row.seconds) return conflict;
@@ -980,6 +983,8 @@ function effortSummary(
       (original ? manual < original : manual !== 0) ||
       ![handling, rework].every(n => Number.isSafeInteger(n) && n >= 0) ||
       manual - handling - rework !== row.savedSeconds) return conflict;
+    if (original && row.samples === 1 && manual % original !== 0) return conflict;
+    if (fractional && row.samples === 2 && (2 * manual) % original !== 0) return conflict;
     breakdown += "\nThủ công ước tính " + effortDuration(manual) + " · Xử lý " +
       effortDuration(handling) + " · Sửa lại " + effortDuration(rework);
   }

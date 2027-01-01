@@ -1787,9 +1787,50 @@ Deno.test("follow-up effort explains why the same baseline is not counted twice"
   }
 });
 
+Deno.test("two manual samples only yield half seconds for an odd number of credited cases", () => {
+  for (const [cases, followups] of [[2,0],[3,1],[4,0]]) {
+    const row = { cases, followups, samples:2, savedSeconds:-24.5 };
+    for (const parts of [{}, {seconds:{manual:100.5,handling:125,rework:0}}]) {
+      if (!effortLine({...row,...parts}).includes("Cần đối soát thời gian")) throw Error("impossible median");
+    }
+  }
+  for (const [cases, followups] of [[2,1],[3,0],[4,1]]) {
+    const row = { cases, followups, samples:2, savedSeconds:-24.5,
+      seconds:{manual:100.5,handling:125,rework:0} };
+    if (!effortLine(row).includes("24,5 giây")) throw Error("valid median");
+    if (cases-followups===3 && !effortLine({...row,seconds:{...row.seconds,manual:101.5,handling:126}})
+      .includes("Cần đối soát thời gian")) throw Error("inconsistent shared median");
+  }
+  const single = {cases:3, samples:1, savedSeconds:1, seconds:{manual:100,handling:99,rework:0}};
+  if (!effortLine(single).includes("Cần đối soát thời gian")) throw Error("inconsistent single baseline");
+  if (!effortLine({...single,followups:1}).includes("1 giây")) throw Error("valid shared sample");
+  if (!effortLine({...single,samples:2}).includes("1 giây")) throw Error("separate singleton groups");
+});
+
+Deno.test("manual sample groups retain valid savings and debits for every follow-up split", () => {
+  // One shared group, or two distinct kinds with one sample each.
+  for (const [samples,first,second] of [[1,15,15],[2,15.5,15.5],[2,15,16],[2,14,16]]) {
+    for (let cases=1; cases<=6; cases++) {
+      for (let followups=0; followups<=cases; followups++) {
+        for (let left=0; left<=cases; left++) {
+          if (first!==second && (left===0 || left===cases)) continue;
+          const baselines=Array.from({length:cases},(_,i)=>i<left?first:second);
+          const manual=baselines.slice(followups).reduce((sum,value)=>sum+value,0);
+          const seconds={manual,handling:10*cases,rework:cases};
+          const savedSeconds=manual-seconds.handling-seconds.rework;
+          const line=effortLine({cases,samples,followups,seconds,savedSeconds});
+          if (!line.startsWith(savedSeconds<0?"Tốn thêm ước tính":"Tiết kiệm ước tính") ||
+            !line.includes("Thủ công ước tính")) throw Error(JSON.stringify({samples,baselines,followups,line}));
+        }
+      }
+    }
+  }
+});
+
 Deno.test("time shortcut follows valid complete or partial receipts only", async () => {
   for (const [values,label] of [
-    [{effort:{cases:2,samples:2,savedSeconds:-24.5}},"Đối chiếu thời gian · 2 phiếu"],
+    [{effort:{cases:2,samples:2,savedSeconds:-24.5}},null],
+    [{effort:{cases:2,samples:2,followups:1,savedSeconds:-24.5}},"Đối chiếu thời gian · 2 phiếu"],
     [{effortCoverage:{cases:2,measured:1,missingTime:0,missingSample:1}},"Thiếu số đo · 1/2 phiếu"],
     [{effort:{cases:2,samples:1,savedSeconds:0.5}},null],
     [{effortCoverage:{cases:2,measured:1,missingTime:1,missingSample:1}},null],
