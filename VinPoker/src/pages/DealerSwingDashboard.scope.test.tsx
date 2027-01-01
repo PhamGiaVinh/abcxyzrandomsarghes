@@ -61,6 +61,9 @@ vi.mock("@/hooks/usePublishedDealerSchedule", () => ({
     daysByDate: { [date]: { assignments: [{
       id: "shift", dealerName: "Dealer " + clubId, scheduledStartAt: "2026-12-30T01:00:00Z",
       arrivalAt: "2026-12-30T01:10:00Z", payrollStartAt: "2026-12-30T01:03:00Z",
+      }, {
+        id: "night", dealerName: "Night", scheduledStartAt: "2026-12-30T16:55:00Z",
+        arrivalAt: "2026-12-30T16:59:00Z", payrollStartAt: "2026-12-30T17:03:00Z",
     }] } },
   }),
 }));
@@ -74,6 +77,8 @@ it("keeps schedule arrival separate from active attendance and clears the view o
   expect(screen.getByText("Dealer quads")).toBeVisible();
   expect(screen.getByText("08:10")).toBeVisible();
   expect(screen.getByText("08:03")).toBeVisible();
+  expect(screen.getByText("23:59")).toBeVisible();
+  expect(screen.getByText("00:03 (31/12/2026)")).toBeVisible();
   selectClub("center");
   expect(screen.queryByText("Dealer quads")).toBeNull();
   expect(screen.queryByText("08:10")).toBeNull();

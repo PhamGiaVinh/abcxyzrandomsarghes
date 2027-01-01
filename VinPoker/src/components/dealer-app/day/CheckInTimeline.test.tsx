@@ -44,3 +44,21 @@ it("uses elapsed time across midnight", () => {
 it("does not round up partial minutes", () => {
   expect(timeline("2026-12-30T01:00:59Z")).toContain("Muộn dưới 1 phút");
 });
+
+it("dates a check-in after local midnight even on the same UTC date", () => {
+  const text = timeline("2026-12-31T17:05:00Z", "2026-12-31T16:55:00Z");
+  expect(text).toContain("00:05 (01/01/2027)");
+  expect(text).toContain("Muộn 10 phút");
+});
+
+it("dates an early arrival on the previous club day", () => {
+  const text = timeline("2026-12-31T16:58:00Z", "2026-12-31T17:02:00Z");
+  expect(text).toContain("23:58 (31/12/2026)");
+  expect(text).not.toContain("Muộn");
+});
+
+it("keeps the short time when only the UTC date changes", () => {
+  const text = timeline("2027-01-01T00:05:00Z", "2026-12-31T23:55:00Z");
+  expect(text).toContain("07:05");
+  expect(text).not.toContain("07:05 (");
+});
