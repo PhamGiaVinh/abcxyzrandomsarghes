@@ -7,7 +7,7 @@ import { DealerSchedule, useScheduleDate } from "./DealerSchedule";
 import DealerHome from "@/pages/dealer/DealerHome";
 import WorkMessages from "@/pages/WorkMessages";
 
-const h=vi.hoisted(()=>({today:"2026-12-30",rpc:vi.fn(),selected:1,active:true,seen:false,enabled:true,weekFailed:false}));
+const h=vi.hoisted(()=>({today:"2026-12-30",rpc:vi.fn(),pending:false,selected:1,active:true,seen:false,enabled:true,weekFailed:false}));
 const uid=(n:number)=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const scope=()=>({dealerId:uid(h.selected),clubId:uid(h.selected+10),clubName:"Club "+h.selected,
   userId:uid(90),status:h.active?"active":"inactive"});
@@ -16,7 +16,7 @@ const shift={dealerId:uid(1),clubId:uid(11),id:uid(60),workDate:"2026-12-31",sta
 const dispatch=()=>({assignment:uid(21),session:uid(22),attendance:uid(23),dispatched:"2026-12-30T12:00:00Z",
  incoming:true,table:"Table "+h.selected,tournament:"Sunday Main",seen:h.seen?"2026-12-30T12:01:00Z":null});
 const snapshot=()=>({actor:uid(90),club:scope().clubId,dealer:scope().dealerId,rows:[dispatch()]});
-vi.mock("@/lib/featureFlags",()=>({FEATURES:{get dealerDispatchNotices(){return h.enabled},workChat:true,clubTasks:true}}));
+vi.mock("@/lib/featureFlags",()=>({FEATURES:{get dealerPendingTasks(){return h.pending},get dealerDispatchNotices(){return h.enabled},workChat:true,clubTasks:true}}));
 vi.mock("@/hooks/useAuth",()=>({useAuth:()=>({user:{id:uid(90)},loading:false,session:null})}));
 vi.mock("@/hooks/dealer/useDealerLink",()=>({useDealerLink:()=>({dealer:scope(),isDealer:true,source:"live",loading:false})}));
 vi.mock("@/hooks/dealer/useTodayShift",()=>({useTodayShift:()=>({data:null})}));
@@ -29,7 +29,7 @@ vi.mock("@/hooks/dealer/useWeeklySchedule",()=>({useWeeklySchedule:()=>({isSucce
  shift,{...shift,clubId:uid(99)},{...shift,dealerId:uid(99)},{...shift,status:"draft"},{...shift,workDate:"2026-12-27"},
 ]})}));
 vi.mock("@/integrations/supabase/client",()=>({supabase:{rpc:h.rpc}}));
-vi.mock("@/components/groups/ClubTasks",()=>({TaskWorkspace:({club}:{club:string})=><div>{club}</div>}));
+vi.mock("@/components/groups/ClubTasks",()=>({TaskWorkspace:({club,pendingDealer}:{club:string;pendingDealer?:string})=><div data-pending={pendingDealer}>{club}</div>}));
 vi.mock("react-i18next",()=>({useTranslation:()=>({t:(key:string)=>key})}));
 function ChosenDay(){const [date]=useScheduleDate();return <div>Selected {date}</div>}
 function mount(path="/dealer/messages?view=alerts", realHome=false){
@@ -46,7 +46,7 @@ function mount(path="/dealer/messages?view=alerts", realHome=false){
 }
 vi.mock("@/components/groups/WorkChat",()=>({WorkChat:({section,beforeRooms}:{section:string;beforeRooms?:React.ReactNode})=><>{beforeRooms}<div>{section}</div></>}));
 beforeEach(()=>{
- h.today="2026-12-30";h.selected=1;h.active=true;h.enabled=true;h.seen=false;h.weekFailed=false;
+ h.today="2026-12-30";h.pending=false;h.selected=1;h.active=true;h.enabled=true;h.seen=false;h.weekFailed=false;
  h.rpc.mockReset().mockImplementation((name:string)=>{
    if(name==="dealer_dispatch_notices_v1")return {abortSignal:async()=>({data:snapshot()})};
    throw Error("Unexpected write");
@@ -303,4 +303,50 @@ it("refreshes the bell and published shifts together on a Monday rollover",async
  expect(screen.queryByText("dispatch.shift")).toBeNull();
  expect(bell).toHaveAccessibleName(/dispatch.weekShifts 0/);
  expect(h.rpc.mock.calls.every(([name])=>name==="dealer_dispatch_notices_v1")).toBe(true);
+});
+
+it("opens pending dealer assignments directly without acknowledging a task or a table",async()=>{
+ h.pending=true;
+ const other=h.rpc.getMockImplementation()!;
+ h.rpc.mockImplementation((name,...args)=>name==="dealer_get_table_arrivals_v1"?Promise.resolve({data:[]}):name==="dealer_task_pending_v1"
+   ?{abortSignal:async()=>({data:{actor:uid(90),club:uid(11),dealer:uid(1),pending:3}})}:other(name,...args));
+ mount("/dealer",true);
+ const link=await screen.findByRole("link",{name:/clubTasks.pendingDealer/});
+ expect(link).toHaveTextContent("3");
+ expect(h.rpc).toHaveBeenCalledWith("dealer_task_pending_v1",{p_club:uid(11),p_dealer:uid(1)});
+ fireEvent.click(link);
+ expect(await screen.findByText(uid(11))).toHaveAttribute("data-pending",uid(1));
+ expect(h.rpc.mock.calls.every(([name])=>["dealer_dispatch_notices_v1","dealer_get_table_arrivals_v1","dealer_task_pending_v1"].includes(name))).toBe(true);
+});
+
+it("hides pending dealer counts on disconnect, scope mismatch, denial or loss of membership",async()=>{
+ h.pending=true;
+ const other=h.rpc.getMockImplementation()!;
+ let calls=0;
+ h.rpc.mockImplementation((name,...args)=>name==="dealer_get_table_arrivals_v1"?Promise.resolve({data:[]}):name==="dealer_task_pending_v1"
+  ?{abortSignal:async()=>++calls===3?{error:new Error("denied")}:{data:{actor:uid(90),club:uid(11),dealer:uid(1),pending:2}}}:other(name,...args));
+ const refresh=mount("/dealer",true);
+ const find=()=>screen.queryByRole("link",{name:/clubTasks.pendingDealer/});
+ await waitFor(()=>expect(find()).toBeVisible());
+ const online=vi.spyOn(navigator,"onLine","get");
+ try{
+  online.mockReturnValue(false);fireEvent(window,new Event("offline"));expect(find()).toBeNull();
+  online.mockReturnValue(true);fireEvent(window,new Event("online"));await waitFor(()=>expect(find()).toBeVisible());
+  h.selected=2;refresh();expect(find()).toBeNull();
+  await waitFor(()=>expect(calls).toBe(3));expect(find()).toBeNull();
+  h.selected=3;refresh();await waitFor(()=>expect(calls).toBe(4));expect(find()).toBeNull();
+  h.active=false;refresh();expect(find()).toBeNull();expect(calls).toBe(4);
+ }finally{online.mockRestore()}
+});
+
+it("does not request pending dealer data before rollout or render a stale zero badge",async()=>{
+ const other=h.rpc.getMockImplementation()!;
+ h.rpc.mockImplementation((name,...args)=>name==="dealer_get_table_arrivals_v1"?Promise.resolve({data:[]}):name==="dealer_task_pending_v1"
+   ?{abortSignal:async()=>({data:{actor:uid(90),club:uid(11),dealer:uid(1),pending:0}})}:other(name,...args));
+ const refresh=mount("/dealer",true);
+ await waitFor(()=>expect(h.rpc.mock.calls.some(([n])=>n==="dealer_dispatch_notices_v1")).toBe(true));
+ expect(h.rpc.mock.calls.some(([n])=>n==="dealer_task_pending_v1")).toBe(false);
+ h.pending=true;refresh();
+ await waitFor(()=>expect(h.rpc.mock.calls.some(([n])=>n==="dealer_task_pending_v1")).toBe(true));
+ expect(screen.queryByRole("link",{name:/clubTasks.pendingDealer/})).toBeNull();
 });

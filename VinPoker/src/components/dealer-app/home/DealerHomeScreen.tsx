@@ -16,6 +16,7 @@ import { matchesDealer, matchesWeek } from "@/lib/dealerApp/scheduleScope";
 import { DEALER_GOLD } from "@/lib/dealerApp/constants";
 import { TodayShiftCard } from "./TodayShiftCard";
 import { TableArrivalCard } from "./TableArrivalCard";
+import { PendingDealerTasks } from './PendingDealerTasks';
 import { QuickActionGrid } from "./QuickActionGrid";
 import { UpcomingShiftList } from "./UpcomingShiftList";
 import { DealerNotLinkedScreen } from "../DealerNotLinkedScreen";
@@ -109,6 +110,8 @@ export function DealerHomeScreen({ dispatchKey }: { dispatchKey?: string }) {
       <div ref={arrival} id="table-arrivals" tabIndex={-1} className="scroll-mt-20">
         <TableArrivalCard dispatchKey={dispatchKey} actor={dealer?.userId} clubId={dealer?.clubId} key={dealer?.dealerId} dealerId={dealer?.dealerId} />
       </div>
+      {FEATURES.workChat && FEATURES.dealerDispatchNotices && FEATURES.clubTasks && FEATURES.dealerPendingTasks &&
+        link.source === "live" && dealer?.status === "active" && <PendingDealerTasks scope={dealer} />}
       {FEATURES.dealerSelfSalary && link.source === "live" && dealer?.status === "active" && <DealerHomePay link={link} />}
       <QuickActionGrid />
       {weekShifts && <UpcomingShiftList shifts={weekShifts} today={today} />}

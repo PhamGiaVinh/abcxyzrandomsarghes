@@ -2850,6 +2850,7 @@
     "chooseClub": "クラブを選択してメッセージとタスクを表示",
     "reviewSummary": "割り当てるタスク",
     "openTasks": "未完了",
+    "pendingDealer": "受諾待ちのタスク",
     "myTasks": "自分のタスク",
     "overdue": "期限切れ",
     "reassign": "再割り当てが必要",

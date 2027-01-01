@@ -40,7 +40,8 @@ export function DealerMessagesPanel({scope}:{scope:DealerScope & {clubName?: str
     </nav>
     <WorkChat clubName={scope.clubName} beforeRooms={view === "alerts" && <DispatchList scope={scope}/>}
       actor={scope.userId!} club={scope.clubId} section={view === "alerts" ? "notice" : view === "tasks" ? "hidden" : "exchange"}/>
-    {view === "tasks" && FEATURES.clubTasks && <TaskWorkspace club={scope.clubId}/>}
+    {view === "tasks" && FEATURES.clubTasks && <TaskWorkspace club={scope.clubId}
+      pendingDealer={FEATURES.dealerPendingTasks && params.get("filter") === "pending" ? scope.dealerId : undefined}/>}
   </>;
 }
 
