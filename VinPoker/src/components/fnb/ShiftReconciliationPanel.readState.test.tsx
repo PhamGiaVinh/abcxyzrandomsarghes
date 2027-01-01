@@ -19,6 +19,13 @@ describe('F&B shift unknown is not empty or zero',()=>{
   expect(screen.queryByRole('button',{name:'Chốt ca'})).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Thử tải lại ca'}));expect(h.shifts.refetch).toHaveBeenCalledTimes(1);expect(h.rpc).not.toHaveBeenCalled();
  });
+ it.each(['list','report'])('keeps closing unavailable while verifying cached %s on return',kind=>{
+  Object.assign(h.shifts,{data:{open,recent:[open]},isError:false,isFetchedAfterMount:kind!=='list'});
+  Object.assign(h.report,{data:{shift:open,expected_drawer_vnd:100000,comp_count:0},isFetchedAfterMount:kind!=='report'});
+  render(view());
+  expect(screen.queryByRole('button',{name:'Chốt ca'})).not.toBeInTheDocument();
+  expect(screen.queryByText('Dự kiến trong két')).not.toBeInTheDocument();
+ });
  it('does not show zero totals or close a shift when its report fails',()=>{
   h.shifts={...h.shifts,data:{open,recent:[open]},isError:false};h.report.isError=true;render(view());
   expect(screen.getByRole('alert')).toHaveTextContent('Không xác minh được số liệu ca');

@@ -40,22 +40,25 @@ export function ShiftReconciliationPanel({ clubId, canClose }: { clubId: string;
 }
 function ScopedShiftPanel({clubId,canClose,actorId}:{clubId:string;canClose:boolean;actorId:string}) {
   const qc = useQueryClient();
-  const { data, isLoading, isError, refetch } = useFnbShifts(clubId);
+  const { data, isLoading, isFetchedAfterMount: shiftsChecked, isError, refetch } = useFnbShifts(clubId);
   const openShift = isError ? null : data?.open ?? null;
   const closedRows = (data?.recent ?? []).filter((r) => r.status === "closed");
 
-  const { data: report, isLoading: reportLoading, isError: reportError, refetch: refetchReport } = useFnbShiftReport(openShift?.id ?? null);
+  const { data: report, isLoading: reportLoading, isFetchedAfterMount: reportChecked, isError: reportError, refetch: refetchReport } = useFnbShiftReport(openShift?.id ?? null);
 
   const [floatInput, setFloatInput] = useState("");
   const [countedInput, setCountedInput] = useState("");
 
+  const [changedShift, setChangedShift] = useState<string | null>(null);
   const invalidate = async () => {
+    setChangedShift(null);
     await qc.invalidateQueries({ queryKey: ["fnb", "shifts", clubId] });
     if (openShift?.id) await qc.invalidateQueries({ queryKey: ["fnb", "shiftReport", openShift.id] });
     setFloatInput("");setCountedInput("");
   };
   const intent=useFnbShiftIntent(actorId,clubId,invalidate);
-  const opening=intent.busy,closing=intent.busy;
+  const [checking, setChecking] = useState(false);
+  const opening=intent.busy,closing=intent.busy || checking;
   const openShiftFn = async () => {
     const amount=parseFnbShiftCash(floatInput,true);
     if(amount===null){toast.error('Nhập số tiền nguyên không âm hợp lệ.');return;}
@@ -63,11 +66,33 @@ function ScopedShiftPanel({clubId,canClose,actorId}:{clubId:string;canClose:bool
   };
 
   const closeShiftFn = async () => {
-    if (!openShift) return;
+    if (!openShift || !report || closing || !canClose) return;
     if (countedInput.trim() === "") { toast.error("Nhập số tiền mặt đã đếm."); return; }
     const amount=parseFnbShiftCash(countedInput);
     if(amount===null){toast.error('Nhập số tiền nguyên không âm hợp lệ.');return;}
-    await intent.submit('close',openShift.id,amount);
+    setChecking(true);
+    try {
+      const latest = await refetchReport();
+      const fresh = latest.data;
+      if (latest.isError || !fresh) {
+        toast.error("Không xác minh được số liệu mới. Chưa chốt ca.");
+        return;
+      }
+      if (fresh.shift.id !== openShift.id || fresh.shift.club_id !== clubId || fresh.shift.status !== "open") {
+        toast.error("Ca đã thay đổi. Hãy kiểm tra lại danh sách ca.");
+        await refetch();
+        return;
+      }
+      if (fresh.sales_vnd !== report.sales_vnd || fresh.refunds_vnd !== report.refunds_vnd ||
+          fresh.expected_drawer_vnd !== report.expected_drawer_vnd || fresh.comp_count !== report.comp_count ||
+          fresh.orders.length !== report.orders.length) {
+        setChangedShift(openShift.id);
+        return;
+      }
+      await intent.submit('close',openShift.id,amount);
+    } finally {
+      setChecking(false);
+    }
   };
 
   if(intent.pending)return <Card role="alert" className="p-4 space-y-3">
@@ -89,14 +114,14 @@ function ScopedShiftPanel({clubId,canClose,actorId}:{clubId:string;canClose:bool
     </Card>
   );
 
-  if (isLoading) return <Skeleton className="h-40 w-full" />;
+  if (isLoading || (!isError && shiftsChecked === false)) return <Skeleton className="h-40 w-full" />;
   if (isError || !data) return (
     <Card role="alert" className="p-4 space-y-3">
       <p>Không xác minh được danh sách ca. Chưa thể mở hoặc chốt ca.</p>
       <Button variant="outline" onClick={() => void refetch()}>Thử tải lại ca</Button>
     </Card>
   );
-  if (openShift && reportLoading) return <p role="status">Đang tải số liệu ca…</p>;
+  if (openShift && (reportLoading || (!reportError && reportChecked === false))) return <p role="status">Đang tải số liệu ca…</p>;
   if (openShift && (reportError || !report)) return (
     <Card role="alert" className="p-4 space-y-3">
       <p>Không xác minh được số liệu ca. Chưa thể chốt ca.</p>
@@ -149,9 +174,14 @@ function ScopedShiftPanel({clubId,canClose,actorId}:{clubId:string;canClose:bool
           <div className="border-t border-border pt-3 flex flex-wrap items-end gap-2">
             <div>
               <Label className="text-xs text-muted-foreground">Tiền mặt đã đếm</Label>
-              <Input aria-label="Tiền mặt đã đếm" value={countedInput} onChange={(e) => setCountedInput(e.target.value)} inputMode="numeric"
+              <Input aria-label="Tiền mặt đã đếm" disabled={closing} value={countedInput} onChange={(e) => setCountedInput(e.target.value)} inputMode="numeric"
                 placeholder="Đếm trong két" className="bg-card border-border text-foreground h-9 w-[180px] font-mono" />
             </div>
+            {changedShift === openShift.id && (
+              <p role="alert" className="w-full text-sm font-medium text-destructive">
+                Số liệu ca vừa thay đổi. Hãy đối chiếu lại tiền đã đếm trước khi chốt.
+              </p>
+            )}
             <Button variant="destructive" className="h-9" disabled={!canClose || closing} onClick={closeShiftFn}>
               {closing ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <DoorClosed className="w-4 h-4 mr-1" />} Chốt ca
             </Button>
