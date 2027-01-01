@@ -2501,6 +2501,7 @@
     "unclaimed": "尚无人负责。请接手此请求以开始处理。"
   },
   "inboxSpaces": {
+    "unavailable": "你目前无权访问任何俱乐部的工作区。",
     "personal": "个人",
     "groups": "群组",
     "support": "支持",

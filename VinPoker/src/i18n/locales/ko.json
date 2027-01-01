@@ -2432,6 +2432,7 @@
     "unclaimed": "담당자가 없습니다. 처리하려면 요청을 수락하세요."
   },
   "inboxSpaces": {
+    "unavailable": "현재 접근할 수 있는 클럽 업무 공간이 없습니다.",
     "personal": "개인",
     "groups": "그룹",
     "support": "지원",

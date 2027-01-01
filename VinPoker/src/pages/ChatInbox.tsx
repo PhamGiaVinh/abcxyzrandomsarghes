@@ -67,13 +67,14 @@ const ScopedChatInbox = () => {
   const work = useTaskClubs(FEATURES.clubTasks ? user?.id ?? null : null);
   const hasWork = FEATURES.clubTasks && work.list.length > 0;
   const [tab, setTab] = useState<string>(returnTo?.tab ?? "dm");
+  // On a shared work display never switch to the personal inbox automatically.
+  const showWorkTab = hasWork || tab === "work";
   const marks = useInboxReminders(FEATURES.chatReminders ? user?.id : undefined);
   const [bookingsVisited,setBookingsVisited]=useState(returnTo?.tab==="bookings");
   const [workVisited, setWorkVisited] = useState(false);
   useEffect(() => {
     if (!hasWork) {
       setWorkVisited(false);
-      if (tab === "work") setTab("dm");
     } else if (tab === "work") setWorkVisited(true);
   }, [hasWork, tab]);
   const rememberThread = (event: React.MouseEvent) => {
@@ -310,12 +311,20 @@ const ScopedChatInbox = () => {
         {t("clubTasks.failed")} <Button variant="outline" onClick={() => void work.refresh()}>{t("clubTasks.retry")}</Button>
       </div>}
       <Tabs value={tab} onValueChange={next=>{if(next==="bookings")setBookingsVisited(true);setTab(next)}} className="w-full">
-        <TabsList className={"grid h-auto w-full [&>button]:relative [&>button]:h-full [&>button]:min-h-14 [&>button]:min-w-0 [&>button]:flex-col [&>button]:gap-1 [&>button]:[overflow-wrap:anywhere] [&>button]:whitespace-normal [&>button]:px-1 [&>button]:text-xs " + (hasWork ? "grid-cols-4" : "grid-cols-3")}>
+        <TabsList className={"grid h-auto w-full [&>button]:relative [&>button]:h-full [&>button]:min-h-14 [&>button]:min-w-0 [&>button]:flex-col [&>button]:gap-1 [&>button]:[overflow-wrap:anywhere] [&>button]:whitespace-normal [&>button]:px-1 [&>button]:text-xs " + (showWorkTab ? "grid-cols-4" : "grid-cols-3")}>
           <TabsTrigger value="dm"><span className="flex min-h-5 items-center gap-1"><MessageCircle className="size-4" /><UnreadBadge threads={spaces?.dm} /></span>{t("inboxSpaces.personal")}</TabsTrigger>
           <TabsTrigger value="groups"><span className="flex min-h-5 items-center gap-1"><Users className="size-4" /><UnreadBadge threads={spaces?.group} /></span>{t("inboxSpaces.groups")}</TabsTrigger>
           <TabsTrigger value="bookings"><span className="flex min-h-5 items-center gap-1"><Inbox className="size-4" /><UnreadBadge threads={spaces?.booking} /></span>{t(FEATURES.bookingSupport ? "inboxSpaces.support" : "chatInbox.tabBookings")}</TabsTrigger>
-          {hasWork && <TabsTrigger value="work"><BriefcaseBusiness className="h-5 w-4"/>{t("inboxSpaces.work")}</TabsTrigger>}
+          {showWorkTab && <TabsTrigger value="work"><BriefcaseBusiness className="h-5 w-4"/>{t("inboxSpaces.work")}</TabsTrigger>}
         </TabsList>
+        {tab === "work" && !hasWork && <TabsContent value="work" className="mt-3">
+          {!work.failed && <div className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm">
+            <p role="status">{t("inboxSpaces.unavailable")}</p>
+            <Button type="button" className="min-h-11" variant="outline" onClick={() => void work.refresh()}>
+              {t("clubTasks.retry")}
+            </Button>
+          </div>}
+        </TabsContent>}
         {hasWork && (tab === "work" || workVisited) && <TabsContent forceMount value="work" className="mt-3 data-[state=inactive]:hidden">
           <ClubTasks list={work.list} selected={work.selected} setClub={work.setClub} chat={FEATURES.workChat ? (club,clubName,people) => <WorkChat club={club} clubName={clubName} recipients={people} actor={user.id}/> : undefined}/>
         </TabsContent>}
