@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Tournament } from "@/types/tournament";
-const state = vi.hoisted(() => ({ roster: vi.fn(), entries: vi.fn(), restorable: vi.fn(), moves: vi.fn(), redraw: vi.fn(), close: vi.fn(), bust: vi.fn() }));
+const state = vi.hoisted(() => ({ plan: vi.fn(), transfer: vi.fn(), roster: vi.fn(), entries: vi.fn(), restorable: vi.fn(), moves: vi.fn(), redraw: vi.fn(), close: vi.fn(), bust: vi.fn() }));
 type LiveChannel = { changes: { table: string; filter: string; read: () => void }[]; status?: (value: string) => void; ready?: (value: { extension: string; status: string }) => void;
   on: (kind: string, filter: { table: string; filter: string }, read: () => void) => LiveChannel;
   subscribe: (status: (value: string) => void) => LiveChannel };
@@ -16,7 +16,7 @@ const client = { rpc: vi.fn(), removeChannel: vi.fn(async () => "ok"), channel: 
     subscribe(status) { channel.status = status; return channel; } };
   live.channels.push(channel); return channel;
 }) };
-const v3 = { enabled: true, redrawSeatLockEnabled: true, fastBustEnabled: false, bustSeatExact: state.bust, getTournamentTableRoster: state.roster,
+const v3 = { planBreakTable: state.plan, breakTournamentTable: state.transfer, enabled: true, redrawSeatLockEnabled: true, fastBustEnabled: false, bustSeatExact: state.bust, getTournamentTableRoster: state.roster,
   getSeatableEntries: state.entries, getRestorableEntries: state.restorable, getPendingTrackerMoves: state.moves, closeTournamentTable: state.close };
 vi.mock("@/integrations/supabase/SupabaseClientContext", () => ({ useSupabaseClient: () => client }));
 vi.mock("@/lib/floorTableControlV3", () => ({ createFloorTableControlV3Client: () => v3 }));
@@ -431,4 +431,34 @@ it("distinguishes a failed seatable list from a verified empty list and retries"
   state.entries.mockResolvedValue({ ok: true, data: [] });
   fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
   expect(await screen.findByText("Mọi entry hợp lệ đã có ghế.")).toBeInTheDocument();
+});
+
+it.each(["same", "revision", "session", "error"])("fences a break during a %s refresh", async kind => {
+  const source = { ...table(1), seats: [{ seatId: "seat", seatEntryId: "e", seatNumber: 1,
+    entryId: "e", playerId: "p", displayName: "Player", entryNo: 1, chipCount: 1000, integrityStatus: "valid", isActive: true }] };
+  state.roster.mockResolvedValue({ ok: true, data: [source] });
+  state.plan.mockResolvedValue({ ok: true, data: { complete: true, moves: [], planHash: "hash" } });
+  const panel = (refreshTrigger: number) => <FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={refreshTrigger} />;
+  const view = render(panel(0));
+  fireEvent.click(await screen.findByTestId("floor-table-roster-card"));
+  await screen.findByRole("dialog");
+  fireEvent.click(document.querySelector('[data-ops-action="floor.tables.open_break_v3"]')!);
+  const button = () => document.querySelector('[data-ops-action="floor.tables.break_v3"]');
+  await waitFor(() => expect(button()).toBeEnabled());
+  const original = button()!;
+  let finish!: (value: unknown) => void;
+  state.roster.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  view.rerender(panel(1));
+  expect(button()).toBe(original);
+  expect(original).toBeDisabled();
+  expect(screen.getByText(/Đang kiểm tra lại phiên bàn/)).toBeVisible();
+  fireEvent.click(original);
+  const next = { ...source, sessionRevision: kind === "revision" ? 2 : 1,
+    tableSessionId: kind === "session" ? "new" : source.tableSessionId };
+  await act(async () => finish(kind === "error" ? { ok: false, error: "denied" } : { ok: true, data: [next] }));
+  expect(state.transfer).not.toHaveBeenCalled();
+  if (kind === "same") {
+    expect(button()).toBe(original);
+    expect(original).toBeEnabled();
+  } else await waitFor(() => expect(button()).toBeNull());
 });
