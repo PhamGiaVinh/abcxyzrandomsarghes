@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 type Props = { club: string; order: string; status: string };
@@ -14,12 +14,31 @@ export function ServiceLocation(props: Props) {
 function CheckLocation({ club, order, status }: Props) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const active = useRef<number | null>(null);
+  function invalidate() {
+    if (active.current !== null) window.clearTimeout(active.current);
+    active.current = null;
+  }
+  function clearLocation() {
+    invalidate();
+    setBusy(false);
+    setMessage("");
+  }
   useEffect(() => {
-    if (!message) return;
-    const timer = window.setTimeout(() => setMessage(""), 15000);
-    return () => window.clearTimeout(timer);
-  }, [message]);
+    document.addEventListener("visibilitychange", clearLocation);
+    window.addEventListener("pagehide", clearLocation);
+    return () => {
+      invalidate();
+      document.removeEventListener("visibilitychange", clearLocation);
+      window.removeEventListener("pagehide", clearLocation);
+    };
+  }, []);
   async function check() {
+    invalidate();
+    // Count network time against the same 15-second window as the displayed seat.
+    const expires = Date.now() + 15000;
+    const timer = window.setTimeout(clearLocation, 15000);
+    active.current = timer;
     setMessage("");
     setBusy(true);
     try {
@@ -27,6 +46,8 @@ function CheckLocation({ club, order, status }: Props) {
         "assistant_fnb_service_location" as never,
         { p_club: club, p_order: order } as never,
       );
+      if (active.current !== timer) return;
+      if (document.hidden || Date.now() >= expires) return clearLocation();
       const result = data as unknown as Record<string, unknown>;
       if (
         error || result?.order !== order || result.status !== status ||
@@ -42,11 +63,12 @@ function CheckLocation({ club, order, status }: Props) {
           result.seatNumber,
       );
     } catch {
+      if (active.current !== timer) return;
       setMessage(
         "Chưa xác minh được ghế. Không giao theo ghế cũ. Hỏi trực tiếp khách và kiểm tra mã đơn.",
       );
     } finally {
-      setBusy(false);
+      if (active.current === timer) setBusy(false);
     }
   }
   return (

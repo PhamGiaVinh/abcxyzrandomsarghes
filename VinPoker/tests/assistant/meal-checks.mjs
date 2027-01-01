@@ -146,7 +146,11 @@ export async function mealChecks({sql,check,ref,sign}) {
   sql("UPDATE public.fnb_settings SET guest_order_enabled=true");
   const stale=quote(2850);
   const paid=evidence();
-  sql(String.raw`\i tests/assistant/ticket-move.pg17.sql`);
+  const move = () => sql(String.raw`\i tests/assistant/ticket-move.pg17.sql`);
+  if (process.env.VINPOKER_TEST_MEAL_CSS) {
+    const { checkMealMove } = await import("./meal-move-browser.mjs");
+    await checkMealMove({club,order,location,move});
+  } else move();
   unplaced(tap(stale,2856),1);
   if (paid!==evidence() || read("SELECT order_id IS NULL FROM public.assistant_fnb_quotes WHERE id='"+idOf(stale)+"'")!=="t")
     throw Error("stale seat confirmation");
