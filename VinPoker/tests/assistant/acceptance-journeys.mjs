@@ -4,9 +4,12 @@ export const managementFile = "continue-1230/management-eafa2e89a.json";
 
 // Supplemental records only. A shared journey is not an independent rerun of each case.
 export function traceJourneys(files, matrix, days) {
+  // T391–T430 cover five business days with eight cases per day.
+  assert.equal(days.length,5,"Incomplete Owner reporting windows");
   const refs = new Map();
   function suite(name, revision, layer) {
     const path = "continue-1230/" + name;
+    assert(files.has(path),"Missing journey evidence: " + path);
     const lines = files.get(path).split(/\r?\n/);
     return (ids, ...checks) => {
       const positions = checks.map(check => {
@@ -70,6 +73,7 @@ export function traceJourneys(files, matrix, days) {
     "shared owner revision for approved shift, publication, partial booking, staff actions, work and linked charge",
     "06/07 daily gate, late cost settlement, group excluded, accepted receipts, unique account, immutable revision and replay",
     "campaign claim replay through protected owner message and receipt");
+  assert(files.has(managementFile),"Missing journey evidence: " + managementFile);
   assert.deepEqual(JSON.parse(files.get(managementFile)),{
     day:"2026-12-31",revision:1,delivery:"intercepted",rpc:"replayed",
     checks:["version","closed","effort","registration","payment","botPayment","booking","review","food",

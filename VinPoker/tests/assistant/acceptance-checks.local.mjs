@@ -11,40 +11,52 @@ import { managementFile, traceJourneys } from "./acceptance-journeys.mjs";
 import { traceOwnerAndCrm } from "./acceptance-owner-crm.mjs";
 
 const pins = JSON.parse(readFileSync(new URL("./acceptance-evidence.json", import.meta.url)));
+const windowPath = Object.keys(pins).find(p => p.endsWith("/owner-windows.json"));
+const days = JSON.parse(readFileSync(join(process.argv[2],windowPath))).map(({original:r}) =>
+  [r.timezone,r.day,r.start,(Date.parse(r.endExclusive)-Date.parse(r.start))/3600000]);
+
 test("Journey trace verifies language, source, replay and management revision", () => {
   const matrix=Papa.parse(readFileSync(new URL("./acceptance.csv",import.meta.url),"utf8"),
     {header:true,skipEmptyLines:true}).data;
-  const files=new Map(Object.keys(pins).filter(p=>/joined01-|recover05-|service04-|reach06-|guard-reminder-|management-eafa2e89a/.test(p))
+  const files=new Map(Object.keys(pins).filter(p=>/joined01-|recover05-|service04-|again0[45]-pg-|vote07-windows|reach06-|guard-reminder-|management-eafa2e89a/.test(p))
     .map(p=>[p,readFileSync(join(process.argv[2],p),"utf8")]));
-  const refs=traceJourneys(files,matrix);
-  assert.equal(refs.size,86);
+  const refs=traceJourneys(files,matrix,days);
+  assert.equal(refs.size,105);
   assert.equal(refs.get("T005").length,2);
-  assert.equal(refs.get("T392").length,2);
+  assert.deepEqual(refs.get("T392").map(r=>r.revision),["77c7e4fa8","5d6a49294","1f66807d3","eafa2e89a"]);
+  assert.deepEqual(refs.get("T398").map(r=>r.revision),["eafa2e89a","1804efd99","1601a39c4"]);
+  for (const incomplete of [days.slice(0,-1),days.toReversed()]) {
+    assert.throws(()=>traceJourneys(files,matrix,incomplete),assert.AssertionError);
+  }
+  const absent = new Map(files);
+  absent.delete([...files.keys()].find(p=>p.includes("again05-pg")));
+  assert.throws(()=>traceJourneys(absent,matrix,days),/again05-pg/);
   for(const [prefix,before,after] of [
     ["joined01-pg","T005 vi","T005 en"],
     ["joined01-regress","joined public questions ko","joined public questions ja"],
     ["recover05","three stable lookup receipts","one receipt"],
     ["service04","one account, 30 ticket","two accounts, 30 ticket"],
+    ["again04-pg","33 ticket and 4 food","32 ticket and 4 food"],
+    ["again05-pg","33 ticket and 7 food","33 ticket and 4 food"],
+    ["vote07-windows","America/New_York 25 2/3","America/New_York 24 2/3"],
     ["reach06","group excluded","group counted"],
     ["guard-reminder","V1 fallback","no fallback"],
   ]){
     const path=[...files.keys()].find(p=>p.includes(prefix));
     const copy=new Map(files);
     copy.set(path,files.get(path).replace(before,after));
-    assert.throws(()=>traceJourneys(copy,matrix),assert.AssertionError,prefix);
+    assert.throws(()=>traceJourneys(copy,matrix,days),assert.AssertionError,prefix);
   }
   const claim=JSON.parse(files.get(managementFile));
   for(const change of [{revision:2},{checks:claim.checks.filter(k=>k!=="group")},{delivery:"live"}]){
     const copy=new Map(files);
     copy.set(managementFile,JSON.stringify({...claim,...change}));
-    assert.throws(()=>traceJourneys(copy,matrix),assert.AssertionError);
+    assert.throws(()=>traceJourneys(copy,matrix,days),assert.AssertionError);
   }
 });
 
 test("Owner and CRM trace rejects missing or duplicate markers and missing group photos", () => {
-  const windowPath = Object.keys(pins).find(p => p.endsWith("/owner-windows.json"));
-  const days = JSON.parse(readFileSync(join(process.argv[2],windowPath))).map(({original:r}) =>
-    [r.timezone,r.day,r.start,(Date.parse(r.endExclusive)-Date.parse(r.start))/3600000]);
+
   const files = new Map(Object.keys(pins).filter(p => /windows-web-|crm-all-|\.png$/.test(p))
     .map(p => [p,p.endsWith(".png") ? null : readFileSync(join(process.argv[2],p),"utf8")]));
   const refs = traceOwnerAndCrm(files,days);
