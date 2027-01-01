@@ -650,6 +650,21 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       console.log("PASS prior period food receipts",width);
       return;
     }
+    if (local?.checkMismatch) {
+      const alert=page.getByText("Tồn toàn CLB lúc 06:00 · Cần đối soát mã yêu cầu",{exact:true});
+      await alert.waitFor();
+      await page.getByText("Tài khoản VinPoker đã phục vụ · Cần đối chiếu nguồn",{exact:true}).waitFor();
+      for (const key of ["guests","club-open"]) assert.equal(await page.locator(`[data-morning="${key}"]`).count(),0);
+      const staff=page.locator('details[data-morning="backlog"]');
+      await staff.locator("summary").click();
+      await staff.getByText(ticket,{exact:false}).first().waitFor();
+      assert.deepEqual(calls,[["assistant_support_version",{p_club:club,p_day:reportDay,p_revision:revision}]]);
+      assert.deepEqual(errors,[]);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await alert.locator("..").screenshot({path:join(out,"mismatch-"+width+".png")});
+      console.log("PASS conflicting guests and AI queue withheld, staff ticket retained",width);
+      return;
+    }
     if (group==="reopen-7" || group==="guests" || group==="club-open" || group==="club-review") {
       const section=group==="club-review"?"club-open":group;
       const panel=page.locator('details[open][data-morning="'+section+'"]');
@@ -2715,7 +2730,7 @@ async function checkRoute(directory, local) {
       },"owner","reopen-7");
       return;
     }
-    if (!local && process.env.VINPOKER_TEST_SHORTCUTS==="morning") {
+    if (!local && ["morning","reconcile"].includes(process.env.VINPOKER_TEST_SHORTCUTS)) {
       const report={...snap,supportAccepted:["882:1"],
         guestReach:{linked:[["882:1","882:3","882:4"]],unlinked:[["882:2"]]},
         aiBacklog:{[other]:{source:"882:2",carried:false,status:"open"},
@@ -2730,7 +2745,16 @@ async function checkRoute(directory, local) {
             return {status:200,data:report};
           },
         },"owner",group);
-        await run(browser,width,root,null);
+        if(process.env.VINPOKER_TEST_SHORTCUTS==="reconcile"){
+          const mismatch={...report,guestReach:{linked:[["882:1","882:3"]],unlinked:[["882:2"],["882:4"]]},
+            aiBacklog:{[other]:{source:"882:9",carried:false,status:"open"}}};
+          await run(browser,width,root,{checkMismatch:true,destination:target+"&supportGroup=club-open#support-day",
+            read:async method=>{
+              assert.equal(method,"assistant_support_version");
+              return {status:200,data:mismatch};
+            },
+          },"owner","club-open");
+        }else await run(browser,width,root,null);
       }
       return;
     }

@@ -209,11 +209,16 @@ export function createOwnerRuntime(
         if (!g || !reach.button) return;
         const {linked,unlinked,replies,receipts}=g;
         const peers=served ? served.supportOnly+served.both : support;
+        // A repeat lookup proves no additional account. Each unmatched peer
+        // consumes at least one reply that cannot also prove a linked account.
+        const lookupAccounts = served ? lookups.accounts : 0;
+        const conflict = { text: "Tài khoản VinPoker đã phục vụ · Cần đối soát", button: null };
         if (![linked,unlinked,replies,receipts,linked+unlinked].every(n=>Number.isSafeInteger(n)&&n>=0) ||
-          peers>replies || unlinked>peers || linked+unlinked>replies+receipts ||
+          peers>replies || (!peers && replies>0) || unlinked>peers ||
+          (count(job.answers)!=="—" && job.answers>replies) ||
           (linked===0 && peers!==unlinked) ||
-          (served ? receipts!==lookupCount || linked<lookups.accounts || linked>lookups.accounts+replies :
-            receipts!==0 || lookups!=null)) return;
+          (served ? receipts!==lookupCount : receipts!==0 || lookups!=null) ||
+          linked<lookupAccounts || linked-lookupAccounts>replies-unlinked) return conflict;
         const scope=served ? "CSKH và tra cứu" : "CSKH";
         return {text:scope+" · "+linked+" tài khoản VinPoker · "+unlinked+" tài khoản Telegram có lượt chưa ghép",
           button:"Tài khoản VinPoker · "+linked};
@@ -297,10 +302,12 @@ export function createOwnerRuntime(
         "Quỹ phòng đã đặt: " + allotment(),
       ];
       const {aiOpen,aiReview} = job.queue ?? {};
-      const clubTotal = queue.today && Number.isSafeInteger(aiOpen) && aiOpen >= 0 &&
+      const missingOpen = intake.length > 0 && Number.isSafeInteger(aiOpen) && aiOpen >= 0 &&
+        aiOpen < job.queue.intakeOpen;
+      const clubTotal = !missingOpen && queue.today && Number.isSafeInteger(aiOpen) && aiOpen >= 0 &&
           Number.isSafeInteger(aiReview) && aiReview >= 0 && Number.isSafeInteger(aiOpen + queue.count)
         ? aiOpen + queue.count : null;
-      const clubBacklog = clubTotal == null ? "" :
+      const clubBacklog = missingOpen ? "Tồn toàn CLB lúc 06:00: Cần đối soát" : clubTotal == null ? "" :
         "Tồn toàn CLB lúc 06:00: " + clubTotal + " · AI " + aiOpen + " · Nhân viên " +
         queue.count + " · Cần kiểm tra riêng " + aiReview;
       const rating = ratingSummary(job.csat, job.ratingCount);
@@ -454,7 +461,7 @@ export function createOwnerRuntime(
                     url:link.replace("#support-day","&supportGroup=club-open#support-day")}]] : []),
                   ...(clubTotal != null && aiReview ? [[{text:"Cần kiểm tra riêng · " + aiReview,
                     url:link.replace("#support-day","&supportGroup=club-review#support-day")}]] : []),
-                  ...(receipts.length ? [receipts] : []), ...caseRows, ...(guests ? [[{text:guests.button,
+                  ...(receipts.length ? [receipts] : []), ...caseRows, ...(guests?.button ? [[{text:guests.button,
                     url:link.replace("#support-day","&supportGroup=guests#support-day")}]] : []), ...reachRow, ...lookupRow, ...effortRow, ...costRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratingRow, ...invitationRow, ...campaignRow,
                   ...(reopen?.button ? [[{ text: reopen.button,
                     url: link.replace("#support-day","&supportGroup=reopen-7#support-day") }]] : [])],

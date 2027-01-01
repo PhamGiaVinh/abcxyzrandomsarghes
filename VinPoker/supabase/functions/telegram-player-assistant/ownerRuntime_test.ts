@@ -470,6 +470,55 @@ Deno.test("guest reach separates unmatched accounts and pins the source",async()
   }
 });
 
+Deno.test("guest counts require a separate receipt for every additional linked account", async () => {
+  const privateLookups = { ticket: 2, food: 1, journey: 0, accounts: 1 };
+  const telegramServed = { supportOnly: 1, both: 1, lookupOnly: 1 };
+  // Three lookup receipts (two Telegram peers) belong to just one VinPoker account.
+  // Of two support replies one is unmatched. Only one can prove another account.
+  for (const [linked, unlinked, replies, answers, valid] of [
+    [1, 1, 2, 2, true], [2, 1, 2, 2, true], [3, 1, 2, 2, false],
+    [2, 2, 2, 2, false], [2, 2, 3, 2, true], [1, 1, 2, 3, false],
+    [1, 1, 1, 1, false], [0, 1, 2, 2, false],
+  ] as const) {
+    const f = fixture("ok", { privateLookups, telegramServed, answers, revision: 4,
+      guestReach: { linked, unlinked, replies, receipts: 3 } });
+    f.enable();
+    if (await f.runtime.dispatch() !== "accepted") throw Error("dispatch");
+    const text = f.sends[0], buttons = JSON.stringify(f.buttons);
+    if (text.includes("CSKH và tra cứu · " + linked + " tài khoản VinPoker") !== valid ||
+        buttons.includes("&supportRevision=4&supportGroup=guests#support-day") !== valid ||
+        text.includes("Tài khoản VinPoker đã phục vụ · Cần đối soát") === valid ||
+        !buttons.includes("&supportGroup=lookups#support-day")) throw Error([linked,unlinked,replies,answers].join("/"));
+  }
+});
+
+Deno.test("lookup-only guest counts cannot include unsupported replies", async () => {
+  for (const replies of [0, 1]) {
+    const f = fixture("ok", { answers: 0, privateLookups: { ticket: 2, food: 0, journey: 0, accounts: 1 },
+      telegramServed: { supportOnly: 0, both: 0, lookupOnly: 2 },
+      guestReach: { linked: 1, unlinked: 0, replies, receipts: 2 } });
+    f.enable();
+    if (await f.runtime.dispatch() !== "accepted" ||
+        JSON.stringify(f.buttons).includes("&supportGroup=guests#support-day") !== (replies === 0)) throw Error("lookup only");
+  }
+});
+
+Deno.test("club cutoff cannot lose new AI requests among carried work", async () => {
+  for (const aiOpen of [0, 1, 2, 3]) {
+    const f = fixture("ok", { waiting: 1, assigned: 0, opened: 1, closed: 0, verifiedCases: 0,
+      queue: { opening: 0, backlog: 1, carried: 0, oldestSeconds: 90, aiOpen, aiReview: 1,
+        staffRequests: 1, intakeTotal: 3, intakeStaff: 1, intakeVerified: 0, intakeUnknown: 0, intakeOpen: 2 } });
+    f.enable();
+    if (await f.runtime.dispatch() !== "accepted") throw Error("dispatch");
+    const text = f.sends[0], keyboard = JSON.stringify(f.buttons);
+    if (text.includes("Tồn toàn CLB lúc 06:00: Cần đối soát") !== (aiOpen < 2) ||
+        text.includes("Tồn toàn CLB lúc 06:00: " + (1 + aiOpen)) !== (aiOpen >= 2) ||
+        keyboard.includes("&supportGroup=club-open#") !== (aiOpen >= 2) ||
+        !keyboard.includes("&supportGroup=backlog#") || !keyboard.includes("&supportGroup=case-open#"))
+      throw Error("inconsistent open work " + aiOpen);
+  }
+});
+
 Deno.test("club cutoff includes AI backlog even with no staff tickets",async()=>{
   for(const ai of [3,-1]) {
     const {runtime,sends,buttons,enable}=fixture("ok",{waiting:0,assigned:0,opened:0,closed:0,

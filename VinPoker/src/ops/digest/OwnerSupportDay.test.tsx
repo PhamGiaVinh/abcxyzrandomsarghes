@@ -1923,6 +1923,18 @@ it.each(["guests","club-open"])("keeps morning list above mobile navigation · %
   expect(summary.classList.contains("scroll-mt-24")).toBe(true);
 });
 
+it.each([false,true])("guest reach cannot claim more unmatched peers than served · %s",async combined=>{
+  rpc.mockResolvedValueOnce({data:{...data,activity:{...data.activity,answers:["882:1","882:2"]},
+    guestReach:{linked:combined?[[id]]:[],unlinked:[["882:1"],["882:2"]]},
+    ...(combined?{privateLookups:{accounts:[id],ticket:[id],food:[],journey:[]},
+      telegramServed:{supportOnly:["882:1"],both:[],lookupOnly:[id]}}:{supportAccepted:["882:1"]})}});
+  render(panel());
+  load();
+  await screen.findByRole("navigation",{name:"Tóm tắt đầu ngày"});
+  expect(screen.getByText("Tài khoản VinPoker đã phục vụ · Cần đối chiếu nguồn")).toBeTruthy();
+  expect(document.querySelector('details[data-morning="guests"]')).toBeNull();
+});
+
 it.each(["ok","duplicate","missing","unlinked lookup","legacy"])("guest reach traces a relink and private receipt · %s",async mode=>{
   const item={linked:[["882:1","882:2",id]],unlinked:[["882:3"]]};
   if(mode==="duplicate") item.unlinked[0].push("882:2");
@@ -1955,7 +1967,7 @@ it("club cutoff review shortcut isolates exceptions and resets when opening the 
   render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup="club-review"/>);
   await waitFor(()=>expect(document.querySelector('details[open][data-morning="club-open"]')).not.toBeNull());
   const group=within(document.querySelector<HTMLElement>('details[open][data-morning="club-open"]')!);
-  expect(group.getByRole("button",{name:"Cần kiểm tra riêng · 1",pressed:true})).toBeTruthy();
+  expect(await group.findByRole("button",{name:"Cần kiểm tra riêng · 1",pressed:true})).toBeTruthy();
   expect(group.getByText(item+" · 882:99")).toBeTruthy();
   expect(group.queryByText(/882:12/)).toBeNull();
   fireEvent.change(group.getByRole("searchbox"),{target:{value:"882:99"}});
@@ -2012,6 +2024,26 @@ it("club cutoff traces both queues with bounded pages and independent review",as
   click("Cần kiểm tra riêng · 1");
   expect(group.getByText(/882:140/)).toBeTruthy();
   expect(rpc).toHaveBeenCalledTimes(1);
+});
+
+it.each(["missing","different source","different id","carried","review","verified","extra","valid"])("club cutoff matches every new open request · %s",async mode=>{
+  const key=crypto.randomUUID(), other=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,
+    standaloneCases:{[key]:{source:"882:1",outcome:mode==="verified"?"verified":"open"}},
+    verifiedCases:mode==="verified"?{[other]:"882:1"}:{},
+    feedback:{...data.feedback,resolved:mode==="verified"?["882:1"]:[]},
+    aiBacklog:mode==="missing"?{}:{...(mode==="extra"?{[other]:{source:"882:8",status:"open",carried:false}}:{}),
+      [mode==="different id"?other:key]:{
+      source:mode==="different source"?"882:9":"882:1",status:mode==="review"?"review":"open",carried:mode==="carried"}},
+  }});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup="club-open"/>);
+  await screen.findByText(/Bản 1 · Lịch sử/);
+  if(mode==="valid") expect(await screen.findByText(key+" · 882:1")).toBeTruthy();
+  else {
+    expect(screen.getByText("Tồn toàn CLB lúc 06:00 · Cần đối soát mã yêu cầu")).toBeTruthy();
+    expect(document.querySelector('details[data-morning="club-open"]')).toBeNull();
+    expect(document.querySelector('details[data-morning="backlog"]')).toBeTruthy();
+  }
 });
 
 it("club cutoff includes carried AI, separating uncertain outcomes",async()=>{
@@ -2323,15 +2355,15 @@ it.each(["seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","se
 });
 
 it.each(["club-open","backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review"] as const)("Telegram shortcut opens only the pinned %s list", async sourceGroup=>{
-  const dayReview=crypto.randomUUID();
+  const dayReview=crypto.randomUUID(), newOpen=crypto.randomUUID();
   rpc.mockClear();
   rpc.mockResolvedValueOnce({data:{...data,
-    aiBacklog:{[dayReview]:{source:"882:9",status:"open",carried:true}},
+    aiBacklog:{[dayReview]:{source:"882:9",status:"open",carried:true},[newOpen]:{source:"882:1",status:"open",carried:false}},
     activity:{contacts:["882:1"],answers:["882:1","882:2"],offers:["882:3"],decisions:[],clarifications:[],unconfirmed:["882:4"]},
     feedback:{resolved:["882:2"],unresolved:[],ratings:{},csat:null},
     verifiedCases:{[crypto.randomUUID()]:"882:2"},
     standaloneCases:Object.fromEntries(["open","verified","staff","unknown"].map((outcome,i)=>
-      [crypto.randomUUID(),{source:"882:"+(i+1),outcome}])),
+      [i===0?newOpen:crypto.randomUUID(),{source:"882:"+(i+1),outcome}])),
     bookings:{rooms:{},rides:[],review:[],journeys:{}},
     food:{created:[],paid:[],shipped:[],cancelled:[]},
     registrations:{...data.registrations,

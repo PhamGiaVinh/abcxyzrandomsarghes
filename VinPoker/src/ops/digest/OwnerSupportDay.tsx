@@ -369,13 +369,18 @@ function readGuestReach(report:z.infer<typeof schema>) {
   const {linked,unlinked}=parsed.data;
   const expected=new Set([...a.answers,...a.offers,...a.decisions,...a.clarifications]);
   if (report.privateLookups!==undefined) {
-    if (!servedGroups(report)) return;
+    const served=servedGroups(report);
+    if (!served || unlinked.length>served[0][1].length+served[2][1].length) return;
     const p=lookupSchema.parse(report.privateLookups);
     const receipts=new Set([...p.ticket,...p.food,...p.journey]);
     const representatives=new Set(p.accounts);
     if (linked.some(group=>group.filter(id=>representatives.has(id)).length!==Number(group.some(id=>receipts.has(id))))) return;
     for (const id of receipts) expected.add(id);
-  } else if (report.telegramServed!==undefined || !acceptedPeers(report)) return;
+  } else {
+    const peers=acceptedPeers(report);
+    if (report.telegramServed!==undefined || !peers || unlinked.length>peers.data.length ||
+      (!linked.length && unlinked.length!==peers.data.length)) return;
+  }
   for (const group of [...linked,...unlinked]) {
     for (const id of group) if (!expected.delete(id)) return;
   }
@@ -891,12 +896,23 @@ function hasTicketCoverage({ sources, backlog, closed }: z.infer<typeof schema>)
 }
 function clubBacklog(report:z.infer<typeof schema>) {
   if (!report.aiBacklog || !hasTicketCoverage(report)) return null;
+  // Every new AI request still open at cutoff must have the same ID and
+  // event in both snapshots. Carried work cannot stand in for a new case.
+  if (report.standaloneCases) {
+    for (const [id,row] of Object.entries(report.standaloneCases)) {
+      const item=report.aiBacklog[id];
+      if (item && (item.carried || item.source!==row.source)) return null;
+      if ((row.outcome==="open") !== (item?.status==="open")) return null;
+      if (item?.status==="review" && row.outcome!=="unknown") return null;
+    }
+  }
   const opened=new Set(report.sources.opened);
   const tickets=(ids:string[],label:string)=>ids.map(id=>({id,label,source:"",carried:!opened.has(id)}));
   const staff=[...tickets(report.sources.waiting,"Chờ nhận"),...tickets(report.sources.assigned,"Đang xử lý")];
   const ai:typeof staff=[], review:typeof staff=[];
   for (const [id,item] of Object.entries(report.aiBacklog)) {
     const open=item.status==="open";
+    if (open && !item.carried && report.standaloneCases && !report.standaloneCases[id]) return null;
     (open?ai:review).push({id,source:item.source,carried:item.carried,label:open?"AI còn mở":"Cần kiểm tra"});
   }
   const all=[...staff,...ai];
@@ -1259,6 +1275,7 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
               onClick={() => load(undefined, reason)}>Xác nhận tạo bản {report.revision + 1}</button>
           </details>}
           <div className="rounded-xl bg-emerald-300/10 p-4">
+            {report.aiBacklog && !work && <p>Tồn toàn CLB lúc 06:00 · Cần đối soát mã yêu cầu</p>}
             {work && <ClubBacklog jump={clubJump} key={"club-open:"+report.revision} work={work} />}
             <Backlog key={report.revision} report={report} deadlines={deadlines ?? null} categories={categories ?? null} />
             <StandaloneCases report={report} />
