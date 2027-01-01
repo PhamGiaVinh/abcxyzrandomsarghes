@@ -50,6 +50,11 @@ export function conversationMatrix(sql, run) {
     assert.equal(row.message,key+3,ticket);
     assert.equal(row.state,"accepted",ticket);
     assert.deepEqual(row.sources,({3:[refs.a],4:[refs.plane],5:[refs.start,refs.plane],7:[refs.b],12:[refs.plane]})[n]??[],ticket);
+    if(n===5){
+      const joined=replies["711:"+key];
+      assert.deepEqual([joined.club,joined.chat,joined.locale,joined.message,joined.state,joined.staff,joined.sources],
+        [a,row.chat,lang,key+1,"accepted",false,[refs.plane,refs.start]],ticket);
+    }
     if(n===1||n===6) assert.equal(row.clarification,"event",ticket);
     if(n===2) assert.equal(row.clarification,"flight",ticket);
     if(n<=7||n===12) assert.equal(row.staff,false,ticket);
@@ -64,6 +69,7 @@ export function conversationMatrix(sql, run) {
     count++;
   }
   assert.equal(count,72);
-  assert.equal(Object.keys(replies).length,126);
+  assert.equal(Object.keys(replies).length,132);
+  console.log("PASS 6 additional joined questions, reversed sources and replay");
   console.log("PASS 72 conversation outcomes, 54 context receipts, 6 locales, two clubs");
 }

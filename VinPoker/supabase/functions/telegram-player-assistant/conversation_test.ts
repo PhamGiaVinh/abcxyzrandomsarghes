@@ -2,7 +2,7 @@ import { answerPublic, type Article } from "./publicKnowledge.ts";
 
 // T001–T180 reserve 30 positions per locale in this order. These probes
 // exercise the FAQ layer only. They do not certify live channel or UAT.
-import { examples } from "./conversationExamples.ts";
+import { connectors, examples } from "./conversationExamples.ts";
 for (
   const [group, [locale, price, flight, plane, play, airHint, eventHint]]
     of examples.entries()
@@ -28,6 +28,33 @@ for (
     questions: id === "start" || id === "air" ? [q, flight] : [q],
     answer,
   }));
+  Deno.test("joined public questions " + locale, async () => {
+    const first = plane.replace(/[?？]$/u, "");
+    const ask = (text: string, articles = rows) =>
+      answerPublic({ text, locale, articles, clubId: "A", now: 5 });
+    for (const separator of [connectors[group], ", ", "，", "、"]) {
+      const text = first + separator + play;
+      const result = await ask(text);
+      if (result.needsStaff || result.text !== "16:00 UTC+7\n\n12:00 UTC+7" ||
+        result.sources.map(row => row.id).join() !== "air,start") throw Error("joined " + separator);
+      const whole = await ask(text, [...rows, { ...rows[3], id: "both", questions: [text], answer: "combined" }]);
+      if (whole.text !== "combined") throw Error("whole alias should win");
+    }
+    const ambiguous = await answerPublic({
+      text: price.replace(/[?？]$/u, "") + connectors[group] + flight,
+      locale, articles: rows, clubId: "A", now: 5,
+      select: async () => ({ indexes: [1], needsStaff: false }),
+    });
+    if (!ambiguous.needsStaff || ambiguous.sources.length) throw Error("ambiguous pair ranked");
+    const numeric = await ask("12,500", rows.map((row, index) => ({
+      ...row, questions: [String([12, 500, 14, 42][index])],
+    })));
+    if (!numeric.needsStaff || numeric.sources.length) throw Error("split amount");
+    const repeated = await ask(first + connectors[group] + plane);
+    if (repeated.needsStaff || repeated.sources.length !== 1) throw Error("duplicate source");
+    const revoked = await ask(first + connectors[group] + play, rows.slice(1));
+    if (!revoked.needsStaff || revoked.text.includes("12:00")) throw Error("stale match");
+  });
   for (
     const [n, [text, expected, parent]] of [
       [price, eventHint, ""],

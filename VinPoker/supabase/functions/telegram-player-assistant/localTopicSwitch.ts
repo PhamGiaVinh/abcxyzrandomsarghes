@@ -216,7 +216,7 @@ if (Deno.args[0] === "selector") {
     }
   }
 } else if (Deno.args[0] === "conversation") {
-  const { examples } = await import("./conversationExamples.ts");
+  const { examples, connectors } = await import("./conversationExamples.ts");
   const phase = Deno.args[1];
   for (const [i, [locale, price, flight, plane, play, airHint, eventHint]] of examples.entries()) {
     const turn = async (n: number, text: string, expected: string, setup = false, reply = false) => {
@@ -256,6 +256,7 @@ if (Deno.args[0] === "selector") {
       await turn(3, play, "12:00 UTC+7", true);
       await turn(3, price, "100 TEST", false, true);
       await turn(4, plane, "16:00 UTC+7");
+      await turn(5, plane.replace(/[?？]$/u, "") + connectors[i] + play, "16:00 UTC+7\n\n12:00 UTC+7", true);
       await turn(5, play + "\n" + plane, "12:00 UTC+7\n\n16:00 UTC+7");
       await turn(6, play, "12:00 UTC+7", true);
       for (const n of [7, 8, 10, 11, 12]) await turn(n, price, eventHint, true);

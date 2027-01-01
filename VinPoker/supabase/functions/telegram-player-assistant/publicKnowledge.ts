@@ -47,6 +47,16 @@ export function language(code: string): Locale {
   return Object.hasOwn(handoff, tag) ? tag as Locale : "vi";
 }
 
+// Applied to normalized questions only after the whole alias has been checked.
+const conjunction: Record<Locale, RegExp> = {
+  vi: / va /u,
+  en: / and /u,
+  "zh-CN": /还有/u,
+  ko: / 그리고 /u,
+  ja: /、それと/u,
+  th: / และ /u,
+};
+
 function normalize(text: string, locale: Locale) {
   let key = text.normalize("NFC").trim().toLowerCase().replace(
     /[?？!！.。]+$/u,
@@ -268,6 +278,17 @@ export async function answerPublic(input: {
   const parts = publicParts.map((part) =>
     normalize(part, locale)
   ).filter(Boolean);
+  if (parts.length === 1 && !excludedPart && !requiresOperator(input.text)) {
+    // A comma may be part of a price or name. Only split a known pair,
+    // never infer an option, private lookup or action from a fragment.
+    const joined = key.split(conjunction[locale]);
+    const pair = (joined.length > 1 ? joined : key.split(/(?<!\d)[,，]|[,，](?!\d)|、/u))
+      .map(part => part.trim());
+    if (pair.length === 2 && pair.every(part =>
+      part && !choicesFor(part).length && !isTicketQuestion(part) &&
+      !requestsKnowledgeChange(part) && !operatorAction(part) && exact(part).length > 0
+    )) parts.splice(0, 1, ...pair);
+  }
   if (parts.length > 1 || excludedPart) {
     const picked = new Set<Article>();
     let missing = excludedPart;
@@ -305,7 +326,7 @@ export async function answerPublic(input: {
       else missing = true;
     }
     if (optionCount) return reply([...picked], missing);
-    if (picked.size || dated || excludedPart) return direct([...picked], missing);
+    if (picked.size || dated || excludedPart || segments.length === 1) return direct([...picked], missing);
   }
   if (joinedAction || !input.select || requiresOperator(input.text)) return reply([], true);
   try {

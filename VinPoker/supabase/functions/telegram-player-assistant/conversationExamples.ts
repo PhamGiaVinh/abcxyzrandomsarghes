@@ -1,4 +1,5 @@
 // Synthetic questions shared by the FAQ and local webhook fixtures.
+export const connectors = [" và ", " and ", "还有", " 그리고 ", "、それと", " และ "];
 export const examples = [
   [
     "vi",
