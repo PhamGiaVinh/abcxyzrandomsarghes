@@ -155,7 +155,20 @@ function registrationTrace(prefix, mode, cases, markers = ["PASS concurrent priv
     turns.set(id,{path,line:"L"+(line+1)});
   }
 }
-registrationTrace("regflow-first-","register",[
+const registrationSql = new Map();
+for (const [id,mode,prefix,expected] of [
+  ["T196","register","qloss-first-","browser roles excluded from both confirmations"],
+  ["T207","reentry","qloss-again-","wrong mode leaves webhook quote unused"],
+]) {
+  const path = log(prefix,["PASS "+mode+" two lost Cashier responses recovered with two reads and no extra confirmation"]);
+  const lines = files.get(path).split(/\r?\n/);
+  const marker = "PASS "+id+" registration SQL "+expected;
+  const line = lines.indexOf(marker);
+  assert(line>=0 && line===lines.lastIndexOf(marker),id);
+  assert.equal(matrix.data[Number(id.slice(1))-1]["Bộ chạy"],"--reentry + --"+mode+"-http");
+  registrationSql.set(id,{path,line:"L"+(line+1)});
+}
+registrationTrace("qloss-first-","register",[
   [197,"foreign tournament withheld"],[198,"same quote and price after replay"],
   [199,"different chat denied"],[200,"preview leaves Cashier unchanged"],
   [201,"changed fee rejected"],[202,"expired quote rejected"],
@@ -163,7 +176,7 @@ registrationTrace("regflow-first-","register",[
   [204,"one pending registration and unchanged waiver count"],
   [205,"revoked retry withheld prior receipt"],
 ]);
-registrationTrace("regflow-again-","reentry",[
+registrationTrace("qloss-again-","reentry",[
   [206,"active entry denied"],[208,"late registration closed"],[209,"changed source entry rejected"],
 ]);
 assert.equal(turns.size,247);
@@ -260,7 +273,9 @@ const result = matrix.data.map((row, i) => {
     "Webhook hội thoại":turns.get(id)?.path??"", "Dòng webhook":turns.get(id)?.line??"",
     "SHA256 webhook":turns.has(id)?pins[turns.get(id).path]:"",
     "API vé riêng":ticketApi.get(id)?.path??"", "Dòng API vé":ticketApi.get(id)?.line??"",
-    "SHA256 API vé":ticketApi.has(id)?pins[scopePath]:"" };
+    "SHA256 API vé":ticketApi.has(id)?pins[scopePath]:"",
+    "SQL đăng ký":registrationSql.get(id)?.path??"", "Dòng SQL đăng ký":registrationSql.get(id)?.line??"",
+    "SHA256 SQL đăng ký":registrationSql.has(id)?pins[registrationSql.get(id).path]:"" };
 });
 writeFileSync(output, "\uFEFF" + Papa.unparse(result, {escapeFormulae:true}), {flag:"wx"});
 console.log("Evidence references", result.length, "shared supplements", result.filter(r=>r["Bằng chứng nhóm"]).length,

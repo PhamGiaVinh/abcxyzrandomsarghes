@@ -104,7 +104,12 @@ for (const modeName of ["register", "reentry"] as const) {
         }
         if (path.endsWith("/assistant_quote_ticket")) {
           if (b.p_quote !== id || b.p_reentry !== (modeName === "reentry")) throw Error("wrong recovery");
-          if (mode === "read-stop") enabled = false;
+          if (mode === "read-stop" || mode === "read-lost-stop") enabled = false;
+          if (mode === "read-lost-empty") return Promise.resolve(Response.json({state:"unrecorded"}));
+          if (mode === "read-lost-wrong") return Promise.resolve(Response.json({
+            reference:modeName === "register" ? "REENTRY-12345678" : "VINREG12345678",
+            ticket:{registration:"pending",reentry:modeName !== "reentry"},
+          }));
           if (mode === "read-empty") return Promise.resolve(Response.json({state:"unrecorded"}));
           if (mode === "read-unlinked") return Promise.resolve(Response.json(null));
           if (mode === "read-down") throw Error("unavailable");
@@ -121,7 +126,7 @@ for (const modeName of ["register", "reentry"] as const) {
           throw Error("wrong quote");
         }
         if (mode === "stop-on-confirm") enabled = false;
-        if (mode === "lost") throw Error("disconnected");
+        if (mode === "lost" || mode.startsWith("read-lost")) throw Error("disconnected");
         return Promise.resolve(
           Response.json(
             mode === "expired" || mode === "revoked" ? null : {
@@ -221,6 +226,24 @@ for (const modeName of ["register", "reentry"] as const) {
         calls.length !== previousCalls + 1 || edits.length !== previousEdits
       ) {
         throw Error("receipt after disable during commit");
+      }
+      enabled = true;
+      for (mode of ["read-lost-ok","read-lost-empty","read-lost-wrong","read-lost-stop"]) {
+        enabled = true;
+        const count = edits.length, start = calls.length, replies = seen.length;
+        const response = await send({callback_query:cb});
+        if (calls.slice(start).map(p=>p.split("assistant_")[1]).join() !== modeName+"_confirm,quote_ticket" ||
+          seen.length!==replies || receipts.length) throw Error("confirmation recovery requests");
+        if (mode === "read-lost-ok") {
+          const reply = JSON.parse(edits.at(-1)!);
+          if (!response.ok || edits.length!==count+1 || reply.reply_markup.inline_keyboard.length ||
+              !reply.text.includes("Không cần thanh toán thêm") ||
+              !reply.text.endsWith("/ticket "+(modeName==="register"?"VINREG12345678":"REENTRY-12345678"))) {
+            throw Error("missing recovered status");
+          }
+        } else if (edits.length!==count || (mode!=="read-lost-stop" && response.status!==503)) {
+          throw Error("unverified receipt");
+        }
       }
       enabled = true;
       mode = "waiver";

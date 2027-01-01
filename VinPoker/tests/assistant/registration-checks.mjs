@@ -75,6 +75,14 @@ export function registrationChecks(sql, runWebhook, tour, mode, bundle=false) {
     return;
   }
   if (mode==="register") {
+    const privileges = sql(`SELECT bool_and(
+      NOT has_function_privilege('authenticated',signature,'EXECUTE') AND
+      NOT has_function_privilege('anon',signature,'EXECUTE') AND
+      has_function_privilege('service_role',signature,'EXECUTE'))
+      FROM (VALUES ('public.assistant_register_confirm(uuid,bigint,bigint,uuid)'),
+                   ('public.assistant_reentry_confirm(uuid,bigint,bigint,uuid)')) f(signature)`).trim();
+    if (privileges!=="t" || baseline!==evidence()) throw Error("registration privileges");
+    console.log("PASS T196 registration SQL browser roles excluded from both confirmations");
     const other = sql("SELECT id FROM public.tournaments WHERE club_id='92000000-0000-4000-8000-000000000001'").trim();
     if (!/^[a-f0-9-]{36}$/.test(other)) throw Error("foreign tournament");
     preview(197,"deny",other);
@@ -97,6 +105,13 @@ export function registrationChecks(sql, runWebhook, tour, mode, bundle=false) {
     pass(206,"active entry denied");
     sql("UPDATE public.tournament_entries SET status='busted'"+scope);
     const offer = preview(1208,"1,100,000");
+    const quote = JSON.parse(offer).data.split(":")[1];
+    if (!/^[a-f0-9-]{36}$/.test(quote) || sql(`SET ROLE service_role;
+      SELECT public.assistant_register_confirm('92000000-0000-4000-8000-000000000002',12,81,'${quote}') IS NULL;
+      RESET ROLE;`).trim()!=="t" || baseline!==evidence() ||
+      sql("SELECT registration_id IS NULL AND terms#>>'{price,reentry}'='true' FROM public.assistant_registration_quotes WHERE id='"+quote+"'").trim()!=="t")
+      throw Error("reentry accepted as first registration");
+    console.log("PASS T207 registration SQL wrong mode leaves webhook quote unused");
     const level = sql("SELECT coalesce(current_level::text,'NULL') FROM public.tournaments"+tournament).trim();
     if (!/^(NULL|[0-9]+)$/.test(level)) throw Error("fixture level");
     sql("UPDATE public.tournaments SET current_level=coalesce(late_reg_close_level,6)+1"+tournament);

@@ -222,6 +222,22 @@ const data = markup?.inline_keyboard[0][0].callback_data;
 if (reentry && !["Đăng ký lại", "Phí CLB · 100,000 VND", "Tổng · 1,100,000 VND"].every(part => shown.includes(part))) throw Error("wrong reentry price");
 if (!data?.startsWith(reentry ? "vp_reconfirm:" : "vp_confirm:")) throw Error("missing preview");
 if (!(await checkQuote(markup, shown)).startsWith("Chưa thấy đăng ký")) throw Error("premature receipt");
+// Drop only successful local Cashier responses after the server has committed.
+// Count the actual RPCs so a second write cannot masquerade as recovery.
+const localFetch = globalThis.fetch;
+let confirms = 0, reads = 0;
+globalThis.fetch = async (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : input);
+  if (url.origin !== "http://127.0.0.1:56484") throw Error("isolated only");
+  const response = await localFetch(input,init);
+  if (url.pathname === "/rpc/assistant_quote_ticket") reads++;
+  if (url.pathname === "/rpc/assistant_" + (reentry ? "reentry" : "register") + "_confirm") {
+    if (!response.ok || !(await response.json())?.reference) throw Error("no committed result");
+    confirms++;
+    throw new TypeError("simulated response loss");
+  }
+  return response;
+};
 await Promise.all(
   [2, 3].map((i) =>
     send(i, {
@@ -240,6 +256,10 @@ await Promise.all(
     })
   ),
 );
+globalThis.fetch = localFetch;
+if (confirms !== 2 || reads !== 2 || edits.some(t=>t!=="Chưa xác minh được thanh toán.\n/ticket "+refs[0])) {
+  throw Error("expected one recovery read per tap with current status");
+}
 if (refs.length !== 2 || !refs[0] || refs[0] !== refs[1]) {
   throw Error("different receipts");
 }

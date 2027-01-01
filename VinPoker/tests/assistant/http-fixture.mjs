@@ -915,6 +915,7 @@ export async function httpFixture(
       console.log(
         "PASS concurrent private Telegram confirmation and Cashier receipt",
       );
+      console.log("PASS "+mode+" two lost Cashier responses recovered with two reads and no extra confirmation");
       if (!reentryHttp) {
         const totals = sql(`SELECT r.total_pay,t.free_rake_used,r.used_free_rake
           FROM public.tournament_registrations r JOIN public.tournaments t ON t.id=r.tournament_id

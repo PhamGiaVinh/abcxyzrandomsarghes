@@ -150,6 +150,14 @@ export function bindRegistration(
     if (!r.ok) throw Error("registration unavailable");
     return r.json();
   }
+  async function readReceipt(chat: number, id: string) {
+    const result = await rpc("quote_ticket", chat, { p_quote: id, p_reentry: reentry });
+    if (result?.state === "unrecorded") return null;
+    if (result?.ticket?.reentry !== reentry || typeof result.reference !== "string" ||
+      !["pending", "confirmed", "cancelled"].includes(result.ticket.registration) ||
+      !(reentry ? /^REENTRY-[A-F0-9]{8}$/ : /^VINREG[A-Z0-9]{8}$/).test(result.reference)) return;
+    return { reference: result.reference, ticket: result.ticket };
+  }
   // A display consistency check only. Cashier validates the linked quote on commit.
   async function confirmationData(id: string, text: string) {
     const input = new TextEncoder().encode(confirm + id + "\n" + text);
@@ -308,11 +316,9 @@ export function bindRegistration(
       const startedAt = Math.floor(now() / 1000);
       let text = ticketUnavailable[locale], found = false;
       try {
-        const result = await rpc("quote_ticket", m.chat.id, { p_quote: id, p_reentry: reentry });
-        if (result?.state === "unrecorded") text = noReceipt[locale];
-        else if (result?.ticket?.reentry === reentry && typeof result.reference === "string" &&
-            ["pending", "confirmed", "cancelled"].includes(result.ticket.registration) &&
-            (reentry ? /^REENTRY-[A-F0-9]{8}$/ : /^VINREG[A-Z0-9]{8}$/).test(result.reference)) {
+        const result = await readReceipt(m.chat.id, id);
+        if (result === null) text = noReceipt[locale];
+        else if (result) {
           found = true;
           text = ticketText(locale, result.ticket) + "\n/ticket " + result.reference;
         }
@@ -327,7 +333,18 @@ export function bindRegistration(
       if (enabled()) await ctx.reply(c[7], { protect_content: true });
       return;
     }
-    const r = await rpc("confirm", m.chat.id, { p_quote: id });
+    let r, recovered;
+    try {
+      r = await rpc("confirm", m.chat.id, { p_quote: id });
+    } catch (error) {
+      // Cashier may have committed before the response was lost. Only read the same quote.
+      if (!enabled()) return;
+      if (!ticketEnabled?.()) throw error;
+      recovered = await readReceipt(m.chat.id, id);
+      if (!enabled() || !ticketEnabled()) return;
+      if (!recovered) throw error;
+      r = { reference: recovered.reference, status: recovered.ticket.registration };
+    }
     if (enabled() !== true) return;
     if (
       r?.status === "BUNDLED" && typeof r.id === "string" && uuid.test(r.id)
@@ -341,7 +358,9 @@ export function bindRegistration(
           r.reference,
         ) &&
         ["pending", "confirmed", "cancelled"].includes(r.status);
-    const text = recorded
+    const text = recovered
+      ? ticketText(locale, recovered.ticket) + "\n/ticket " + recovered.reference
+      : recorded
       ? (r.status === "cancelled" ? ticketText(locale, { registration: r.status, reentry }) + "\n" : "") +
         c[8] + " · " + r.reference + "\n" +
         (ticketEnabled?.() === true
@@ -355,8 +374,8 @@ export function bindRegistration(
       // Verify the same receipt again without replaying confirmation.
       if (recorded && ticketEnabled?.() === true) {
         try {
-          const current = await rpc("quote_ticket", m.chat.id, { p_quote: id, p_reentry: reentry });
-          if (ticketEnabled() && current?.ticket?.reentry === reentry && current.reference === r.reference) {
+          const current = await readReceipt(m.chat.id, id);
+          if (ticketEnabled() && current && current.reference === r.reference) {
             return "/ticket " + current.reference;
           }
         } catch { /* A missing read must not cause another confirmation. */ }
