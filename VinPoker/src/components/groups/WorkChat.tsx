@@ -81,6 +81,7 @@ function Workspace({club,clubName,actor,section,beforeRooms,recipients}:Props){
   const taskDraft=useRef<TaskDraftSlot>({});
   useLayoutEffect(()=>{
     if(taskDraft.current.draft?.origin?.room!==selected)delete taskDraft.current.draft;
+    if(taskDraft.current.creates?.room!==selected)delete taskDraft.current.creates;
   },[selected]);
   const scope=useContext(WorkDraftScope);
   const slot=scope?.actor===actor && scope.club===club ? scope : null;
@@ -175,6 +176,7 @@ function Workspace({club,clubName,actor,section,beforeRooms,recipients}:Props){
         for(const key of positions.current.keys())if(!rows.some(r=>r.key===key))positions.current.delete(key);
         setVisit(v=>rows.some(r=>r.key===v?.key)?v:undefined);
         if(!rows.some(r=>r.canAssign&&r.key===taskDraft.current.draft?.origin?.room))delete taskDraft.current.draft;
+        if(!rows.some(r=>r.canAssign&&r.key===taskDraft.current.creates?.room))delete taskDraft.current.creates;
         setRooms(rows);setError(false);update(n=>n+1);
       }catch(cause){
         if(!alive||generation!==inboxVersion.current)return;
@@ -185,7 +187,7 @@ function Workspace({club,clubName,actor,section,beforeRooms,recipients}:Props){
         if(!(cause instanceof TemporaryWorkError)){
           queued=false;
           resetFilters();setVisit(undefined);
-          drafts.current.clear();positions.current.clear();delete taskDraft.current.draft;
+          drafts.current.clear();positions.current.clear();taskDraft.current={};
         }
       }finally{
         if(alive&&generation===inboxVersion.current){
@@ -216,7 +218,7 @@ function Workspace({club,clubName,actor,section,beforeRooms,recipients}:Props){
       else if(activeRoom.current===current.key)update(n=>n+1);
     }} denied={()=>{
       inboxVersion.current++;
-      if(taskDraft.current.draft?.origin?.room===current.key)delete taskDraft.current.draft;
+      taskDraft.current={};
       drafts.current.delete(current.key);positions.current.delete(current.key);
       if(slot && !activeRoom.current)slot.events.dispatchEvent(new CustomEvent('denied',{detail:current.key}));
       if(activeRoom.current!==current.key){

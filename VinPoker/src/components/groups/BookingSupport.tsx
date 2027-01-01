@@ -237,7 +237,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
     setData(undefined);setMessages([]);setFailed(true);setHandoff(undefined);
     lastPage.current=undefined;anchor.current=null;setOlder(false);
     if(!(cause instanceof TemporarySupportError)){
-      drafts.current.clear();delete taskDraft.current.draft;
+      drafts.current.clear();taskDraft.current={};
       setQuery('');setFilter(undefined);
       clearReply();
     }
@@ -301,7 +301,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
         setChanged(false);
         pendingReply.current=undefined;
       }
-      if(!active){delete taskDraft.current.draft;setMessages([]);setOlder(false);if(selected){select('');setBody('');}}
+      if(!active){taskDraft.current={};setMessages([]);setOlder(false);if(selected){select('');setBody('');}}
       else setMessages(previous=>{
         const overlap=previous.findIndex(m=>m.id===page[0]?.id);
         return overlap>0?[...previous.slice(0,overlap),...page]:page;
@@ -347,7 +347,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
     if(selected&&body.trim()&&item?.mine){
       drafts.current.set(selected,{body,command:pendingReply.current});
     }
-    if(chat!==selected)delete taskDraft.current.draft;
+    if(chat!==selected)taskDraft.current={};
     if(chat)setData(undefined);
     const draft=drafts.current.get(chat);
     drafts.current.delete(chat);
