@@ -15,14 +15,15 @@ vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:h.actor},session:h.sessio
 vi.mock('@/hooks/useFnbClubs',()=>({useFnbClubs:()=>({loading:false,clubs:[{id:h.club,name:'TEST'}],error:null,reload:vi.fn()})}));
 vi.mock('@/hooks/useFnbServe',()=>({useFnbServeQueue:()=>({data:[{...order,status:'pending'}],isLoading:false,isError:false,refetch:vi.fn()})}));
 vi.mock('@/hooks/useFnbLinkTargets',()=>({useFnbLinkTargets:()=>({data:undefined})}));
-vi.mock('@/hooks/useFnbOrders',()=>({useFnbOrders:()=>({
- data:[h.partial ? {...order,paid_at:"2026-10-18T00:05:00Z",is_comp:false,...h.bankFields,payment_method:"bank_transfer",reference_code:"FNB-TEST2618",subtotal_vnd:200000,items:[
+vi.mock('@/hooks/useFnbOrders',()=>({useFnbOrders:()=>{
+ const data=[h.partial ? {...order,paid_at:"2026-10-18T00:05:00Z",is_comp:false,...h.bankFields,payment_method:"bank_transfer",reference_code:"FNB-TEST2618",subtotal_vnd:200000,items:[
    ...order.items,
    {...order.items[0],id:'line-two',name_snapshot:'TEST tea',line_status:'shipped',shipped_at:'2026-10-18T01:00:00Z'},
    {...order.items[0],id:'line-three',name_snapshot:'TEST mismatch',line_status:'paid',shipped_at:'2026-10-18T01:00:00Z'},
    {...order.items[0],id:'line-four',name_snapshot:'TEST missing',line_status:'shipped'}
- ]} : {...order,status:h.counterStatus}],
- isLoading:false,isError:false,refetch:vi.fn()})}));
+ ]} : {...order,status:h.counterStatus}];
+ return {data,isLoading:false,isError:false,refetch:vi.fn().mockResolvedValue({data,isSuccess:true,fetchStatus:"idle"})};
+}}));
 vi.mock('@/components/fnb/OrderEntryPanel',()=>({OrderEntryPanel:({resetKey,onSubmit,onSubmitComp,submitting}:{resetKey:number;onSubmit:(o:unknown)=>void;onSubmitComp:(o:unknown)=>void;submitting:boolean})=>{
  const cart={table_label:'TEST',customer_name:null,note:null,client_request_id:'30000000-0000-4000-8000-000000000001',items:[{menu_item_id:'40000000-0000-4000-8000-000000000001',qty:1,name_snapshot:'TEST coffee',unit_price_snapshot:50000}],subtotal_vnd:50000};
  return <><button disabled={submitting} onClick={()=>onSubmit(cart)}>Create cart {resetKey}</button><button onClick={()=>onSubmitComp(cart)}>Comp cart {resetKey}</button></>;

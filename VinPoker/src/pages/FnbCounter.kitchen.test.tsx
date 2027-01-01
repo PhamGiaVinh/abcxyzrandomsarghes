@@ -111,3 +111,50 @@ it.each(["paid", "shipped", "paused", "late", "rejoin", "fallback", "closed", "i
   unmount();
   client.clear();
 });
+
+it.each(["shipped", "line", "amount", "other club", "failed", "unmounted", "unchanged"])(
+  "checks the current paid receipt before sending cancellation with a silent channel (%s)", async scenario => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    load.mockResolvedValue(scope(true));
+    db.rpc.mockClear().mockResolvedValue({ data: { ok: true, order_id: "paid-order" }, error: null });
+    const paid = { id: "paid-order", club_id: "club", status: "paid", subtotal_vnd: 50000 };
+    const line = { id: "tea", order_id: paid.id, qty: 1, line_status: "paid", shipped_at: null };
+    const channel = { on: vi.fn().mockReturnThis(), subscribe: vi.fn() };
+    db.channel.mockReturnValue(channel);
+    let finish!: () => void;
+    const next = scenario === "amount" ? { ...paid, subtotal_vnd: 60000 }
+      : scenario === "other club" ? { ...paid, club_id: "other" } : paid;
+    const pending = new Promise(resolve => {
+      finish = () => resolve(scenario === "failed" ? { error: new Error("offline") }
+        : { data: scenario === "shipped" ? [] : [next] });
+    });
+    const orders = {
+      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValueOnce({ data: [paid] })
+        .mockReturnValueOnce(pending).mockResolvedValue({ data: [] }),
+    };
+    const items = { select: vi.fn().mockReturnThis(), in: vi.fn().mockResolvedValueOnce({ data: [line] })
+      .mockResolvedValue({ data: [scenario === "line" ? { ...line, line_status: "shipped" } : line] }) };
+    db.from.mockImplementation(table => table === "fnb_orders" ? orders : items);
+    const { unmount } = render(<QueryClientProvider client={client}><FnbCounter /></QueryClientProvider>);
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Đã thu" }), { button: 0 });
+    const button = await screen.findByRole("button", { name: "Huỷ toàn bộ đơn" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(db.rpc).not.toHaveBeenCalled();
+    await waitFor(() => expect(button).toBeDisabled());
+    expect(orders.limit).toHaveBeenCalledTimes(2);
+    if (scenario === "unmounted") unmount();
+    await act(async () => { finish(); await pending; });
+    if (scenario === "unchanged") {
+      await waitFor(() => expect(db.rpc).toHaveBeenCalledTimes(1));
+      expect(db.rpc).toHaveBeenCalledWith("fnb_cancel_order", { p_order_id: paid.id, p_reason: "Hoàn tại quầy" });
+    } else {
+      await waitFor(() => expect(client.isFetching()).toBe(0));
+      expect(db.rpc).not.toHaveBeenCalled();
+    }
+    unmount();
+    client.clear();
+    db.rpc.mockClear();
+  },
+);

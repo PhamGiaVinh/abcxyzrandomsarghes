@@ -1,7 +1,7 @@
 import { PreparedLineRefund } from "@/components/fnb/PreparedLineRefund";
 import { useTranslation } from "react-i18next";
 import { useOperationalCapabilities } from "@/hooks/useOperationalCapabilities";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -321,11 +321,11 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
           )}
           <OrdersTab clubId={activeClub} status={canPay && showShipped ? "shipped" : "paid"} canPay={canPay}
             emptyText={canPay && showShipped ? "Chưa có đơn đã bưng." : "Chưa có đơn đã thu."}>
-            {(o, refreshing) => (
+            {(o, refreshing, verifyPaid) => (
               <>
               <Button size="sm" variant="outline" disabled={!canPay} onClick={() => setReceiptOrderId(o.id)}>{t("fnbReceipt.open")}</Button>
               {o.status === "paid" && !o.items.some(it => it.line_status === "cancelled") &&
-              <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={!canPay || refreshing || busyId === o.id} onClick={() => cancel(o.id, "Hoàn tại quầy")}>
+              <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={!canPay || refreshing || busyId === o.id} onClick={() => verifyPaid(o, () => cancel(o.id, "Hoàn tại quầy"))}>
                 {busyId === o.id ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <X className="w-3.5 h-3.5 mr-1" />} Huỷ toàn bộ đơn
               </Button>}
               </>
@@ -406,9 +406,36 @@ function deliveryLabel(item: FnbOrder["items"][number]) {
 
 function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
   clubId: string; status: "pending" | "paid" | "shipped"; emptyText: string; canPay?: boolean;
-  children: (o: FnbOrder, refreshing: boolean) => React.ReactNode;
+  children: (o: FnbOrder, refreshing: boolean, verifyPaid: (order: FnbOrder, run: () => void) => void) => React.ReactNode;
 }) {
   const { data, isLoading, isError, isFetching, isPaused, awaitingPaidRefresh, refetch } = useFnbOrders(clubId, [status]);
+  const checking = useRef<FnbOrder | null>(null);
+  useLayoutEffect(() => () => { checking.current = null; }, [clubId, status, canPay, isPaused, awaitingPaidRefresh]);
+
+  // Realtime can miss an update without reporting a disconnect. Verify the displayed receipt on click.
+  const verifyPaid = async (order: FnbOrder, run: () => void) => {
+    if (!canPay || status !== "paid" || checking.current || isFetching || isPaused || awaitingPaidRefresh) return;
+    checking.current = order;
+    try {
+      const result = await refetch({ throwOnError: true });
+      if (checking.current !== order) return;
+      const latest = result.data?.find(row => row.id === order.id && row.club_id === clubId);
+      if (!result.isSuccess || result.fetchStatus !== "idle" || !latest || latest.status !== "paid" ||
+          latest.paid_at !== order.paid_at || latest.subtotal_vnd !== order.subtotal_vnd ||
+          latest.payment_method !== order.payment_method || latest.is_comp !== order.is_comp ||
+          latest.items.length !== order.items.length || !order.items.every(item => latest.items.some(next =>
+            next.id === item.id && next.menu_item_id === item.menu_item_id && next.line_status === item.line_status && next.shipped_at === item.shipped_at &&
+            next.qty === item.qty && next.unit_price_snapshot === item.unit_price_snapshot))) {
+        toast.error("Đơn đã thay đổi. Hãy kiểm tra lại trước khi hủy.");
+        return;
+      }
+      run();
+    } catch {
+      if (checking.current === order) toast.error("Chưa xác minh được đơn. Chưa gửi yêu cầu hủy.");
+    } finally {
+      if (checking.current === order) checking.current = null;
+    }
+  };
   const { data: linkTargets } = useFnbLinkTargets(clubId);
   if (isLoading) return <Skeleton className="h-24 w-full" />;
   if (isError) return <div role="alert" className="space-y-3 rounded-lg border border-destructive/40 p-4">
@@ -457,7 +484,7 @@ function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
               </ul>
             ) : o.items.map((it) => `${it.qty}× ${it.name_snapshot}`).join(", ") || "—"}
           </div>
-          <div className="flex flex-wrap gap-2 justify-end pt-1">{children(o, isFetching || isPaused || awaitingPaidRefresh)}</div>
+          <div className="flex flex-wrap gap-2 justify-end pt-1">{children(o, isFetching || isPaused || awaitingPaidRefresh, verifyPaid)}</div>
         </Card>
       ))}
     </div>
