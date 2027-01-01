@@ -424,6 +424,17 @@ Deno.test("owner never turns missing coverage into zero or silence into success"
   }
 });
 
+Deno.test("club cutoff includes AI backlog even with no staff tickets",async()=>{
+  for(const ai of [3,-1]) {
+    const {runtime,sends,buttons,enable}=fixture("ok",{waiting:0,assigned:0,opened:0,closed:0,
+      queue:{opening:0,backlog:0,carried:0,oldestSeconds:null,aiOpen:ai,aiReview:1}});
+    enable();
+    if(await runtime.dispatch()!=="accepted" ||
+      sends[0].includes("Tồn toàn CLB lúc 06:00: 3 · AI 3 · Nhân viên 0 · Cần kiểm tra riêng 1")!==(ai===3) ||
+      JSON.stringify(buttons).includes("supportGroup=club-open")!==(ai===3)) throw Error("club cutoff");
+  }
+});
+
 Deno.test("owner backlog keeps old work distinct from fresh requests", () => {
   const queue = { opening: 4, backlog: 3, carried: 2, oldestSeconds: 90060 };
   const line = queueLine(queue, 2, 3, 1, 2);

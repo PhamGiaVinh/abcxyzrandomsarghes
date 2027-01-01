@@ -756,19 +756,20 @@ if (Deno.args[0] === "selector") {
     "Còn mở phía AI: 54 (64,3%) · Chưa phân loại: 0 (0%)",
     "Trong nhóm đã chuyển: Còn mở 15 · Đã đóng 3",
     "Yêu cầu mới còn mở đã xác định: 69 (AI và nhân viên)",
+    "Tồn toàn CLB lúc 06:00: 72 · AI 56 · Nhân viên 16 · Cần kiểm tra riêng 1",
     "Chờ nhận: 13 · Đang xử lý: 3",
   ]) if (!text.includes(line)) throw Error("missing service owner line " + line);
   const link = text.split("\n").at(-1)!;
   if (!link.includes("club=" + club(1) + "&date=") || !link.endsWith("&supportRevision=1#support-day") ||
     /716:|900 TEST|svc-room|chưa đủ điều kiện tính cho AI|supportGroup=case-unknown/.test(text + JSON.stringify(markup))) throw Error("service owner scope");
   const buttons = (markup as {inline_keyboard: {text:string;url:string}[][]}).inline_keyboard.flat();
-  for (const [group,count] of [["case-open",54],["case-staff",18],["case-verified",12],["backlog",16]] as const) {
+  for (const [group,count] of [["case-open",54],["case-staff",18],["case-verified",12],["backlog",16],["club-open",72]] as const) {
     const matches = buttons.filter(b => b.url === link.replace("#", "&supportGroup=" + group + "#"));
     if (matches.length !== 1 || !matches[0].text.endsWith(" · " + count)) throw Error("service link " + group);
   }
   const scores=buttons.filter(b=>b.url===link.replace("#","&supportGroup=ratings#"));
   if(scores.length!==1 || scores[0].text!=="CSAT · 3,5/5 · 12 lượt") throw Error("service rating link");
-  console.log("PASS Owner V1, 69 known open requests, 16 outstanding tickets, 5 revision links and delivery replay");
+  console.log("PASS Owner V1, 69 known open requests, 16 outstanding tickets, 6 revision links and delivery replay");
 } else if (Deno.args[0] === "staff-owner") {
   const { bot, sent } = offline(723);
   const owner = ownerService({

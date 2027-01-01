@@ -1872,6 +1872,21 @@ it("rejects a request map missing an opened ticket", async () => {
   await screen.findByRole("alert");
 });
 
+it("club cutoff includes carried AI, separating uncertain outcomes",async()=>{
+  const id=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,aiBacklog:{
+    [id]:{source:"882:71",status:"open",carried:true},
+    [crypto.randomUUID()]:{source:"882:72",status:"review",carried:true},
+  }}});
+  render(panel());
+  load();
+  fireEvent.click(await screen.findByRole("button",{name:"Tồn toàn CLB 2"}));
+  const list=within(document.querySelector<HTMLElement>('details[open][data-morning="club-open"]')!);
+  expect(list.getByText("AI còn mở · 1 · Nhân viên · 1")).toBeTruthy();
+  expect(list.getByText("Cần kiểm tra riêng · 1")).toBeTruthy();
+  expect(list.getByText(id+" · 882:71")).toBeTruthy();
+});
+
 it("distinguishes standalone questions from replies, pending handoffs and ticket backlog", async () => {
   const source = (n:number) => "882:" + n;
   const outcomes = ["verified", "staff", "open", "unknown"];

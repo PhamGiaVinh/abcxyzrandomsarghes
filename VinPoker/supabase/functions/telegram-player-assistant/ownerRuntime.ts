@@ -283,7 +283,13 @@ export function createOwnerRuntime(
         "Đêm lưu trú đã xác minh: " + count(job.roomNightsUsed),
         "Quỹ phòng đã đặt: " + allotment(),
       ];
-      const backlog = queue.text;
+      const {aiOpen,aiReview} = job.queue ?? {};
+      const clubTotal = queue.today && Number.isSafeInteger(aiOpen) && aiOpen >= 0 &&
+          Number.isSafeInteger(aiReview) && aiReview >= 0 && Number.isSafeInteger(aiOpen + queue.count)
+        ? aiOpen + queue.count : null;
+      const backlog = clubTotal == null ? queue.text :
+        "Tồn toàn CLB lúc 06:00: " + clubTotal + " · AI " + aiOpen + " · Nhân viên " +
+        queue.count + " · Cần kiểm tra riêng " + aiReview + "\n" + queue.text;
       const rating = ratingSummary(job.csat, job.ratingCount);
       const campaign = campaignSummary(job.privateCampaigns, job.campaignRegistrations, job.orders, job.reentries);
       const outcomes = [
@@ -299,7 +305,7 @@ export function createOwnerRuntime(
         ...heading, ...contactDetails, ...core, ...registrationDetails, contribution.text, serviceCounts,
         "",
         ...survey,
-        intake.length ? "Tổng yêu cầu toàn CLB: Chưa đủ dữ liệu" :
+        intake.length || clubTotal != null ? "Tổng yêu cầu toàn CLB: Chưa đủ dữ liệu" :
           "Tổng yêu cầu toàn CLB và số còn ở AI: Chưa đủ dữ liệu",
         "",
         "Phiếu chuyển nhân viên · Mở mới: " + count(job.opened) +
@@ -425,6 +431,8 @@ export function createOwnerRuntime(
               link_preview_options: { is_disabled: true },
               reply_markup: {
                 inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }], ...(actions.length ? [actions] : []),
+                  ...(clubTotal != null && (clubTotal || aiReview) ? [[{text:"Tồn toàn CLB · " + clubTotal,
+                    url:link.replace("#support-day","&supportGroup=club-open#support-day")}]] : []),
                   ...(receipts.length ? [receipts] : []), ...caseRows, ...reachRow, ...lookupRow, ...effortRow, ...costRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratingRow, ...campaignRow],
               },
             },

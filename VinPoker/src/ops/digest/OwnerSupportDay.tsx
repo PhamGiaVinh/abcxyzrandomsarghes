@@ -686,6 +686,10 @@ const schema = z.object({
   })).optional(),
   feedback: feedbackSchema.optional(),
   quality: qualitySchema.optional(),
+  aiBacklog: z.record(ids.element,z.object({
+    source:events.element,status:z.enum(["open","review"]),carried:z.boolean(),
+  })).refine(rows=>new Set(Object.values(rows).map(r=>r.source)).size===Object.keys(rows).length)
+    .optional().catch(undefined),
   standaloneCases: intakeSchema.optional(),
   intakeUsage: z.unknown().optional(),
   telegramServed: z.unknown().optional(),
@@ -845,6 +849,34 @@ function hasTicketCoverage({ sources, backlog, closed }: z.infer<typeof schema>)
   const tickets = new Set([...sources.waiting, ...sources.assigned, ...sources.closed]);
   return tickets.size === backlog + closed && sources.opened.every(id => tickets.has(id));
 }
+function clubBacklog(report:z.infer<typeof schema>) {
+  if (!report.aiBacklog || !hasTicketCoverage(report)) return null;
+  const entries=Object.entries(report.aiBacklog);
+  const open=entries.filter(([,r])=>r.status==="open");
+  return {open,review:entries.filter(([,r])=>r.status==="review"),total:open.length+report.backlog};
+}
+
+function ClubBacklog({report}:{report:z.infer<typeof schema>}) {
+  const work=clubBacklog(report);
+  if (!work) return null;
+  const rows=(items:typeof work.open)=>items.length>0 &&
+    <ul className="max-h-64 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
+      {items.map(([id,item])=><li key={id} className="py-2">
+        {item.carried?"Từ ngày trước":"Mở trong ngày"}
+        <span className="block text-xs text-white/80">{id} · {item.source}</span>
+      </li>)}
+    </ul>;
+  return <details data-morning="club-open" className="space-y-2 text-sm">
+    <summary className="cursor-pointer py-2 text-xl font-semibold">Tồn toàn CLB lúc 06:00 · {work.total}</summary>
+    <p>AI còn mở · {work.open.length} · Nhân viên · {report.backlog}</p>
+    {report.backlog>0 && <p>Xem từng phiếu nhân viên ở mục kế tiếp.</p>}
+    {rows(work.open)}
+    <p className="text-amber-200">Cần kiểm tra riêng · {work.review.length}</p>
+    {work.review.length>0 && <p>Các yêu cầu này chưa tính vào tổng tồn.</p>}
+    {rows(work.review)}
+  </details>;
+}
+
 function Backlog({ report, deadlines, categories }: {
   report: z.infer<typeof schema>;
   deadlines: ReturnType<typeof readSlaAtClose>;
@@ -955,7 +987,7 @@ function Morning({club,report,onDenied,sourceGroup}:{sourceGroup?:SupportGroup;c
   function metric(label:string,value:number|null|undefined,key:string,attention=false) {
     const number=value==null?"—":key==="case-verified" ? (cases?.length ? value+"/"+cases.length : "Không có yêu cầu") : value;
     const showAll=key==="case-verified" && value===0 && !!cases?.length;
-    return <button type="button" disabled={!value && !showAll} onClick={e=>jump(e.currentTarget,showAll?"cases":key)}
+    return <button type="button" disabled={!value && !showAll && !(key==="club-open" && clubBacklog(report)?.review.length)} onClick={e=>jump(e.currentTarget,showAll?"cases":key)}
       className="flex min-h-16 flex-col justify-between rounded-lg bg-white/5 px-3 py-2 text-left enabled:hover:bg-white/10">
       <span className="text-sm text-white/85">{label}</span>
       <strong className={"text-xl tabular-nums "+(value && attention?"text-amber-200":"text-emerald-200")}>{number}</strong>
@@ -968,6 +1000,7 @@ function Morning({club,report,onDenied,sourceGroup}:{sourceGroup?:SupportGroup;c
       {metric("Đơn bot tạo",dailyOrders(report).total,"orders")}
       {metric("AI giải quyết",count("verified"),"case-verified")}
       {metric("Phía AI còn mở",count("open"),"case-open",true)}
+      {report.aiBacklog && metric("Tồn toàn CLB",clubBacklog(report)?.total,"club-open",true)}
       {metric("Phiếu nhân viên còn mở",hasTicketCoverage(report)?report.backlog:null,"backlog",true)}
       {metric("Thu đủ, chờ ghế",waiting,"seat-waiting",true)}
     </div>
@@ -1129,6 +1162,7 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
               onClick={() => load(undefined, reason)}>Xác nhận tạo bản {report.revision + 1}</button>
           </details>}
           <div className="rounded-xl bg-emerald-300/10 p-4">
+            <ClubBacklog report={report} />
             <Backlog key={report.revision} report={report} deadlines={deadlines ?? null} categories={categories ?? null} />
             <StandaloneCases report={report} />
             <SlaAtClose snapshot={deadlines ?? null} />

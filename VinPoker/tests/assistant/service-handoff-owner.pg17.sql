@@ -89,6 +89,14 @@ DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date; snap jsonb; q jsonb; x record; bucket text; expected text;
 BEGIN
  SELECT (statement_timestamp() AT TIME ZONE timezone)::date-1 INTO STRICT d FROM public.club_settings WHERE club_id=a;
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id,feedback_invited)
+ SELECT '719:'||i,CASE WHEN i=4 THEN '92000000-0000-4000-8000-000000000002'::uuid ELSE a END,
+   41000+i,'vi','[]',false,CASE WHEN i=2 THEN 'unknown' ELSE 'accepted' END,
+   now()-interval '3 days',now()-interval '3 days'+interval '1 second',nullif(i,2),i<>2
+ FROM generate_series(1,4) i;
+ INSERT INTO public.assistant_request_intake(event_key) SELECT '719:'||i FROM generate_series(1,4) i;
+ INSERT INTO public.assistant_feedback_events SELECT '719:3','resolution',1,
+   ((d+1)+time '06:00') AT TIME ZONE timezone FROM public.club_settings WHERE club_id=a;
  PERFORM public.assistant_run_daily();
  IF public.assistant_run_daily()<>0 THEN RAISE EXCEPTION 'daily replay'; END IF;
  SELECT report INTO STRICT snap FROM public.assistant_owner_support_days WHERE club_id=a AND business_day=d AND revision=1;
@@ -97,6 +105,11 @@ BEGIN
  IF snap IS DISTINCT FROM public.assistant_owner_support(a,d) THEN RAISE EXCEPTION 'daily drift'; END IF;
  RESET ROLE;
  q:=public.assistant_queue_counts(snap);
+ IF (q @> '{"aiOpen":56,"aiReview":1,"backlog":16}') IS NOT TRUE
+ OR (SELECT jsonb_object_agg(value->>'source',value->>'status') FROM jsonb_each(snap->'aiBacklog')
+     WHERE value->>'carried'='true') IS DISTINCT FROM '{"719:1":"open","719:2":"review","719:3":"open"}'::jsonb
+ OR public.assistant_queue_counts(snap-'aiBacklog') ? 'aiOpen'
+ THEN RAISE EXCEPTION 'club backlog %',q; END IF;
  IF (q @> '{"intakeTotal":84,"intakeStaff":18,"intakeStaffOpen":15,"intakeStaffClosed":3,
     "intakeVerified":12,"intakeUnknown":0,"intakeOpen":54,"intakeUsage":{"without":84,"pending":0},
     "conversations":{"count":72,"turns":0}}') IS NOT TRUE
