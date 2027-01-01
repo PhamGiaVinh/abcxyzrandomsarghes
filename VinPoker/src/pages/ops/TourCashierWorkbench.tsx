@@ -170,6 +170,28 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
   const scanPending = useRef(false);
   const scanner = useRef<HTMLInputElement>(null);
   const cashInput = useRef<HTMLInputElement>(null);
+  const [focusedCount, setFocusedCount] = useState<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (!focusedCount) return;
+    const viewport = window.visualViewport;
+    const reveal = () => {
+      if (document.activeElement !== focusedCount) return;
+      const rect = focusedCount.getBoundingClientRect();
+      const top = viewport?.offsetTop ?? 0;
+      const header = document.querySelector("header")?.getBoundingClientRect().bottom ?? 0;
+      const visibleTop = Math.max(top, header) + 8;
+      const visibleBottom = top + (viewport?.height ?? window.innerHeight) - 8;
+      if (rect.top < visibleTop) window.scrollBy(0, rect.top - visibleTop);
+      else if (rect.bottom > visibleBottom) window.scrollBy(0, rect.bottom - visibleBottom);
+    };
+    const frame = requestAnimationFrame(reveal);
+    const target = viewport ?? window;
+    target.addEventListener("resize", reveal);
+    return () => {
+      cancelAnimationFrame(frame);
+      target.removeEventListener("resize", reveal);
+    };
+  }, [focusedCount]);
   const closeDetail = useRef<HTMLButtonElement>(null);
   const activeTour = tours.find((tour) => tour.id === tourId) ?? null;
   const selectedTour = tours.find((tour) => tour.id === selected?.tournament_id) ?? null;
@@ -671,7 +693,8 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
       <Wallet className="h-5 w-5 text-[#89ef9e]" />
       {shift ? <><span>Ca chung mở lúc {dateTime(shift.opened_at)}</span>
         <label className="ml-auto flex items-center gap-2">Thực đếm khi chốt
-          <input inputMode="numeric" value={countedCash} onChange={(event) => setCountedCash(event.target.value)} placeholder="VND"
+          <input inputMode="numeric" value={countedCash} onFocus={e => setFocusedCount(e.currentTarget)} onBlur={() => setFocusedCount(null)}
+            onChange={(event) => setCountedCash(event.target.value)} placeholder="VND"
             className="w-28 rounded-lg border border-white/15 bg-[#08110c] p-2 text-white" /></label>
         <button type="button" disabled={busy} onClick={() => {
           const amount = Number(countedCash);
