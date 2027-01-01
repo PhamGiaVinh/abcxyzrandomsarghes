@@ -51,3 +51,9 @@ it('retains explicit mock mode instead of deleting demonstration data',()=>{
  const {container}=render(<OverviewTab onNavigate={()=>{}} data={sample}/>);
  expect(container.textContent).toContain(formatVND(sample.retainedRevenue));
 });
+
+it('does not expose backend detail in either account panel',()=>{
+ const live={active:true as const,loading:false,error:'PRIVATE SQL DETAIL',data:null};
+ const {container}=render(<><OverviewTab live={live} onNavigate={()=>{}}/><PayrollCostTab live={live}/></>);
+ expect(container.textContent).not.toContain('PRIVATE SQL DETAIL');
+});

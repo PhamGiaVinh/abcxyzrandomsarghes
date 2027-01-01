@@ -1,4 +1,7 @@
-import { useOperationalCapabilities } from "@/hooks/useOperationalCapabilities";
+import { useTranslation } from "react-i18next";
+import { useFnbVenue } from "@/hooks/useFnbVenue";
+import { FnbVenuePicker } from "@/components/fnb/FnbVenuePicker";
+import { FnbClubReadError } from "@/components/fnb/FnbClubReadError";
 import { Navigate, useNavigate } from "react-router-dom";
 import { RouteLoader } from "@/components/RouteLoader";
 import { FEATURES } from "@/lib/featureFlags";
@@ -16,24 +19,33 @@ type Tile = { to: string; icon: LucideIcon; title: string; desc: string };
 export default function FnbHub() {
   const { loading, authError } = useAuth();
   const nav = useNavigate();
-  const access = useOperationalCapabilities();
-  const isOwner = access.hasFacet("can_owner");
+  const { t } = useTranslation();
+  const { clubs, activeClub, setClubId, invalid, access, error: clubError, reload } = useFnbVenue("hub");
+  if (loading || access.loading) return <RouteLoader />;
+  if (authError || access.error) return <p role="alert" className="p-6">{t("fnbVenue.error")}</p>;
+  if (!access.allows("fnb")) return <Navigate to="/" replace />;
+  if (clubError) return <FnbClubReadError message={clubError} onRetry={reload} />;
+  if (!clubs) return <RouteLoader />;
+  if (!clubs.length) return <p role="status" className="p-6">{t("fnbVenue.empty")}</p>;
+  if (!activeClub) return <div className="container mx-auto max-w-xl space-y-3 px-4 py-6">
+    <h1 className="text-xl font-semibold">F&amp;B</h1>
+    <FnbVenuePicker clubs={clubs} setClubId={setClubId} invalid={invalid} />
+  </div>;
+  const isOwner = access.hasFacet("can_owner", activeClub);
 
   const tiles: Tile[] = [
-    FEATURES.fnbCounter && access.hasFacet("can_fnb_cashier") &&
-      { to: "/fnb", icon: UtensilsCrossed, title: "Quầy", desc: "Tạo đơn, thu tiền tại quầy" },
-    FEATURES.fnbKitchen && access.hasFacet("can_fnb_kitchen") &&
-      { to: "/fnb/kitchen", icon: ChefHat, title: "Bếp", desc: "Màn hình bếp — đơn đã thu" },
-    FEATURES.fnbGuestOrder && (access.hasFacet("can_fnb_server") || access.hasFacet("can_fnb_cashier")) &&
-      { to: "/fnb/serve", icon: ConciergeBell, title: "Phục vụ", desc: "Ra bàn thu tiền mặt" },
+    FEATURES.fnbCounter && access.hasFacet("can_fnb_cashier", activeClub) &&
+      { to: "/fnb", icon: UtensilsCrossed, title: t("fnbVenue.counter"), desc: t("fnbVenue.counterHint") },
+    FEATURES.fnbKitchen && access.hasFacet("can_fnb_kitchen", activeClub) &&
+      { to: "/fnb/kitchen", icon: ChefHat, title: t("fnbVenue.kitchen"), desc: t("fnbVenue.kitchenHint") },
+    FEATURES.fnbGuestOrder && (access.hasFacet("can_fnb_server", activeClub) || access.hasFacet("can_fnb_cashier", activeClub)) &&
+      { to: "/fnb/serve", icon: ConciergeBell, title: t("fnbVenue.serve"), desc: t("fnbVenue.serveHint") },
     FEATURES.fnbModule && isOwner &&
-      { to: "/fnb/admin", icon: Settings2, title: "Quản trị", desc: "Thực đơn, kho, cài đặt, QR bàn" },
+      { to: "/fnb/admin", icon: Settings2, title: t("fnbVenue.admin"), desc: t("fnbVenue.adminHint") },
     FEATURES.fnbDemo && isOwner &&
-      { to: "/fnb/demo", icon: Eye, title: "Xem thử", desc: "Bản demo tĩnh" },
+      { to: "/fnb/demo", icon: Eye, title: t("fnbVenue.demo"), desc: t("fnbVenue.demoHint") },
   ].filter(Boolean) as Tile[];
 
-  if (loading || access.loading) return <RouteLoader />;
-  if (authError || access.error) return <p role="alert" className="p-6">Chưa xác minh được quyền F&B. Vui lòng tải lại trang.</p>;
   if (!tiles.length) return <Navigate to="/" replace />;
 
   return (
@@ -44,10 +56,11 @@ export default function FnbHub() {
         </div>
         <div>
           <h1 className="text-xl font-semibold text-foreground">F&B</h1>
-          <p className="text-sm text-muted-foreground">Chọn khu vực bạn muốn mở.</p>
+          <p className="text-sm text-muted-foreground">{t("fnbVenue.area")}</p>
         </div>
       </div>
 
+      <FnbVenuePicker clubs={clubs} activeClub={activeClub} setClubId={setClubId} />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {tiles.map((tile) => {
           const Icon = tile.icon;
@@ -55,7 +68,7 @@ export default function FnbHub() {
             <button
               key={tile.to}
               type="button"
-              onClick={() => nav(tile.to)}
+              onClick={() => nav(tile.to + "?club=" + encodeURIComponent(activeClub))}
               className="group flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-4 text-left transition hover:border-primary/50 hover:bg-card/80 active:scale-[0.99]"
             >
               <div className="w-11 h-11 shrink-0 rounded-lg bg-primary/10 flex items-center justify-center">
@@ -63,7 +76,7 @@ export default function FnbHub() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="font-medium text-foreground">{tile.title}</div>
-                <div className="text-xs text-muted-foreground truncate">{tile.desc}</div>
+                <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{tile.desc}</div>
               </div>
               <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground group-hover:text-primary" />
             </button>

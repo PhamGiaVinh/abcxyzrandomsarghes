@@ -5,7 +5,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { dealerKeys } from "@/lib/dealerApp/queryKeys";
 import { dealerDataSource } from "@/lib/dealerApp/dataSource";
 
-const db = supabase as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: any; error: any }> };
+const db = supabase as unknown as { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }> };
+
+class MissingDealerClub extends Error {}
 
 export type ShiftPreference = "som" | "muon" | "linh_hoat";
 
@@ -22,6 +24,11 @@ export function useDealerPreference() {
   const source = dealerDataSource();
 
   const setPreference = useMutation({
+    retry: false,
+    onError: async (error) => {
+      toast.error(t(error instanceof MissingDealerClub ? "dealer.toast.noClub" : "dealer.toast.preferenceUnknown"));
+      await qc.invalidateQueries({ queryKey: dealerKeys.all });
+    },
     mutationFn: async (v: { dealerId: string; preference: ShiftPreference }) => {
       if (source === "mock") {
         toast.success(t("dealer.toast.preferenceSaved", "Đã lưu ca ưa thích."));
@@ -31,20 +38,11 @@ export function useDealerPreference() {
         p_dealer_id: v.dealerId,
         p_preference: v.preference,
       });
-      if (error) {
-        toast.error(t("dealer.toast.failed", "Thao tác không thành công. Vui lòng thử lại."));
-        throw error;
-      }
-      // Soft-failure outcome with error=null (e.g. not_found) — surface it instead
-      // of a false success toast (mirrors useDealerAvailability).
-      const outcome = (data as { outcome?: string } | null)?.outcome;
-      if (outcome && outcome !== "updated") {
-        toast.error(
-          outcome === "not_found"
-            ? t("dealer.toast.noClub", "Hồ sơ dealer chưa gắn câu lạc bộ — liên hệ quản lý.")
-            : t("dealer.toast.failed", "Thao tác không thành công. Vui lòng thử lại."),
-        );
-        throw new Error(`dealer_set_shift_preference outcome=${outcome}`);
+      if (error) throw error;
+      const receipt = data as { outcome?: unknown; dealer_id?: unknown; preference?: unknown } | null;
+      if (receipt?.outcome !== "updated" || receipt.dealer_id !== v.dealerId || receipt.preference !== v.preference) {
+        if (receipt?.outcome === "not_found") throw new MissingDealerClub();
+        throw new Error("Unconfirmed dealer preference");
       }
       toast.success(t("dealer.toast.preferenceSaved", "Đã lưu ca ưa thích."));
       await qc.invalidateQueries({ queryKey: dealerKeys.all });

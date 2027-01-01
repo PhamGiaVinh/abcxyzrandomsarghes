@@ -1,8 +1,9 @@
+import {TrackerSwitch} from "@/components/tracker/TrackerSwitch";
 import "@/components/tracker/varianceOps.css";
 import { startTransition, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, CheckCircle2, History, Radio, Search, ShieldCheck, Trophy } from "lucide-react";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { CheckCircle2, History, Radio, Search, LockKeyhole, Trophy } from "lucide-react";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { HandHistoryPanel, type HandHistorySelection } from "@/components/cashier/tournament-live/HandHistoryPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,11 +25,6 @@ type TournamentSummary = {
 
 type TournamentGroup = "running" | "finished" | "other";
 
-const GROUP_LABEL: Record<TournamentGroup, string> = {
-  running: "Đang vận hành",
-  finished: "Đã kết thúc",
-  other: "Khác",
-};
 
 function groupOf(status: string): TournamentGroup {
   if (["active", "live", "break", "final_table", "registering", "drawing"].includes(status)) return "running";
@@ -36,25 +32,21 @@ function groupOf(status: string): TournamentGroup {
   return "other";
 }
 
-function statusLabel(status: string): string {
-  const labels: Record<string, string> = {
-    live: "LIVE",
-    active: "Đang chơi",
-    break: "Đang nghỉ",
-    final_table: "Final table",
-    registering: "Đăng ký",
-    drawing: "Xếp bàn",
-    completed: "Đã kết thúc",
-    finished: "Đã kết thúc",
-    upcoming: "Sắp diễn ra",
-    cancelled: "Đã huỷ",
-  };
-  return labels[status] ?? status;
-}
 
 export default function TrackerHandHistory() {
   const { user, loading: authLoading, authError, rolesLoading, rolesError, isTracker, isAdmin, isClubOwner } = useAuth();
   const { t } = useTranslation();
+  const statuses: Record<string, string> = {
+    live: "LIVE", final_table: "Final table", completed: t("trackerSwitch.finished"),
+    finished: t("trackerSwitch.finished"),
+    active: t("trackerSwitch.active"),
+    break: t("trackerSwitch.break"),
+    registering: t("trackerSwitch.registering"),
+    drawing: t("trackerSwitch.drawing"),
+    upcoming: t("trackerSwitch.upcoming"),
+    cancelled: t("trackerSwitch.cancelled"),
+  };
+  const statusLabel = (status: string) => Object.prototype.hasOwnProperty.call(statuses, status) ? statuses[status] : status;
   const [searchParams, setSearchParams] = useSearchParams();
   const [tournamentResult, setTournamentResult] = useState<{
     scope: string; data: TournamentSummary[]; error: string | null;
@@ -87,7 +79,7 @@ export default function TrackerHandHistory() {
     const request = readGuard.current!.begin(() => {
       if (cancelled || scopeOwner.current.generation !== generation) return;
       cancelled = true;
-      setTournamentResult({ scope: readScope, data: [], error: "Hết thời gian tải danh sách giải. Hãy thử lại." });
+      setTournamentResult({ scope: readScope, data: [], error: t("trackerSwitch.timeout") });
     });
     const isCurrent = () => !cancelled && scopeOwner.current.generation === generation && readGuard.current!.isCurrent(request);
     void (async () => {
@@ -98,7 +90,7 @@ export default function TrackerHandHistory() {
         return;
       }
       if (!Array.isArray(ids) || ids.some((clubId) => typeof clubId !== "string" || !clubId.trim())) {
-        throw new Error("Dữ liệu CLB không hợp lệ. Hãy thử lại.");
+        throw new Error(t("trackerSwitch.invalidClub"));
       }
       const clubIds = ids;
       const archiveClubScope = archiveTournamentClubScope({ isAdmin, trackerClubIds: clubIds });
@@ -125,7 +117,7 @@ export default function TrackerHandHistory() {
         || typeof row.created_at !== "string" || !Number.isFinite(Date.parse(row.created_at))
         || (archiveClubScope !== null && !archiveClubScope.includes(row.club_id)))
         || new Set(data.map((row) => row.id)).size !== data.length) {
-        throw new Error("Dữ liệu giải không hợp lệ. Hãy thử lại.");
+        throw new Error(t("trackerSwitch.invalidTour"));
       }
       setTournamentResult({ scope: readScope, data, error: null });
     })().catch((error: unknown) => {
@@ -179,44 +171,31 @@ export default function TrackerHandHistory() {
   return (
     <div className="min-h-[calc(100vh-5rem)] bg-[radial-gradient(circle_at_top_left,hsl(var(--primary)/0.08),transparent_34%),linear-gradient(180deg,hsl(var(--background)),hsl(var(--background)))]">
       <div className="variance-ops container mx-auto space-y-4 p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] md:p-6">
-        <header className="overflow-hidden rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-950/35 via-card to-amber-950/20 p-4 md:p-6">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <Button asChild variant="ghost" size="sm" className="-ml-3 mb-2 min-h-11 text-muted-foreground hover:text-foreground">
-                <Link to="/tracker"><ArrowLeft className="mr-2 h-4 w-4" /> Quay lại Live Tracker</Link>
-              </Button>
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge className="border border-emerald-400/35 bg-emerald-400/15 text-emerald-300"><History className="mr-1 h-3.5 w-3.5" /> HAND ARCHIVE</Badge>
-                <Badge variant="outline" className="border-amber-400/30 text-amber-200"><ShieldCheck className="mr-1 h-3.5 w-3.5" /> Server xác minh winner</Badge>
-              </div>
-              <h1 className="mt-3 text-2xl font-black tracking-tight text-foreground md:text-4xl">Lịch sử & đối chiếu hand</h1>
-              <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">
-                Chọn <strong className="text-foreground">Giải → Bàn → Hand</strong> để xem toàn bộ action và lập bản nháp đối chiếu. Ghi sửa hand đang tạm khóa.
-              </p>
-            </div>
-            <div className="grid grid-cols-3 gap-2 text-center text-xs lg:w-[360px]">
-              <div className="rounded-xl border border-border/50 bg-background/35 p-2"><span className="mx-auto mb-1 flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500/15 font-black text-emerald-300">1</span>Chọn giải</div>
-              <div className="rounded-xl border border-border/50 bg-background/35 p-2"><span className="mx-auto mb-1 flex h-7 w-7 items-center justify-center rounded-full bg-amber-500/15 font-black text-amber-300">2</span>Chọn bàn</div>
-              <div className="rounded-xl border border-border/50 bg-background/35 p-2"><span className="mx-auto mb-1 flex h-7 w-7 items-center justify-center rounded-full bg-sky-500/15 font-black text-sky-300">3</span>Sửa / xác minh</div>
-            </div>
+        <header className="space-y-3">
+          <TrackerSwitch archive canBrowse tournament={selectedTournament?.id??null}/>
+          <div className="rounded-xl border border-[#b58458]/40 bg-card p-4">
+            <h1 className="text-xl font-semibold text-foreground">{t("trackerSwitch.title")}</h1>
+            <p className="mt-2 flex items-start gap-2 text-sm text-muted-foreground">
+              <LockKeyhole className="mt-0.5 size-4 shrink-0" aria-hidden/>{t("trackerSwitch.locked")}
+            </p>
           </div>
         </header>
 
         {loadError && <Card role="alert" className="space-y-3 border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-          <p>Không tải được kho hand: {loadError}</p>
+          <p>{t("trackerSwitch.unavailable")}: {loadError}</p>
           <Button type="button" variant="outline" onClick={() => { setTournamentResult(null); setReadReload((current) => current + 1); }}>{t("common.retry")}</Button>
         </Card>}
 
         {selectedTournament && (
-          <Button type="button" variant="outline" className="min-h-11 w-full xl:hidden" onClick={() => setShowTournamentPicker((current) => !current)}>
-            {showTournamentPicker ? "Ẩn danh sách giải" : `Giải: ${selectedTournament.name} · Chọn giải khác`}
+          <Button type="button" variant="outline" className="h-auto min-h-11 w-full whitespace-normal break-all xl:hidden" onClick={() => setShowTournamentPicker((current) => !current)}>
+            {showTournamentPicker ? t("trackerSwitch.hide") : t("trackerSwitch.change", {name: selectedTournament.name})}
           </Button>
         )}
         <div className="grid min-w-0 gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
-          <aside className={`self-start rounded-2xl border border-border/50 bg-card/80 p-3 xl:sticky xl:top-20 ${selectedTournament && !showTournamentPicker ? "hidden xl:block" : ""}`} aria-label="Chọn giải đấu">
+          <aside className={`self-start rounded-2xl border border-border/50 bg-card/80 p-3 xl:sticky xl:top-20 ${selectedTournament && !showTournamentPicker ? "hidden xl:block" : ""}`} aria-label={t("trackerSwitch.pick")}>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm tên giải..." className="min-h-11 pl-9" aria-label="Tìm giải đấu" />
+              <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("trackerSwitch.placeholder")} className="min-h-11 pl-9" aria-label={t("trackerSwitch.search")} />
             </div>
             <div className="mt-3 space-y-4 pr-1 xl:max-h-[620px] xl:overflow-y-auto">
               {(["running", "finished", "other"] as TournamentGroup[]).map((group) => {
@@ -224,7 +203,7 @@ export default function TrackerHandHistory() {
                 if (rows.length === 0) return null;
                 return (
                   <section key={group} aria-labelledby={`tour-group-${group}`}>
-                    <h2 id={`tour-group-${group}`} className="mb-1.5 px-1 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{GROUP_LABEL[group]}</h2>
+                    <h2 id={`tour-group-${group}`} className="mb-1.5 px-1 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{t(`trackerSwitch.${group}`)}</h2>
                     <div className="space-y-1.5">
                       {rows.map((tournament) => {
                         const active = selectedTournament?.id === tournament.id;
@@ -247,7 +226,7 @@ export default function TrackerHandHistory() {
                   </section>
                 );
               })}
-              {visibleTournaments.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">Không tìm thấy giải phù hợp.</p>}
+              {visibleTournaments.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{t("trackerSwitch.empty")}</p>}
             </div>
           </aside>
 
@@ -256,12 +235,12 @@ export default function TrackerHandHistory() {
               <>
                 <div className="flex flex-col gap-3 rounded-2xl border border-border/50 bg-card/80 p-3 sm:flex-row sm:items-center sm:justify-between md:p-4">
                   <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Giải đang chọn</p>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">{t("trackerSwitch.selected")}</p>
                     <h2 className="truncate text-lg font-bold md:text-xl">{selectedTournament.name}</h2>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Badge variant="outline" className="min-h-8 border-emerald-500/30 text-emerald-300"><Radio className="mr-1 h-3.5 w-3.5" /> {statusLabel(selectedTournament.status)}</Badge>
-                    <Badge variant="outline" className="min-h-8"><Trophy className="mr-1 h-3.5 w-3.5" /> Chọn bàn bên dưới</Badge>
+                    <Badge variant="outline" className="min-h-8"><Trophy className="mr-1 h-3.5 w-3.5" /> {t("trackerSwitch.table")}</Badge>
                   </div>
                 </div>
                 <Card className="overflow-hidden border-border/50 bg-card/75 p-3 md:p-4">
@@ -279,7 +258,7 @@ export default function TrackerHandHistory() {
               </>
             ) : (
               <Card className="flex min-h-[420px] items-center justify-center border-dashed p-8 text-center">
-                <div><History className="mx-auto h-10 w-10 text-muted-foreground" /><p className="mt-3 font-semibold">Chọn một giải để mở kho hand</p><p className="mt-1 text-sm text-muted-foreground">Giải đang chạy và giải đã kết thúc đều nằm ở cột bên trái.</p></div>
+                <div><History className="mx-auto h-10 w-10 text-muted-foreground" /><p className="mt-3 font-semibold">{t("trackerSwitch.open")}</p><p className="mt-1 text-sm text-muted-foreground">{t("trackerSwitch.hint")}</p></div>
               </Card>
             )}
           </main>
