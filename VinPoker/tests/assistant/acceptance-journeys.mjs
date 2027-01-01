@@ -66,6 +66,12 @@ export function traceJourneys(files, matrix, days) {
     "old meal after restart, paid order with location review, delivery and payment replies, replay and unlink");
   mealRefresh(["T289"],"same ticket partial to paid waiting, seat, duplicate food confirmation, move, kitchen review and unlink");
   mealRefresh(["T392"],"service Owner snapshots before and after replay and unlink, one account, 33 ticket and 7 food receipts");
+  const seat=suite("location05-final-pg-20270101202300.log","5584466d9",
+    "Vị trí giao món · Chromium với ServiceLocation"+transport);
+  seat(["T279","T287"],"T279 meal rpc staff sees location without total",
+    "T287 late paid seat 4 response discarded after move to seat 6 and retry, 390 820 1440",
+    "T287 meal rpc staff must verify new destination",
+    "one synthetic food order across customer staff and kitchen");
   const matched=suite("matched04-pg-20270101195651.log","87ddf9691",
     "T184 · Tra tiền khi chờ ghế, phát lại và đối chiếu một tài khoản"+transport);
   matched(["T184"],"payment waiting 1,000,000 VND direct and reply vi en zh-CN ja ko th, 12 stable receipts");
