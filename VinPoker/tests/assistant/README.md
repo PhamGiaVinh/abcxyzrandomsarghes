@@ -5457,3 +5457,9 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Owner đối chiếu mã chứng từ của cả nhánh điều chỉnh với sổ ngày. Khi bản đọc sau đặt cùng mã vào kỳ trước, ẩn tổng nhóm, giữ sổ ngày và cho phép đọc lại. Không ghi tiền, phân bổ lương hay đổi quyết định của chủ CLB.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-6115de6f2.sha256, nhóm period07. Vitest ban đầu tái hiện lỗi và selector trùng khi cùng số tiền xuất hiện trong hai phần. Sau sửa, 15/15 ca nhóm chứng từ đạt. TypeScript tsconfig.assistant-owner và Vite riêng OwnerSupportDay trong RAM đạt. Chromium với RPC giả ở 390, 820 và 1440 px chặn sai kỳ rồi đọc lại khớp, giữ tổng ngày và không tràn ngang.
 - Kế thừa SQL 108, không đổi RPC, migration, cờ hoặc kênh. Chưa UAT hay phát hành. Không tạo thêm pgdata.
+
+## VP-AI-07 · fe5b4913e4e2ced0c5e75540ca6f07088b39e433 · 02/01/2027 · Mẫu thủ công dùng chung trong bản tin sáng
+
+- Theo SQL 20270129000095, 20270130000060 và 20270130000084, một mẫu thuộc một nhóm và thời gian đo là giây nguyên. Với hai mẫu, chỉ nhóm chung có thể có trung vị lẻ nửa giây. Phiếu tiếp nối chỉ trừ thời gian xử lý và sửa lại. Nếu tổng mâu thuẫn, bot báo cần đối soát và ẩn nút chỉ số thời gian.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-fe5b4913e.sha256. Lần đầu thiếu quyền môi trường của thư viện. Deno cached-only frozen với quyền môi trường, Telegram giả. Hai ca đỏ trước sửa, 105/105 đạt sau sửa. Sau đó thêm và chạy riêng 1 ca sinh 448 tổ hợp hợp lệ cho 1–6 phiếu, đạt. Gói median07-regression.json.gz đã giải nén đối chiếu từng byte.
+- Chưa kiểm UAT, không thay DB, lịch gửi, cờ hoặc production. Không suy diễn tính đúng của từng mẫu gốc từ tổng hợp.
