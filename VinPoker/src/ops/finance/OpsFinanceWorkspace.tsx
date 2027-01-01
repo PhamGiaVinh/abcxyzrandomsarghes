@@ -11,6 +11,7 @@ import { useOpsWorkspace } from "@/ops/workspace/OpsWorkspaceProvider";
 import { OPS_CASHIER_MUTATIONS_ENABLED } from "@/ops/opsMutations";
 import CashierCashflowPanel from "./CashierCashflowPanel";
 import TourRevenuePanel from "./TourRevenuePanel";
+import OwnerWageAllocation from "./OwnerWageAllocation";
 import { startLiveReportRefresh } from "@/lib/liveReportRefresh";
 
 export default function OpsFinanceWorkspace() {
@@ -71,6 +72,8 @@ export default function OpsFinanceWorkspace() {
     {clubId && !capabilities.loading && !capabilities.scopeError && <TourRevenuePanel key={clubId} clubId={clubId} />}
     {clubId && !capabilities.loading && !capabilities.scopeError && state.clubId === clubId && state.summary
       && OPS_CASHIER_MUTATIONS_ENABLED && <CashierCashflowPanel key={`${clubId}:${range.from}:${range.to}`} clubId={clubId} range={range} />}
+    {clubId && !capabilities.loading && !capabilities.scopeError && state.clubId === clubId && state.summary
+      && <OwnerWageAllocation clubId={clubId} from={range.from} />}
   </>);
 }
 

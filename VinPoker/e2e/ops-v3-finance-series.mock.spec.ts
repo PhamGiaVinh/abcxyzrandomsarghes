@@ -64,6 +64,15 @@ async function installMockOpsSession(page: Page, requests: string[], malformedFi
     if (path.endsWith("/rpc/get_my_ops_capability_scope")) return json(operatorScope);
     if (path.endsWith("/rpc/get_my_ops_global_capability")) return json([{ is_super_admin: false }]);
     if (path.endsWith("/clubs")) return json([{ id: clubId, name: "CODEX CONTROL TEST CLUB" }]);
+    if (path.endsWith("/rpc/finance_get_wage_allocation_v1")) {
+      expect(request.method()).toBe("POST");
+      expect(request.postDataJSON()).toEqual({
+        p_club_id: clubId,
+        p_from: expect.any(String),
+        p_to: expect.stringMatching(/T23:59:59\.999999\+07:00$/u),
+      });
+      return json(null);
+    }
     if (path.endsWith("/rpc/get_club_finance_summary")) {
       if (malformedFinance) return json({ revenue: { total: 0 } });
       return json({
@@ -109,7 +118,7 @@ async function expectResponsive(page: Page) {
   expect(undersizedTargets).toEqual([]);
 }
 
-test("Finance renders only the server summary and stays responsive", async ({ page }) => {
+test("Finance uses only verified server reads and stays responsive", async ({ page }) => {
   const requests: string[] = [];
   await installMockOpsSession(page, requests);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -119,8 +128,10 @@ test("Finance renders only the server summary and stays responsive", async ({ pa
   await expect(page.getByText("1.000.000 ₫")).toBeVisible();
   await expect(page.getByText(/không hiển thị số 0 giả/u)).toBeVisible();
   await expect(page.locator('[data-ops-action="finance.refresh"]')).toBeVisible();
+  await expect(page.getByText("Chưa có bản phân bổ được xác minh cho kỳ này.")).toBeVisible();
   await expectResponsive(page);
   expect([...new Set(requests.filter((request) => /^POST /u.test(request)))].sort()).toEqual([
+    "POST /rest/v1/rpc/finance_get_wage_allocation_v1",
     "POST /rest/v1/rpc/get_club_finance_summary",
     "POST /rest/v1/rpc/get_owner_tour_rake_live_v1",
     "POST /rest/v1/rpc/get_my_ops_capability_scope",
