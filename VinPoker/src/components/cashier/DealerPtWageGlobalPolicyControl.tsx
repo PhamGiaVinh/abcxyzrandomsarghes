@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { ShieldCheck, ShieldOff, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ export default function DealerPtWageGlobalPolicyControl({
   loading = false,
   onApply,
 }: Props) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [acknowledged, setAcknowledged] = useState(false);
@@ -57,43 +59,43 @@ export default function DealerPtWageGlobalPolicyControl({
       <Button
         size="sm"
         variant={futureClubEnabled ? "outline" : "default"}
-        className="h-8 text-xs"
+        className="h-auto min-h-11 whitespace-normal text-sm"
         onClick={openDialog}
         disabled={loading || saving}
       >
         {futureClubEnabled
           ? <ShieldOff className="w-3.5 h-3.5 mr-1" />
           : <ShieldCheck className="w-3.5 h-3.5 mr-1" />}
-        {futureClubEnabled ? "Dừng toàn bộ CLB" : "Bật toàn bộ CLB"}
+        {futureClubEnabled ? t("ptWage.offAll") : t("ptWage.onAll")}
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere]">
           <DialogHeader>
-            <DialogTitle>
-              {nextEnabled ? "Bật tích lũy liên tục cho toàn bộ CLB" : "Dừng tích lũy liên tục cho toàn bộ CLB"}
+            <DialogTitle className="px-5 leading-snug sm:pl-0">
+              {nextEnabled ? t("ptWage.onAllTitle") : t("ptWage.offAllTitle")}
             </DialogTitle>
             <DialogDescription>
               {nextEnabled
-                ? "Tất cả CLB đã duyệt và các CLB được duyệt sau này sẽ dùng chính sách mới. Chỉ thời gian từ mốc máy chủ xác nhận trở đi được tính; phiếu lương đã trả và thời gian chưa trả trước mốc đó không bị viết lại."
-                : "Tất cả CLB đã duyệt và CLB được duyệt sau này sẽ quay về giới hạn 24 giờ. Phiếu lương đã trả không thay đổi."}
+                ? t("ptWage.onAllBody")
+                : t("ptWage.offAllBody")}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3">
             <div>
-              <Label htmlFor="pt-wage-global-policy-reason" className="text-xs text-zinc-400">Lý do thay đổi</Label>
+              <Label htmlFor="pt-wage-global-policy-reason" className="text-xs text-foreground/80">{t("ptWage.reason")}</Label>
               <Textarea
                 id="pt-wage-global-policy-reason"
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
                 maxLength={PT_WAGE_POLICY_REASON_LIMIT}
-                placeholder="Ghi lý do để lưu audit"
-                className="mt-1 bg-zinc-900 border-zinc-700 text-white"
+                placeholder={t("ptWage.audit")}
+                className="mt-1 bg-background border-input text-foreground"
               />
-              <div className="mt-1 text-right text-[11px] text-zinc-500">{reason.length}/{PT_WAGE_POLICY_REASON_LIMIT}</div>
+              <div className="mt-1 text-right text-xs text-foreground/80">{reason.length}/{PT_WAGE_POLICY_REASON_LIMIT}</div>
             </div>
-            <label className="flex items-start gap-2 text-sm text-zinc-300 cursor-pointer">
+            <label className="flex items-start gap-2 text-sm text-foreground cursor-pointer">
               <Checkbox
                 checked={acknowledged}
                 onCheckedChange={(checked) => setAcknowledged(checked === true)}
@@ -101,21 +103,21 @@ export default function DealerPtWageGlobalPolicyControl({
               />
               <span>
                 {nextEnabled
-                  ? "Tôi hiểu hệ thống không tính ngược giờ cũ và không sửa phiếu lương đã trả."
-                  : "Tôi hiểu thao tác này chỉ đổi chính sách cho các lần đọc lương sau, không sửa phiếu lương đã trả."}
+                  ? t("ptWage.onAllAck")
+                  : t("ptWage.offAllAck")}
               </span>
             </label>
           </div>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)} disabled={saving}>Huỷ</Button>
+          <DialogFooter className="gap-2 [&_button]:h-auto [&_button]:min-h-11 [&_button]:whitespace-normal">
+            <Button variant="outline" onClick={() => setOpen(false)} disabled={saving}>{t("ptWage.cancel")}</Button>
             <Button
               className={nextEnabled ? "bg-emerald-600 hover:bg-emerald-500 text-white" : "bg-amber-600 hover:bg-amber-500 text-white"}
               onClick={submit}
               disabled={saving || !acknowledged || !reason.trim()}
             >
               {saving && <Loader2 className="w-4 h-4 animate-spin mr-1" />}
-              {nextEnabled ? "Xác nhận bật toàn bộ" : "Xác nhận dừng toàn bộ"}
+              {nextEnabled ? t("ptWage.onAllConfirm") : t("ptWage.offAllConfirm")}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -81,19 +81,17 @@ describe("Cashier tour entry", () => {
     mock.ptEnabled = false;
   });
 
-  it('opens the real PT statement destination only with the salary rollout and verified cashier clubs', async () => {
+  it('excludes payroll even with the PT rollout and a legacy direct link', async () => {
     mock.ptEnabled = true;
     render(<MemoryRouter initialEntries={['/cashier?tab=pt_wages']}><CashierDashboard /></MemoryRouter>);
-    const panel = await screen.findByTestId('pt-workbench');
-    expect(panel).toHaveAttribute('data-clubs', 'club-a');
-    expect(panel).toHaveAttribute('data-owner-clubs', '');
-    expect(panel).toHaveAttribute('data-statements', 'true');
-    expect(screen.getByRole('button', { name: 'Lương PT' })).toBeInTheDocument();
+    await screen.findByText(/Cashier CLB/);
+    expect(screen.queryByTestId('pt-workbench')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Lương PT' })).toBeNull();
   });
 
   it('does not mount PT statement writes for a hidden rollout or an unverified club scope', async () => {
     const view = render(<MemoryRouter initialEntries={['/cashier?tab=pt_wages']}><CashierDashboard /></MemoryRouter>);
-    await screen.findByText('Tính năng này chưa được mở cho tài khoản của bạn.');
+    await screen.findByText(/Cashier CLB/);
     expect(screen.queryByTestId('pt-workbench')).not.toBeInTheDocument(); view.unmount();
     mock.ptEnabled = true; mock.scopeError = { message: 'offline' };
     render(<MemoryRouter initialEntries={['/cashier?tab=pt_wages']}><CashierDashboard /></MemoryRouter>);

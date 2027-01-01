@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import { formatStack, formatVND } from "@/lib/format";
@@ -17,9 +18,6 @@ const kindClass = (kind: MoneyCardKind, amount: number | RangeForecast): string 
 };
 
 const fmt = (n: number, unit: MoneyCardUnit) => (unit === "count" ? formatStack(n) : formatVND(n));
-
-export const formatRange = (r: RangeForecast, unit: MoneyCardUnit = "vnd") =>
-  `${fmt(r.min, unit)} – ${fmt(r.max, unit)} (thường gặp ~${fmt(r.typical, unit)})`;
 
 /**
  * Thẻ KPI tiền cho chủ CLB: nhãn thường-ngữ + con dấu trạng thái + giá trị.
@@ -43,6 +41,9 @@ export function MoneyCard({
   sub?: string;
   footer?: ReactNode;
 }) {
+  const { t } = useTranslation();
+  const formatRange = (r: RangeForecast) =>
+    `${fmt(r.min, unit)} – ${fmt(r.max, unit)} (${t("payrollCosts.typical", { value: fmt(r.typical, unit) })})`;
   const isRange = typeof amount !== "number";
   return (
     <Card className="p-3 md:p-4 gradient-card h-full flex flex-col gap-1.5">
@@ -50,11 +51,11 @@ export function MoneyCard({
         <span className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</span>
         <DataStateBadge state={state} />
       </div>
-      <div className={`font-semibold tabular-nums ${isRange ? "text-sm md:text-base" : "text-lg md:text-xl"} ${kindClass(kind, amount)}`}>
-        {isRange ? formatRange(amount, unit) : fmt(amount, unit)}
+      <div className={`font-semibold tabular-nums [overflow-wrap:anywhere] ${isRange ? "text-sm md:text-base" : "text-lg md:text-xl"} ${kindClass(kind, amount)}`}>
+        {isRange ? formatRange(amount) : fmt(amount, unit)}
       </div>
       {isRange && (
-        <p className="text-[10px] text-muted-foreground">Khoảng dự báo — không phải con số chắc chắn. {amount.baselineNote}.</p>
+        <p className="text-[10px] text-muted-foreground">{t("payrollCosts.forecast")} · {amount.baselineNote}</p>
       )}
       {sub && <p className="text-[11px] text-muted-foreground">{sub}</p>}
       {footer}

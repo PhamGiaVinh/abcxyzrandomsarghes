@@ -1,5 +1,6 @@
+import i18n from "@/i18n";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 afterEach(cleanup);
@@ -136,7 +137,91 @@ describe("Per-tab doctrine (rendered directly — Radix unmounts inactive TabsCo
     expect(container.textContent).not.toMatch(/0\s*₫/);
   });
 
-  it("W1 live overview: shows real retained/cost/còn-lại + số-thật banner, mock parts tagged", () => {
+  it.each(["loading","error","empty"])("hides sample balances on %s", state => {
+    (FEATURES as { accountingControlLiveOverview: boolean }).accountingControlLiveOverview = true;
+    (FEATURES as { accountingControl: boolean }).accountingControl = true;
+    AUTH.isClubOwner = true;
+    FIN.loading = state === "loading";
+    FIN.error = state === "error" ? "unavailable" : null;
+    FIN.summary = null;
+    renderPage();
+    expect(screen.getByText(/ĐỌC SỐ LIỆU CLB/)).toBeInTheDocument();
+    expect(screen.queryAllByText(/₫|Dự báo entries|Cảnh báo đang mở/)).toHaveLength(0);
+    expect(screen.queryByRole("tab",{name:/Cảnh báo \(\d+\)/})).toBeNull();
+  });
+
+  it.each(["vi", "en", "zh-CN", "ko", "ja", "th"])("localizes the live overview and status badges in %s", async lang => {
+    Object.assign(FEATURES, { accountingControl: true, accountingControlLiveOverview: true });
+    AUTH.isClubOwner = true;
+    FIN.summary = { revenue: { total: 12_345_000 }, cost: { payrollNet: 4_000_000 }, net: 8_345_000 };
+    const previous = i18n.language;
+    try {
+      await i18n.changeLanguage(lang);
+      const page = renderPage();
+      expect(screen.getByRole("heading", {level: 1})).toHaveTextContent(i18n.t("financeWorkspace.title"));
+      expect(screen.getAllByRole("tab")).toHaveLength(11);
+      expect(screen.getByText(/12\.345\.000/)).toBeInTheDocument();
+      expect(screen.getByText(/8\.345\.000/)).toBeInTheDocument();
+      const label = i18n.getResource(lang, "translation", "accountingControl.provisional");
+      const hint = i18n.getResource(lang, "translation", "accountingControl.provisionalHint");
+      expect(label).toBeTruthy();
+      expect(screen.getAllByTitle(hint)).toHaveLength(3);
+      expect(screen.getAllByText(label)).toHaveLength(3);
+      if (lang !== "vi") expect(page.container.textContent).not.toMatch(/[ăâđêôơư\u1ea0-\u1ef9]/i);
+      page.unmount();
+    } finally {
+      cleanup();
+      await i18n.changeLanguage(previous);
+    }
+  });
+
+  it.each(["vi","en","zh-CN","ja","ko","th"])("shows only verified F&B postings in %s", async lang => {
+    const old = { accountingControlLiveFnb: FEATURES.accountingControlLiveFnb, fnbFinance: FEATURES.fnbFinance };
+    try {
+      await i18n.changeLanguage(lang);
+      Object.assign(FEATURES,{ accountingControl:true, accountingControlLiveFnb:true, fnbFinance:true });
+      AUTH.isClubOwner = true;
+      FIN.summary = { revenue:{ fnb:1200000 }, cost:{ fnbCogs:400000, compCogs:85000 }, fnbAvailable:true };
+      const page = renderPage();
+      fireEvent.mouseDown(screen.getByRole("tab",{name:i18n.t("accountingControl.fnb")}),{button:0,ctrlKey:false});
+      expect(screen.getByText(/1\.200\.000/)).toBeInTheDocument();
+      expect(screen.getByText(/400\.000/)).toBeInTheDocument();
+      expect(screen.getByText(/85\.000/)).toBeInTheDocument();
+      expect(screen.getByText(/800\.000/)).toBeInTheDocument();
+      expect(screen.queryByText(/715\.000/)).toBeNull();
+      expect(screen.getByText(i18n.t("accountingControl.clubData"))).toBeInTheDocument();
+      if(lang!=="vi") expect(page.container.textContent).not.toMatch(/[ăâđêôơư\u1ea0-\u1ef9]/i);
+    } finally {
+      cleanup();
+      Object.assign(FEATURES,old);
+      await i18n.changeLanguage("vi");
+    }
+  });
+
+  it.each(["loading","error","missing","overflow"])("withholds F&B amounts on %s", state => {
+    FIN.loading = state === "loading";
+    FIN.error = state === "error" ? "PRIVATE RPC DETAIL" : null;
+    FIN.summary = { fnbAvailable: state !== "missing",
+      revenue: { fnb: state === "overflow" ? Number.MAX_SAFE_INTEGER : 123456 },
+      cost: { fnbCogs: -1, compCogs: 0 } };
+    const { container } = render(<FnbFinanceTab live />);
+    expect(container.textContent).not.toContain("₫");
+    expect(container.textContent).not.toContain("PRIVATE RPC DETAIL");
+    expect(container.textContent).not.toContain(i18n.t("liveFinance.received"));
+  });
+
+  it("distinguishes zero postings from a missing source and keeps reversals signed", () => {
+    FIN.summary = { fnbAvailable:true, revenue:{fnb:0}, cost:{fnbCogs:0,compCogs:0} };
+    const view = render(<FnbFinanceTab live />);
+    expect(screen.getAllByText("0 ₫")).toHaveLength(4);
+    expect(screen.getByText(i18n.t("foodReport.empty"))).toBeInTheDocument();
+    FIN.summary = { fnbAvailable:true, revenue:{fnb:-200000}, cost:{fnbCogs:-50000,compCogs:0} };
+    view.rerender(<FnbFinanceTab live />);
+    expect(screen.getByText("-150.000 ₫")).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t("foodReport.empty"))).toBeNull();
+  });
+
+  it("W1 live overview: shows real retained/cost/còn-lại + scope note, no illustrative numbers", () => {
     (FEATURES as { accountingControl: boolean }).accountingControl = true;
     (FEATURES as { accountingControlLiveOverview: boolean }).accountingControlLiveOverview = true;
     AUTH.isClubOwner = true;
@@ -150,27 +235,96 @@ describe("Per-tab doctrine (rendered directly — Radix unmounts inactive TabsCo
     expect(screen.getByText(/12\.345\.000/)).toBeInTheDocument();
     expect(screen.getByText(/8\.345\.000/)).toBeInTheDocument();
     // Canonical net also deducts recorded COGS/club expenses; it is not just after payroll.
-    expect(screen.getByText(/Khối "Tiền của club" đang là SỐ THẬT/)).toBeInTheDocument();
+    expect(screen.getByText(/Số liệu tạm tính đến hôm nay/)).toBeInTheDocument();
     expect(screen.getByText(/Biên đóng góp theo báo cáo tài chính/)).toBeInTheDocument();
-    // page banner reflects partial-live, and mock parts are tagged
+
     expect(screen.getByText(/SỐ THẬT một phần/)).toBeInTheDocument();
-    expect(screen.getAllByText(/\(mock — chưa nối\)/).length).toBeGreaterThan(0);
+    expect(screen.queryAllByText(/Tổng đang giữ hộ|Dự báo entries|Cảnh báo đang mở/)).toHaveLength(0);
+    expect(screen.queryByRole("tab",{name:/Cảnh báo \(\d+\)/})).toBeNull();
+    expect(screen.getByText(/Chưa xác minh số dư giữ hộ/)).toBeInTheDocument();
   });
 
-  it("W4 live payroll: shows real total payroll (incl PT) + banner + per-period, role split stays mock", async () => {
+  it.each(["vi", "en", "zh-CN", "ko", "ja", "th"])("keeps equal payroll periods distinct by club in %s", async lang => {
+    const { LivePayrollTab } = await import("../live/LivePayrollTab");
+    const previous = i18n.language;
+    const periods = [
+      { id: "p-a", clubId: "a", clubName: "Club A", periodKey: "07/2026", gross: 40000000, net: 37000000, status: "paid" },
+      { id: "p-b", clubId: "b", clubName: "Club B", periodKey: "07/2026", gross: 42000000, net: 41500000, status: "payment_prepared" },
+    ];
+    const report = { cost: { payrollNet: 78500000, payrollGross: 82000000, adjustments: -3500000 },
+      unpaidTotal: 41500000, reconciledTotal: 0, perPeriod: periods };
+    FIN.summary = report;
+    try {
+      await i18n.changeLanguage(lang);
+      const page = render(<LivePayrollTab />);
+      const rows = screen.getAllByRole("listitem");
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toHaveTextContent("Club A");
+      expect(rows[0]).toHaveTextContent("37.000.000");
+      expect(rows[0]).toHaveTextContent(i18n.t("financeDetails.paid"));
+      expect(rows[1]).toHaveTextContent("Club B");
+      expect(rows[1]).toHaveTextContent("41.500.000");
+      expect(rows[1]).toHaveTextContent(i18n.t("financeDetails.payment_prepared"));
+      FIN.summary = { ...report, perPeriod: [...periods].reverse() };
+      page.rerender(<LivePayrollTab />);
+      expect(screen.getAllByRole("listitem")[0]).toBe(rows[1]);
+      expect(rows[1]).toHaveTextContent("Club B");
+      expect(rows[1]).not.toHaveTextContent("37.000.000");
+      if (lang !== "vi") expect(page.container.textContent).not.toMatch(/[ăâđêôơư\u1ea0-\u1ef9]/i);
+      FIN.summary = { ...report, perPeriod: [], unpaidTotal: 0 };
+      page.rerender(<LivePayrollTab />);
+      expect(screen.getByText(i18n.t("financeDetails.noPeriods"))).toBeInTheDocument();
+      expect(screen.queryByText("Đã trả hết trong kỳ")).toBeNull();
+      expect(screen.queryByText("Club B")).toBeNull();
+      page.unmount();
+      const sample = render(<PayrollCostTab />);
+      expect(sample.container.textContent).toContain("8.000.000");
+      expect(sample.container.textContent).toContain("12.000.000");
+      expect(sample.container.textContent).not.toContain("#656");
+      if (lang !== "vi") expect(sample.container.textContent).not.toMatch(/[ăâđêôơư\u1ea0-\u1ef9]/i);
+    } finally {
+      cleanup();
+      await i18n.changeLanguage(previous);
+    }
+  });
+
+  it("W4 live payroll: shows real total payroll (incl PT) + banner + per-period, no illustrative breakdown", async () => {
     const { LivePayrollTab } = await import("../live/LivePayrollTab");
     FIN.summary = {
       cost: { payrollNet: 78_500_000, payrollGross: 82_000_000, adjustments: -1_200_000, fnbCogs: 0, compCogs: 0 },
       unpaidTotal: 12_000_000,
       reconciledTotal: 40_000_000,
-      perPeriod: [{ periodKey: "07/2026", gross: 82_000_000, net: 78_500_000, status: "paid" }],
+      perPeriod: [{ id: "period-1", clubName: "Club One", clubId: "club-one", periodKey: "07/2026", gross: 82_000_000, net: 78_500_000, status: "paid" }],
     };
     render(<MemoryRouter><LivePayrollTab /></MemoryRouter>);
     expect(screen.getAllByText(/78\.500\.000/).length).toBeGreaterThan(0); // real payrollNet (card + period row)
-    expect(screen.getByText(/Tổng lương là SỐ THẬT/)).toBeInTheDocument();
+    expect(screen.getByText(/Lương đã lưu gồm cả lương PT/)).toBeInTheDocument();
     expect(screen.getByText(/07\/2026/)).toBeInTheDocument(); // per-period row
-    // table-hour cost stays mock-tagged in live mode
-    expect(screen.getAllByText(/\(mock — chưa nối\)/).length).toBeGreaterThan(0);
+
+    expect(screen.queryByText(/Chi phí giờ-bàn/)).toBeNull();
+  });
+
+  it.each(["vi", "en", "zh-CN", "ko", "ja", "th"])("localizes partial prize liabilities in %s", async lang => {
+    const { LivePayoutTab } = await import("../live/LivePayoutTab");
+    const previous = i18n.language;
+    PAYOUT.data = {
+      owedTotal: 600000, paidTotal: 100000, outstandingTotal: 500000,
+      perTournament: [{ tournamentId: "t1", name: "Flight B", closeDate: null, isClosed: false,
+        hasFinishedPlace: true, owed: 600000, paid: 100000, outstanding: 500000, finishersCount: 1, isPartial: true }],
+      aging: { d0_1: 500000, d2_7: 0, d8p: 0 },
+    };
+    try {
+      await i18n.changeLanguage(lang);
+      const { container } = render(<MemoryRouter><LivePayoutTab /></MemoryRouter>);
+      expect(container.textContent).toContain("Flight B");
+      expect(container.textContent).toContain("500.000");
+      expect(container.textContent).toContain(i18n.t("prizeReport.partial"));
+      expect(container.textContent).not.toContain("prizeReport.");
+      if (lang !== "vi") expect(container.textContent).not.toMatch(/[ăâđêôơư\u1ea0-\u1ef9]/i);
+    } finally {
+      cleanup();
+      await i18n.changeLanguage(previous);
+    }
   });
 
   it("W3-B live payout: real owed/paid/outstanding + honest states; over-pay = variance not negative debt", async () => {
@@ -194,14 +348,14 @@ describe("Per-tab doctrine (rendered directly — Radix unmounts inactive TabsCo
     expect(txt).toContain("chưa chốt kết quả".normalize("NFC"));
   });
 
-  it("W3-B payout notApplied → 'chưa áp dụng' banner + mock body (no real 0)", async () => {
+  it("W3-B payout notApplied → 'chưa áp dụng' banner without substitute balances", async () => {
     const { LivePayoutTab } = await import("../live/LivePayoutTab");
     PAYOUT.notApplied = true;
     PAYOUT.data = null;
     render(<MemoryRouter><LivePayoutTab /></MemoryRouter>);
     expect(screen.getByText(/Chưa áp dụng/)).toBeInTheDocument();
-    // mock body still shows (owed row exists), never a bare real 0
-    expect(screen.getByText(/Còn nợ người chơi/)).toBeInTheDocument();
+    expect(screen.queryByText(/Còn nợ người chơi/)).toBeNull();
+    expect(screen.queryByText(/₫/)).toBeNull();
   });
 
   it("AC PayoutLiabilityTab is READ-ONLY: no 'Đã trả thưởng' button (that lives only in Cashier)", () => {

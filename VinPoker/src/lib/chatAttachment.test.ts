@@ -8,6 +8,12 @@ describe('private chat object reference boundary',()=>{
   expect(privateChatAttachmentPath(ref,{kind:'groups',id:chat})).toBeNull();
   expect(privateChatAttachmentPath(ref,{kind:'dm',id:'a0000000-0000-4000-8000-000000000002'})).toBeNull();
  });
+ it('isolates booking references from other bookings and personal chat',()=>{
+  const path=actor+'/booking/'+chat+'/photo.png',ref=privateChatAttachmentReference(path);
+  expect(privateChatAttachmentPath(ref,{kind:'booking',id:chat})).toBe(path);
+  expect(privateChatAttachmentPath(ref,{kind:'booking',id:actor})).toBeNull();
+  expect(privateChatAttachmentPath(ref,{kind:'dm',id:chat})).toBeNull();
+ });
  it.each([`bad/dm/${chat}/x.png`,`${actor}/dm/${chat}/../x.png`,`${actor}/dm/${chat}/%2e.png`,`${actor}/dm/${chat}/x.png?token=secret`])('rejects unsafe object reference %s',path=>{
   expect(privateChatAttachmentPath(privateChatAttachmentReference(path),{kind:'dm',id:chat})).toBeNull();
  });

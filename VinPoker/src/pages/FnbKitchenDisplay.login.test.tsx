@@ -5,6 +5,7 @@ import { safeOpsDocumentTarget } from "@/ops/auth/opsSharedSessionNavigation";
 import FnbKitchenDisplay from "./FnbKitchenDisplay";
 
 const scope = vi.hoisted(() => ({ loading: true, user: null as null | { id: string }, clubs: [] as { id: string; name: string }[] }));
+vi.mock("@/hooks/useOperationalCapabilities", () => ({ useOperationalCapabilities: () => ({ loading: false, hasFacet: () => true }) }));
 vi.mock("@/hooks/useFnbClubs", () => ({ useFnbClubs: () => scope }));
 const kitchen = vi.hoisted(() => vi.fn(() => ({})));
 vi.mock("@/hooks/useFnbKitchen", () => ({ useFnbKitchen: kitchen }));
@@ -36,4 +37,12 @@ it("does not load another club when the kitchen link names an unavailable club",
   render(<MemoryRouter initialEntries={["/fnb/kitchen?club=b"]}><FnbKitchenDisplay /></MemoryRouter>);
   expect(kitchen).toHaveBeenCalledWith(undefined);
   expect(screen.getByText(/CLB đã chọn không khả dụng/)).toBeTruthy();
+});
+
+it("preserves just the requested kitchen club across login", () => {
+  Object.assign(scope, { loading: false, user: null, clubs: [] });
+  render(<MemoryRouter initialEntries={["/fnb/kitchen?club=b&t=stale"]}><FnbKitchenDisplay /></MemoryRouter>);
+  const link = screen.getByRole("link", { name: /Đăng nhập/ });
+  const url = new URL(link.getAttribute("href")!, "https://vinpoker.invalid");
+  expect(safeOpsDocumentTarget(url.searchParams.get("next"))).toBe("/ops/fnb/kitchen?club=b");
 });

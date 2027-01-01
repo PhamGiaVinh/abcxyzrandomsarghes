@@ -76,13 +76,19 @@ export function OpsModuleGate({
 
   // Cross the document boundary only after this module and club are verified.
   // Never import the player auth/client into Ops or carry a stale tournament/tab.
-  const operationalRoute = module.id === "fnb"
-    ? ({
-        "/ops/fnb/counter": "/fnb",
-        "/ops/fnb/serve": "/fnb/serve",
-        "/ops/fnb/kitchen": clubId ? `/fnb/kitchen?club=${encodeURIComponent(clubId)}` : "/fnb/kitchen",
-        "/ops/fnb/admin": "/fnb/admin",
-      } as Record<string, string>)[location.pathname] ?? module.operationalRoute
+  if (module.id === "fnb" && params.getAll("club").length > 1) {
+    return <OpsClubPicker module={module} clubIds={allowedClubIds} />;
+  }
+  const fnbRoutes: Record<string, string> = {
+    "/ops/fnb/counter": "/fnb",
+    "/ops/fnb/serve": "/fnb/serve",
+    "/ops/fnb/kitchen": "/fnb/kitchen",
+    "/ops/fnb/admin": "/fnb/admin",
+  };
+  const operationalRoute = module.id === "fnb" && clubId
+    ? (fnbRoutes[location.pathname] ?? module.operationalRoute) + "?club=" + encodeURIComponent(clubId)
+    : module.id === "marketing" && location.pathname === module.route && clubId
+    ? module.operationalRoute + "?club=" + encodeURIComponent(clubId)
     : location.pathname === module.route ? module.operationalRoute : undefined;
   const content = module.id === "cashier" && OPS_TOUR_CASHIER_ENABLED && location.pathname === module.route && clubId
     ? <Navigate to={`/ops/cashier/tour?club=${encodeURIComponent(clubId)}`} replace />

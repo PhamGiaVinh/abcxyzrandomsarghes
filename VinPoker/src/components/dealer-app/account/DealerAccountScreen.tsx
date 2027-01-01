@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LogOut, BadgeCheck, Building2, Award, Link2, UserPlus, Check, Clock } from "lucide-react";
@@ -25,7 +26,7 @@ export function DealerAccountScreen() {
   const [staffOpen, setStaffOpen] = useState(false);
 
   const rows = [
-    { Icon: Award, label: t("dealer.account.tier", "Hạng dealer"), value: dealer?.tier ? `Tier ${dealer.tier}` : "—" },
+    { Icon: Award, label: t("dealer.account.tier", "Hạng dealer"), value: dealer?.tier ? t("dealer.account.tierValue", { tier: dealer.tier }) : "—" },
   ];
 
   const prefOptions: { value: ShiftPreference; label: string }[] = [
@@ -59,6 +60,7 @@ export function DealerAccountScreen() {
 
       <VerificationStatusCard />
 
+      <Button asChild variant="outline" className="w-full"><Link to="/dealer/careers">{t("dealer.nav.careers", "Tuyển dụng")}</Link></Button>
       <PushNotificationOptIn />
 
       <div className="rounded-2xl border border-border bg-card divide-y divide-border mb-3">
@@ -122,7 +124,7 @@ export function DealerAccountScreen() {
                   <Building2 className={active ? "w-4 h-4 text-primary" : "w-4 h-4 text-muted-foreground"} />
                   <div className="flex-1 min-w-0">
                     <div className="text-[13px] font-bold text-foreground truncate">{m.clubName}</div>
-                    <div className="text-[11px] text-muted-foreground">Tier {m.tier}</div>
+                    <div className="text-[11px] text-muted-foreground">{m.tier == null ? "—" : t("dealer.account.tierValue", { tier: m.tier })}</div>
                   </div>
                   {active ? (
                     <span className="inline-flex items-center gap-1 text-[11px] font-bold text-primary">

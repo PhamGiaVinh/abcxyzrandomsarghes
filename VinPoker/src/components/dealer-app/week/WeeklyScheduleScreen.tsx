@@ -1,3 +1,5 @@
+import { matchesWeek } from "@/lib/dealerApp/scheduleScope";
+import { useScheduleDate } from "../DealerSchedule";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight, Info } from "lucide-react";
@@ -20,17 +22,15 @@ export function WeeklyScheduleScreen() {
   const { t } = useTranslation();
   const { dealer, isDealer, loading } = useDealerLink();
   const today = localTodayDate();
-  const [anchor, setAnchor] = useState(today);
-  const [pickOpen, setPickOpen] = useState(false);
-  const [pickDate, setPickDate] = useState<string | undefined>(undefined);
-  const { data: shifts, isLoading } = useWeeklySchedule(dealer?.dealerId, anchor);
+  const [anchor, setAnchor] = useScheduleDate();
+  const query = useWeeklySchedule(dealer, anchor);
 
   if (loading) return <Skeleton className="h-64 w-full rounded-2xl" />;
   if (!isDealer) return <DealerNotLinkedScreen />;
 
+  const shifts = query.data;
+  const failed = query.isError || query.isPaused || (shifts && !matchesWeek(shifts, dealer, anchor));
   const dates = weekDates(anchor);
-  const cells = buildWeekCells(shifts ?? [], dates, today);
-  const summary = weekSummary(shifts ?? [], anchor);
   const rangeLabel = `${dm(dates[0])} – ${dm(dates[6])}/${dates[6].slice(0, 4)}`;
 
   return (
@@ -40,8 +40,8 @@ export function WeeklyScheduleScreen() {
       <div className="flex items-center gap-2 mb-3">
         <button
           onClick={() => setAnchor(addDays(anchor, -7))}
-          aria-label="prev-week"
-          className="w-9 h-9 grid place-items-center rounded-xl bg-card border border-border text-muted-foreground hover:text-primary"
+          aria-label={t("dealer.week.prevWeek")}
+          className="w-11 h-11 shrink-0 grid place-items-center rounded-xl bg-card border border-border text-muted-foreground hover:text-primary"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
@@ -50,34 +50,41 @@ export function WeeklyScheduleScreen() {
         </div>
         <button
           onClick={() => setAnchor(addDays(anchor, 7))}
-          aria-label="next-week"
-          className="w-9 h-9 grid place-items-center rounded-xl bg-card border border-border text-muted-foreground hover:text-primary"
+          aria-label={t("dealer.week.nextWeek")}
+          className="w-11 h-11 shrink-0 grid place-items-center rounded-xl bg-card border border-border text-muted-foreground hover:text-primary"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>
 
-      {isLoading ? (
+      {failed ? (
+        <div className="rounded-xl border bg-card p-4 text-center">
+          <p role="alert">{t("dealer.day.readError")}</p>
+          <button type="button" className="min-h-11 px-4 font-semibold underline" disabled={query.isFetching}
+            onClick={() => void query.refetch()}>{t("common.retry")}</button>
+        </div>
+      ) : query.isLoading || !shifts || !dealer ? (
         <Skeleton className="h-64 w-full rounded-2xl" />
       ) : (
         <>
-          <WeekSummaryCard summary={summary} />
-          <WeekShiftList
-            cells={cells}
-            onPickDate={(d) => { setPickDate(d); setPickOpen(true); }}
-          />
+          <WeekSummaryCard summary={weekSummary(shifts, anchor)} />
+          <WeekRequests key={[dealer.clubId, dealer.dealerId, dates[0]].join(":")}
+            dealerId={dealer.dealerId} cells={buildWeekCells(shifts, dates, today)} />
           <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#E6B84C]/30 bg-card p-3 text-[12px] text-muted-foreground">
             <Info className="w-4 h-4 mt-0.5 shrink-0 text-[#E6B84C]" />
             {t("dealer.week.hint", "Bấm vào một ngày để đăng ký ca mong muốn hoặc xin nghỉ.")}
           </div>
         </>
       )}
-      <RequestShiftDialog
-        dealerId={dealer?.dealerId}
-        open={pickOpen}
-        onOpenChange={setPickOpen}
-        initialDate={pickDate}
-      />
     </div>
   );
+}
+
+function WeekRequests({ dealerId, cells }: { dealerId: string; cells: ReturnType<typeof buildWeekCells> }) {
+  const [date, setDate] = useState<string>();
+  return <>
+    <WeekShiftList cells={cells} onPickDate={setDate} />
+    <RequestShiftDialog dealerId={dealerId} open={!!date}
+      onOpenChange={open => { if (!open) setDate(undefined); }} initialDate={date} />
+  </>;
 }

@@ -3,7 +3,7 @@ import {MemoryRouter,Route,Routes} from 'react-router-dom';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 const f=vi.hoisted(()=>({error:'Không xác minh được hồ sơ TEST.' as string|null,loading:false,refetch:vi.fn()}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:'actor'},isAdmin:false,isClubOwner:false,loading:false})}));
-vi.mock('@/hooks/staff/useStaffLink',()=>({useStaffLink:()=>({loading:f.loading,source:'live',error:f.error,refetch:f.refetch,isFetching:false})}));
+vi.mock('@/hooks/staff/useStaffLink',()=>({useStaffLink:()=>({loading:f.loading,source:'live',error:f.error,refetch:f.refetch,isFetching:false,memberships:[],staff:null})}));
 vi.mock('@/lib/featureFlags',()=>({FEATURES:{staffApp:true}}));
 vi.mock('@/components/LanguageSwitcher',()=>({LanguageSwitcher:()=>null}));
 vi.mock('@/components/BackButton',()=>({BackButton:()=>null}));

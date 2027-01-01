@@ -165,6 +165,7 @@ const DevTrackerVoiceV0Preview = trackerVoiceUatEnabled
 // Poker IQ Drill — player-facing cold-start feature (focused full-screen flow, no Layout chrome)
 const PokerIQ = lazy(() => import("./pages/PokerIQ"));
 // Dealer Mobile App (/dealer/*) — own mobile shell; gated by FEATURES.dealerMobileApp
+const WorkMessages = lazy(() => import("./pages/WorkMessages"));
 const DealerAppShell = lazy(() => import("./components/dealer-app/DealerAppShell"));
 const DealerHome = lazy(() => import("./pages/dealer/DealerHome"));
 const DealerDay = lazy(() => import("./pages/dealer/DealerDay"));
@@ -336,6 +337,7 @@ const App = () => {
                 <Route path="/dealer/week" element={<DealerWeek />} />
                 <Route path="/dealer/careers" element={<DealerCareers />} />
                 <Route path="/dealer/account" element={<DealerAccount />} />
+                <Route path="/dealer/messages" element={<WorkMessages portal="dealer" />} />
                 <Route path="/dealer/salary" element={<DealerSalary />} />
               </Route>
               {/* Staff App — separate non-dealer staff shell. Source stays mock while staffApp flag is OFF. */}
@@ -343,6 +345,7 @@ const App = () => {
                 <Route path="/staff" element={<StaffHome />} />
                 <Route path="/staff/attendance" element={<StaffAttendance />} />
                 <Route path="/staff/account" element={<StaffAccount />} />
+                <Route path="/staff/messages" element={<WorkMessages portal="staff" />} />
                 <Route path="/staff/salary" element={<StaffSalary />} />
               </Route>
               <Route element={<Layout />}>

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Card } from "@/components/ui/card";
 import { formatVND } from "@/lib/format";
 import { DataStateBadge } from "./DataStateBadge";
@@ -19,11 +20,12 @@ export function LiabilityCard({
   state: DataState;
   note?: string;
 }) {
+  const { t } = useTranslation();
   return (
     <Card className="p-3 md:p-4 h-full flex flex-col gap-1.5 border-[#d4b46a]/30 bg-[#d4b46a]/[0.04]">
       <div className="flex items-start justify-between gap-2">
         <span className="text-[10px] uppercase tracking-[0.14em] text-[#d4b46a]/80">
-          Tiền giữ hộ · khoản phải trả
+          {t("prizeReport.held")}
         </span>
         <DataStateBadge state={state} />
       </div>

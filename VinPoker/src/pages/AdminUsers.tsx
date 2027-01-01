@@ -1,3 +1,5 @@
+import { ModeratorControl } from "@/components/groups/ModeratorControl";
+import { FEATURES } from "@/lib/featureFlags";
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -286,6 +288,9 @@ const AdminUsers = () => {
               )}
 
               <div className="flex flex-wrap gap-2 pt-1">
+                {FEATURES.chatModeratorControl && user && roles.includes("club_admin") && !roles.includes("super_admin") && (
+                  <ModeratorControl actor={user.id} admin={u.user_id} name={u.display_name}/>
+                )}
                 {roles.includes("club_admin") ? (
                   <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" onClick={() => revoke(u.user_id, "club_admin")}>
                     Revoke Club Admin
