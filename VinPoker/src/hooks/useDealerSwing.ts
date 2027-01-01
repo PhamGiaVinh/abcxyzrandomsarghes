@@ -777,6 +777,8 @@ export function useDealerOperationalTables(clubIds: string[], reconcileFloorSess
         error: null,
       };
     },
+    // A missing Floor publication must not silence game table or assignment updates.
+    separateTableChannels: FEATURES.floorTableControlV3,
     realtimeTables: FEATURES.floorTableControlV3
       ? ["game_tables", "table_sessions", "tournament_tables", "dealer_assignments"]
       : ["game_tables"],

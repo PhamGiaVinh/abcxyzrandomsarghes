@@ -26,9 +26,10 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
     return query;
   },
   channel: () => {
+    const tables: string[] = [];
     const channel = {
-      on: (_kind: string, _filter: unknown, callback: () => void) => { state.callbacks.push(callback); return channel; },
-      subscribe: (listener: (status: string) => void) => { state.subscription(listener); return channel; },
+      on: (_kind: string, filter: { table: string }, callback: () => void) => { tables.push(filter.table); state.callbacks.push(callback); return channel; },
+      subscribe: (listener: (status: string) => void) => { state.subscription(listener, tables); return channel; },
     };
     return channel;
   },
@@ -77,6 +78,35 @@ describe("Dealer production read scope", () => {
     await waitFor(() => expect(hook.result.current.error).toBe("active attendance unavailable"));
     expect(state.read).toHaveBeenCalledOnce();
     expect(hook.result.current.data).toEqual([]);
+  });
+
+  it("keeps inventory events and polling active when session tables are unavailable", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    state.inventoryRead.mockReset().mockResolvedValue({ data: [], error: null });
+    state.subscription.mockClear();
+    const hook = renderHook(() => useDealerOperationalTables(["club-a"], true));
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    const channels = state.subscription.mock.calls;
+    expect(channels.map(([, tables]) => tables)).toEqual([
+      ["dealer_assignments"], ["game_tables"], ["table_sessions"], ["tournament_tables"],
+    ]);
+    await act(async () => {
+      for (const [notify, [table]] of channels) {
+        notify(["game_tables", "dealer_assignments"].includes(table) ? "SUBSCRIBED" : "CHANNEL_ERROR");
+      }
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(state.inventoryRead).toHaveBeenCalledTimes(2);
+    for (const callback of state.callbacks.slice(0, 2)) {
+      await act(async () => { callback(); await vi.advanceTimersByTimeAsync(100); });
+    }
+    expect(state.inventoryRead).toHaveBeenCalledTimes(4);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1700); });
+    expect(state.inventoryRead).toHaveBeenCalledTimes(5);
+    hook.unmount();
+    await act(async () => { state.callbacks[0](); await vi.advanceTimersByTimeAsync(2100); });
+    expect(state.inventoryRead).toHaveBeenCalledTimes(5);
   });
 
   it("bounds a stalled Swing inventory read and resumes reconciliation after backoff", async () => {
