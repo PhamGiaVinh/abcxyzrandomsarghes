@@ -426,3 +426,22 @@ it("requires reselection after a selected flight disappears, even over a tempora
   fireEvent.change(screen.getByRole("combobox"),{target:{value:"tour-a"}});
   expect(await screen.findByText("90.000 đ")).toBeVisible();
 });
+
+it("distinguishes namesake events even when dates and short identifiers collide", async () => {
+  const a = {...tour, tournamentId:"event-a-12345678"};
+  const b = {...tour, tournamentId:"event-b-12345678", rake:180000};
+  const c = {...tour, tournamentId:"event-c-88888888", eventDay:null};
+  mock.live.mockResolvedValue({...payload(), tours:[a,b,c]});
+  render(<TourRevenuePanel clubId="club-a"/>);
+  const select=await screen.findByRole("combobox");
+  const options=screen.getAllByRole("option");
+  expect(new Set(options.map(o=>o.textContent)).size).toBe(3);
+  expect(options[1]).toHaveTextContent("2026-11-04");
+  expect(options[1]).toHaveTextContent("event-b-12345678");
+  fireEvent.change(select,{target:{value:b.tournamentId}});
+  expect(screen.getByText("180.000 đ")).toBeVisible();
+  mock.live.mockResolvedValue({...payload(),tours:[c,b,a]});
+  await act(async()=>mock.notify[0]());
+  expect(select).toHaveValue(b.tournamentId);
+  expect(screen.getByText("180.000 đ")).toBeVisible();
+});

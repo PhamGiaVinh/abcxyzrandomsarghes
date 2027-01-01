@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext";
 import { useOpsCapabilities } from "@/ops/auth/OpsCapabilityProvider";
 import {
@@ -14,6 +14,7 @@ import TourRevenuePanel from "./TourRevenuePanel";
 import { startLiveReportRefresh } from "@/lib/liveReportRefresh";
 
 export default function OpsFinanceWorkspace() {
+  const rakeHeading = useRef<HTMLHeadingElement>(null);
   const client = useSupabaseClient();
   const capabilities = useOpsCapabilities();
   const { selectedClubId } = useOpsWorkspace();
@@ -62,7 +63,12 @@ export default function OpsFinanceWorkspace() {
 
   return (<>
     <FinanceWorkspaceView
-      key={JSON.stringify([clubId,range.from,range.to])}
+      // Month-to-now advances every poll. Reset the UI only on a new club or month.
+      key={JSON.stringify([clubId, range.from])}
+      onShowRake={() => {
+        rakeHeading.current?.focus({ preventScroll: true });
+        rakeHeading.current?.scrollIntoView?.({ block: "start" });
+      }}
       updatedAt={state.updatedAt}
       clubName={clubName}
       range={range}
@@ -71,7 +77,7 @@ export default function OpsFinanceWorkspace() {
       blockedReason={capabilities.scopeError ?? (capabilities.loading ? null : !clubId ? "FINANCE_CLUB_SCOPE_REQUIRED" : state.clubId === clubId ? state.blockedReason : null)}
       onRefresh={() => setRevision((value) => value + 1)}
     />
-    {clubId && !capabilities.loading && !capabilities.scopeError && <TourRevenuePanel key={clubId} clubId={clubId} />}
+    {clubId && !capabilities.loading && !capabilities.scopeError && <TourRevenuePanel headingRef={rakeHeading} key={clubId} clubId={clubId} />}
     {clubId && !capabilities.loading && !capabilities.scopeError && state.clubId === clubId && state.summary
       && OPS_CASHIER_MUTATIONS_ENABLED && <CashierCashflowPanel key={`${clubId}:${range.from}:${range.to}`} clubId={clubId} range={range} />}
   </>);

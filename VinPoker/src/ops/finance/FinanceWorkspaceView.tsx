@@ -12,6 +12,7 @@ export function FinanceWorkspaceView({
   loading,
   blockedReason,
   onRefresh,
+  onShowRake,
 }: {
   clubName: string;
   updatedAt?: number;
@@ -20,6 +21,7 @@ export function FinanceWorkspaceView({
   loading: boolean;
   blockedReason: string | null;
   onRefresh: () => void;
+  onShowRake?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -61,7 +63,7 @@ export function FinanceWorkspaceView({
       ) : (
         <>
           <div className="text-[#d9c3b7]"><ReportFreshness loading={loading} updatedAt={updatedAt} /></div>
-          <FinanceCards updatedAt={updatedAt} scope={JSON.stringify([clubName, range.from, range.to])} summary={summary}
+          <FinanceCards updatedAt={updatedAt} onShowRake={onShowRake} scope={JSON.stringify([clubName, range.from])} summary={summary}
             recordedCost={summary.cost.payrollNet + summary.cost.fnbCogs + summary.cost.compCogs + summary.cost.clubExpenses} />
           <div className="grid gap-3 lg:grid-cols-2">
             <Breakdown title={t("opsReport.sources")} rows={[

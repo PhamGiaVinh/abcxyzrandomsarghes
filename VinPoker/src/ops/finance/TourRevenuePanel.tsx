@@ -9,11 +9,13 @@ import { Button } from "@/components/ui/button";
 import { finalTourRevenueCsv, loadFinalTourRevenue, loadLiveTourRevenue, type FinalTourRevenue, type LiveTourRevenue } from "./tourRevenueRead";
 
 
-export default function TourRevenuePanel({ clubId }: { clubId: string }) {
-  return <ClubTourRevenue key={clubId} clubId={clubId}/>;
+type PanelProps = { clubId: string; headingRef?: React.Ref<HTMLHeadingElement> };
+
+export default function TourRevenuePanel({ clubId, headingRef }: PanelProps) {
+  return <ClubTourRevenue key={clubId} clubId={clubId} headingRef={headingRef}/>;
 }
 
-function ClubTourRevenue({clubId}:{clubId:string}) {
+function ClubTourRevenue({clubId, headingRef}: PanelProps) {
   const { t, i18n } = useTranslation();
   const money = (n: number | null) => n === null ? t("rakePanel.missing")
     : new Intl.NumberFormat(i18n.language).format(n) + (i18n.language === "vi" ? " đ" : " VND");
@@ -35,6 +37,24 @@ function ClubTourRevenue({clubId}:{clubId:string}) {
   const [download, setDownload] = useState<{ tourId: string; url: string } | null>(null);
   const exportRequest = useRef(0);
   const current = live?.clubId === clubId ? live : null;
+  // Keep repeated event names distinguishable without relying on list order.
+  const names = new Set<string>();
+  const repeated = new Set<string>();
+  const suffixes = new Set<string>();
+  const collisions = new Set<string>();
+  for (const row of current?.tours ?? []) {
+    const name = row.name.trim().toLowerCase();
+    const suffix = row.tournamentId.slice(-8);
+    if (names.has(name)) repeated.add(name);
+    if (suffixes.has(suffix)) collisions.add(suffix);
+    names.add(name);
+    suffixes.add(suffix);
+  }
+  const eventLabel = (row: LiveTourRevenue["tours"][number]) => {
+    if (!repeated.has(row.name.trim().toLowerCase())) return row.name;
+    const suffix = row.tournamentId.slice(-8);
+    return [row.eventDay ?? t("rakePanel.unknown"), "#" + (collisions.has(suffix) ? row.tournamentId : suffix), row.name].join(" · ");
+  };
   const tour = current?.tours.find(t => t.tournamentId === selectedId);
   const tourId = tour?.tournamentId;
   const closeMarker = tour?.registrationClosedAt;
@@ -181,7 +201,7 @@ function ClubTourRevenue({clubId}:{clubId:string}) {
 
   return <section aria-labelledby={`${selectId}-heading`} className="mt-5 min-w-0 rounded-2xl border border-white/10 bg-gradient-to-br from-[#361317] via-[#1f1013] to-[#160f12] p-4 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0"><h2 id={`${selectId}-heading`} className="text-balance font-semibold text-white">{t("rakePanel.title")}</h2>
+      <div className="min-w-0"><h2 ref={headingRef} tabIndex={-1} id={`${selectId}-heading`} className="scroll-mt-24 text-balance font-semibold text-white focus-visible:outline-amber-400">{t("rakePanel.title")}</h2>
         <p className="mt-1 text-pretty text-sm text-[#c7b4aa]">{t("rakePanel.info")}</p></div>
       <Button variant="outline" disabled={offline} className="h-auto min-h-11 rounded-lg whitespace-normal" onClick={() => setRevision(v => v + 1)}>{t("rakePanel.refresh")}</Button>
     </div>
@@ -195,10 +215,10 @@ function ClubTourRevenue({clubId}:{clubId:string}) {
           <select id={selectId} value={tourId ?? ""} disabled={exporting || !ready} onChange={e => setSelectedId(e.target.value)}
             className="mt-1 min-h-11 w-full min-w-0 rounded-lg border border-white/20 bg-[#191215] px-3 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e6c084]">
             {!tour && <option value="" disabled>{t("rakePanel.select")}</option>}
-            {current.tours.map(t => <option key={t.tournamentId} value={t.tournamentId}>{t.name}</option>)}
+            {current.tours.map(t => <option key={t.tournamentId} value={t.tournamentId}>{eventLabel(t)}</option>)}
           </select>
           {!tour ? <p role="status" className="mt-3 text-sm text-amber-200">{t("rakePanel.reselect")}</p> : <>
-          <p className="mt-2 break-words text-sm text-white">{tour.name}</p>
+          <p className="mt-2 break-words text-sm text-white">{eventLabel(tour)}</p>
           <p className="mt-1 text-xs text-[#c7b4aa]">{t("rakePanel.date")}: {tour.eventDay ?? t("rakePanel.unknown")}</p>
           <p className="mt-2 text-xs text-[#c7b4aa]">
             {ready && !syncing && <>{t("rakePanel.auto")} · </>}
