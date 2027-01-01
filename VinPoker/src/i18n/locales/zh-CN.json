@@ -14,6 +14,8 @@
   "rankingFinalization": {"confirm":"确认正式名次","note":"确认正式名次，以便收银员核对领奖名单。","pending":"名次确认请求的结果尚未核实。请核对已保存的请求。","recorded":"正式名次已确认。收银员可以核对并记录奖金支付。"},
   "ownerDigest": {
     "reportPeriod": "报告周期",
+    "financeDate": "核对 {{date}} 的财务数据",
+    "financeDays": "请选择赛事开始日期。每页涵盖一个完整自然日。请勿将两天的合计相加作为一个营业日的数据。",
     "financeScope": "财务按越南当地自然日统计。仅当俱乐部启用相应选项时才计入餐饮收入。",
     "ai": {
       "title": "AI分析",

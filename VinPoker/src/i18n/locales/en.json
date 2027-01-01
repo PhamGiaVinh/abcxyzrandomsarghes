@@ -14,6 +14,8 @@
   "rankingFinalization": {"confirm":"Finalize official results","note":"Finalize official results so Cashier can verify prize recipients.","pending":"The results request is unverified. Check the saved request.","recorded":"Official results finalized. Cashier can verify and record prize payments."},
   "ownerDigest": {
     "reportPeriod": "Reporting period",
+    "financeDate": "Check finance for {{date}}",
+    "financeDays": "Choose the tournament start date. Each page covers a full calendar day. Do not add both totals for one operating day.",
     "financeScope": "Finance uses calendar days in Vietnam. F&B revenue is included only when enabled by the club.",
     "ai": {
       "title": "AI observations",
