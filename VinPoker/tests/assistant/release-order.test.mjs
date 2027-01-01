@@ -15,13 +15,25 @@ const digest = name => createHash("sha256").update(readFileSync(join(dir,name),"
 test("targeted archive sequence never mixes replacement, activation or rollback", () => {
   const plan = reviewSequence(files,catalog,digest);
   const staged = [...plan.base,...plan.extensions];
-  assert.equal(staged.length,269);
-  assert.equal(new Set(staged).size,269);
+  assert.equal(staged.length,270);
+  assert.equal(new Set(staged).size,270);
   assert.deepEqual(staged.slice(81,84).map(x=>x.slice(8,14)),["000084","000111","000086"]);
   assert.deepEqual(plan.activations.map(x=>x.slice(8,14)),["000106","000107"]);
   assert.deepEqual(plan.excluded.map(x=>x.slice(8,14)),["000017","000048","000085"]);
   assert.deepEqual(plan.rollbacks,plan.extensions.toReversed().map(file=>"ROLLBACK_"+file));
   assert.ok([...plan.activations,...plan.excluded,...plan.rollbacks].every(x=>!staged.includes(x)));
+});
+test("overnight PT guard matches both reader bodies and rollback restores the original",()=>{
+  const read=name=>readFileSync(join(dir,name),"utf8").replaceAll("\r\n","\n");
+  const body=sql=>sql.split("AS $$")[1].split("$$;")[0];
+  const previous=read("20270130000112_assistant_tour_dealer_days.sql");
+  const current=read("20270130000113_assistant_overnight_pt.sql");
+  const restored=read("ROLLBACK_20270130000113_assistant_overnight_pt.sql");
+  for(const [source,target] of [[previous,current],[current,restored]]){
+    assert.ok(target.includes("DO $$ BEGIN") && target.includes("END $$;"));
+    assert.ok(target.includes(createHash("sha256").update(body(source)).digest("hex")));
+  }
+  assert.equal(body(previous),body(restored));
 });
 test("reject missing, duplicate, renamed, changed, promoted and unreviewed SQL", () => {
   const one = files.find(f=>f.startsWith("20270129000111_"));
