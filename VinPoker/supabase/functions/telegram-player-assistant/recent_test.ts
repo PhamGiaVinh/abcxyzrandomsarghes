@@ -22,7 +22,7 @@ Deno.test("recent journeys are private, bounded, localized and copy only", async
   let data: unknown = [item, { ...item, id: other, bundle: true }];
   let enabled = false, update = 1, reads = 0, pause = false;
   const replies: {text:string; protect_content:boolean; disable_notification:boolean;
-    reply_markup?: {inline_keyboard:{copy_text:{text:string}}[][]}}[] = [];
+    reply_markup?: {inline_keyboard:{text:string;copy_text:{text:string}}[][]}}[] = [];
   bot.api.config.use((_prev, method, payload) => {
     if (method !== "sendMessage") throw Error(method);
     replies.push(JSON.parse(JSON.stringify(payload)));
@@ -49,9 +49,16 @@ Deno.test("recent journeys are private, bounded, localized and copy only", async
   await send({from:{...from,id:82}});
   await send({text:"/journeys extra"});
   if (reads || replies.length) throw Error("unexpected read");
-  for (const language_code of ["vi","en","ja","ko","th","zh-CN"]) {
+  for (const [language_code, single, bundle] of [
+    ["vi","Đặt riêng","Gói"], ["en","Standalone","Bundle"], ["ja","単独","セット"],
+    ["ko","개별","패키지"], ["th","แยก","แพ็กเกจ"], ["zh-CN","单项","套餐"],
+  ]) {
     await send({from:{...from,language_code}});
     const p = replies.at(-1), rows = p?.reply_markup?.inline_keyboard;
+    if (!rows?.[0][0].text.startsWith(single+" · ") || !rows[1][0].text.startsWith(bundle+" · ") ||
+      !rows[0][0].text.endsWith(id.slice(0,8)) || !rows[1][0].text.endsWith(other.slice(0,8))) {
+      throw Error("missing localized journey type "+language_code);
+    }
     if (!p?.protect_content || !p.disable_notification || rows?.length!==2 ||
       rows[0][0].copy_text.text!=="/journey "+id || rows[1][0].copy_text.text!=="/bundle "+other ||
       JSON.stringify(rows).includes("callback_data")) throw Error("copy commands");

@@ -31,7 +31,7 @@ export async function httpFixture(
     ]
       .filter((key) => process.env[key]).map((key) => [key, process.env[key]]),
   );
-  if(trip===true || registration || ticketMode==="scope"){
+  if(trip===true || trip==="loss" || registration || ticketMode==="scope"){
     // Load the snapshot table without the unrelated support inbox dependencies.
     const schema=readFileSync(join(root,"supabase/pending-migrations/20270129000013_assistant_owner_support.sql"),"utf8");
     const table=schema.match(/CREATE TABLE public\.assistant_owner_support_days\([\s\S]*?\);/);
@@ -751,6 +751,24 @@ export async function httpFixture(
              fresh.confirmed_total!==95) throw Error("replacement contents");
           check("--recover-ride",ride,fresh.orders[0].id);
           check("--recover-trip",id,partial.registration.reference,...partial.services.orders.map(o=>o.id));
+          const recoverBoth=()=>check("--recent-loss",id,ride,fresh.orders[0].id,partial.registration.reference,
+            ...["room","ride"].map(kind=>partial.services.orders.find(o=>o.kind===kind).id));
+          const evidence=()=>sql(`SELECT r.update_id,r.id,r.message_id FROM public.assistant_lookup_receipts r
+            JOIN public.assistant_journeys j ON j.binding=r.binding AND j.id='${id}'
+            JOIN public.assistant_journeys replacement ON replacement.binding=r.binding AND replacement.id='${ride}'
+            JOIN public.assistant_links l ON l.id=r.binding AND l.club_id=r.club_id AND l.chat=81 AND l.bot=r.bot
+            WHERE r.bot=111 AND r.kind='journey' AND r.update_id BETWEEN 1601 AND 1603 ORDER BY r.update_id`).trim();
+          if(evidence()) throw Error("recent lookup collision");
+          recoverBoth();
+          const accepted=evidence();
+          recoverBoth();
+          const updates=accepted.split(/\r?\n/).map(line=>line.split("|")[0]);
+          if(updates.join()!=="1601,1602,1603") throw Error("unexpected recent lookup updates "+updates.join());
+          if(evidence()!==accepted ||
+            JSON.stringify(JSON.parse(sql(`SELECT result FROM public.assistant_journeys WHERE id='${ride}'`)))!==JSON.stringify(fresh)){
+            throw Error("replacement receipt or lookup count changed");
+          }
+          console.log("PASS recent partial bundle and standalone replacement after restart, three stable lookup receipts");
           if(receipt()!==original || sql(`SELECT count(*),(SELECT sum(reserved) FROM public.assistant_inventory),
             (SELECT sum(reserved) FROM public.assistant_inventory WHERE kind='room')
             FROM public.tournament_registrations r JOIN public.tournaments t ON t.id=r.tournament_id

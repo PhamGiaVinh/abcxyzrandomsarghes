@@ -15,7 +15,7 @@ const bot = new Bot("fixture", {
     has_main_web_app: false,
   },
 });
-let rows: { callback_data: string; copy_text?: {text:string} }[][] = [];
+let rows: { text: string; callback_data: string; copy_text?: {text:string} }[][] = [];
 let text = "";
 let deliveries = 0, deleteQuote = false, replyId = 123;
 bot.api.config.use((_prev, method, payload) => {
@@ -42,7 +42,7 @@ bot.api.config.use((_prev, method, payload) => {
     result: method === "sendMessage" ? { message_id: replyId, chat: { id: p.chat_id, type: "private" } } : true,
   }) as never;
 });
-const tripMode = ["--recent-trip", "--trip", "--recover-trip", "--confirm-trip", "--replace-ride", "--recover-ride"].includes(Deno.args[0]);
+const tripMode = ["--recent-loss", "--recent-trip", "--trip", "--recover-trip", "--confirm-trip", "--replace-ride", "--recover-ride"].includes(Deno.args[0]);
 let registrationEnabled = tripMode || (Deno.args[0] === "--ticket" && !!Deno.args[4]) || Deno.args[0] === "--kept";
 const app = createCustomerRuntime({
   bot,
@@ -196,6 +196,29 @@ if (tripMode) {
       text.includes("/arrival ")
     ) {
       throw Error("partial receipt " + text);
+    }
+    Deno.exit(0);
+  }
+  if (Deno.args[0] === "--recent-loss") {
+    seq = 1600;
+    await say("/journeys");
+    const [bundle, replacement, order, ref, room, sold] = Deno.args.slice(1);
+    const latest = (label: string) => rows.flat().find(b => b.text.startsWith(label + " · "))?.copy_text?.text;
+    const rideCommand = latest("Đặt riêng"), bundleCommand = latest("Gói");
+    if (rideCommand !== "/journey " + replacement || bundleCommand !== "/bundle " + bundle ||
+      [ref, room, sold, order].some(value => text.includes(value))) throw Error("recent trip types");
+    rows = [];
+    text = "";
+    await say(rideCommand);
+    if (![order, "Later TEST", "95 VND"].every(value => text.includes(value)) ||
+      [ref, room, sold].some(value => text.includes(value)) ||
+      rows.flat().some(b => b.callback_data?.startsWith("jb_ok:"))) throw Error("replacement lookup");
+    rows = [];
+    text = "";
+    await say(bundleCommand);
+    if (![ref, room, sold, "Hết chỗ", "Twin"].every(value => text.includes(value)) ||
+      text.includes(order) || rows.flat().some(b => b.callback_data?.startsWith("bundle:"))) {
+      throw Error("original partial receipt");
     }
     Deno.exit(0);
   }

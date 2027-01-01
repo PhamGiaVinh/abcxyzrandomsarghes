@@ -83,6 +83,14 @@ export const copy = {
     "取消报价",
   ],
 };
+const recentType = {
+  vi: ["Đặt riêng", "Gói"],
+  en: ["Standalone", "Bundle"],
+  ja: ["単独", "セット"],
+  ko: ["개별", "패키지"],
+  th: ["แยก", "แพ็กเกจ"],
+  "zh-CN": ["单项", "套餐"],
+};
 const recentCopy = {
   vi: ["Chọn giờ bắt đầu dịch vụ để sao chép lệnh, rồi gửi lại để xem hành trình.", "Chưa có hành trình để xem."],
   en: ["Tap a service start time to copy the command, then send it to view the journey.", "No journeys to show."],
@@ -194,7 +202,8 @@ export function bindBooking(
     const code = m.from.language_code || "vi";
     if (recent) {
       if (id !== undefined || !Number.isSafeInteger(m.date)) return;
-      const labels = recentCopy[language(code)];
+      const locale = language(code);
+      const labels = recentCopy[locale];
       let rows: { text: string; copy_text: { text: string } }[][] | undefined;
       try {
         const list = await rpc("recent", m.chat.id, { p_sent: m.date });
@@ -206,7 +215,7 @@ export function bindBooking(
           seen.add(item.id);
           const prefix = item.bundle && bundleEnabled() ? "/bundle " : "/journey ";
           return [{
-            text: time(item.start) + " · " + item.id.slice(0, 8),
+            text: recentType[locale][item.bundle ? 1 : 0] + " · " + time(item.start) + " · " + item.id.slice(0, 8),
             copy_text: { text: prefix + item.id },
           }];
         });
