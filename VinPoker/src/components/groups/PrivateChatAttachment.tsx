@@ -12,7 +12,7 @@ type Props=ImageReadTarget & {reference:string;scope:ChatAttachmentScope;type:st
 export function PrivateChatAttachment(props:Props){
  if(props.type!=='image')return <AttachmentContent {...props}/>;
  // Reserve the same box while signing, downloading, renewing and retrying.
- return <div className="grid h-[clamp(9rem,54vw,15rem)] w-[min(54vw,15rem)] max-w-full grid-cols-1 grid-rows-1 items-center overflow-auto rounded-lg bg-muted/40">
+ return <div className="grid h-[clamp(9rem,54vw,15rem)] w-[min(54vw,15rem)] max-w-full grid-cols-1 grid-rows-1 items-center overflow-auto rounded-lg bg-card text-foreground">
    <AttachmentContent {...props}/>
  </div>;
 }
@@ -73,7 +73,7 @@ function SignedChatAttachment({path,type,name,size,imageRef,bookingIncoming}:Pro
   return()=>{active=false;clearTimeout(renew);clearTimeout(expire);document.removeEventListener('visibilitychange',refresh);window.removeEventListener('online',refresh);window.removeEventListener('focus',refresh);window.removeEventListener('pageshow',refresh);};
  },[path,attempt]);
  if(url)return <MessageAttachment imageRef={imageRef} bookingIncoming={bookingIncoming} url={url} type={type} name={name} size={size} onLoadError={()=>{failed.current=true;setUrl(null);setError('image');}}/>;
- return <div className="space-y-2 px-2 py-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+ return <div className="space-y-2 rounded-lg bg-card px-2 py-1 text-sm text-foreground [overflow-wrap:anywhere]">
   <p role={error?'alert':'status'}>{error==='image'?t('chatFile.imageFailed'):error?t('chatFile.failed'):t('chatFile.waiting')}</p>
   {!checking&&<Button type="button" size="sm" className="min-h-11 h-auto max-w-full whitespace-normal" variant="outline" onClick={()=>{if(!inFlight.current){inFlight.current=true;setAttempt(value=>value+1);}}}>{t('chatFile.retry')}</Button>}
  </div>;
