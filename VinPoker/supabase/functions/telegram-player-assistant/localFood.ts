@@ -246,10 +246,16 @@ if (tripMode) {
     };
     try {
       await send(++seq, ride);
+      if (calls.join() !== "status,confirm,status" || !text.endsWith("/journey " + rideId)) {
+        throw Error("ride confirmation recovery");
+      }
+      const retry = button("jb_read:");
+      rows = [];
+      await send(++seq, retry);
     } finally {
       globalThis.fetch = originalFetch;
     }
-    if (calls.join() !== "status,confirm,status" || !text.includes("Không đặt lại") || text.includes("VND") ||
+    if (calls.join() !== "status,confirm,status,status" || text.includes(rideId) || !text.includes("Không đặt lại") || text.includes("VND") ||
       rows.flat().length !== 1 || rows[0][0].callback_data !== "jb_read:" + rideId) throw Error("ride recovery");
     console.log(JSON.stringify({ride:rideId, warning:button("jb_read:")}));
     Deno.exit(0);

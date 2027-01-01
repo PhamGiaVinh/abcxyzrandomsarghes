@@ -195,6 +195,7 @@ export function bindBooking(
   recordLookup?: LookupRecorder,
   serviceZone?: ServiceZone,
 ) {
+  class StatusDenied extends Error {}
   async function rpc(op: string, chat: number, args: Record<string, unknown>) {
     if (!enabled()) throw Error("disabled");
     const r = await request("/rest/v1/rpc/assistant_journey_" + op, {
@@ -208,6 +209,9 @@ export function bindBooking(
         ...args,
       }),
     });
+    if (op === "status" && r.status >= 400 && r.status < 500 && ![408, 429].includes(r.status)) {
+      throw new StatusDenied("unavailable");
+    }
     if (!r.ok) throw Error("unavailable");
     return r.json();
   }
@@ -372,6 +376,14 @@ export function bindBooking(
       { protect_content: true, reply_markup: { inline_keyboard: rows } },
     );
   });
+  function warnBooking(ctx: Context, id: string, code: string, includeCommand: boolean) {
+    const [warning, label] = uncertainBooking[language(code)];
+    return ctx.reply(warning + (includeCommand ? "\n/journey " + id : ""), {
+      protect_content: true, disable_notification: true,
+      reply_markup: { inline_keyboard: [[{ text: label, callback_data: "jb_read:" + id }]] },
+    });
+  }
+
   bot.on("callback_query:data", async (ctx, next) => {
     const q = ctx.callbackQuery, m = q.message;
     if (!q.data.startsWith("jb_")) return next();
@@ -435,10 +447,21 @@ export function bindBooking(
     }
     if (q.data.startsWith("jb_read:")) {
       const id = q.data.slice(8);
-      if (!uuid.test(id) || !m.text?.endsWith("\n/journey " + id)) return;
+      const code = q.from.language_code || "vi";
+      if (!uuid.test(id) || (!m.text?.endsWith("\n/journey " + id) &&
+          !Object.values(uncertainBooking).some(([warning]) => m.text === warning))) return;
       const startedAt = Math.floor(Date.now() / 1000);
       const zone = await serviceZone?.(m.chat.id);
-      const value = await rpc("status", m.chat.id, { p_journey: id }).catch(() => null);
+      let value;
+      try {
+        value = await rpc("status", m.chat.id, { p_journey: id });
+      } catch (error) {
+        if (!(error instanceof StatusDenied)) {
+          if (enabled()) await warnBooking(ctx, id, code, false);
+          return;
+        }
+        value = null;
+      }
       // Even a pending quote must never restore write buttons on this path.
       if (enabled()) await sendReceipt(ctx, m.chat.id, value, id, q.from.language_code || "vi", zone, startedAt);
       return;
@@ -504,11 +527,7 @@ export function bindBooking(
       lines.length === 1 && !["EXPIRED", "CANCELLED"].includes(result.status)
     ) {
       if (lostResponse) {
-        const [warning, label] = uncertainBooking[language(q.from.language_code || "vi")];
-        await ctx.reply(warning + "\n/journey " + id, {
-          protect_content: true, disable_notification: true,
-          reply_markup: { inline_keyboard: [[{ text: label, callback_data: "jb_read:" + id }]] },
-        });
+        await warnBooking(ctx, id, q.from.language_code || "vi", true);
         return;
       }
       await ctx.reply("/journey " + id, { protect_content: true });

@@ -920,6 +920,7 @@ export async function httpFixture(
             throw Error("missing ride lookup source");
           readRide("retry");
           if(recoveryEvents()!==acceptedRide) throw Error("ride replay changed receipt");
+          console.log("PASS replacement ride lost manual lookup, private retry after restart without duplicate order or lookup");
           console.log("PASS replacement ride double loss, read-only button after restart and one original lookup receipt");
           check("--recover-trip",id,partial.registration.reference,...partial.services.orders.map(o=>o.id));
           const recoverBoth=()=>check("--recent-loss",id,ride,fresh.orders[0].id,partial.registration.reference,

@@ -45,7 +45,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   const calls: string[] = [];
   const pages: string[] = [];
   let betweenPages:(()=>void)|undefined;
-  let refreshFailure=false;
+  let refreshFailure=false, denied=false;
   let acceptedPages=0;
   let testPages=false;
   let editFailure = "";
@@ -112,6 +112,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     }
     if (op === "status" && b.p_journey === id) {
       if (refreshFailure) return Promise.reject(Error("TEST interrupted read"));
+      if (denied) return Promise.resolve(new Response(null, { status: 403 }));
       if (!linked) return Promise.resolve(Response.json(null));
       if (recovered && afterLoss) return Promise.resolve(Response.json(afterLoss));
       if (!recovered) return Promise.resolve(Response.json({
@@ -233,6 +234,13 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     if (markup.inline_keyboard.flat().length !== 1 || markup.inline_keyboard[0][0].callback_data !== "jb_read:"+id ||
       !text.endsWith("/journey "+id) || text.includes("VND") || pages.at(-1)!==text) throw Error("unsafe warning");
     warnings.add(text);
+    const original = text, previous = markup;
+    refreshFailure = true;
+    await click(0,actor,original);
+    refreshFailure = false;
+    if (markup === previous || markup.inline_keyboard.flat().length !== 1 ||
+        markup.inline_keyboard[0][0].callback_data !== "jb_read:"+id ||
+        text !== original.split("\n")[0] || pages.at(-1)!==text) throw Error("offline retry lost");
     const warning = text, readButton = markup;
     await click(0,actor,warning);
     if (markup !== readButton || text.includes("VND") || text.includes(id)) throw Error("pending recovery offered a write");
@@ -240,10 +248,14 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     await click(0,actor,warning);
     if (text.includes(id) || text.includes("VND")) throw Error("revoked recovery");
     linked = true;
+    denied = true;
+    await click(0,actor,warning);
+    if (markup !== readButton || text.includes(id) || text.includes("VND")) throw Error("denied retry");
+    denied = false;
     recovered = true;
     await click(0,actor,warning);
     if (!text.includes(orders[0].id) || !text.includes(orders[1].id) ||
-      calls.slice(start).join()!=="status,confirm,status,status,status,status") throw Error("read-only recovery");
+      calls.slice(start).join()!=="status,confirm,status,status,status,status,status,status") throw Error("read-only recovery");
     recovered = false;
   }
   if (warnings.size!==6) throw Error("recovery languages");
