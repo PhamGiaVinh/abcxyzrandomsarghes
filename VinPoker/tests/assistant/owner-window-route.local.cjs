@@ -10,7 +10,7 @@ const windows=[
   ["America/New_York","2024-03-09","2024-03-09T11:00Z",23],
   ["America/New_York","2024-11-02","2024-11-02T10:00Z",25],
 ];
-module.exports=async function checkWindows(root,visit,out){
+module.exports=async function checkWindows(root,visit,out,shortcut="ratings"){
   const pins=require("./acceptance-evidence.json");
   const keys=Object.keys(pins).filter(x=>x.endsWith("/owner-windows.json"));
   assert.equal(keys.length,1);
@@ -35,6 +35,23 @@ module.exports=async function checkWindows(root,visit,out){
         const scope=page.locator("#support-day").locator("..");
         await scope.getByText(zone+" · Bản 1 · Lịch sử",{exact:true}).waitFor();
         const text=async (el,value)=>el.getByText(value,{exact:true}).waitFor();
+        if(shortcut==="invitations"){
+          const panel=scope.getByRole("region",{name:"Phản hồi theo lời mời đánh giá"});
+          await page.waitForFunction(()=>{
+            const el=document.querySelector('[data-morning="invitations"]');
+            const top=el?.getBoundingClientRect().top;
+            return el===document.activeElement && top>=0 && top<innerHeight/2;
+          },undefined,{timeout:5000});
+          assert.deepEqual(await panel.locator("details[open] li").allInnerTexts(),next?
+            ["991:4 · Chưa trả lời"]:
+            ["991:1 · Đã giải quyết · Đã chấm sao","991:2 · Chưa trả lời","991:5 · Chưa trả lời · Đã chấm sao"]);
+          await text(panel,next?"Đã chấm sao · 0/1 · 0%":"Đã chấm sao · 2/3 · 66,7%");
+          await text(panel,next?"Xác nhận đã giải quyết · 0/1 · 0%":"Xác nhận đã giải quyết · 1/3 · 33,3%");
+          assert.equal(await scope.locator('[data-morning="ratings"] details[open]').count(),0);
+          assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth));
+          await panel.screenshot({path:join(out,"invitations-"+n+"-"+phase+"-"+width+".png")});
+          return;
+        }
         const expand=async label=>{
           const summary=scope.locator("summary").filter({hasText:label});
           await summary.click();
@@ -83,6 +100,10 @@ module.exports=async function checkWindows(root,visit,out){
         assert.equal(await scope.evaluate(el=>el.scrollWidth>el.clientWidth),false);
         await feedback.screenshot({path:join(out,"T"+(n+(next?6:phase==="reread"?7:5))+"-"+width+".png")});
       });
+      if(shortcut==="invitations"){
+        console.log("PASS invitations","T"+(n+(next?6:phase==="reread"?7:4)),zone,hours,phase,width);
+        continue;
+      }
       console.log("PASS",next?"T"+(n+6):phase==="reread"?"T"+(n+7):"T"+n+"-T"+(n+5),zone,hours,phase,width);
     }
   }

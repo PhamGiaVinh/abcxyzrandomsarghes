@@ -347,6 +347,19 @@ Deno.test("Owner separates the day of a late rating from today's invitation coho
     !f.sends[0].includes("Chấm sao theo lời mời trước 06:00 · 0 (0%)")) throw Error("late rating");
 });
 
+Deno.test("Owner invitation shortcut pins the sent cohort separately from rating day",async()=>{
+  for(const [sent,unknown,show] of [[3,1,true],[1,0,true],[0,1,false],[-1,0,false],[1,-1,false]] as const){
+    const f=fixture("ok",{revision:4,csat:1,ratingCount:1,
+      invitationCounts:{sent,unknown,rated:0,confirmed:0,unresolved:0}});
+    f.enable();
+    if(await f.runtime.dispatch()!=="accepted") throw Error("dispatch");
+    const markup=JSON.stringify(f.buttons[0]);
+    if(markup.includes("&supportRevision=4&supportGroup=invitations#support-day")!==show ||
+      markup.includes("Lời mời đánh giá · "+sent)!==show ||
+      !markup.includes("&supportRevision=4&supportGroup=ratings#support-day")) throw Error("invitation source");
+  }
+});
+
 Deno.test("Owner ratings shortcut pins valid rating-day evidence only",async()=>{
   for(const [csat,ratingCount,link] of [[3.5,2,true],[null,0,false],[1.01,1,false],[5,null,false]] as const){
     const f=fixture("ok",{csat,ratingCount,revision:4});

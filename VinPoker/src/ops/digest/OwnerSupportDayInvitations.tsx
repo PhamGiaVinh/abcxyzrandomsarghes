@@ -21,7 +21,8 @@ export function Invitations({ value }: { value?: z.infer<typeof invitationSchema
   const answered = confirmed.size + unresolved.size;
   const rate = (n: number) => n + "/" + sent.length + " · " +
     percentage(n, sent.length);
-  return <section className="space-y-2 border-t border-white/10 pt-3">
+  return <section data-morning="invitations" aria-label="Phản hồi theo lời mời đánh giá" tabIndex={-1}
+    className="space-y-2 border-t border-white/10 pt-3">
     <h3 className="font-semibold">Phản hồi theo lời mời đánh giá</h3>
     <p className="text-sm">Tính theo tin có nút đánh giá gửi thành công trong ngày và phản hồi trước 06:00 hôm sau. Một khách có thể nhận nhiều lời mời.</p>
     {sent.length ? <>

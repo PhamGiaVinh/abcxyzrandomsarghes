@@ -426,6 +426,8 @@ export function createOwnerRuntime(
         url: link.replace("#support-day","&supportGroup=work#support-day") }]];
       const campaignRow = campaign.button ? [[{ text: campaign.button,
         url: link.replace("#support-day","&supportGroup=campaign#support-day") }]] : [];
+      const invitationRow = feedback.sent ? [[{ text: "Lời mời đánh giá · " + feedback.sent,
+        url: link.replace("#support-day","&supportGroup=invitations#support-day") }]] : [];
       const ratingRow = rating.button ? [[{ text: rating.button,
         url: link.replace("#support-day","&supportGroup=ratings#support-day") }]] : [];
       const lookupRow = lookupLines.length ? [[{ text: "Tra cứu riêng · " + lookupCount + " lượt",
@@ -453,7 +455,7 @@ export function createOwnerRuntime(
                   ...(clubTotal != null && aiReview ? [[{text:"Cần kiểm tra riêng · " + aiReview,
                     url:link.replace("#support-day","&supportGroup=club-review#support-day")}]] : []),
                   ...(receipts.length ? [receipts] : []), ...caseRows, ...(guests ? [[{text:guests.button,
-                    url:link.replace("#support-day","&supportGroup=guests#support-day")}]] : []), ...reachRow, ...lookupRow, ...effortRow, ...costRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratingRow, ...campaignRow,
+                    url:link.replace("#support-day","&supportGroup=guests#support-day")}]] : []), ...reachRow, ...lookupRow, ...effortRow, ...costRow, ...(food.length ? [food] : []), ...seatRows, ...entryRow, ...ratingRow, ...invitationRow, ...campaignRow,
                   ...(reopen?.button ? [[{ text: reopen.button,
                     url: link.replace("#support-day","&supportGroup=reopen-7#support-day") }]] : [])],
               },
@@ -1147,7 +1149,7 @@ function resolutionSummary(
         ? "\nPhản hồi đã giải quyết chưa đủ điều kiện tính cho AI: " + (resolved - verified)
         : "")
       : "Chưa có dữ liệu");
-  const missing = { full: cases + "\nLời mời phản hồi trong ngày · Chưa có dữ liệu", compact: "" };
+  const missing = { full: cases + "\nLời mời phản hồi trong ngày · Chưa có dữ liệu", compact: "", sent: 0 };
   if (!invitations) return missing;
   const { sent, confirmed, unresolved, unknown, rated } = invitations;
   if (![sent, unknown].every(valid)) return missing;
@@ -1178,7 +1180,7 @@ function resolutionSummary(
   const compact = sent ? sent + " lời mời trong ngày · Trước 06:00 · Khách xác nhận đã giải quyết " +
     (votesMatch ? share(confirmed) : "Chưa đủ dữ liệu") + " · Chấm sao " +
     (ratedMatch ? share(rated) : "Chưa đủ dữ liệu") : "";
-  return { full, compact };
+  return { full, compact, sent };
 }
 
 function complaintLines(queue: Record<string, number | null> | undefined, waiting: number, assigned: number): string[] {

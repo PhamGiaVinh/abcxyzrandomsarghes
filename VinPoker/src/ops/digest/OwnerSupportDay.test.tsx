@@ -2262,6 +2262,17 @@ it.each(["served","support"] as const)("Telegram shortcut distinguishes %s recei
     .toEqual(sourceGroup==="served"?["882:1",lookup,"882:2 · "+shared]:["882:1","882:2"]);
 });
 
+it("Telegram invitations shortcut opens sent receipts separately from late ratings",async()=>{
+  rpc.mockResolvedValueOnce({data:{...data,feedback:{resolved:[],unresolved:["882:1"],ratings:{"882:1":1},csat:1},
+    invitations:{sent:["882:4"],unknown:["882:5"],confirmed:[],unresolved:[],rated:[]}}});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1} sourceGroup="invitations"/>);
+  const panel=await screen.findByRole("region",{name:"Phản hồi theo lời mời đánh giá"});
+  await waitFor(()=>expect(document.activeElement).toBe(panel));
+  expect(Array.from(panel.querySelectorAll("details[open] li"),el=>el.textContent)).toEqual([
+    "882:4 · Chưa trả lời","882:5 · Chưa xác minh lời mời"]);
+  expect(document.querySelector('[data-morning="ratings"] details[open]')).toBeNull();
+});
+
 it("Telegram ratings shortcut opens only the rating-day sources",async()=>{
   rpc.mockResolvedValueOnce({data:{...data,feedback:{resolved:["882:1"],unresolved:["882:2"],
     ratings:{"882:1":5,"882:3":2},csat:3.5}}});

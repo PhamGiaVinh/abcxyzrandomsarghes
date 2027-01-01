@@ -138,7 +138,7 @@ function ScopedDigest({ auth, onRefresh, onDenied }: DigestProps & { onDenied: (
       const frame=requestAnimationFrame(()=>{
         const target=heading?.closest("[data-support-panel]")?.querySelector(
           supportGroup==="food-bot" || supportGroup==="food-staff" ? `section[data-morning="${supportGroup}"] > h4` :
-          supportGroup==="model-costs" || supportGroup==="lookups" || supportGroup==="ratings" || supportGroup==="campaign" ? `[data-morning="${supportGroup}"]` :
+          supportGroup==="model-costs" || supportGroup==="lookups" || supportGroup==="ratings" || supportGroup==="invitations" || supportGroup==="campaign" ? `[data-morning="${supportGroup}"]` :
           supportGroup==="served" ? 'section[data-morning="served"]' :
             `details[open][data-morning="${supportGroup==="club-review"?"club-open":supportGroup}"] > summary`);
         target?.scrollIntoView({block:digestScrollBlock(supportGroup),behavior:"instant"});

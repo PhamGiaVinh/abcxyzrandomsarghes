@@ -190,7 +190,7 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
-  const group = ["reopen-7","guests","club-open","club-review","backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","model-costs","lookups","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries","ratings","campaign"].includes(scenario) ? scenario : null;
+  const group = ["reopen-7","guests","club-open","club-review","backlog","seat-waiting","case-open","case-verified","case-staff","case-unknown","orders","seat-review","served","model-costs","lookups","support","work","food-bot","seat-paid","seat-bot","seat-seated","seat-history","seat-refunded","seat-closed","bot-entries","ratings","invitations","campaign"].includes(scenario) ? scenario : null;
   const destination = (mode === "foreign"
     ? scoped.replace(club, club.slice(0, -1) + "2")
     : scoped) + (group ? "&supportGroup="+group : "");
@@ -2831,12 +2831,13 @@ async function checkRoute(directory, local) {
       return;
     }
     if(!local && process.env.VINPOKER_OWNER_WINDOWS){
+      const shortcut=process.env.VINPOKER_TEST_SHORTCUTS==="invitations"?"invitations":"ratings";
       await require("./owner-window-route.local.cjs")(process.env.VINPOKER_OWNER_WINDOWS,
         (width,report,windowCheck)=>run(browser,width,root,{
           day:report.day,revision:report.revision,windowCheck,
-          destination:path+"?club="+club+"&date="+report.day+"&supportRevision="+report.revision+"&supportGroup=ratings#support-day",
+          destination:path+"?club="+club+"&date="+report.day+"&supportRevision="+report.revision+"&supportGroup="+shortcut+"#support-day",
           read:async method=>method==="assistant_support_version"?{status:200,data:report}:{status:400,data:null},
-        },"owner","ratings"),out);
+        },"owner",shortcut),out,shortcut);
       return;
     }
     if (local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="reach") {
