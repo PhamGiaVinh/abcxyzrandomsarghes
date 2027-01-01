@@ -5431,3 +5431,10 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Deno booking_test.ts tái hiện thiếu cảnh báo rồi đạt với sáu ngôn ngữ, gỡ liên kết, báo giá còn chờ, biên nhận từng phần. Kiểm tra kiểu localFood.ts và cú pháp http-fixture.mjs đạt.
 - --trip-loss-http trên PostgreSQL 17, PostgREST cô lập và Telegram mô phỏng. Bỏ phản hồi xác nhận xe thay thế và phản hồi tra cứu tự động khi cả hai đã trả về xác nhận 95 VND. Sau khởi động lại, bấm nút trên tin cũ, đối chiếu mã đơn. Gửi lại update 978 với message_id khác vẫn giữ biên nhận 778. Không cộng lần tự tra. Một đăng ký, hai đêm và một chỗ xe thay thế.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-0d326b0bc.sha256 gồm check05-trip-loss-20270102021556.log và chỉ mục DB TEST đã nén. Chưa thử kênh thật, UAT hay production. Không đổi cờ hoặc migration.
+
+## VP-AI-05 · 52d94425db47dc574f3a8a366894558d39576ecc · 02/01/2027 · Tra đơn F&B sau mất phản hồi
+
+- Khi không đọc được trạng thái sau xác nhận, gửi riêng lời nhắc kèm nút kiểm tra món. Tin nhắc không hiện mã đơn, ghế hoặc số tiền. Dùng truy vấn hiện có theo liên kết hiện hành, không phát lại lệnh ghi. Nếu máy chủ trả null thì giữ nguyên phản hồi không kèm nút.
+- Deno menu_test.ts tái hiện thiếu nút rồi đạt 9/9 gồm sáu ngôn ngữ. Kiểm kiểu localFood.ts và cú pháp hai bộ thử Node đạt. --food-flow-http trên PostgreSQL 17, PostgREST, Telegram mô phỏng đạt 30 mã T271–T300. Lần đầu thiếu bảng biên nhận trong bộ thử. Đã nạp các migration có sẵn cho DB giả và giữ nguyên DB lần lỗi.
+- Trên đơn hai món 40.000 VND đã ghi, mô phỏng mất phản hồi xác nhận lại và tra tự động. Nút trên tin cũ tra đúng đơn chờ thu, đã thanh toán sau chuyển ghế và đã giao. Ẩn vị trí khi phải xác minh. Phát lại cùng update không tăng lượt. Sau thu hồi không hiện đơn, bản chụp Owner còn ba biên nhận tra cứu theo tài khoản gốc.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-52d94425d.sha256 gồm meal05-food-flow-20270102022005.log và chỉ mục DB đạt đã nén. Không thay migration hay cờ. Chưa UAT, chưa gửi thật, chưa phát hành.
