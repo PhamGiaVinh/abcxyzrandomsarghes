@@ -93,3 +93,35 @@ it("removes the paid subscription on club and tab changes without refreshing the
   unmount();
   client.clear();
 });
+
+it("rechecks paid orders when the channel first joins and rejoins after a missed update", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const paid = { id: "order", club_id: "club", status: "paid" };
+  const orders = {
+    select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(),
+    order: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({ data: [paid] }).mockResolvedValue({ data: [] }),
+  };
+  const items = { select: vi.fn().mockReturnThis(), in: vi.fn().mockResolvedValue({ data: [] }) };
+  db.from.mockImplementation(table => table === "fnb_orders" ? orders : items);
+  let notify: ((state: string) => void) | undefined;
+  const channel = {
+    on: vi.fn().mockReturnThis(),
+    subscribe: vi.fn(callback => { notify = callback; }),
+  };
+  db.channel.mockReturnValue(channel);
+  const { result, unmount } = renderHook(() => useFnbOrders("club", ["paid"]), {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+  await waitFor(() => expect(result.current.data).toEqual([]));
+  expect(notify).toBeTypeOf("function");
+  await act(async () => { notify!("SUBSCRIBED"); });
+  await waitFor(() => expect(result.current.data).toEqual([{ ...paid, items: [] }]));
+  await act(async () => { notify!("CHANNEL_ERROR"); });
+  expect(orders.limit).toHaveBeenCalledTimes(2);
+  await act(async () => { notify!("SUBSCRIBED"); });
+  await waitFor(() => expect(result.current.data).toEqual([]));
+  expect(orders.limit).toHaveBeenCalledTimes(3);
+  unmount();
+  client.clear();
+});

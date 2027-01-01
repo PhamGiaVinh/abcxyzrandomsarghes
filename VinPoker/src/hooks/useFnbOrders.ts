@@ -54,7 +54,10 @@ export function useFnbOrders(clubId: string | undefined, statuses: FnbOrderStatu
         event: "UPDATE", schema: "public", table, filter: `club_id=eq.${clubId}`,
       }, refresh);
     }
-    channel.subscribe();
+    // An order may have changed between the initial read and joining, or while disconnected.
+    channel.subscribe(status => {
+      if (status === "SUBSCRIBED") refresh();
+    });
     return () => { void supabase.removeChannel(channel); };
   }, [paidTab, actor, clubId, epoch, instanceId, qc]);
 
