@@ -29,9 +29,9 @@ BEGIN
    FROM public.cashier_buyin_movements WHERE registration_id=registration)
  THEN RAISE EXCEPTION 'cashier split mismatch'; END IF;
 
- -- Four direct ticket reads, four sets of six language probes, two payment choices.
+ -- Four direct ticket reads, four sets of six language probes, two payment choices and three repeat lookups.
  WITH probes AS (
-   SELECT unnest(ARRAY[898,899,901,902,930,931]) AS n,'ticket' AS kind
+   SELECT unnest(ARRAY[898,899,901,902,930,931,950,951,952]) AS n,'ticket' AS kind
    UNION ALL SELECT base+i,'ticket' FROM unnest(ARRAY[10000,10010,11000,11010]) base,generate_series(0,5) i
    UNION ALL SELECT unnest(ARRAY[9,903,940,941]),'food'
  )
@@ -40,9 +40,9 @@ BEGIN
    'food',jsonb_agg(r.id ORDER BY r.id) FILTER(WHERE p.kind='food'),'journey','[]'::jsonb)
  INTO expected FROM probes p JOIN public.assistant_lookup_receipts r
  ON r.update_id=p.n AND r.kind=p.kind AND r.club_id=a AND r.bot=111 AND r.binding=link
- AND (p.n NOT IN (930,931,940,941) OR r.message_id=5000+p.n)
- HAVING count(*)=34;
- IF expected IS NULL OR (SELECT count(*) FROM public.assistant_lookup_receipts)<>34
+ AND (p.n NOT IN (930,931,940,941,950,951,952) OR r.message_id=5000+p.n)
+ HAVING count(*)=37;
+ IF expected IS NULL OR (SELECT count(*) FROM public.assistant_lookup_receipts)<>37
  THEN RAISE EXCEPTION 'unexpected service receipt counts %', (SELECT count(*) FROM public.assistant_lookup_receipts); END IF;
  INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
  VALUES(a,day,rev,jsonb_build_object('start',day::timestamp AT TIME ZONE 'UTC','endExclusive',(day+1)::timestamp AT TIME ZONE 'UTC'))

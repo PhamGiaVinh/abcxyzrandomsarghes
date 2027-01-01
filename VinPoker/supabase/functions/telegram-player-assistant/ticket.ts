@@ -133,6 +133,55 @@ const paymentLabels: Record<Locale, [string, string]> = {
   ko: ["참가비", "음식값"], th: ["ค่าสมัคร", "ค่าอาหาร"],
 };
 
+const refreshLabels: Record<Locale, [string, string, string]> = {
+  vi: ["Vé và ghế", "Kiểm tra thanh toán", "Nút đã hết hạn. Hãy trả lời tin có nút bằng câu hỏi về ghế hoặc thanh toán."],
+  en: ["Ticket and seat", "Check payment", "Button expired. Reply to the message with the buttons to ask about your seat or payment."],
+  "zh-CN": ["票务和座位", "查询付款", "按钮已过期。请回复带按钮的消息，询问座位或付款情况。"],
+  ja: ["チケットと座席", "支払いを確認", "ボタンの期限が切れました。ボタン付きのメッセージに返信して座席や支払いについて質問してください。"],
+  ko: ["티켓과 좌석", "결제 확인", "버튼이 만료되었습니다. 버튼이 있는 메시지에 답장하여 좌석이나 결제에 대해 문의하세요."],
+  th: ["บัตรและที่นั่ง", "ตรวจสอบการชำระเงิน", "ปุ่มหมดอายุแล้ว กรุณาตอบกลับข้อความที่มีปุ่มเพื่อสอบถามที่นั่งหรือการชำระเงิน"],
+};
+
+export function ticketButtons(locale: Locale, ref: string) {
+  const [seat, payment] = refreshLabels[locale];
+  return { inline_keyboard: [[
+    { text: seat, callback_data: "vp_ticket:seat:" + ref },
+    { text: payment, callback_data: "vp_ticket:payment:" + ref },
+  ]] };
+}
+
+function protectedButtonMessage(ctx: Context) {
+  const q = ctx.callbackQuery;
+  if (!q) return protectedReceipt(ctx) ? ctx.message?.reply_to_message : undefined;
+  const m = q.message;
+  if (m) {
+    if (m.chat.type !== "private" || m.chat.id !== q.from.id || q.from.is_bot !== false ||
+      !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0 || !Number.isSafeInteger(m.message_id) ||
+      m.message_id <= 0 || m.from?.id !== ctx.me.id || !m.from.is_bot ||
+      m.has_protected_content !== true || m.forward_origin) return;
+    return m;
+  }
+}
+
+// Only inherit the reference. The previous seat and amount are never reused.
+export function ticketRefresh(ctx: Context) {
+  const q = ctx.callbackQuery, m = protectedButtonMessage(ctx);
+  if (!m?.text || !m.reply_markup || containsTicketMaterial(m.text)) return;
+  const rows = m.reply_markup.inline_keyboard;
+  if (rows.length !== 1 || rows[0].length !== 2) return;
+  const [seat, payment] = rows[0];
+  if (!("callback_data" in seat) || !("callback_data" in payment)) return;
+  const id = /^vp_ticket:seat:((?:VINREG|REENTRY-)[A-Z0-9]{8})$/.exec(seat.callback_data)?.[1];
+  if (!id || payment.callback_data !== "vp_ticket:payment:" + id ||
+    !Object.values(refreshLabels).some(([a,b]) => seat.text === a && payment.text === b) ||
+    (q && q.data !== seat.callback_data && q.data !== payment.callback_data)) return;
+  return { id, chat: m.chat.id, sent: m.date, payment: q?.data === payment.callback_data };
+}
+
+export function expiredTicketButton(locale: Locale) {
+  return refreshLabels[locale][2];
+}
+
 export function paymentButtons(source: string, locale: Locale, tickets: boolean, meals: boolean) {
   const [entry, food] = paymentLabels[locale];
   const buttons = [];
@@ -147,13 +196,9 @@ export function paymentButtons(source: string, locale: Locale, tickets: boolean,
 
 // Telegram may omit a keyboard on older replies. Never guess the last order.
 export function paymentChoice(ctx: Context) {
-  const q = ctx.callbackQuery, m = q?.message ?? ctx.message?.reply_to_message;
-  const source = q ? m?.text : protectedReceipt(ctx);
-  if (!source || !m || !m.reply_markup || !Object.values(paymentScope).includes(source)) return;
-  if (q && (m.chat.type !== "private" || m.chat.id !== q.from.id || q.from.is_bot !== false ||
-    !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0 || !Number.isSafeInteger(m.message_id) ||
-    m.message_id <= 0 || m.from?.id !== ctx.me.id || !m.from.is_bot ||
-    m.has_protected_content !== true || m.forward_origin)) return;
+  const q = ctx.callbackQuery, m = protectedButtonMessage(ctx);
+  const source = m?.text;
+  if (!source || !m?.reply_markup) return;
   const locale = (Object.keys(paymentScope) as Locale[]).find(key => paymentScope[key] === source);
   if (!locale) return;
   const rows = m.reply_markup.inline_keyboard.flat();

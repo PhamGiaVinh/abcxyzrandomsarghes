@@ -111,6 +111,25 @@ async function selectPayment(seq: number, kind: string, expected: string) {
     text: kind === "food" ? "tiền món" : "tiền vé", reply_to_message: prompt } });
   if (text !== expected) throw Error("wrong typed payment " + kind);
 }
+if (Deno.args[0] === "--ticket-repeat") {
+  const old = JSON.parse(Deno.args[1]);
+  const [status, payment] = old.reply_markup.inline_keyboard[0];
+  if (old.text !== "Đã xác nhận đăng ký.\nBàn 8 · Ghế 4" || !status || !payment) throw Error("original seat");
+  for (const [i, button] of [status, payment, null].entries()) {
+    const seq = (Deno.args[2] === "unlinked" ? 960 : 950)+i;
+    replyId = 5000+seq;
+    text = "";
+    await send(seq, button
+      ? { callback_query:{id:String(seq),from,data:button.callback_data,message:old} }
+      : { message:{...message,message_id:seq,text:"Tôi ngồi bàn nào?",reply_to_message:old} });
+    const current = "Đã xác nhận đăng ký.\nBàn 8 · Ghế 6";
+    const expected = Deno.args[2] === "unlinked"
+      ? "Không xác minh được vé. Kiểm tra liên kết tài khoản và mã đăng ký."
+      : (i === 1 ? "Đã nhận 1,000,000 VND\n" : "") + current;
+    if (String(text) !== expected) throw Error("unexpected repeat ticket " + i);
+  }
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--bill-before-unlink") {
   const receipt = { chat, message_id: 801, from: bot.botInfo, has_protected_content: true,
     text: "/ticket " + Deno.args[1] + "\n/food " + Deno.args[2] };
@@ -441,6 +460,10 @@ if (Deno.args[0] === "--ticket") {
     expected.set(invalid,"Trả lời tin xác nhận có dòng /ticket hoặc gửi /ticket kèm mã VINREG hoặc REENTRY- của bạn.");
   }
   if (deliveries !== 1 || text !== expected.get(state)) throw Error("ticket mismatch " + state);
+  if (state === "service" && queues === "paused") {
+    console.log(JSON.stringify({ ...message, from:bot.botInfo, message_id:901, text,
+      has_protected_content:true, reply_markup:{inline_keyboard:rows} }));
+  }
   const states = ["partial", "waiting", "moved", "refunded", "cancelled", "hold", "cleared"];
   const index = states.indexOf(state);
   if (index >= 0) {

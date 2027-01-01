@@ -29,6 +29,70 @@ const personalSeats = [
   "请问我坐哪一桌？", "제 좌석 번호는 몇 번인가요?", "私の席は何番ですか？", "ผมนั่งโต๊ะไหนครับ",
 ];
 
+for (const [index, locale] of ["vi","en","zh-CN","ko","ja","th"].entries()) {
+  Deno.test("repeat ticket lookup follows a move without replaying registration " + locale, async () => {
+    const bot = new Bot("fixture", {botInfo:{id:12,is_bot:true,first_name:"Fixture",username:"fixture_bot",
+      can_join_groups:false,can_read_all_group_messages:false,supports_inline_queries:false,
+      can_connect_to_business:false,has_main_web_app:false}});
+    const now = 1800000000, chat = {id:81,type:"private"}, from = {id:81,is_bot:false,language_code:locale};
+    const ref = index % 2 ? "REENTRY-12345678" : "VINREG12345678";
+    let live = true, linked = true, reads = 0, metrics = 0, update = 0;
+    const replies: {text:string;reply_markup?:{inline_keyboard:{text:string;callback_data:string}[][]}}[] = [];
+    bot.api.config.use((_prev,method,payload) => {
+      if (method === "answerCallbackQuery") return Promise.resolve({ok:true,result:true}) as never;
+      if (method !== "sendMessage" || !("protect_content" in payload) || !payload.protect_content ||
+        !("disable_notification" in payload) || !payload.disable_notification || !("chat_id" in payload) || payload.chat_id !== 81) throw Error("private delivery");
+      replies.push(JSON.parse(JSON.stringify(payload)));
+      return Promise.resolve({ok:true,result:{chat,message_id:100+update}}) as never;
+    });
+    const handle=createServerWebhook({bot,clubId:"A",secret:"fixture",ticketEnabled:()=>live,
+      now:()=>now*1000,lookupMetricsEnabled:()=>true},(path,init)=>{
+      const b=JSON.parse(String(init.body));
+      if (path.endsWith("assistant_lookup_accepted")) {
+        if (b.p_kind!=="ticket" || b.p_update!==update || b.p_message!==100+update) throw Error("receipt");
+        metrics++;
+        return Promise.resolve(Response.json(true));
+      }
+      if (!path.endsWith("assistant_ticket") || b.p_reference!==ref || b.p_chat!==81 ||
+        b.p_club!=="A" || b.p_bot!==12 || b.p_sent!==now) throw Error("unexpected operation");
+      reads++;
+      return Promise.resolve(Response.json(!linked ? null : reads===1 ?
+        {registration:"pending",payment:"paid_waiting_seat",collection:"matched",received:"1000000",remaining:"0",seat:"waiting"} :
+        {registration:"confirmed",payment:"confirmed",collection:"matched",received:"1000000",remaining:null,
+          seat:"current",tableNumber:13,seatNumber:reads+2}));
+    });
+    const send=async (data:object)=>{
+      const res=await handle(new Request("http://localhost",{method:"POST",
+        headers:{"X-Telegram-Bot-Api-Secret-Token":"fixture"},body:JSON.stringify({update_id:++update,...data})}));
+      if (!res.ok) throw Error("update");
+    };
+    const message={chat,from,date:now,message_id:200};
+    await send({message:{...message,text:"/ticket "+ref}});
+    const parent=(i:number)=>({...replies[i],chat,from:bot.botInfo,message_id:101+i,date:now,has_protected_content:true});
+    const buttons=parent(0).reply_markup?.inline_keyboard.flat();
+    if (!buttons || buttons.length!==2 || buttons.some(b=>b.callback_data.length>64 || b.text.includes(ref))) throw Error("missing actions");
+    const tap=(i:number,patch:object={})=>send({callback_query:{id:"check",from,
+      message:{...parent(0),...patch},data:buttons[i].callback_data}});
+    await tap(0);
+    await tap(1);
+    await send({message:{...message,text:personalSeats[index],reply_to_message:parent(2)}});
+    if (!replies[1].text.includes("13") || !replies[1].text.includes("4") || replies[1].text.includes("VND") ||
+      !replies[2].text.includes("1,000,000 VND") || !replies[2].text.includes("5") ||
+      !replies[3].text.includes("6") || replies[3].text.includes("VND") || metrics!==4) throw Error("stale result");
+    await tap(0,{date:now-121});
+    if (replies.length!==5 || /13|VND|VINREG|REENTRY/.test(replies[4].text) || reads!==4) throw Error("old action");
+    for (const patch of [{has_protected_content:false},{chat:{...chat,id:82}},{from:{...bot.botInfo,id:13}},
+      {forward_origin:{type:"user"}},{reply_markup:{inline_keyboard:[[buttons[0],buttons[0]]]}}]) await tap(0,patch);
+    live=false;
+    await tap(1);
+    live=true;
+    linked=false;
+    await tap(0);
+    if (Number(reads)!==5 || Number(replies.length)!==6 || replies[5].reply_markup ||
+      /13|VND/.test(replies[5].text) || metrics!==4) throw Error("scope or receipt");
+  });
+}
+
 Deno.test("public reentry questions remain eligible for support", () => {
   for (const question of ["Reentry 2 times?", "Reentry 2026", "Re-entry fees?"]) {
     if (containsTicketMaterial(question)) throw Error("public question blocked");

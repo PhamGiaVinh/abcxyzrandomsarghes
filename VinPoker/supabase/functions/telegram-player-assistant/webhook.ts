@@ -1,4 +1,4 @@
-import { ticketPayment, paymentButtons, paymentChoice, ambiguousPayment, paymentScope, protectedReceipt, containsTicketMaterial, isPaymentQuestion, isRefundQuestion, isTicketQuestion, receiptReference, ticketReference, ticketText, ticketUnavailable } from "./ticket.ts";
+import { ticketButtons, ticketRefresh, expiredTicketButton, ticketPayment, paymentButtons, paymentChoice, ambiguousPayment, paymentScope, protectedReceipt, containsTicketMaterial, isPaymentQuestion, isRefundQuestion, isTicketQuestion, receiptReference, ticketReference, ticketText, ticketUnavailable } from "./ticket.ts";
 import { feedbackAck } from "./feedback.ts";
 import { supportChoice } from "./support.ts";
 import { type ScheduleReader, verifySchedule } from "./schedule.ts";
@@ -79,8 +79,13 @@ export function createCustomerWebhook(config: Config) {
   if (!secret.trim() || !clubId.trim() || !bot.isInited()) {
     throw Error("customer bot not configured");
   }
-  async function answerPayment(ctx: Context) {
-    const choice = paymentChoice(ctx);
+  function hasRegistration(value: unknown) {
+    return !!value && typeof value === "object" && "registration" in value &&
+      (value.registration === "confirmed" || value.registration === "pending" || value.registration === "cancelled");
+  }
+  async function answerReceiptChoice(ctx: Context) {
+    const tap = ctx.callbackQuery?.data?.startsWith("vp_ticket:") ? ticketRefresh(ctx) : undefined;
+    const choice = tap ? { ...tap, kind: "ticket" } : paymentChoice(ctx);
     if (!choice) return false;
     const { chat, kind, id, sent } = choice;
     const enabled = kind === "ticket" ? config.ticketEnabled : config.menuEnabled;
@@ -88,10 +93,15 @@ export function createCustomerWebhook(config: Config) {
     const locale = language(ctx.from?.language_code || "vi");
     let answer: string, found = false;
     if (kind === "ticket" && config.ticket) {
+      // The ticket RPC checks the original Telegram timestamp. Never refresh it on a tap.
+      if (tap && Math.floor(now() / 1000) - sent >= 120) {
+        await ctx.reply(expiredTicketButton(locale), { protect_content: true, disable_notification: true });
+        return true;
+      }
       try {
         const value = await config.ticket(chat, id, sent);
-        found = !!value && typeof value === "object" && "registration" in value;
-        answer = ticketPayment(locale, value);
+        found = hasRegistration(value);
+        answer = tap && !tap.payment ? ticketText(locale, value) : ticketPayment(locale, value);
       } catch {
         answer = ticketUnavailable[locale];
       }
@@ -101,16 +111,17 @@ export function createCustomerWebhook(config: Config) {
       found = meal.recorded;
     } else return true;
     if (enabled()) {
-      const response = await ctx.reply(answer, { protect_content: true, disable_notification: true });
+      const response = await ctx.reply(answer, { protect_content: true, disable_notification: true,
+        reply_markup: found && kind === "ticket" ? ticketButtons(locale, id) : undefined });
       if (found) await config.recordLookup?.(ctx, kind === "ticket" ? "ticket" : "food", response);
     }
     return true;
   }
   bot.on("callback_query:data", async (ctx) => {
     const q = ctx.callbackQuery, m = q.message;
-    if (q.data.startsWith("vp_bill:")) {
+    if (q.data.startsWith("vp_bill:") || q.data.startsWith("vp_ticket:")) {
       try { await ctx.answerCallbackQuery(); } catch { /* Acknowledgement may expire. */ }
-      await answerPayment(ctx);
+      await answerReceiptChoice(ctx);
       return;
     }
     if (q.data.startsWith("vp_like:")) {
@@ -203,7 +214,7 @@ export function createCustomerWebhook(config: Config) {
       });
       return;
     }
-    if (await answerPayment(ctx)) return;
+    if (await answerReceiptChoice(ctx)) return;
     const parent = ctx.message.reply_to_message;
     const statusQuestion = isTicketQuestion(command);
     const followUp = statusQuestion && config.ticketEnabled?.() === true;
@@ -218,7 +229,7 @@ export function createCustomerWebhook(config: Config) {
       });
       return;
     }
-    const receipt = source ? receiptReference(source) : undefined;
+    const receipt = source ? receiptReference(source) ?? ticketRefresh(ctx)?.id : undefined;
     if (
       receipt || /^\/ticket\b/i.test(command) ||
       containsTicketMaterial(command)
@@ -232,7 +243,7 @@ export function createCustomerWebhook(config: Config) {
       if (ref && config.ticket && Number.isSafeInteger(ctx.message.date)) {
         try {
           const status = await config.ticket(chat.id, ref, ctx.message.date);
-          found = !!status && typeof status === "object" && "registration" in status;
+          found = hasRegistration(status);
           const question = receipt ? command : command.replace(new RegExp(ref, "i"), " ");
           answer = isPaymentQuestion(question)
             ? ticketPayment(locale, status)
@@ -243,6 +254,7 @@ export function createCustomerWebhook(config: Config) {
       }
       if (config.ticketEnabled?.() !== true) return;
       const response = await ctx.reply(answer, {
+        reply_markup: found && ref ? ticketButtons(locale, ref) : undefined,
         protect_content: true,
         disable_notification: true,
       });
