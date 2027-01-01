@@ -637,3 +637,51 @@ it('does not infer a prior recipient from the current roster when a historical m
  for(const entry of entries)expect(entry.textContent).not.toContain('#');
  expect(screen.queryByText(/#000001 · clubTasks.working/)).toBeNull();
 });
+it.each([0,408,429,502,503,504])('restores only internal fields after temporary board failure %i',async status=>{
+  await approved();
+  rpc.mockResolvedValueOnce({error:{message:'temporary'},status});
+  await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(screen.queryByDisplayValue('Review capacity')).toBeNull();
+  fireEvent.click(screen.getByText('clubTasks.retry'));
+  expect(await screen.findByLabelText('clubTasks.description')).toHaveValue('Review capacity');
+  expect(screen.getByLabelText('clubTasks.recipient')).toHaveValue('');
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(rpc.mock.calls.every(([name])=>name==='club_task_board_v1')).toBe(true);
+});
+it.each(['denied','scope','authority','invalid'])('forgets the internal draft after temporary failure then %s',async reason=>{
+  await approved();
+  rpc.mockResolvedValueOnce({error:{},status:503}).mockResolvedValueOnce(
+    reason==='denied'?{error:{code:'42501'},status:503}:
+    reason==='scope'?{data:{...data,club:booking}}:
+    reason==='authority'?{data:{...data,people:[]}}:{data:{}});
+  for(let n=0;n<3;n++)await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(await screen.findByLabelText('clubTasks.description')).toHaveValue('');
+  expect(rpc.mock.calls.every(([name])=>name==='club_task_board_v1')).toBe(true);
+});
+it.each([false,true])('checks task revision before restoring evidence after temporary failure (changed %s)',async changed=>{
+  const {task,board}=await evidenceDraft();
+  rpc.mockResolvedValueOnce({error:{},status:504});
+  await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(screen.queryByDisplayValue('UNSENT-71')).toBeNull();
+  if(changed)rpc.mockResolvedValueOnce({data:{...board,tasks:[{...task,revision:2}]}});
+  fireEvent.click(screen.getByText('clubTasks.retry'));
+  expect(await screen.findByLabelText('clubTasks.evidence')).toHaveValue(changed?'':'UNSENT-71');
+  expect(rpc.mock.calls.every(([name])=>name==='club_task_board_v1')).toBe(true);
+});
+it('keeps a timed-out board hidden until a new read and ignores its late response',async()=>{
+  await approved();
+  let finish!:(value:unknown)=>void;
+  rpc.mockImplementationOnce(()=>new Promise(done=>{finish=done}));
+  vi.useFakeTimers();
+  try{
+    fireEvent(window,new Event('online'));
+    await act(async()=>vi.advanceTimersByTimeAsync(12000));
+    expect(screen.queryByDisplayValue('Review capacity')).toBeNull();
+    await act(async()=>{fireEvent.click(screen.getByText('clubTasks.retry'))});
+    expect(screen.getByLabelText('clubTasks.description')).toHaveValue('Review capacity');
+    await act(async()=>finish({data:{...data,club:booking}}));
+    expect(screen.getByLabelText('clubTasks.description')).toHaveValue('Review capacity');
+    expect(screen.getByLabelText('clubTasks.recipient')).toHaveValue('');
+    expect(rpc.mock.calls.every(([name])=>name==='club_task_board_v1')).toBe(true);
+  }finally{vi.useRealTimers()}
+});

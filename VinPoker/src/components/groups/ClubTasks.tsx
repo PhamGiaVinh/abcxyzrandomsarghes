@@ -45,15 +45,22 @@ function withRecipientLabels(snapshot:Board):Board{
 type Origin={room:string;seq:number};
 type Command='club_task_create_v2'|'club_task_act_v2'|'club_task_lead_v1';
 type Run=(name:Command,args:Record<string,unknown>,resetRecipient?:()=>void)=>Promise<boolean>;
+class TemporaryTaskReadError extends Error {}
 async function rpc(name:Command|'club_task_board_v1'|'club_task_clubs_v1',args:Record<string,unknown>={}){
-  const client=supabase as unknown as {rpc:(n:string,a:Record<string,unknown>)=>PromiseLike<{data:unknown,error:unknown}>};
+  const client=supabase as unknown as {rpc:(n:string,a:Record<string,unknown>)=>PromiseLike<{data:unknown,error:unknown,status?:number}>};
   let timer:ReturnType<typeof setTimeout>|undefined;
   try{
     const result=await Promise.race([
       client.rpc(name,args),
-      new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('task_timeout')),12000)}),
+      new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(name==='club_task_board_v1'?new TemporaryTaskReadError():new Error('task_timeout')),12000)}),
     ]);
-    if(result.error)throw result.error;
+    if(result.error){
+      const coded=typeof result.error==='object'&&'code' in result.error&&result.error.code;
+      if(name==='club_task_board_v1'&&!coded&&[0,408,429,502,503,504].includes(result.status??-1)){
+        throw new TemporaryTaskReadError();
+      }
+      throw result.error;
+    }
     return result.data;
   }finally{clearTimeout(timer)}
 }
@@ -146,9 +153,13 @@ function ScopedTasks({renderChat,club,booking,bookingCode,origin,composerRef,boo
       if(!next.people.length)delete slot.draft;
       setData(withRecipientLabels(next));
       setError(false);
-    }catch{
+    }catch(cause){
       if(live.current&&epoch.current===e){
-        notes.current.clear();delete slot.draft;
+        // Always hide the board. Only transport failures may retain unsent
+        // fields in memory until the next roster and task revision check.
+        if(!(cause instanceof TemporaryTaskReadError)){
+          notes.current.clear();delete slot.draft;
+        }
         setData(undefined);
         setError(true);
       }
