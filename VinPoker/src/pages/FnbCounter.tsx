@@ -321,11 +321,11 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
           )}
           <OrdersTab clubId={activeClub} status={canPay && showShipped ? "shipped" : "paid"} canPay={canPay}
             emptyText={canPay && showShipped ? "Chưa có đơn đã bưng." : "Chưa có đơn đã thu."}>
-            {(o) => (
+            {(o, refreshing) => (
               <>
               <Button size="sm" variant="outline" disabled={!canPay} onClick={() => setReceiptOrderId(o.id)}>{t("fnbReceipt.open")}</Button>
               {o.status === "paid" && !o.items.some(it => it.line_status === "cancelled") &&
-              <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={!canPay || busyId === o.id} onClick={() => cancel(o.id, "Hoàn tại quầy")}>
+              <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={!canPay || refreshing || busyId === o.id} onClick={() => cancel(o.id, "Hoàn tại quầy")}>
                 {busyId === o.id ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <X className="w-3.5 h-3.5 mr-1" />} Huỷ toàn bộ đơn
               </Button>}
               </>
@@ -406,9 +406,9 @@ function deliveryLabel(item: FnbOrder["items"][number]) {
 
 function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
   clubId: string; status: "pending" | "paid" | "shipped"; emptyText: string; canPay?: boolean;
-  children: (o: FnbOrder) => React.ReactNode;
+  children: (o: FnbOrder, refreshing: boolean) => React.ReactNode;
 }) {
-  const { data, isLoading, isError, refetch } = useFnbOrders(clubId, [status]);
+  const { data, isLoading, isError, isFetching, isPaused, refetch } = useFnbOrders(clubId, [status]);
   const { data: linkTargets } = useFnbLinkTargets(clubId);
   if (isLoading) return <Skeleton className="h-24 w-full" />;
   if (isError) return <div role="alert" className="space-y-3 rounded-lg border border-destructive/40 p-4">
@@ -457,7 +457,7 @@ function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
               </ul>
             ) : o.items.map((it) => `${it.qty}× ${it.name_snapshot}`).join(", ") || "—"}
           </div>
-          <div className="flex flex-wrap gap-2 justify-end pt-1">{children(o)}</div>
+          <div className="flex flex-wrap gap-2 justify-end pt-1">{children(o, isFetching || isPaused)}</div>
         </Card>
       ))}
     </div>
