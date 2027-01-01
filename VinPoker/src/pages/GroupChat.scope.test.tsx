@@ -827,7 +827,10 @@ it('does not reupload a private attachment on a missing receipt retry', async ()
   fireEvent.change(mounted.container.querySelector('input[type=file]')!, {
     target:{files:[new File(['TEST'],'private-file.txt',{type:'text/plain'})]}});
   fireEvent.keyDown(input,{key:'Enter'});
-  fireEvent.click(await screen.findByText('threadActions.check'));
+  const check=await screen.findByText('threadActions.check');
+  expect(check.closest('[role="status"]')).toHaveTextContent('private-file.txt');
+  expect(screen.queryByLabelText('threadActions.removeFile')).toBeNull();
+  fireEvent.click(check);
   expect(JSON.stringify(sessionStorage)).not.toMatch(/private-file|private-chat/);
   await screen.findByText('threadActions.retryFile');
   fireEvent.keyDown(input,{key:'Enter'});

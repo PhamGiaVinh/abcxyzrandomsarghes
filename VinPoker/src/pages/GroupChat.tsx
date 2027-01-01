@@ -1064,7 +1064,7 @@ const GroupChatScope = () => {
       )}
 
       {/* Pending attachment preview */}
-      {previewFile && (
+      {previewFile && !pending && (
         <div className="px-3 pt-2 bg-card/40">
           <div className="flex items-center gap-2 p-2 rounded-lg border border-border/40 bg-background">
             {pendingPreview ? (
@@ -1081,9 +1081,15 @@ const GroupChatScope = () => {
         </div>
       )}
 
-      {(pending || blocked) && <div role="status" className="flex max-h-[30dvh] flex-wrap items-center gap-2 overflow-y-auto px-3 py-2 text-sm">
+      {(pending || blocked) && <div role="status" className="flex min-h-0 max-h-[40%] flex-wrap items-center gap-1 overflow-y-auto overscroll-contain px-3 py-1 text-sm">
         <p className="min-w-0 max-w-full [overflow-wrap:anywhere]">{t(blocked ? "threadActions.blocked" : missing ? (retryFile ? "threadActions.retryFile" : "threadActions.missing") : "threadActions.unconfirmed")}</p>
         {pending && !blocked && <Button className="h-auto min-h-11 max-w-full whitespace-normal" variant="outline" disabled={verifying || sending} onClick={checkReceipt}>{t("threadActions.check")}</Button>}
+        {pending && previewFile && (
+          <span className="flex min-w-0 max-w-full items-center gap-1 text-xs text-muted-foreground">
+            <Paperclip className="size-4 shrink-0" aria-hidden="true" />
+            <span className="truncate" title={previewFile.name ?? undefined}>{previewFile.name}</span>
+          </span>
+        )}
         {missing && pending && !blocked && <Button className="h-auto min-h-11 max-w-full whitespace-normal" variant="ghost" disabled={sending} onClick={() => {
           if (sendingRef.current || !window.confirm(t("threadActions.confirm"))) return;
           try {
@@ -1093,7 +1099,7 @@ const GroupChatScope = () => {
         }}>{t("threadActions.cancel")}</Button>}
       </div>}
       {/* Input */}
-      <div className="p-3 border-t border-border/40 bg-card/40 rounded-b-xl">
+      <div className="shrink-0 px-3 py-2 border-t border-border/40 bg-card/40 rounded-b-xl">
         <div className="flex gap-2 items-end">
           <input
             ref={fileInputRef}

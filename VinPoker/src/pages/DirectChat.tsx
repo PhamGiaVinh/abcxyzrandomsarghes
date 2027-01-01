@@ -678,12 +678,12 @@ const DirectChatScope = () => {
       {unseen&&<Button className="mx-auto rounded-full min-h-11 h-auto whitespace-normal" onClick={jumpToLatest}>{t("directChat.newMessages")}</Button>}
 
       {reply.composer}
-      {(pendingSend||sendError)&&<div role="alert" className="space-y-2 border-t border-border py-2 text-sm">
+      {(pendingSend||sendError)&&<div role="alert" className="min-h-0 max-h-[40%] overflow-y-auto overscroll-contain space-y-1 border-t border-border px-2 py-1 text-sm [overflow-wrap:anywhere]">
         <p>{t(sendError??(pendingState==='missing'?(pendingSend?.kind==='image'?'dmRecovery.missingImage':'dmRecovery.missing'):'dmRecovery.unverified'))}</p>
         {pendingSend&&<Button className="h-auto min-h-11 max-w-full whitespace-normal" variant="outline" disabled={sending} onClick={()=>void checkPending()}>{t('dmRecovery.check')}</Button>}
         {pendingSend?.kind==='image'&&pendingState==='missing'&&<Button className="h-auto min-h-11 max-w-full whitespace-normal" variant="outline" disabled={block.locked || sending} onClick={()=>void retryPendingImage()}>{t('dmRecovery.retry')}</Button>}
       </div>}
-      <div className="flex items-end gap-2 p-2">
+      <div className="flex shrink-0 items-end gap-2 p-2">
         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickImage} />
         <Button
           variant="ghost" className="size-11 shrink-0 dark:text-[#edcb94]"
