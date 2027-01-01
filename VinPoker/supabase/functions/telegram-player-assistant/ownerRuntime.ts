@@ -797,6 +797,10 @@ export function effortLine(
   ) return label + "Chưa đủ dữ liệu";
   const original = row.cases - (row.followups ?? 0);
   const conflict = label + "Cần đối soát thời gian";
+  // Durations use whole seconds. A half-second median needs an even-sized
+  // group. Distinct samples may span several groups for a multi-case day.
+  if ((row.samples === 1 || (row.cases === 1 && row.samples % 2 === 1)) &&
+    !Number.isInteger(row.savedSeconds)) return conflict;
   if (!original && (row.savedSeconds > 0 || !Number.isInteger(row.savedSeconds))) return conflict;
   if (row.seconds !== undefined) {
     if (!row.seconds) return conflict;

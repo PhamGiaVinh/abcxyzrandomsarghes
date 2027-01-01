@@ -1232,6 +1232,21 @@ Deno.test("linked turns use one opening cohort and do not round before combining
   }
 });
 
+Deno.test("a single sample or a single case with odd sample count cannot save half a second", () => {
+  const seconds = { manual: 90.5, handling: 30, rework: 10 };
+  for (const [cases, samples] of [[1, 1], [2, 1], [1, 3]]) {
+    for (const parts of [{}, { seconds }]) {
+      const line = effortLine({ cases, samples, savedSeconds: 50.5, ...parts });
+      if (!line.includes("Cần đối soát thời gian") || line.includes("50,5")) throw Error("unexpected median");
+    }
+  }
+  // Three distinct samples can span an even-sized group and a singleton.
+  for (const [cases, samples] of [[1, 2], [2, 3]]) {
+    const line = effortLine({ cases, samples, savedSeconds: 50.5, seconds });
+    if (!line.includes("50,5 giây")) throw Error("valid median suppressed");
+  }
+});
+
 Deno.test("effort components reconcile manual work, handling and corrections on the delivered day", async () => {
   const seconds = { manual: 100.5, handling: 90, rework: 30 };
   const effort = { cases: 3, samples: 2, savedSeconds: -19.5, followups: 2, seconds };
