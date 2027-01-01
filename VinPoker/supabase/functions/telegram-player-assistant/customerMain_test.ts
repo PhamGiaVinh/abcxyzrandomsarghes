@@ -1,5 +1,8 @@
 import { Bot } from "grammy";
 import { customerService } from "./customerMain.ts";
+import { createCustomerRuntime } from "./customerRuntime.ts";
+import { ownerService } from "./ownerService.ts";
+import { readBotStops } from "./toolRegistry.ts";
 const club = crypto.randomUUID();
 const settings: Record<string, string> = {
   VP_CUSTOMER_ENABLED: "true",
@@ -26,6 +29,61 @@ function fixture() {
     },
   });
 }
+Deno.test("pausing both reply receipts leaves the customer webhook running", async () => {
+  const app = await customerService((k) => k === "VP_AI_PAUSED_TOOLS"
+    ? "finish_reply,finish_staff_reply" : settings[k], fixture);
+  if (!app) throw Error("missing service");
+  const stop = new AbortController();
+  const done = Promise.allSettled([app.run(stop.signal)]);
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const response = await app.handle(new Request("https://fixture.invalid/telegram/customer", {
+      method: "POST", body: '{"update_id":1}',
+      headers: { "X-Telegram-Bot-Api-Secret-Token": "fixture" },
+    }));
+    if (response.status !== 204) throw Error("webhook closed");
+  } finally {
+    stop.abort();
+    if ((await done)[0].status !== "fulfilled") throw Error("intentional pause stopped bot");
+  }
+});
+
+Deno.test("worker pauses are independent and reversible on restart", async () => {
+  const original = globalThis.fetch;
+  const calls: string[] = [];
+  try {
+    globalThis.fetch = (url) => {
+      calls.push(String(url).split("assistant_").pop()!);
+      return Promise.resolve(Response.json(null));
+    };
+    for (const [paused, expected] of [
+      ["finish_feedback_reply,reminder_finish,private_authorize,owner_finish", "claim_staff_reply"],
+      ["authorize_staff_reply,private_claim_due", "claim_reply,reminder_claim,private_claim,owner_claim"],
+      ["", "claim_reply,claim_staff_reply,reminder_claim,private_claim,owner_claim"],
+    ]) {
+      calls.length = 0;
+      const pausedTools = readBotStops((key) => key === "VP_AI_PAUSED_TOOLS" ? paused : undefined, club);
+      if (!pausedTools) throw Error("invalid stops");
+      const common = { pausedTools, enabled: () => true, secret: "fixture",
+        origin: "https://fixture.invalid", token: "fixture" };
+      const app = createCustomerRuntime({ ...common, bot: fixture(), clubId: club,
+        remindersEnabled: () => true, privateCampaignsEnabled: () => true });
+      const owner = ownerService({ ...common, bot: fixture(), club, customerBot: 15 });
+      const outcomes = [await app.dispatchOne(), await app.dispatchStaffOne(),
+        await app.dispatchReminder(), await app.dispatchPrivateOne(crypto.randomUUID()), await owner.tick()];
+      await owner.stop();
+      if (paused) await app.runPrivateSchedule(AbortSignal.timeout(250));
+      const names = ["claim_reply", "claim_staff_reply", "reminder_claim", "private_claim", "owner_claim"];
+      if (calls.join() !== expected || names.some((name, i) =>
+        outcomes[i] !== (expected.split(",").includes(name) ? "empty" : "disabled"))) {
+        throw Error("unexpected work for " + paused + ": " + calls + " / " + outcomes);
+      }
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 Deno.test("customer startup defaults off and rejects shared or mismatched bot IDs", async () => {
   if (await customerService(() => undefined, fixture)) throw Error("started");
   for (const id of ["15", "16"]) {

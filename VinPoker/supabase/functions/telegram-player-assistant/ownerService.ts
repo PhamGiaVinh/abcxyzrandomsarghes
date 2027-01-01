@@ -24,7 +24,9 @@ export function ownerService(
   );
   return {
     webhook: (req: Request) => track(runtime.webhook(req)),
-    tick: () => track(runtime.dispatch()),
+    tick: () => pausedTools?.has("owner_claim")
+      ? Promise.resolve("disabled" as const)
+      : track(runtime.dispatch()),
     async stop() {
       stopped = true;
       await Promise.allSettled(active);

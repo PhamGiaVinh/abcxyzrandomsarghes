@@ -51,10 +51,12 @@ export function createCustomerRuntime(
   });
   const worker = createReplyWorker(config.bot, config.clubId, request, (lane) => {
     const check = lane === "staff" ? staffRepliesEnabled : autoRepliesEnabled;
-    return enabled() === true && (check === undefined || check() === true);
+    const claim = lane === "staff" ? "claim_staff_reply" : "claim_reply";
+    return enabled() === true && !pausedTools?.has(claim) && (check === undefined || check() === true);
   });
   const campaignsOn = () =>
-    enabled() === true && privateCampaignsEnabled?.() === true;
+    enabled() === true && !pausedTools?.has("private_claim") && privateCampaignsEnabled?.() === true;
+  const remindersOn = active(config.remindersEnabled);
   const dispatch = createPrivateSender(
     config.bot,
     config.clubId,
@@ -78,14 +80,16 @@ export function createCustomerRuntime(
           config.bot,
           config.clubId,
           request,
-          () => !signal.aborted && campaignsOn(),
+          () => !signal.aborted && !pausedTools?.has("private_claim_due") && campaignsOn(),
         );
         await pollPrivateSchedule(poll, signal);
       } finally {
         running = false;
       }
     },
-    dispatchReminder: () => sendReminder(config.bot, config.clubId, active(config.remindersEnabled), request),
+    dispatchReminder: () => sendReminder(
+      config.bot, config.clubId, () => !pausedTools?.has("reminder_claim") && remindersOn(), request,
+    ),
     dispatchStaffOne: worker.dispatchStaffOne,
     dispatchOne: worker.dispatchOne,
   };
