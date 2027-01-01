@@ -1,4 +1,4 @@
-import {render, screen, fireEvent} from "@testing-library/react";
+import {act, render, screen, fireEvent} from "@testing-library/react";
 import {DealerSchedule,useScheduleDate} from "./DealerSchedule";
 import {MemoryRouter, Route, Routes, useLocation} from "react-router-dom";
 import {expect,it,vi} from "vitest";
@@ -69,4 +69,24 @@ it.each(["week","day"])("recognizes a trailing slash on a %s link",period=>{
   </MemoryRouter>);
   expect(screen.getByText("dealer.nav."+period)).toHaveAttribute("aria-current","page");
   expect(screen.getByText("dealer.nav.schedule").closest("a")).toHaveAttribute("aria-current","page");
+});
+
+it("follows the club day at midnight and keeps a manually chosen date after resume",()=>{
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2027-01-03T16:59:59.800Z"));
+    const view=render(<MemoryRouter initialEntries={["/dealer/day"]}>
+      <Routes><Route element={<DealerSchedule/>}>
+        <Route path="/dealer/day" element={<SelectedDay/>}/>
+      </Route></Routes>
+    </MemoryRouter>);
+    expect(screen.getByRole("button")).toHaveTextContent("2027-01-03");
+    act(()=>vi.advanceTimersByTime(250));
+    expect(screen.getByRole("button")).toHaveTextContent("2027-01-04");
+    fireEvent.click(screen.getByRole("button"));
+    vi.setSystemTime(new Date("2027-01-06T10:00:00Z"));
+    fireEvent(window,new Event("pageshow"));
+    expect(screen.getByRole("button")).toHaveTextContent("2026-12-30");
+    view.unmount();
+  } finally { vi.useRealTimers(); }
 });

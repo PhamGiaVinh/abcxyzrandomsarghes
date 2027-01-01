@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { useWeeklySchedule } from "@/hooks/dealer/useWeeklySchedule";
 import { useScheduleDate } from "./DealerSchedule";
-import { localTodayDate } from "@/lib/dealerApp/clock";
+import { useClubDay } from "@/hooks/dealer/useClubDay";
 import { shiftTimeLabel, formatHm } from "@/lib/dealerApp/selectors";
 import { Button } from "@/components/ui/button";
 import { FEATURES } from "@/lib/featureFlags";
@@ -28,6 +28,11 @@ export function DealerMessagesPanel({scope}:{scope:DealerScope & {clubName?: str
     <nav className="flex rounded-2xl border bg-card p-1" aria-label={t("workChat.title")}>
       {tabs.map(tab => <Link key={tab} to={"/dealer/messages?view="+tab}
         aria-current={view === tab ? "page" : false}
+        onClick={event => {
+          // A new history entry would drop the active room's workVisit.
+          if (view === tab && event.button === 0 && !event.ctrlKey && !event.metaKey &&
+            !event.shiftKey && !event.altKey) event.preventDefault();
+        }}
         className={"grid min-h-11 min-w-0 flex-1 place-items-center rounded-xl px-1 text-center text-sm font-semibold [overflow-wrap:anywhere] "+
           (view === tab ? "bg-[#b81029] text-white" : "text-muted-foreground")}>
         {t("dispatch."+tab)}
@@ -42,7 +47,7 @@ export function DealerMessagesPanel({scope}:{scope:DealerScope & {clubName?: str
 function DispatchList({scope}:{scope:DealerScope}) {
   const {t} = useTranslation();
   const [,chooseDay] = useScheduleDate();
-  const today = localTodayDate();
+  const today = useClubDay();
   const week = useWeeklySchedule(scope, today);
   const shifts = publishedShifts(week.data ?? [], scope, today);
   const {key,scopeKey,query,rows,enabled,access,ready} = useDispatchNotices(scope);

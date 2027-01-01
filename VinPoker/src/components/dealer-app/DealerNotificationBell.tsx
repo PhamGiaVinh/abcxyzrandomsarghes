@@ -4,12 +4,12 @@ import { useTranslation } from "react-i18next";
 import { useDealerLink } from "@/hooks/dealer/useDealerLink";
 import { useWeeklySchedule } from "@/hooks/dealer/useWeeklySchedule";
 import { publishedShifts, useDispatchNotices } from "@/hooks/dealer/useDispatchNotices";
-import { localTodayDate } from "@/lib/dealerApp/clock";
+import { useClubDay } from "@/hooks/dealer/useClubDay";
 
 export function DealerNotificationBell() {
   const { t } = useTranslation();
   const { dealer, source, loading } = useDealerLink();
-  const today = localTodayDate();
+  const today = useClubDay();
   const { rows, enabled, ready, query } = useDispatchNotices(source === "live" && !loading ? dealer : null, true);
   const week = useWeeklySchedule(dealer, today);
   if (!dealer || loading || dealer.status !== "active") return null;
