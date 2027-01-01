@@ -146,14 +146,18 @@ describe("DealerPtWageTab policy control", () => {
     expect(screen.queryByRole('button', { name: 'Thanh toán' })).not.toBeInTheDocument();
   });
 
-  it('does not let ownership in another club expose finalization for the selected cashier club', async () => {
-    testState.auth = { isAdmin: false, isClubAdmin: false, isClubOwner: true };
+  it.each([
+    { isClubAdmin: false, ownerClubIds: ['other-club'] },
+    { isClubAdmin: true, ownerClubIds: ['other-club'] },
+    { isClubAdmin: false, ownerClubIds: undefined },
+  ])('requires ownership of the selected PT club ($isClubAdmin, $ownerClubIds)', async ({isClubAdmin, ownerClubIds}) => {
+    testState.auth = { isAdmin: false, isClubAdmin, isClubOwner: true };
     testState.rpc.mockImplementation(async name => ({ data: name === 'get_club_pt_wages' ? { dealers: [{
       dealer_id: '33333333-3333-4333-8333-333333333333', full_name: 'PT TEST', hourly_rate_vnd: 60000,
       accrued_minutes: 1, balance_vnd: 1000, last_reset_at: null, current_shift_open: false,
       current_shift_start: null, last_payment: null,
     }] } : null, error: null }));
-    render(<DealerPtWageTab clubIds={['club-1']} clubs={clubs} ownerClubIds={['other-club']} finalizeStatements />);
+    render(<DealerPtWageTab clubIds={['club-1']} clubs={clubs} ownerClubIds={ownerClubIds} finalizeStatements />);
     await screen.findByText('Cần Owner chốt phiếu PT trước khi ghi nhận chi.');
     expect(screen.queryByRole('button', { name: 'Chốt phiếu PT' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Bật tích lũy liên tục' })).not.toBeInTheDocument();
@@ -166,6 +170,27 @@ describe("DealerPtWageTab policy control", () => {
     await screen.findByText("Chưa có dealer part-time đang hoạt động");
     expect(screen.queryByRole("button", { name: "Bật tích lũy liên tục" })).not
       .toBeInTheDocument();
+  });
+
+  it("retires an open PT policy confirmation when the owner role is removed", async () => {
+    testState.auth = { isAdmin: false, isClubAdmin: true, isClubOwner: true };
+    const view = (ids: string[]) => <DealerPtWageTab clubIds={["club-1"]} clubs={clubs}
+      ownerClubIds={ids} finalizeStatements />;
+    const panel = render(view(["club-1"]));
+    const open = () => screen.getByRole("button", { name: "Bật tích lũy liên tục" });
+    await screen.findByText("Chưa có dealer part-time đang hoạt động");
+    fireEvent.click(open());
+    fireEvent.change(screen.getByLabelText("Lý do thay đổi"), { target: { value: "PT TEST" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    panel.rerender(view(["other-club"]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bật tích lũy liên tục" })).toBeNull();
+    panel.rerender(view(["club-1"]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(open());
+    expect(screen.getByLabelText("Lý do thay đổi")).toHaveValue("");
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    expect(testState.rpc.mock.calls.some(([name]) => name === "set_dealer_pt_wage_accrual_policy")).toBe(false);
   });
 
   it("sends an owner-confirmed continuous policy request without a client balance", async () => {
