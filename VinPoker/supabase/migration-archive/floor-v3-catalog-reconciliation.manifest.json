@@ -10559,6 +10559,12 @@
       "filename": "20270129004871_flight_labels_v1.sql",
       "sha256": "b7e3b24a91503d872175cbd065d8091ffeb54db72bd8f7d41b5ce2754cb1d587",
       "domain": "flight-labels"
+    },
+    {
+      "version": "20270129004872",
+      "filename": "20270129004872_dealer_task_pending_v1.sql",
+      "sha256": "536daabe017880bbfa6d6d349910b152b1b7f7328d47c86402c0881671d30769",
+      "domain": "dealer-task-pending"
     }
   ],
   "floorActiveAllowlist": [
