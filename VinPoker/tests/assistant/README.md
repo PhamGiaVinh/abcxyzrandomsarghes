@@ -5451,3 +5451,9 @@ Tra VP-AI-06, Storage và sổ tới 8ccd4f04b. Migration chờ 20270130000076_a
 - Tái hiện thiếu nút và mất nhóm sau đăng nhập. Deno Owner 104/104, Vitest 65 ca chọn lọc, TypeScript Owner và localTopicSwitch đạt. Build Vite player TEST nén 403 tệp, review07b-player.gz có SHA-256 và chỉ mục. Lần đầu 820 px dòng cuối ngoài màn hình khi chuyển bộ lọc, ảnh vp-owner-route-SqHC6q. Sửa cuộn, giữ nguyên tiêu chí và kiểm tra lại.
 - --service-http với PostgreSQL 17, PostgREST cục bộ, Telegram và đăng nhập mô phỏng. 84 yêu cầu mới, 69 còn mở trong nhóm này. Tổng tồn 72 gồm 56 phía AI, 16 phía nhân viên. Một việc cần kiểm tra riêng. Chromium 390, 820, 1440 px kiểm ba liên kết khách, tổng tồn và kiểm tra riêng sau đăng nhập. Đối chiếu từng mã và toàn bộ bản chụp, 9 lượt đọc không đổi báo cáo hay biên nhận.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-e6b05f91a.sha256 gồm ảnh vp-owner-route-2eL4hc, review07b-service-20270102023703.log, chỉ mục DB đạt đã nén. Giữ nguyên DB lần lỗi. Chưa UAT trên thiết bị thật, chưa phát hành. Không thay migration, cờ hay quyền. Biên toàn giải còn thiếu nguồn thu khác và chi phí liên ngày.
+
+## VP-AI-07 · 6115de6f2725be3fcb580133fa37051b4177cafd · 02/01/2027 · Chứng từ đổi kỳ khi tra cứu
+
+- Owner đối chiếu mã chứng từ của cả nhánh điều chỉnh với sổ ngày. Khi bản đọc sau đặt cùng mã vào kỳ trước, ẩn tổng nhóm, giữ sổ ngày và cho phép đọc lại. Không ghi tiền, phân bổ lương hay đổi quyết định của chủ CLB.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-6115de6f2.sha256, nhóm period07. Vitest ban đầu tái hiện lỗi và selector trùng khi cùng số tiền xuất hiện trong hai phần. Sau sửa, 15/15 ca nhóm chứng từ đạt. TypeScript tsconfig.assistant-owner và Vite riêng OwnerSupportDay trong RAM đạt. Chromium với RPC giả ở 390, 820 và 1440 px chặn sai kỳ rồi đọc lại khớp, giữ tổng ngày và không tràn ngang.
+- Kế thừa SQL 108, không đổi RPC, migration, cờ hoặc kênh. Chưa UAT hay phát hành. Không tạo thêm pgdata.
