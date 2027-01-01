@@ -273,6 +273,13 @@ export async function httpFixture(
         if(result.status!==0) throw Error((result.stderr||"service runtime").replaceAll(token,"[hidden]").slice(-800));
         console.log(result.stdout.trim());
       });
+      console.log(sql(String.raw`\i supabase/pending-migrations/20270130000032_assistant_support_accepted.sql
+\i tests/assistant/service-handoff-owner.pg17.sql`).trim());
+      const report = runWebhook("service-owner");
+      if(report.status!==0) throw Error((report.stderr||"service owner").replaceAll(token,"[hidden]").slice(-800));
+      if(sql("SELECT count(*) FROM public.assistant_owner_deliveries WHERE bot=717 AND state='accepted' AND message_id>0").trim()!=="1")
+        throw Error("service owner receipt");
+      console.log(report.stdout.trim());
       return;
     }
     if(topicSwitch==="calendar"){

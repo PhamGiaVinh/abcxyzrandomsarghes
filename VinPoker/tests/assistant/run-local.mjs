@@ -1290,6 +1290,13 @@ END $$;
       await httpFixture({root,password,port,sql,topicSwitch:"selector"});
       console.log(sql(String.raw`\i tests/assistant/selector-outcomes.pg17.sql`));
     } else if (process.argv[2] === "--service-http") {
+      sql(String.raw`\i supabase/pending-migrations/20270129000145_assistant_case_categories.sql
+\i supabase/pending-migrations/20270129000147_assistant_staff_assignment.sql
+\i supabase/pending-migrations/20270129000148_assistant_handoff_revision.sql
+\i supabase/pending-migrations/20270130000017_assistant_owner_consent.sql
+\i supabase/pending-migrations/20270130000036_assistant_case_revision_order.sql
+\i supabase/pending-migrations/20270130000058_assistant_linked_usage.sql
+\i supabase/pending-migrations/20270130000059_assistant_chat_day.sql`);
       await httpFixture({root,password,port,sql,topicSwitch:"service"});
     } else if (process.argv[2] === "--calendar-http") {
       sql(String.raw`\i tests/assistant/calendar-http.pg17.sql`);
