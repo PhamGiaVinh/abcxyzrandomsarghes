@@ -718,23 +718,21 @@ if (Deno.args[0] === "selector") {
   for (const line of [
     "Telegram đã nhận phản hồi CSKH cho 72 tài khoản",
     "Yêu cầu độc lập qua Telegram: 84",
-    "AI giải quyết có xác nhận: 6 (7,1%) · Chuyển nhân viên: 18 (21,4%)",
-    "Còn mở phía AI: 54 (64,3%) · Chưa phân loại: 6 (7,1%)",
+    "AI giải quyết có xác nhận: 12 (14,3%) · Chuyển nhân viên: 18 (21,4%)",
+    "Còn mở phía AI: 54 (64,3%) · Chưa phân loại: 0 (0%)",
     "Trong nhóm đã chuyển: Còn mở 15 · Đã đóng 3",
     "Yêu cầu mới còn mở đã xác định: 69 (AI và nhân viên)",
-    "Phản hồi đã giải quyết chưa đủ điều kiện tính cho AI: 6",
     "Chờ nhận: 13 · Đang xử lý: 3",
   ]) if (!text.includes(line)) throw Error("missing service owner line " + line);
   const link = text.split("\n").at(-1)!;
   if (!link.includes("club=" + club(1) + "&date=") || !link.endsWith("&supportRevision=1#support-day") ||
-    /716:|900 TEST|svc-room/.test(text)) throw Error("service owner scope");
+    /716:|900 TEST|svc-room|chưa đủ điều kiện tính cho AI|supportGroup=case-unknown/.test(text + JSON.stringify(markup))) throw Error("service owner scope");
   const buttons = (markup as {inline_keyboard: {text:string;url:string}[][]}).inline_keyboard.flat();
-  for (const [group,count] of [["case-open",54],["case-staff",18],["case-verified",6],
-    ["case-unknown",6],["backlog",16]] as const) {
+  for (const [group,count] of [["case-open",54],["case-staff",18],["case-verified",12],["backlog",16]] as const) {
     const matches = buttons.filter(b => b.url === link.replace("#", "&supportGroup=" + group + "#"));
     if (matches.length !== 1 || !matches[0].text.endsWith(" · " + count)) throw Error("service link " + group);
   }
-  console.log("PASS Owner V1, 69 known open requests, 16 outstanding tickets, 5 revision links and delivery replay");
+  console.log("PASS Owner V1, 69 known open requests, 16 outstanding tickets, 4 revision links and delivery replay");
 } else if (Deno.args[0] === "staff-owner") {
   const { bot, sent } = offline(723);
   const owner = ownerService({

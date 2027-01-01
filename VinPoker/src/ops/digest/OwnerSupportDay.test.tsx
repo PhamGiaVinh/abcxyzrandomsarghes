@@ -759,6 +759,16 @@ it("recovers an immutable human verdict without replaying a lost response",async
     expect(screen.queryByText("Thiếu thông tin")).toBeNull();
   } finally {confirm.mockRestore();}
 });
+it.each(["valid","duplicate","wrong","legacy"])("multi-source evidence %s",async variant=>{
+ const refs=[{id:"svc-room",version:1},{id:variant==="duplicate"?"svc-room":"svc-menu",version:2}];
+ rpc.mockResolvedValueOnce({data:{...data,verifiedCases:{[id]:"882:1"},feedback:{...data.feedback,resolved:["882:1"]},
+   verifiedSources:variant==="legacy"?undefined:{[variant==="wrong"?"882:2":"882:1"]:refs}}});
+ render(panel()); load();
+ if(variant==="wrong"||variant==="duplicate"){await screen.findByRole("alert");return;}
+ await screen.findByText(/đủ điều kiện đo · 1/);
+ if(variant==="legacy") expect(screen.getByText(/Chỉ tính câu trả lời có một nguồn/)).toBeTruthy();
+ else expect(screen.getByText(/svc-room v1 · svc-menu v2/)).toBeTruthy();
+});
 it("links verified case IDs to positive customer confirmations only",async()=>{
  const event="882:1";
  rpc.mockResolvedValueOnce({data:{...data,verifiedCases:{[id]:event},feedback:{...data.feedback,resolved:[event]}}})

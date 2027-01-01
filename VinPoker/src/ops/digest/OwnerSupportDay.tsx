@@ -718,6 +718,9 @@ const schema = z.object({
   assigned: count,
   opened: count,
   closed: count,
+  verifiedSources: z.record(events.element,z.array(z.object({
+    id:z.string().trim().min(1).max(128),version:z.number().int().positive()
+  })).min(2).max(5).refine(rows=>new Set(rows.map(row=>row.id)).size===rows.length)).optional(),
   timing: timingSchema.optional(), closedForRelink: ids.optional(), verifiedCases: z.record(ids.element,events.element).optional(),
   uncertainStaff: count,
   backlog: count,
@@ -778,6 +781,10 @@ const schema = z.object({
         (row.carried ? row.action === "take" && Date.parse(row.at) < lo : Date.parse(row.at) >= lo));
   })()) &&
   timingMatchesSources(r) &&
+  (!r.verifiedSources || (r.verifiedCases && (() => {
+    const confirmed = new Set(Object.values(r.verifiedCases));
+    return Object.keys(r.verifiedSources).every(event=>confirmed.has(event));
+  })())) &&
   (!r.verifiedCases || (r.feedback && (() => {
     const confirmed = new Set(r.feedback!.resolved);
     const values = Object.values(r.verifiedCases);
@@ -1270,9 +1277,13 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
           {report.timing && <Timing value={report.timing} />}
           {report.verifiedCases && <details>
             <summary className="cursor-pointer py-2">Phiếu AI được khách xác nhận đủ điều kiện đo · {Object.keys(report.verifiedCases).length}</summary>
-            <p>Chỉ tính câu trả lời có một nguồn, được xác nhận trong ngày. Loại các xác nhận chồng thời gian và trường hợp chuyển nhân viên trước giờ chốt.</p>
+            <p>{report.verifiedSources
+              ? "Mỗi yêu cầu độc lập được khách xác nhận trong ngày chỉ tính một lần, kể cả khi có nhiều nguồn."
+              : "Chỉ tính câu trả lời có một nguồn, được xác nhận trong ngày."} Loại các xác nhận chồng thời gian và trường hợp chuyển nhân viên trước giờ chốt.</p>
             <ul className="break-all text-xs">{Object.entries(report.verifiedCases).map(([id,event])=>
-              <li key={id}>{id} · Tin {event}</li>)}</ul>
+              <li key={id}>{id} · Tin {event}
+                {report.verifiedSources?.[event] && <div>{report.verifiedSources[event].map(ref=>ref.id+" v"+ref.version).join(" · ")}</div>}
+              </li>)}</ul>
           </details>}
           <Work key={"work:"+report.revision} club={club} day={day} revision={report.revision}
               pinned={sourceGroup==="work" && sourceRevision===report.revision} onDenied={onDenied}

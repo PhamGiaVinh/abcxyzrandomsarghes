@@ -56,6 +56,28 @@ BEGIN
  UPDATE public.assistant_feedback_events SET received_at=received_at-interval '24 hours' WHERE event_key LIKE '716:%';
 END $$;
 
+BEGIN;
+CREATE TEMP TABLE probe(club_id uuid,report jsonb);
+CREATE TRIGGER verify BEFORE INSERT ON probe FOR EACH ROW EXECUTE FUNCTION public.assistant_snapshot_verified_cases();
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; t timestamptz:=now()-interval '1 minute'; res jsonb;
+BEGIN
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id,feedback_invited)
+ SELECT '718:'||i,a,40000+i,'vi',CASE i
+ WHEN 1 THEN '[{"id":"svc-menu","version":1},{"id":"svc-menu","version":1}]'::jsonb
+ WHEN 2 THEN '[{"id":"svc-menu","version":99},{"id":"svc-policy","version":1}]'::jsonb
+ ELSE '[{"id":"svc-room","version":1},{"id":"svc-menu","version":1},{"id":"svc-policy","version":1}]'::jsonb END,false,'accepted',t,t+interval '1 second',i,i<>3 FROM generate_series(1,6) i;
+ INSERT INTO public.assistant_request_intake(event_key) SELECT '718:'||i FROM generate_series(1,6) i WHERE i<>4;
+ INSERT INTO public.assistant_feedback_events SELECT '718:'||i,'resolution',1,
+   t+CASE WHEN i=6 THEN interval '1 day' ELSE interval '2 seconds' END FROM generate_series(1,6) i;
+ INSERT INTO probe VALUES(a,jsonb_build_object('start',t,'endExclusive',t+interval '1 day',
+   'feedback',jsonb_build_object('resolved',jsonb_build_array('718:1','718:2','718:3','718:4','718:5','718:6'))))
+ RETURNING report INTO res;
+ IF (SELECT array_agg(value) FROM jsonb_each_text(res->'verifiedCases')) IS DISTINCT FROM ARRAY['718:5']
+ OR res->'verifiedSources' IS DISTINCT FROM '{"718:5":[{"id":"svc-room","version":1},{"id":"svc-menu","version":1},{"id":"svc-policy","version":1}]}'::jsonb THEN RAISE EXCEPTION 'multi evidence eligibility'; END IF;
+END $$;
+ROLLBACK;
+
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date; snap jsonb; q jsonb; x record; bucket text; expected text;
 BEGIN
@@ -69,7 +91,7 @@ BEGIN
  RESET ROLE;
  q:=public.assistant_queue_counts(snap);
  IF (q @> '{"intakeTotal":84,"intakeStaff":18,"intakeStaffOpen":15,"intakeStaffClosed":3,
-    "intakeVerified":6,"intakeUnknown":6,"intakeOpen":54,"intakeUsage":{"without":84,"pending":0},
+    "intakeVerified":12,"intakeUnknown":0,"intakeOpen":54,"intakeUsage":{"without":84,"pending":0},
     "conversations":{"count":72,"turns":0}}') IS NOT TRUE
  THEN RAISE EXCEPTION 'service totals %',q; END IF;
  IF jsonb_array_length(snap->'supportAccepted') IS DISTINCT FROM 72
@@ -78,15 +100,17 @@ BEGIN
  OR NOT EXISTS(SELECT FROM public.assistant_support_cases WHERE decision_key='422:2'
    AND snap#>'{sources,waiting}' ? id::text AND NOT (snap#>'{sources,opened}' ? id::text))
  THEN RAISE EXCEPTION 'service coverage, tickets or carryover'; END IF;
+ IF (SELECT count(*) FROM jsonb_object_keys(snap->'verifiedSources')) IS DISTINCT FROM 6 THEN RAISE EXCEPTION 'multi count'; END IF;
  FOR x IN SELECT i.case_id::text AS id,r.event_key AS k,c.id::text AS ticket,c.state,r.chat_id,
    f.value,jsonb_array_length(r.sources) AS articles
    FROM public.assistant_request_intake i JOIN public.assistant_replies r USING(event_key)
    LEFT JOIN public.assistant_support_cases c ON c.offer_key=i.event_key
    LEFT JOIN public.assistant_feedback_events f ON f.event_key=i.event_key AND f.kind='resolution'
    WHERE r.event_key LIKE '716:%' LOOP
-   expected:=CASE WHEN x.ticket IS NOT NULL THEN 'staff' WHEN x.value=1 AND x.articles=1 THEN 'verified'
-     WHEN x.value=1 THEN 'unknown' ELSE 'open' END;
-   IF snap->'standaloneCases'->x.id IS DISTINCT FROM jsonb_build_object('source',x.k,'outcome',expected)
+   expected:=CASE WHEN x.ticket IS NOT NULL THEN 'staff' WHEN x.value=1 THEN 'verified' ELSE 'open' END;
+   IF snap->'verifiedSources'->x.k IS DISTINCT FROM
+      (CASE WHEN x.value=1 AND x.articles=3 THEN '[{"id":"svc-room","version":1},{"id":"svc-menu","version":1},{"id":"svc-policy","version":1}]'::jsonb END)
+      OR snap->'standaloneCases'->x.id IS DISTINCT FROM jsonb_build_object('source',x.k,'outcome',expected)
       OR snap->'intakeUsage'->x.id->>'source' IS DISTINCT FROM x.k
       OR snap->'intakeHandoffs'->>x.id IS DISTINCT FROM x.ticket
    THEN RAISE EXCEPTION 'service source %',x.k; END IF;
@@ -97,4 +121,4 @@ BEGIN
    END IF;
  END LOOP;
 END $$;
-SELECT 'PASS service sources 72 peers, 84 requests, 6 verified, 6 unknown, 54 open, 18 staff including 3 closed, 3 assigned, 12 waiting plus 1 carried';
+SELECT 'PASS service sources 72 peers, 84 requests, 12 verified, 0 unknown, 54 open, 18 staff including 3 closed, 3 assigned, 12 waiting plus 1 carried';
