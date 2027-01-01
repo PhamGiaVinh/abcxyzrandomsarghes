@@ -1514,8 +1514,28 @@ Deno.test("bot seat breakdown uses bot orders for collection and the paid bot su
     const text = sends[0];
     if (!text.includes("trong 8 lượt thu đủ · Có ghế 3") ||
       !text.includes("Lượt do bot tạo, thu đủ trước 06:00, chưa trừ hoàn tiền: 6/9 lượt (66,7%)") ||
-      text.includes("Ghế khi lập báo cáo · 6 lượt qua bot thu đủ · Có ghế 2 · Chờ ghế 1 · Cần kiểm tra 1 · Đã hoàn 1 · Đã đóng/hủy 1") !== (botSeats === good) ||
+      text.includes("Trong 6 lượt qua bot thu đủ · Có ghế 2 (33,3%) · Chờ ghế 1 (16,7%) · Cần kiểm tra 1 · Đã hoàn 1 · Đã đóng/hủy 1") !== (botSeats === good) ||
+      text.includes("lượt qua bot thu đủ · Có ghế ") !== (botSeats === good) ||
       text.includes("Ghế qua bot · Chưa đủ dữ liệu") !== (botSeats !== good)) throw Error("wrong bot seat cohort");
+  }
+});
+
+Deno.test("morning bot seat rates use the paid bot cohort and link to that revision", async () => {
+  for (const waiting of [7, 0]) {
+    const botSeats = { seated: 54, waiting, closed: 7 - waiting, refunded: 0, review: 0 };
+    const f = fixture("ok", {
+      revision: 4, orders: 110, botOrders: 82, paidOrders: 80, botSeats,
+      seatCheck: { botPaid: 61, seated: 60, waiting: 10, closed: 7, refunded: 1, review: 2, historyVerified: 67 },
+    });
+    f.enable();
+    if (await f.runtime.dispatch() !== "accepted") throw Error("dispatch");
+    const text = f.sends[0];
+    const rates = "61 lượt qua bot thu đủ · Có ghế 54 (88,5%) · Chờ ghế " + (waiting ? "7 (11,5%)" : "0 (0%)");
+    if (!text.includes("61/82 lượt (74,4%)") || !text.includes("Trong nhóm thu đủ · Có ghế 75% · Chờ ghế 12,5%") ||
+      text.split(rates).length !== 2 || text.length > 4096 ||
+      !JSON.stringify(f.buttons[0]).includes("&supportRevision=4&supportGroup=seat-bot#support-day")) {
+      throw Error("wrong seat denominator or source");
+    }
   }
 });
 
@@ -1528,7 +1548,7 @@ Deno.test("no bot orders differs from bot orders with no paid registrations", as
     enable();
     await runtime.dispatch();
     if (sends[0].includes("Lượt do bot tạo, thu đủ trước 06:00, chưa trừ hoàn tiền: 0/2 lượt (0%)") !== (botOrders === 2) ||
-      sends[0].includes("0/0 lượt") || sends[0].includes("Ghế qua bot ·")) throw Error("empty bot denominator");
+      sends[0].includes("0/0 lượt") || sends[0].includes("lượt qua bot thu đủ · Có ghế ") || sends[0].includes("Ghế qua bot ·")) throw Error("empty bot denominator");
   }
 });
 

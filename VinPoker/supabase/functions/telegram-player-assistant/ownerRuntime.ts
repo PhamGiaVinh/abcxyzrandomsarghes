@@ -998,8 +998,9 @@ function seatSummary(
       if (botSeats && keys.every(k => Number.isSafeInteger(botSeats[k]) &&
         botSeats[k] >= 0 && botSeats[k] <= row[k]) &&
         keys.reduce((sum, k) => sum + botSeats[k], 0) === botPaid) {
-        subset += "\nGhế khi lập báo cáo · " + botPaid + " lượt qua bot thu đủ · Có ghế " +
-          botSeats.seated + " · Chờ ghế " + botSeats.waiting + " · Cần kiểm tra " +
+        const share = (n: number) => n + " (" + percentage(n, botPaid) + ")";
+        subset += "\nTrong " + botPaid + " lượt qua bot thu đủ · Có ghế " +
+          share(botSeats.seated) + " · Chờ ghế " + share(botSeats.waiting) + " · Cần kiểm tra " +
           botSeats.review + " · Đã hoàn " + botSeats.refunded + " · Đã đóng/hủy " + botSeats.closed;
       } else subset += "\nGhế qua bot · Chưa đủ dữ liệu";
     }
