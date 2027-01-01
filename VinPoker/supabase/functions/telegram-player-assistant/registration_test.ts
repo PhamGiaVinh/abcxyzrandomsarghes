@@ -212,13 +212,20 @@ for (const modeName of ["register", "reentry"] as const) {
           modeName === "register" ? "VINREG12345678" : "REENTRY-12345678",
         )
       ) throw Error("receipt");
+      function assertActions(reply: {reply_markup?: {inline_keyboard:{callback_data:string}[][]}}) {
+        const buttons = reply.reply_markup?.inline_keyboard.flat();
+        const prefixes = modeName==="register" ? ["vp_check:", "vp_qbill:"] : ["vp_recheck:", "vp_rebill:"];
+        if (buttons?.length!==2 || buttons.some(({callback_data:d}, i)=>!d.startsWith(prefixes[i]) || d.length>64))
+          throw Error("expected only seat and payment on confirmed receipt");
+      }
+      assertActions(JSON.parse(edits.at(-1)!));
       if (!edits.at(-1)?.includes("/ticket ")) throw Error("missing lookup");
       if (edits.at(-1)?.includes("/remind30 ") !== (modeName === "register")) throw Error("reminder offer");
       mode = "ticket-off";
       await send({ callback_query: cb });
       const offline = edits.at(-1) ?? "";
       if (
-        offline.includes("/remind30") || offline.includes("/ticket") || !offline.includes("12345678") ||
+        JSON.parse(offline).reply_markup.inline_keyboard.length || offline.includes("/remind30") || offline.includes("/ticket") || !offline.includes("12345678") ||
         !offline.includes("thu ngân")
       ) throw Error("offline lookup");
       mode = "expired";
@@ -270,7 +277,8 @@ for (const modeName of ["register", "reentry"] as const) {
         if (seen.length!==replies) throw Error("unexpected reply");
         if (mode === "read-lost-ok") {
           const reply = JSON.parse(edits.at(-1)!);
-          if (!response.ok || edits.length!==count+1 || reply.reply_markup.inline_keyboard.length ||
+          assertActions(reply);
+          if (!response.ok || edits.length!==count+1 ||
               !reply.text.includes("Không cần thanh toán thêm") ||
               !reply.text.endsWith("/ticket "+(modeName==="register"?"VINREG12345678":"REENTRY-12345678"))) {
             throw Error("missing recovered status");
@@ -352,9 +360,10 @@ for (const modeName of ["register", "reentry"] as const) {
           await send({ callback_query: { ...cb, from: { ...from, language_code } } });
           const result = JSON.parse(edits.at(-1)!);
           const ref = modeName === "register" ? "VINREG12345678" : "REENTRY-12345678";
+          if (state==="cancelled") assertActions(result);
           if (edits.length !== count + 1 || !result.text.includes(ref) ||
             result.text.includes("/ticket ") !== (state === "cancelled") ||
-            result.reply_markup.inline_keyboard.length !== 0 ||
+            (state==="cancelled-off" && result.reply_markup.inline_keyboard.length !== 0) ||
             (language_code === "vi" && (!result.text.includes("đã bị hủy") ||
               !result.text.includes("Không chuyển thêm tiền") || result.text.includes("báo giá mới") ||
               result.text.includes("Đã hoàn tiền")))) throw Error("stale confirmation " + language_code);
@@ -419,8 +428,9 @@ for (const modeName of ["register", "reentry"] as const) {
         } else {
           const reply = JSON.parse(seen.at(-1)!);
           const ref = modeName === "register" ? "VINREG12345678" : "REENTRY-12345678";
+          if (state === "read-ok") assertActions(reply);
           if (seen.length !== count + 1 || !reply.protect_content || !reply.disable_notification ||
-            reply.reply_markup || (state === "read-ok" ? reply.text !== "/ticket " + ref :
+            (state === "read-ok" ? reply.text !== "/ticket " + ref : reply.reply_markup ||
               reply.text.includes("12345678") || !reply.text.includes("thu ngân"))) throw Error("unsafe recovery");
         }
       }

@@ -21,8 +21,10 @@ const edits: string[] = [];
 const refs: string[] = [];
 let edited = "", lookup = "";
 const recovering = Deno.args[0] === "--recover-loss";
-const statusTap = Deno.args[0] === "--status-tap";
-const buttonUpdate = (statusTap ? 301 : recovering ? 201 : 101) + ["pending","paid","cancelled","revoked","relinked"].indexOf(Deno.args[2]);
+const statusOffset = ["--status-tap","--edited-tap","--replacement-tap"].indexOf(Deno.args[0]);
+const statusTap = statusOffset >= 0;
+let editedActions: Keyboard | undefined;
+const buttonUpdate = (statusTap ? 301 + statusOffset*100 : recovering ? 201 : 101) + ["pending","paid","cancelled","revoked","relinked"].indexOf(Deno.args[2]);
 let missingEdit = Deno.args[0] === "--missing-edit", deliveries = 0;
 bot.api.config.use((_prev, method, payload) => {
   if (method === "sendMessage" && "reply_markup" in payload && payload.reply_markup !== undefined) {
@@ -34,6 +36,7 @@ bot.api.config.use((_prev, method, payload) => {
     if (missingEdit) {
       return Promise.resolve({ok:false,error_code:400,description:"Bad Request: message to edit not found"}) as never;
     }
+    editedActions = "reply_markup" in payload ? payload.reply_markup as Keyboard : undefined;
     edited = String(payload.text);
     edits.push(edited);
     refs.push(String(payload.text).match(/(?:VINREG|REENTRY-)[A-F0-9]{8}/)?.[0] ?? "");
@@ -41,7 +44,7 @@ bot.api.config.use((_prev, method, payload) => {
   if (method === "sendMessage" && "text" in payload && "protect_content" in payload && payload.protect_content) {
     if (missingEdit) {
       if (!("disable_notification" in payload && payload.disable_notification) ||
-        payload.chat_id !== 81 || "reply_markup" in payload) throw Error("unsafe receipt recovery");
+        payload.chat_id !== 81) throw Error("unsafe receipt recovery");
       deliveries++;
     }
     lookup = String(payload.text);
@@ -171,7 +174,7 @@ if (statusTap) {
   const state = Deno.args[2];
   const data = receipt.markup.inline_keyboard[0][state === "cancelled" ? 0 : 1].callback_data;
   await send(buttonUpdate,{callback_query:{id:"status-tap",from,data,
-    message:{chat,from:bot.botInfo,message_id:701,text:receipt.shown,date:123,
+    message:{chat,from:bot.botInfo,message_id:[701,3,601][statusOffset],text:receipt.shown,date:123,
       has_protected_content:true,reply_markup:receipt.markup}}});
   const paid = "Đã nhận " + (reentry ? "1,100,000" : "1,150,000") + " VND\nĐã nhận đủ tiền, đang chờ ghế. Không cần thanh toán thêm.";
   if (edits.length) throw Error("status edited quote");
@@ -211,9 +214,11 @@ if (missingEdit || Deno.args[0] === "--replay") {
   if (missingEdit) {
     if (deliveries !== 1 || edited) throw Error("missing fallback");
     if (revoked || Deno.args[2] === "relinked") {
-      if (!lookup.includes("thu ngân") || lookup.includes(ref) || lookup.includes("/ticket")) throw Error("old link");
+      if (markup.inline_keyboard.length || !lookup.includes("thu ngân") || lookup.includes(ref) || lookup.includes("/ticket")) throw Error("old link");
     } else {
       if (lookup !== "/ticket " + ref) throw Error("wrong private command");
+      if (markup.inline_keyboard.flat().length!==2 || shown!==lookup) throw Error("missing replacement actions");
+      if (Deno.args[2]==="pending") console.log(JSON.stringify({ref,markup,shown}));
       missingEdit = false;
       await send(8,{message:{from,chat,message_id:8,date:Math.floor(Date.now()/1000),text:lookup}});
       const expected: Record<string,string> = {
@@ -321,4 +326,6 @@ if (confirms !== 2 || reads !== 2 || edits.some(t=>t!=="Chưa xác minh được
 if (refs.length !== 2 || !refs[0] || refs[0] !== refs[1]) {
   throw Error("different receipts");
 }
-console.log(JSON.stringify({ref: refs[0], data, shown, markup}));
+if (editedActions?.inline_keyboard.flat().length!==2) throw Error("missing edited receipt actions");
+console.log(JSON.stringify({ref: refs[0], data, shown, markup,
+  editedReceipt:{ref:refs[0],shown:edited,markup:editedActions}}));

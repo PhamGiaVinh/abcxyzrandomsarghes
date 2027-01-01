@@ -1369,7 +1369,8 @@ export async function httpFixture(
         if (rows.length !== expected.length || rows.some((row,i)=>row.slice(row.indexOf("|")+1)!==expected[i]) ||
           (before && before.split(/\r?\n/).some(row=>!rows.includes(row)))) throw Error("wrong lookup receipts "+stage);
       };
-      let pendingReceipt;
+      const editedReceipt=JSON.stringify(JSON.parse(result.stdout).editedReceipt);
+      let pendingReceipt, replacementReceipt;
       const lookup = stage => {
         const index = ["pending","paid","cancelled","revoked","relinked"].indexOf(stage);
         const prior=snapshot(),metrics=events();
@@ -1378,11 +1379,14 @@ export async function httpFixture(
         checkEvents(metrics,201+index,stage);
         if (stage==="pending") pendingReceipt=recovery.stdout.trim();
         else {
-          const beforeTap=events();
-          const tap=runWebhook("--status-tap",pendingReceipt,stage,mode);
-          if (tap.status!==0 || prior!==snapshot()) throw Error("status tap "+stage+" "+(tap.stderr||"").replaceAll(token,"[hidden]").slice(-450));
-          checkEvents(beforeTap,301+index,stage);
-          console.log("PASS "+mode+" original pending receipt, "+stage+" status tap, unchanged Cashier and rake");
+          for (const [kind,receipt,base] of [["status",pendingReceipt,301],["edited",editedReceipt,401],["replacement",replacementReceipt,501]]) {
+            const beforeTap=events();
+            const tap=runWebhook("--"+kind+"-tap",receipt,stage,mode);
+            if (tap.status!==0 || prior!==snapshot()) throw Error(kind+" tap "+stage+" "+(tap.stderr||"").replaceAll(token,"[hidden]").slice(-450));
+            checkEvents(beforeTap,base+index,stage);
+            const source=kind==="status"?"original":kind;
+            console.log("PASS "+mode+" "+source+" pending receipt, "+stage+" status tap, unchanged Cashier and rake");
+          }
         }
         const recovered = events();
         if (stage==="paid") {
@@ -1403,7 +1407,8 @@ export async function httpFixture(
         if (saved !== snapshot()) throw Error("lookup changed Cashier evidence");
         const deleted = runWebhook("--missing-edit", result.stdout.trim(), stage, mode);
         if (deleted.status !== 0) throw Error((deleted.stderr || "missing edit").replaceAll(token,"[hidden]").slice(-900));
-        if (saved !== snapshot()) throw Error("deleted quote changed Cashier evidence");
+        if (stage==="pending") replacementReceipt=deleted.stdout.trim();
+        if (saved !== snapshot() || accepted!==events()) throw Error("deleted quote changed Cashier or lookup evidence");
         console.log("PASS "+mode+" deleted quote after restart, "+stage+" with unchanged entries, rake and Cashier");
       };
       const checkScope = sql(`WITH q AS (
@@ -1438,18 +1443,18 @@ export async function httpFixture(
           SELECT jsonb_agg(e.id ORDER BY e.id) INTO ids FROM public.assistant_lookup_receipts e
           JOIN public.assistant_links l ON l.id=e.binding AND l.club_id=e.club_id AND l.bot=e.bot
           WHERE e.club_id=c AND e.kind='ticket' AND l.bot=12 AND l.chat=81 AND l.revoked_at IS NOT NULL
-            AND l.actor='91000000-0000-4000-8000-000000000001' AND (e.update_id BETWEEN 101 AND 103 OR e.update_id BETWEEN 201 AND 203 OR e.update_id IN (302,303))
+            AND l.actor='91000000-0000-4000-8000-000000000001' AND (e.update_id BETWEEN 101 AND 103 OR e.update_id BETWEEN 201 AND 203 OR e.update_id IN (302,303,402,403,502,503))
             AND e.message_id=e.update_id+500;
           INSERT INTO public.assistant_owner_support_days(club_id,business_day,report)
           VALUES(c,current_date-1,jsonb_build_object('start',now()-interval '1 day','endExclusive',now()))
           RETURNING report->'privateLookups' INTO snap;
-          IF jsonb_array_length(ids) IS DISTINCT FROM 8 OR snap->'ticket' IS DISTINCT FROM ids
+          IF jsonb_array_length(ids) IS DISTINCT FROM 12 OR snap->'ticket' IS DISTINCT FROM ids
             OR jsonb_array_length(snap->'accounts') IS DISTINCT FROM 1
             OR NOT (ids @> (snap->'accounts')) OR snap->'food' IS DISTINCT FROM '[]'::jsonb
             OR snap->'journey' IS DISTINCT FROM '[]'::jsonb
           THEN RAISE EXCEPTION 'ticket lookup sources after relink'; END IF;
         END $$;`);
-      console.log("PASS "+mode+" Owner snapshot, 3 accepted button lookups from quote plus 3 from recovery and 2 from refreshed status, 1 original account after replay and relink");
+      console.log("PASS "+mode+" Owner snapshot, 3 accepted button lookups from quote plus 3 from recovery and 2 each from refreshed, edited and replacement receipts, 1 original account after replay and relink");
       console.log("PASS quote recovery before confirm, pending, paid waiting, refunded, revoked, relinked to another player, tenant and mode isolation without ledger writes");
       console.log("PASS cancelled confirmation after restart, protected refund lookup and unlink without ledger changes");
       return;

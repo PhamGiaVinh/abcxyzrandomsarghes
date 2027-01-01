@@ -315,6 +315,10 @@ export function bindRegistration(
     await ctx.answerCallbackQuery().catch(() => undefined);
     if (enabled() !== true) return;
     const locale = language(q.from.language_code || "vi");
+    const receiptActions = async (text: string) => {
+      const suffix = (await confirmationData(id, text)).slice(confirm.length);
+      return ticketStatusButtons(locale, check + suffix, paymentCheck + suffix);
+    };
     const retryReceipt = async () => {
       if (!enabled() || !ticketEnabled?.()) return;
       const text = uncertainRegistration[locale];
@@ -346,10 +350,10 @@ export function bindRegistration(
       } catch { return retryReceipt(); }
       if (enabled() && ticketEnabled()) {
         // Keep both actions bound to this quote even if the account is relinked later.
-        const suffix = found ? (await confirmationData(id, text)).slice(confirm.length) : null;
+        const actions = found ? await receiptActions(text) : undefined;
         if (!enabled() || !ticketEnabled()) return;
         const response = await ctx.reply(text, { protect_content: true, disable_notification: true,
-          reply_markup: suffix ? ticketStatusButtons(locale, check + suffix, paymentCheck + suffix) : undefined,
+          reply_markup: actions,
         });
         if (found) await recordLookup?.(ctx, "ticket", response, startedAt);
       }
@@ -406,6 +410,8 @@ export function bindRegistration(
         (!reentry && r.status !== "cancelled" && remindersEnabled?.() === true
           ? "\n" + reminderHint(locale, r.reference) : "")
       : c[7];
+    const actions = recorded && ticketEnabled?.() ? await receiptActions(text) : undefined;
+    if (!enabled() || (actions && !ticketEnabled?.())) return;
     await editBookingReceipt(ctx, text, async () => {
       // The link may have changed while Telegram was trying to edit the quote.
       // Verify the same receipt again without replaying confirmation.
@@ -413,11 +419,13 @@ export function bindRegistration(
         try {
           const current = await readReceipt(m.chat.id, id);
           if (ticketEnabled() && current && current.reference === r.reference) {
-            return "/ticket " + current.reference;
+            const hint = "/ticket " + current.reference;
+            const buttons = await receiptActions(hint);
+            if (ticketEnabled()) return { text: hint, actions: buttons };
           }
         } catch { /* A missing read must not cause another confirmation. */ }
       }
       return ticketUnavailable[locale];
-    }, enabled);
+    }, enabled, actions);
   });
 }
