@@ -14,6 +14,7 @@ import { useThreadReply, replyFields } from "@/components/groups/ThreadReply";
 import { ThreadFind } from "@/components/groups/ThreadFind";
 import { personalBookingReads, useBookingSeen } from "@/hooks/useBookingSeen";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { waitForManualPlayerResponse } from "@/lib/floorManualPlayerIntent";
 import { CHAT_ATTACHMENT_BUCKET, privateChatAttachmentReference } from "@/lib/chatAttachment";
 import { PrivateChatAttachment } from "@/components/groups/PrivateChatAttachment";
 import { ClubPlayerPortrait } from "@/components/players/ClubPlayerPortrait";
@@ -454,9 +455,9 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
   },[loading,messages]);
 
   async function confirmMessage(intent: DirectTextIntent) {
-    const { data, error } = await supabase.from("chat_messages").select("*")
+    const { data, error } = await waitForManualPlayerResponse(supabase.from("chat_messages").select("*")
       .eq("id", intent.messageId).eq("chat_id", intent.chatId)
-      .eq("sender_id", intent.actorId).maybeSingle();
+      .eq("sender_id", intent.actorId).maybeSingle());
     if (error) throw error;
     if (data === null) {
       if (mounted.current) setMissing(true);
@@ -498,9 +499,11 @@ const ScopedBookingChat = ({onDenied}:{onDenied:()=>void}) => {
     retainDirectTextIntent(sessionStorage, intent, "booking");
     setPending(intent);
     setMissing(false);
-    const { error } = await supabase.from("chat_messages").insert<TablesInsert<"chat_messages">>({
-      id: intent.messageId, chat_id: chat.id, sender_id: user.id, kind, content, ...fields,
-    });
+    // A timeout leaves the original ID in the journal for explicit receipt verification.
+    const { error } = await waitForManualPlayerResponse(supabase.from("chat_messages")
+      .insert<TablesInsert<"chat_messages">>({
+        id: intent.messageId, chat_id: chat.id, sender_id: user.id, kind, content, ...fields,
+      }));
     if (error && error.code !== "23505") throw error;
     if (mounted.current) await confirmMessage(intent);
   }
