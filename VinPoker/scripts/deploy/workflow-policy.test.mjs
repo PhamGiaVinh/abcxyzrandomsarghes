@@ -572,3 +572,11 @@ test("readiness ACL repair apply is manual, protected, source-pinned, and cannot
   assert.match(gate,/SUPABASE_ACCESS_TOKEN/);
   assert.doesNotMatch(gate,/continue-on-error|recordSuccessfulReceipt|deployment-receipts\.mjs record|VERCEL_TOKEN/);
  });
+
+test("frontend stamps the reviewed checkout even when the workflow runs on another SHA", () => {
+  const build = workflow.split("- name: Build exact frontend source")[1]?.split("- name:")[0];
+  assert.ok(build);
+  assert.match(build, /working-directory: target-source/);
+  assert.match(build, /REVIEWED_SHA: \$\{\{ needs\.plan\.outputs\.target_sha \}\}/);
+  assert.match(build, /test "\$\(git rev-parse HEAD\)" = "\$REVIEWED_SHA"\s+vercel env run --environment=production -- env VERCEL_GIT_COMMIT_SHA="\$REVIEWED_SHA" npm --prefix VinPoker run build/);
+});

@@ -615,9 +615,12 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
       - name: Build exact frontend source
-        run: vercel env run --environment=production -- npm --prefix VinPoker run build
+        run: |
+          test "$(git rev-parse HEAD)" = "$REVIEWED_SHA"
+          vercel env run --environment=production -- env VERCEL_GIT_COMMIT_SHA="$REVIEWED_SHA" npm --prefix VinPoker run build
         working-directory: target-source
         env:
+          REVIEWED_SHA: ${{ needs.plan.outputs.target_sha }}
           VITE_SUPABASE_URL: "https://orlesggcjamwuknxwcpk.supabase.co"
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
