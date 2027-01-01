@@ -572,6 +572,12 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
           const row=panel.locator("details").nth(i);
           assert.equal(await row.locator("summary strong").innerText(),String(source[key].length));
           assert.deepEqual(await row.locator("li:visible").allTextContents(),source[key]);
+          // A fixed footer can cover a row that still matches Playwright's :visible.
+          const last = row.locator("li").last();
+          assert.ok(await last.evaluate(el=>{
+            const b=el.getBoundingClientRect();
+            return b.bottom<=innerHeight && el.contains(document.elementFromPoint(b.left+b.width/2,b.bottom-2));
+          }),"receipt obscured on " + action + " " + width + " " + key);
         }
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       }

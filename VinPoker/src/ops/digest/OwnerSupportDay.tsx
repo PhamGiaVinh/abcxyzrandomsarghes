@@ -154,7 +154,7 @@ function PrivateLookups({ value }: { value: unknown }) {
   const parsed = lookupSchema.safeParse(value);
   if (!parsed.success) return <p>Tra cứu riêng · Cần đối soát mã sự kiện.</p>;
   const data = parsed.data;
-  return <section data-morning="lookups" tabIndex={-1} aria-label="Tra cứu riêng" className="space-y-2 rounded-lg border border-white/10 p-3">
+  return <section data-morning="lookups" tabIndex={-1} aria-label="Tra cứu riêng" className="scroll-mt-24 space-y-2 rounded-lg border border-white/10 p-3">
     <h4 className="font-semibold">Tra cứu riêng đã ghi nhận</h4>
     <p className="text-sm text-emerald-100/80">
       Mỗi tài khoản có một mã đại diện. Các lượt bên dưới đã được Telegram nhận.
@@ -924,8 +924,8 @@ function Morning({club,report,onDenied,sourceGroup}:{sourceGroup?:SupportGroup;c
     if (target instanceof HTMLDetailsElement) target.open=true;
     const focus=target instanceof HTMLDetailsElement ? target.querySelector("summary") : target;
     focus?.focus({preventScroll:true});
-    const anchor = key==="lookups" || key==="food-bot" || key==="food-staff" ? target.querySelector("h4") : focus;
-    (anchor ?? target).scrollIntoView?.({block:key==="cases" || key==="ratings" || key==="campaign"?"start":"center",behavior:"instant"});
+    const anchor = key==="food-bot" || key==="food-staff" ? target.querySelector("h4") : focus;
+    (anchor ?? target).scrollIntoView?.({block:key==="lookups" || key==="cases" || key==="ratings" || key==="campaign"?"start":"center",behavior:"instant"});
   }
   function metric(label:string,value:number|null|undefined,key:string,attention=false) {
     const number=value==null?"—":key==="case-verified" ? (cases?.length ? value+"/"+cases.length : "Không có yêu cầu") : value;

@@ -1879,7 +1879,11 @@ it.each([false,true])("Telegram shortcut separates private lookups from accounts
   expect(groups.map(row=>row.open)).toEqual([true,true,true,true]);
   expect(groups.map(row=>[...row.querySelectorAll("li")].map(el=>el.textContent))).toEqual([[id,trip],[id],[meal],[trip]]);
   groups.forEach(row=>{row.open=false});
+  const scroll = vi.fn();
+  panel.scrollIntoView = scroll;
   fireEvent.click(screen.getByRole("button",{name:"Tra cứu riêng · 3 lượt"}));
+  expect(scroll).toHaveBeenCalledWith({block:"start",behavior:"instant"});
+  expect(panel.classList.contains("scroll-mt-24")).toBe(true);
   expect(groups.every(row=>row.open)).toBe(true);
   expect(rpc.mock.calls).toEqual([["assistant_support_version",{p_club:"a",p_day:day,p_revision:1}]]);
 });
