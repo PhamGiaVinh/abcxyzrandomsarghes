@@ -148,16 +148,16 @@ try {
       native("native_baseline");
       console.log("PASS native Tournament, Cashier, Floor, Dealer Swing, F&B, reentry access and intent conflicts before assistant migrations");
       const all = [...selected, ...next];
-      const finalChanges=all.slice(-19);
-      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql,20270130000085_assistant_food_order_counts.sql,20270130000086_assistant_flight_payout.sql,20270130000087_assistant_shift_basis.sql,20270130000088_assistant_day_base_pay.sql,20270130000089_assistant_marketing_conflict.sql,20270130000090_assistant_sla_conflict.sql,20270130000091_assistant_correction_receipt.sql,20270130000092_assistant_bot_entries.sql,20270130000093_assistant_period_orders.sql,20270130000094_assistant_registration_zone.sql,20270130000095_assistant_service_zone.sql") throw Error("Unexpected final migrations");
-      const rest=all.at(-20);
+      const finalChanges=all.slice(-20);
+      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql,20270130000085_assistant_food_order_counts.sql,20270130000086_assistant_flight_payout.sql,20270130000087_assistant_shift_basis.sql,20270130000088_assistant_day_base_pay.sql,20270130000089_assistant_marketing_conflict.sql,20270130000090_assistant_sla_conflict.sql,20270130000091_assistant_correction_receipt.sql,20270130000092_assistant_bot_entries.sql,20270130000093_assistant_period_orders.sql,20270130000094_assistant_registration_zone.sql,20270130000095_assistant_service_zone.sql,20270130000096_assistant_reminder_zone.sql") throw Error("Unexpected final migrations");
+      const rest=all.at(-21);
       if(rest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
-      sql(all.slice(0,-20).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
+      sql(all.slice(0,-21).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
       const reader=()=>sql("SELECT pg_get_functiondef('public.assistant_shift_review_state(uuid,date)'::regprocedure)",db);
       const priorReader=reader();
       sql("\\i supabase/pending-migrations/"+rest,db);
       // Git on Windows can check out the baseline SQL with CRLF.
-      const journeyDefinitions=()=>sql("SELECT replace(pg_get_functiondef(oid),chr(13)||chr(10),chr(10)),proacl,proowner FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('assistant_service_zone','assistant_register_options','assistant_register_quote','assistant_reentry_options','assistant_reentry_quote','assistant_owner_period','assistant_claim_with_registrations','assistant_correct_support_day','assistant_tour_table_hours','assistant_owner_food_revenue','assistant_claim_before_food_margin','assistant_journey_recent','assistant_journey_confirm_item','assistant_request_journey_help','assistant_tour_expenses','assistant_digest_payroll_sources','assistant_snapshot_service_usage','assistant_claim_before_seat_counts') ORDER BY proname",db);
+      const journeyDefinitions=()=>sql("SELECT replace(pg_get_functiondef(oid),chr(13)||chr(10),chr(10)),proacl,proowner FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('assistant_reminder_authorize','assistant_service_zone','assistant_register_options','assistant_register_quote','assistant_reentry_options','assistant_reentry_quote','assistant_owner_period','assistant_claim_with_registrations','assistant_correct_support_day','assistant_tour_table_hours','assistant_owner_food_revenue','assistant_claim_before_food_margin','assistant_journey_recent','assistant_journey_confirm_item','assistant_request_journey_help','assistant_tour_expenses','assistant_digest_payroll_sources','assistant_snapshot_service_usage','assistant_claim_before_seat_counts') ORDER BY proname",db);
       const priorJourney=journeyDefinitions();
       for(const file of finalChanges) sql("\\i supabase/pending-migrations/"+file,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
@@ -174,6 +174,11 @@ try {
           check();
           console.log("PASS native operations, move replay, corrected seat, reentry, access, changed intent rejection and payment replay after",all.length,"migrations,",count,"assistant tables locked");
         });
+      const clockCheck=sql(String.raw`SET fixture.bot='reminder';
+\set clock_check true
+\i tests/assistant/archived-floor.pg17.sql`,db).trim();
+      if(clockCheck!=="PASS reminder club time and unchanged UTC instant") throw Error("Missing reminder clock check");
+      console.log(clockCheck);
       const { automaticShift } = await import("./automatic-shift.mjs");
       const [day, previous] = sql("SELECT current_date+3,current_date+2",db).trim().split("|");
       const draft = await automaticShift(root,day,previous);
@@ -213,8 +218,8 @@ try {
       if (!ownerTiming && !reminderMode && !ownerMargin && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
-      const finalChanges=next.splice(-19);
-      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql,20270130000085_assistant_food_order_counts.sql,20270130000086_assistant_flight_payout.sql,20270130000087_assistant_shift_basis.sql,20270130000088_assistant_day_base_pay.sql,20270130000089_assistant_marketing_conflict.sql,20270130000090_assistant_sla_conflict.sql,20270130000091_assistant_correction_receipt.sql,20270130000092_assistant_bot_entries.sql,20270130000093_assistant_period_orders.sql,20270130000094_assistant_registration_zone.sql,20270130000095_assistant_service_zone.sql") throw Error("Unexpected final migrations");
+      const finalChanges=next.splice(-20);
+      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql,20270130000085_assistant_food_order_counts.sql,20270130000086_assistant_flight_payout.sql,20270130000087_assistant_shift_basis.sql,20270130000088_assistant_day_base_pay.sql,20270130000089_assistant_marketing_conflict.sql,20270130000090_assistant_sla_conflict.sql,20270130000091_assistant_correction_receipt.sql,20270130000092_assistant_bot_entries.sql,20270130000093_assistant_period_orders.sql,20270130000094_assistant_registration_zone.sql,20270130000095_assistant_service_zone.sql,20270130000096_assistant_reminder_zone.sql") throw Error("Unexpected final migrations");
       const shiftRest=next.pop();
       if(shiftRest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
       const dailyZone=next.pop();

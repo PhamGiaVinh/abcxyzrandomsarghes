@@ -1,3 +1,4 @@
+import { clubTime } from "./clubTime.ts";
 import type { Bot } from "grammy";
 import { inSendWindow } from "./directTurn.ts";
 import { language, type Locale } from "./publicKnowledge.ts";
@@ -115,6 +116,14 @@ export function bindReminders(
     }
   });
 }
+function reminderTime(start: unknown, zone: unknown) {
+  if (typeof start !== "string" || !/^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/.test(start)) return;
+  const ms = Date.parse(start.replace(" ", "T").replace(" UTC", "Z"));
+  // Reject normalized dates such as February 30 before projecting club time.
+  if (!Number.isFinite(ms) || clubTime(ms, undefined, "minute") !== start) return;
+  return clubTime(ms, zone, "minute");
+}
+
 export async function sendReminder(
   bot: Bot,
   club: string,
@@ -133,20 +142,20 @@ export async function sendReminder(
   const started = Date.now();
   const target = enabled() ? await rpc(request, "authorize", args) : undefined;
   if (target === null) return "suppressed";
+  const display = reminderTime(target?.start, target?.zone);
   let state = "suppressed", message: number | null = null;
   if (
     enabled() && inSendWindow(started) && target && Number.isSafeInteger(target.chat) &&
     target.chat > 0 &&
     typeof target.locale === "string" &&
     Object.hasOwn(phrases, target.locale) &&
-    typeof target.start === "string" &&
-    /^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/.test(target.start)
+    display
   ) {
     state = "unknown";
     try {
       const result = await bot.api.sendMessage(
         target.chat,
-        phrases[target.locale as Locale][4] + " · " + target.start,
+        phrases[target.locale as Locale][4] + " · " + display,
         { protect_content: true, link_preview_options: { is_disabled: true } },
       );
       if (

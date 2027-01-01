@@ -572,7 +572,29 @@ BEGIN
 END $$;
 SELECT 'PASS Finance source before and after quote cutoff, mismatched reentry excluded' WHERE current_setting('fixture.v2_native',true)='verified';
 SELECT current_setting('fixture.bot') IN ('contest','staff_food','reminder') AS keep_fixture \gset
-\if :keep_fixture
+\if :{?clock_check}
+DO $clock$
+DECLARE a uuid; ref text; sec bigint:=floor(extract(epoch FROM statement_timestamp()));
+ token uuid; expected text; target jsonb;
+BEGIN
+ SELECT r.club_id,upper(r.reference_code),to_char(t.start_time AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI "UTC"')
+ INTO STRICT a,ref,expected FROM public.tournament_registrations r JOIN public.tournaments t ON t.id=r.tournament_id;
+ ALTER TABLE public.club_settings ADD COLUMN IF NOT EXISTS timezone text;
+ INSERT INTO public.club_settings(club_id,timezone) VALUES(a,'Asia/Ho_Chi_Minh')
+ ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;
+ SET LOCAL ROLE service_role;
+ IF public.assistant_reminder_set(a,111,81,10,sec,ref,'vi',true) IS DISTINCT FROM 'on'
+ THEN RAISE EXCEPTION 'reminder consent'; END IF;
+ token:=(public.assistant_reminder_claim(a,111)->>'attempt')::uuid;
+ IF token IS NULL OR public.assistant_reminder_authorize(gen_random_uuid(),111,token) IS NOT NULL
+ OR public.assistant_reminder_authorize(a,222,token) IS NOT NULL THEN RAISE EXCEPTION 'clock scope'; END IF;
+ target:=public.assistant_reminder_authorize(a,111,token);
+ IF target IS DISTINCT FROM jsonb_build_object('chat',81,'locale','vi','start',expected,'zone','Asia/Ho_Chi_Minh')
+ OR public.assistant_reminder_authorize(a,111,token) IS NOT NULL THEN RAISE EXCEPTION 'clock mismatch or replay'; END IF;
+END $clock$;
+ROLLBACK;
+SELECT 'PASS reminder club time and unchanged UTC instant';
+\elif :keep_fixture
 COMMIT;
 \else
 SELECT 'PASS reproduced mismatched entry table before correction' WHERE current_setting('fixture.mismatch',true)='verified';

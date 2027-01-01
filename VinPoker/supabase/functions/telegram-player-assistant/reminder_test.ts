@@ -97,6 +97,41 @@ for (const locale of ["vi", "en", "zh-CN", "ko", "ja", "th"]) {
     check(sent.at(-2)?.includes("/unremind") && sent.at(-1) !== sent.at(-2));
   });
 }
+for (const [locale, zone, start, expected] of [
+  ["vi", "Asia/Ho_Chi_Minh", "2027-12-31 18:05 UTC", "2028-01-01 01:05 GMT+07:00"],
+  ["en", "America/New_York", "2027-11-07 05:30 UTC", "2027-11-07 01:30 GMT-04:00"],
+  ["zh-CN", "America/New_York", "2027-11-07 06:30 UTC", "2027-11-07 01:30 GMT-05:00"],
+  ["ko", "Asia/Kathmandu", "2027-02-01 09:00 UTC", "2027-02-01 14:45 GMT+05:45"],
+  ["ja", "Bad/Zone", "2027-02-01 09:00 UTC", "2027-02-01 09:00 UTC"],
+  ["th", undefined, "2027-02-01 09:00 UTC", "2027-02-01 09:00 UTC"],
+  ["vi", "Asia/Ho_Chi_Minh", "2027-02-29 09:00 UTC", ""],
+  ["en", undefined, "2027-01-01 24:00 UTC", ""],
+]) {
+  Deno.test("reminder clock " + locale + " " + start, async () => {
+    const bot = new Bot("offline", { botInfo });
+    const calls: string[] = [];
+    const sent: string[] = [];
+    bot.api.config.use((_prev, _method, payload) => {
+      sent.push("text" in payload ? String(payload.text) : "");
+      return Promise.resolve({
+        ok: true, result: { chat: { id: 81, type: "private" }, message_id: 9 },
+      }) as never;
+    });
+    const result = await sendReminder(bot, club, () => true, (path, init) => {
+      const op = path.split("_").pop()!;
+      calls.push(op);
+      if (op === "claim") return Promise.resolve(Response.json({ attempt: crypto.randomUUID() }));
+      if (op === "authorize") return Promise.resolve(Response.json({ chat: 81, locale, start, zone }));
+      const receipt = JSON.parse(String(init.body));
+      check(receipt.p_state === (expected ? "accepted" : "suppressed"));
+      check(receipt.p_message === (expected ? 9 : null));
+      return Promise.resolve(Response.json(true));
+    });
+    check(result === (expected ? "accepted" : "suppressed"));
+    check(calls.join() === "claim,authorize,finish");
+    check(expected ? sent.length === 1 && sent[0].endsWith(" · " + expected) : sent.length === 0);
+  });
+}
 for (
   const mode of ["ok", "withdrawn", "unknown", "stop", "disabled", "wrongChat"]
 ) {
