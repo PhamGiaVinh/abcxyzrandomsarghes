@@ -1,4 +1,9 @@
 {
+  "ownerDigest": {
+    "dateLabel": "报告日期",
+    "latest": "最新报告",
+    "invalidDate": "报告日期无效。"
+  },
   "ownerApproval": {
     "viewCampaign": "查看推广活动",
     "viewPrivate": "查看私信",
@@ -64,11 +69,6 @@
     "submit": "提交 {{n}} 场比赛供审核",
     "confirm": "发布版本 {{revision}}，并在俱乐部日历中添加 {{n}} 场比赛？",
     "intro": "工作人员核对图片中的赛程并提交审核。俱乐部所有者只能发布下方已批准的版本。"
-  },
-  "ownerDigest": {
-    "dateLabel": "报告日期",
-    "latest": "最新报告",
-    "invalidDate": "报告日期无效。"
   },
   "trackerPotDetails": "详情",
   "tv": {"levelSoundOn":"提示音已开启","levelSoundOff":"开启提示音", "testSound": "测试声音", "soundUnavailable": "无法开启声音，请检查此标签页及设备的声音设置。"},

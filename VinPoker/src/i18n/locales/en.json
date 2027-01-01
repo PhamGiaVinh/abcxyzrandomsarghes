@@ -1,4 +1,9 @@
 {
+  "ownerDigest": {
+    "dateLabel": "Report date",
+    "latest": "Latest",
+    "invalidDate": "The report date is invalid."
+  },
   "ownerApproval": {
     "viewCampaign": "View campaign",
     "viewPrivate": "View private message",
@@ -64,11 +69,6 @@
     "submit": "Submit {{n}} for review",
     "confirm": "Publish version {{revision}} and add {{n}} tournaments to the club calendar?",
     "intro": "Staff check the schedule from the image and submit it. The club owner can publish only the approved version below."
-  },
-  "ownerDigest": {
-    "dateLabel": "Report date",
-    "latest": "Latest",
-    "invalidDate": "The report date is invalid."
   },
   "trackerPotDetails": "Details",
   "clubDetailRead": {"error":"Could not load club data. Please retry.","retry":"Retry loading","loading":"Loading club data…"},

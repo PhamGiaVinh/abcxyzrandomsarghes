@@ -1,4 +1,9 @@
 {
+  "ownerDigest": {
+    "dateLabel": "Ngày báo cáo",
+    "latest": "Mới nhất",
+    "invalidDate": "Ngày báo cáo không hợp lệ."
+  },
   "ownerApproval": {
     "viewCampaign": "Xem chiến dịch",
     "viewPrivate": "Xem tin riêng",
@@ -64,11 +69,6 @@
     "submit": "Gửi duyệt {{n}} giải",
     "confirm": "Công bố bản {{revision}} và tạo {{n}} giải trên lịch CLB?",
     "intro": "Nhân viên kiểm tra lịch từ ảnh rồi gửi duyệt. Chủ CLB chỉ công bố đúng bản đã duyệt bên dưới."
-  },
-  "ownerDigest": {
-    "dateLabel": "Ngày báo cáo",
-    "latest": "Mới nhất",
-    "invalidDate": "Ngày báo cáo không hợp lệ."
   },
   "trackerPotDetails": "Chi tiết",
   "clubDetailRead": {"error":"Không tải được dữ liệu CLB. Vui lòng thử lại.","retry":"Thử tải lại","loading":"Đang tải dữ liệu CLB…"},

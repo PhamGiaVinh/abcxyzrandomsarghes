@@ -1,4 +1,9 @@
 {
+  "ownerDigest": {
+    "dateLabel": "レポートの日付",
+    "latest": "最新のレポート",
+    "invalidDate": "レポートの日付が無効です。"
+  },
   "ownerApproval": {
     "viewCampaign": "キャンペーンを表示",
     "viewPrivate": "個別メッセージを表示",
@@ -64,11 +69,6 @@
     "submit": "{{n}}件の承認を申請",
     "confirm": "第{{revision}}版を公開し、クラブの日程に大会を{{n}}件追加しますか？",
     "intro": "スタッフは画像から読み取った日程を確認して申請します。クラブのオーナーは下記の承認済みの版だけを公開できます。"
-  },
-  "ownerDigest": {
-    "dateLabel": "レポートの日付",
-    "latest": "最新のレポート",
-    "invalidDate": "レポートの日付が無効です。"
   },
   "trackerPotDetails": "詳細",
   "tv": {"levelSoundOn":"通知音オン","levelSoundOff":"通知音を有効にする", "testSound": "音をテスト", "soundUnavailable": "音声を有効にできません。タブとデバイスの音声設定を確認してください。"},

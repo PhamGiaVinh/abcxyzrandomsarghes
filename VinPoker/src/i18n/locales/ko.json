@@ -1,4 +1,9 @@
 {
+  "ownerDigest": {
+    "dateLabel": "보고서 날짜",
+    "latest": "최신 보고서",
+    "invalidDate": "보고서 날짜가 올바르지 않습니다."
+  },
   "ownerApproval": {
     "viewCampaign": "캠페인 보기",
     "viewPrivate": "개인 메시지 보기",
@@ -64,11 +69,6 @@
     "submit": "{{n}}개 경기 승인 요청",
     "confirm": "버전 {{revision}}을 게시하고 클럽 일정에 경기 {{n}}개를 추가할까요?",
     "intro": "직원은 이미지에서 읽은 일정을 확인하고 승인을 요청합니다. 클럽 소유자는 아래의 승인된 버전만 게시할 수 있습니다."
-  },
-  "ownerDigest": {
-    "dateLabel": "보고서 날짜",
-    "latest": "최신 보고서",
-    "invalidDate": "보고서 날짜가 올바르지 않습니다."
   },
   "trackerPotDetails": "상세",
   "tv": {"levelSoundOn":"알림음 켜짐","levelSoundOff":"알림음 켜기", "testSound": "소리 테스트", "soundUnavailable": "소리를 켤 수 없습니다. 탭과 기기의 소리 설정을 확인하세요."},
