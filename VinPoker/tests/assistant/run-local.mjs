@@ -148,11 +148,11 @@ try {
       native("native_baseline");
       console.log("PASS native Tournament, Cashier, Floor, Dealer Swing, F&B, reentry access and intent conflicts before assistant migrations");
       const all = [...selected, ...next];
-      const finalChanges=all.slice(-11);
-      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql,20270130000085_assistant_food_order_counts.sql,20270130000086_assistant_flight_payout.sql,20270130000087_assistant_shift_basis.sql") throw Error("Unexpected final migrations");
-      const rest=all.at(-12);
+      const finalChanges=all.slice(-12);
+      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql,20270130000085_assistant_food_order_counts.sql,20270130000086_assistant_flight_payout.sql,20270130000087_assistant_shift_basis.sql,20270130000088_assistant_day_base_pay.sql") throw Error("Unexpected final migrations");
+      const rest=all.at(-13);
       if(rest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
-      sql(all.slice(0,-12).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
+      sql(all.slice(0,-13).map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
       const reader=()=>sql("SELECT pg_get_functiondef('public.assistant_shift_review_state(uuid,date)'::regprocedure)",db);
       const priorReader=reader();
       sql("\\i supabase/pending-migrations/"+rest,db);
@@ -209,8 +209,8 @@ try {
       if (!ownerTiming && !reminderMode && !ownerMargin && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
-      const finalChanges=next.splice(-11);
-      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql,20270130000085_assistant_food_order_counts.sql,20270130000086_assistant_flight_payout.sql,20270130000087_assistant_shift_basis.sql") throw Error("Unexpected final migrations");
+      const finalChanges=next.splice(-12);
+      if(finalChanges.join()!=="20270130000077_assistant_sold_out.sql,20270130000078_assistant_draft_help.sql,20270130000079_assistant_pt_overlap.sql,20270130000080_assistant_paid_payroll_evidence.sql,20270130000081_assistant_pt_monthly_overlap.sql,20270130000082_assistant_ride_slots.sql,20270130000083_assistant_journey_recent.sql,20270130000084_assistant_effort_components.sql,20270130000085_assistant_food_order_counts.sql,20270130000086_assistant_flight_payout.sql,20270130000087_assistant_shift_basis.sql,20270130000088_assistant_day_base_pay.sql") throw Error("Unexpected final migrations");
       const shiftRest=next.pop();
       if(shiftRest!=="20270130000076_assistant_shift_rest.sql")throw Error("Unexpected shift rest migration");
       const dailyZone=next.pop();
@@ -439,9 +439,9 @@ try {
       const beforeFollowup = claimDefinition(), beforeWork = workDefinition();
       sql("\\i supabase/pending-migrations/" + followupEffort,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
-      sql("\\i supabase/pending-migrations/"+finalChanges.at(-5),db);
+      sql("\\i supabase/pending-migrations/"+finalChanges.at(-6),db);
       checkToolCatalog(query => sql(query, db));
-      sql("\\i supabase/pending-migrations/ROLLBACK_"+finalChanges.at(-5),db);
+      sql("\\i supabase/pending-migrations/ROLLBACK_"+finalChanges.at(-6),db);
       const netDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_food_revenue(jsonb)'::regprocedure)",db);
       const beforeBreakdown = netDefinition();
       sql("\\i supabase/pending-migrations/" + foodReversals,db);
@@ -488,6 +488,8 @@ try {
       };
       const stopRecovery = () => {
         for(const file of finalChanges.toReversed()) sql("\\i supabase/pending-migrations/ROLLBACK_"+file,db);
+        if(sql("SELECT to_regprocedure('public.assistant_day_base_pay(uuid,date,integer)') IS NULL",db).trim()!=="t")
+          throw Error("Base pay reader rollback drift");
         if(sql("SELECT to_regprocedure('public.assistant_snapshot_flight_payout()') IS NULL",db).trim()!=="t")
           throw Error("Flight payout rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_"+shiftRest,db);

@@ -2433,3 +2433,28 @@ it.each([
   await screen.findByText("Chưa đối soát được doanh thu F&B do bot tạo.");
   expect(screen.queryByText(/Sau giảm trừ/)).toBeNull();
 });
+it.each(["ok","amount","duration","wrongDay","wrongClub","wrongVersion","duplicate","pending","empty","denied"])(
+  "dealer base allocation · %s",async mode=>{
+    render(panel());
+    rpc.mockResolvedValueOnce({data});
+    load();
+    const button=await screen.findByText("Xem phân bổ lương cơ bản dealer");
+    const item={assignment:crypto.randomUUID(),session:crypto.randomUUID(),tour:id,us:1800000000,amount:30000};
+    const row={payroll:crypto.randomUUID(),period:crypto.randomUUID(),from:"2026-12-01",to:"2026-12-31",
+      base:180001,periodUs:10800000000,dayUs:7200000000,dayAmount:120001,unassignedUs:5400000000+Number(mode==="duration"),
+      unassigned:90001+Number(mode==="amount"),items:[item]};
+    rpc.mockResolvedValueOnce(mode==="denied"?{status:403}:{data:{
+      club:mode==="wrongClub"?"b":"a",day:mode==="wrongDay"?"2026-12-02":day,revision:mode==="wrongVersion"?2:1,
+      asOf:data.generatedAt,pending:mode==="pending"?1:0,rows:mode==="empty"?[]:mode==="duplicate"?[row,row]:[row]}});
+    fireEvent.click(button);
+    await waitFor(()=>expect(rpc).toHaveBeenLastCalledWith("assistant_day_base_pay",{p_club:"a",p_day:day,p_revision:1}));
+    if(mode==="ok"||mode==="pending"){
+      await screen.findByText("Trong ngày · 120.001 ₫");
+      screen.getByText("Giữ ở cấp ngày · 90.001 ₫");
+      screen.getByText("30.000 ₫ · 30 phút");
+      screen.getByText("Phân công · "+item.assignment);
+      if(mode==="pending")screen.getByText("1 dòng lương cần đối chiếu thêm.");
+    }else if(mode==="empty")await screen.findByText("Chưa có dòng lương đủ căn cứ cho ngày này.");
+    else if(mode==="denied")await waitFor(()=>expect(screen.queryByText("Xem phân bổ lương cơ bản dealer")).toBeNull());
+    else await screen.findByText("Chưa xác minh được phân bổ lương.");
+  });

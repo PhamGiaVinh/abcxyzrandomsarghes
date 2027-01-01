@@ -631,3 +631,63 @@ export default function BotTours({ bot, sources, ...scope }: Scope & { bot: stri
     </details>)}
   </section>;
 }
+
+const basePay=z.object({
+  club:z.string(),day:z.string().date(),revision:z.number().int(),asOf:z.string().datetime({offset:true}),
+  pending:micros,rows:z.array(z.object({
+    payroll:z.string().uuid(),period:z.string().uuid(),from:z.string().date(),to:z.string().date(),
+    base:micros,periodUs:micros.positive(),dayUs:micros.positive(),dayAmount:micros,unassignedUs:micros,unassigned:micros,
+    items:z.array(z.object({
+      assignment:z.string().uuid(),session:z.string().uuid(),tour:z.string().uuid().nullable(),us:micros.positive(),amount:micros,
+    }).strict()),
+  }).strict()),
+}).strict().refine(r=>{
+  const ids=r.rows.flatMap(x=>x.items.map(i=>i.assignment));
+  return new Set(ids).size===ids.length && new Set(r.rows.map(x=>x.payroll)).size===r.rows.length &&
+    r.rows.every(x=>x.from<=x.to && x.dayUs<=x.periodUs && x.dayAmount<=x.base &&
+      x.items.reduce((n,i)=>n+i.us,x.unassignedUs)===x.dayUs &&
+      x.items.reduce((n,i)=>n+i.amount,x.unassigned)===x.dayAmount);
+});
+
+export function DealerBasePay({club,day,revision,zone,endExclusive,onDenied}:Pick<Scope,"club"|"day"|"revision"|"zone"|"endExclusive"|"onDenied">){
+  const [result,setResult]=useState<z.infer<typeof basePay>|"loading"|"failed"|null>(null);
+  async function read(){
+    setResult("loading");
+    try{
+      const {supabase}=await import("@/integrations/supabase/client");
+      const {data,status,error}=await supabase.rpc("assistant_day_base_pay" as never,{
+        p_club:club,p_day:day,p_revision:revision,
+      } as never);
+      if(status===401||status===403||error?.code==="42501")return onDenied();
+      if(error)throw error;
+      const r=basePay.parse(data);
+      if(r.club!==club||r.day!==day||r.revision!==revision||!(Date.parse(r.asOf)>=Date.parse(endExclusive)))throw Error("scope");
+      setResult(r);
+    }catch{setResult("failed");}
+  }
+  const vnd=(n:number)=>n.toLocaleString("vi-VN")+" ₫";
+  return <section aria-label="Lương cơ bản dealer" className="space-y-2 text-sm [overflow-wrap:anywhere]">
+    <button type="button" className="py-3 underline" onClick={read} disabled={result==="loading"}>
+      {result==="loading"?"Đang đối chiếu…":"Xem phân bổ lương cơ bản dealer"}
+    </button>
+    {result==="failed"&&<p role="alert">Chưa xác minh được phân bổ lương.</p>}
+    {result&&typeof result==="object"&&<>
+      <p>Ngày {day} · Tra cứu lúc <ClubTime at={result.asOf} zone={zone}/> ({zone})</p>
+      <p>Phân bổ tạm tính từ lương cơ bản đã lưu theo giờ chấm công trong kỳ. Giờ chờ và thời gian ngoài bàn giữ ở cấp ngày. Chưa gồm tăng ca, điều chỉnh hoặc phiếu bán thời gian.</p>
+      {result.pending>0&&<p className="text-amber-200">{result.pending} dòng lương cần đối chiếu thêm.</p>}
+      {!result.rows.length&&<p>Chưa có dòng lương đủ căn cứ cho ngày này.</p>}
+      {result.rows.map(x=><details key={x.payroll} className="border-t border-white/10">
+        <summary className="py-3 cursor-pointer">Trong ngày · {vnd(x.dayAmount)}</summary>
+        <p>Giữ ở cấp ngày · {vnd(x.unassigned)}</p>
+        <p>Ngoài bàn · {elapsed(x.unassignedUs)} trên {elapsed(x.dayUs)} chấm công trong ngày</p>
+        <p>Kỳ {x.from} – {x.to} · {vnd(x.base)} · {elapsed(x.periodUs)}</p>
+        <p>Mã kỳ · {x.period}</p><p>Dòng lương · {x.payroll}</p>
+        <ul className="max-h-80 overflow-auto">{x.items.map(i=><li className="py-2" key={i.assignment}>
+          <p>{vnd(i.amount)} · {elapsed(i.us)}</p>
+          <p>{i.tour?"Giải · "+i.tour:"Bàn ngoài giải"}</p>
+          <p>Phiên · {i.session}</p><p>Phân công · {i.assignment}</p>
+        </li>)}</ul>
+      </details>)}
+    </>}
+  </section>;
+}

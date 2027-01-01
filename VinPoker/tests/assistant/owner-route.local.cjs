@@ -785,6 +785,26 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await status.click();
       console.log("PASS generated V2 with simulated RPC",width,scenario);
     }
+    if(local?.archivedOwner && process.env.VINPOKER_TEST_SHORTCUTS==="basepay"){
+      const section=page.getByRole("region",{name:"Lương cơ bản dealer"});
+      await section.getByText("Xem phân bổ lương cơ bản dealer",{exact:true}).click();
+      await section.getByText("Trong ngày · 120.001 ₫",{exact:true}).click();
+      const args={p_club:club,p_day:reportDay,p_revision:revision};
+      assert.deepEqual(calls[1],["assistant_day_base_pay",args]);
+      const [row]=responses[1].data.rows;
+      assert.equal(row.items.length,1);
+      assert.equal(row.items[0].tour,local.feeReceipts[0].tour);
+      for(const label of ["Giữ ở cấp ngày · 90.001 ₫","30.000 ₫ · 30 phút","Phân công · "+row.items[0].assignment,
+        "Phiên · "+row.items[0].session,"Giải · "+row.items[0].tour,"Dòng lương · "+row.payroll]){
+        await section.getByText(label,{exact:true}).waitFor();
+      }
+      assert.equal((await local.read("assistant_day_base_pay",args,true)).status,403);
+      assert.equal(await section.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+      await section.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+      await section.screenshot({path:join(out,"base-pay-"+width+".png")});
+      console.log("PASS base pay source, assigned and day-only costs, foreign refusal",width);
+      return;
+    }
     if (local?.prizeRun || local?.multiProof) {
       const trigger=page.getByText("Xem đăng ký, chấm công và F&B",{exact:true});
       const scope=trigger.locator("xpath=ancestor::details[1]");
@@ -1909,7 +1929,7 @@ async function checkRoute(directory, local) {
       }
       return;
     }
-    if(local?.archivedOwner && (local.prizeRun || local.multiProof || process.env.VINPOKER_TEST_SHORTCUTS==="finance")) {
+    if(local?.archivedOwner && (local.prizeRun || local.multiProof || ["finance","basepay"].includes(process.env.VINPOKER_TEST_SHORTCUTS))) {
       assert.equal(process.env.VINPOKER_PG_DIGEST_V2,"1");
       for(const revision of local.multiProof?[1,2]:[1]) for(const width of [390,820,1440]) await run(browser,width,root,{
         ...local,day:local.supportDay,revision,supportOnly:true,

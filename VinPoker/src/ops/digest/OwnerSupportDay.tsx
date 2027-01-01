@@ -11,7 +11,7 @@ import OwnerReach, { reachFields, validFollowup } from "./OwnerSupportDayReach";
 import { FlightReview, EntryCheckins, CustomerRatings, feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
 import Bundles from "./OwnerSupportDayBundles";
 import OwnerSupportDayPeriod from "./OwnerSupportDayPeriod";
-import BotTours from "./OwnerSupportDayTours";
+import BotTours, { DealerBasePay } from "./OwnerSupportDayTours";
 import FoodSales,{MorningFood} from "./OwnerSupportDayFoodSales";
 import Queue, { Policy } from "./OwnerSupportDayQueue";
 import { Timing, timingSchema, timingMatchesSources } from "./OwnerSupportDayTiming";
@@ -1023,6 +1023,8 @@ function Snapshot({ club, day, digest, onDenied, sourceRevision, sourceGroup }: 
           <p className="text-sm">{report.timezone} · Bản {report.revision}{historical && " · Lịch sử"}</p>
           <Morning sourceGroup={sourceRevision===report.revision ? sourceGroup : undefined} key={"morning:"+report.revision} club={club} report={report} onDenied={onDenied} />
           <OwnerDigestSources onDenied={onDenied} club={club} report={report} digest={digest} />
+          <DealerBasePay key={["pay",club,day,report.revision].join("/")} club={club} day={day}
+            revision={report.revision} zone={report.timezone} endExclusive={report.endExclusive} onDenied={onDenied} />
           <DailyBotOrders key={"orders:"+report.revision} report={report} />
           <SnapshotCosts key={"costs-" + report.revision} value={report.modelCosts}
             closed={report.sources.closed.filter(id => !report.closedForRelink?.includes(id))}

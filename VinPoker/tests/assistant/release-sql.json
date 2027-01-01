@@ -248,6 +248,7 @@
   "20270130000085_assistant_food_order_counts.sql": "6c3e58ef87e3bb7f77d70a6866f7ce0dda9ffeb2c941458614b3adfd6eda05d9",
   "20270130000086_assistant_flight_payout.sql": "b7cefe5ec62251e71936fef67e6441cc0ca5d1cae99a84d328a8497652262fbe",
   "20270130000087_assistant_shift_basis.sql": "651cdf00f331493780d259cdea7a43e58292a2612d42d56bb9ac2c555310bb78",
+  "20270130000088_assistant_day_base_pay.sql": "a7026278ac06e3e8fa5c97ec1e9c0ae83f16cb755eb48e5e532f2200f6112317",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -334,5 +335,6 @@
   "ROLLBACK_20270130000084_assistant_effort_components.sql": "699ef08f636de73799f0eb662a5b2028c4286fce6fd32435e7cd5039521afd94",
   "ROLLBACK_20270130000085_assistant_food_order_counts.sql": "baa21560bcad00cdaf96263b7f3584492d3c90b66b547c61cce88681409b0861",
   "ROLLBACK_20270130000086_assistant_flight_payout.sql": "4748eb3e150dce48a7be547bda9d42ca726171423f4ae6470e5a6ed43f669078",
-  "ROLLBACK_20270130000087_assistant_shift_basis.sql": "ea70c5492755972906a49673ac81b79d6d53ce54b186686e5c596250adfa4c7a"
+  "ROLLBACK_20270130000087_assistant_shift_basis.sql": "ea70c5492755972906a49673ac81b79d6d53ce54b186686e5c596250adfa4c7a",
+  "ROLLBACK_20270130000088_assistant_day_base_pay.sql": "82cec165cea272824381afd4de3d01bb2fe12d63491748c71a6d1cc837d9c1f4"
 }
