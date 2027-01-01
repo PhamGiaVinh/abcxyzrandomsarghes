@@ -56,7 +56,7 @@ function shiftYM(year: number, month: number, delta: number): { year: number; mo
 }
 
 export default function StaffSalaryChot({ embedded, scopedClubId }: { embedded?: boolean; scopedClubId?: string } = {}) {
-  const { loading: authLoading, user, isAdmin, isClubAdmin, isClubOwner } = useAuth();
+  const { loading: authLoading, user, isAdmin, isClubOwner } = useAuth();
   const [searchParams] = useSearchParams();
   const source = staffSalarySource();
   const preview = source === "mock";
@@ -95,9 +95,11 @@ export default function StaffSalaryChot({ embedded, scopedClubId }: { embedded?:
   const status: SalaryPeriodStatus = view?.status ?? "prepared";
   const hasRuns = view?.hasRuns ?? false;
   const rows = hasRuns ? view?.lockedRows ?? [] : view?.previewRows ?? [];
-  const canApprove = activeClub?.role === "owner" || activeClub?.role === "admin";
+  // The monthly report provides no delegated approval or payment grants.
+  const canApprove = activeClub?.role === "owner";
+  const canMarkPaid = activeClub?.role === "owner";
   const busy =
-    !view || monthQuery.isFetching ||
+    !view || clubsQuery.isFetching || monthQuery.isFetching ||
     actions.chot.isPending ||
     actions.submit.isPending ||
     actions.approve.isPending ||
@@ -207,7 +209,8 @@ export default function StaffSalaryChot({ embedded, scopedClubId }: { embedded?:
                   <SalaryRowItem
                     key={row.runId ?? row.staffId}
                     row={row}
-                    showMarkPaid={hasRuns && status === "approved"}
+                    showPaymentStatus={hasRuns && status === "approved"}
+                    canMarkPaid={canMarkPaid}
                     onMarkPaid={() => row.runId && actions.markPaid.mutate(row.runId)}
                     markPaidPending={busy || actions.markPaid.isPending}
                   />
@@ -258,12 +261,14 @@ function MetricCard({
 
 function SalaryRowItem({
   row,
-  showMarkPaid,
+  showPaymentStatus,
+  canMarkPaid,
   onMarkPaid,
   markPaidPending,
 }: {
   row: SalaryRow;
-  showMarkPaid: boolean;
+  showPaymentStatus: boolean;
+  canMarkPaid: boolean;
   onMarkPaid: () => void;
   markPaidPending: boolean;
 }) {
@@ -296,10 +301,14 @@ function SalaryRowItem({
         <div className="font-bold tabular-nums text-foreground">{formatVND(row.netVnd)}</div>
         <div className="text-[11px] text-muted-foreground tabular-nums">gross {formatVND(row.grossVnd)}</div>
       </div>
-      {showMarkPaid && row.employmentType === "full_time" &&
+      {showPaymentStatus && row.employmentType === "full_time" &&
         (paid ? (
           <span className="text-[11px] font-bold text-primary shrink-0 inline-flex items-center gap-1">
             <BadgeCheck className="w-3.5 h-3.5" /> Đã trả
+          </span>
+        ) : !canMarkPaid || !row.runId || row.status !== "locked" ? (
+          <span className="text-[11px] text-muted-foreground shrink-0">
+            {row.status === "locked" ? "Chưa trả" : "Chưa xác minh"}
           </span>
         ) : (
           <Button variant="outline" size="sm" className="shrink-0" disabled={markPaidPending} onClick={onMarkPaid}>
@@ -367,7 +376,7 @@ function ActionBar({
   }
   return (
     <p className="text-[12px] text-primary text-right inline-flex items-center gap-1 justify-end w-full">
-      <BadgeCheck className="w-4 h-4" /> Đã duyệt — lương FT được đánh dấu trả theo từng dòng; lương PT chỉ đối chiếu các khoản đã trả theo ngày.
+      <BadgeCheck className="w-4 h-4" /> Đã duyệt — xem trạng thái trả lương FT theo từng dòng, lương PT chỉ đối chiếu các khoản đã trả theo ngày.
     </p>
   );
 }
