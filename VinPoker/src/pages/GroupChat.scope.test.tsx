@@ -16,8 +16,8 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{
   select:()=>q,eq:(key:string,value:string)=>{filters[key]=value;return q;},lt:(key:string,value:string)=>{filters['before_'+key]=value;return q;},
   or:(value:string)=>{filters.or=value;filters.before_created_at=value.match(/^created_at\.lt\.([^,]+)/)?.[1]??'';return q;},
   is:()=>q,in:()=>q,order:(key:string)=>{filters.order=filters.order?`${filters.order},${key}`:key;return q;},limit:()=>q,
-  update:()=>{action='update';return q;},insert:(value:unknown)=>{action='insert';values=value;return q;},
-  maybeSingle:()=>h.read(table,filters),
+  update:(value:unknown)=>{values=value;action='update';return q;},insert:(value:unknown)=>{action='insert';values=value;return q;},
+  single:()=>h.write(table,action,filters,values),maybeSingle:()=>h.read(table,filters),
   then:(resolve:(value:unknown)=>unknown,reject:(error:unknown)=>unknown)=>Promise.resolve(action==='read'?h.read(table,filters):h.write(table,action,filters,values)).then(resolve,reject),
  };return q;},storage:{from:()=>({upload:h.upload,getPublicUrl:()=>({data:{publicUrl:'http://test.invalid/attachment'}})})},channel:()=>{const c={on:()=>c,subscribe:()=>c,send:vi.fn()};return c;},removeChannel:vi.fn(),
 }}));
@@ -25,6 +25,7 @@ import GroupChat from './GroupChat';
 const view=()=> <MemoryRouter><GroupChat/></MemoryRouter>;
 function deferred(){let resolve!:(value:unknown)=>void;const promise=new Promise(r=>{resolve=r;});return{promise,resolve};}
 beforeEach(()=>{
+ sessionStorage.clear();
  Object.defineProperty(HTMLElement.prototype,'scrollTo',{configurable:true,value:vi.fn()});
  h.actor='a';h.group='g-a';h.session={access_token:'session-a'};h.nav.mockReset();h.error.mockReset();
  h.upload.mockReset();
@@ -103,6 +104,24 @@ describe('GroupChat scoped reads',()=>{
   await waitFor(()=>expect(h.read.mock.calls.filter(([table,f])=>table==='chat_group_messages'&&f.before_created_at)).toHaveLength(1));
   await act(async()=>older.resolve({data:[{...page()[0],id:'older',content:'OLDER PAGE'}],error:null}));
   expect(screen.getByText('CURRENT PAGE 0')).toBeTruthy();expect(screen.getByText('OLDER PAGE')).toBeTruthy();
+ });
+ it('stops searching while an old page is pending and never jumps on its late response',async()=>{
+  const normal=h.read.getMockImplementation()!,older=deferred();
+  const jump=vi.fn();
+  Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:jump});
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?(filters.before_created_at?older.promise:{data:page(),error:null}):normal(table,filters));
+  render(view());await screen.findByText('CURRENT PAGE 0');
+  fireEvent.click(screen.getByRole('button',{name:'threadFind.open'}));
+  const input=screen.getByRole('searchbox');
+  fireEvent.change(input,{target:{value:'archive'}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  fireEvent.click(await screen.findByText('threadFind.stop'));
+  await act(async()=>older.resolve({data:[{...page()[0],id:'older',content:'ARCHIVE MATCH'}],error:null}));
+  await screen.findByText('ARCHIVE MATCH');
+  expect(document.querySelector('[data-found]')).toBeNull();
+  expect(jump).not.toHaveBeenCalled();
+  fireEvent.keyDown(input,{key:'Enter'});
+  expect(document.querySelector('[data-found]')).toHaveTextContent('ARCHIVE MATCH');
  });
  it('keeps a failed older page retryable instead of marking history exhausted',async()=>{
   const normal=h.read.getMockImplementation()!;let attempts=0;
@@ -214,7 +233,7 @@ describe('GroupChat scoped reads',()=>{
   render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
   h.write.mockImplementation((_,action)=>action==='insert'?Promise.reject(new TypeError('network')):{data:null,error:null});
   const input=screen.getByRole('textbox');fireEvent.change(input,{target:{value:'UNCONFIRMED TEST'}});fireEvent.keyDown(input,{key:'Enter'});
-  await waitFor(()=>expect(h.error).toHaveBeenCalledWith(expect.stringContaining('Chưa xác minh')));
+  await waitFor(()=>expect(h.error).toHaveBeenCalledWith('threadActions.unconfirmed'));
   expect(input).toHaveValue('UNCONFIRMED TEST');expect(input).toBeEnabled();
  });
  it('does not insert an attachment into the old group after an actor switch during upload',async()=>{
@@ -237,4 +256,126 @@ describe('GroupChat scoped reads',()=>{
   expect(payload.attachment_url).toBe(`private-chat:v1:${h.upload.mock.calls[0][0]}`);
   expect(payload.attachment_url).toMatch(/^private-chat:v1:a\/groups\/g-a\/[a-f0-9-]{36}\.txt$/);
  });
+});
+
+it('keeps unsent text only within the same group and login, and ignores composition Enter', async () => {
+  const mounted = render(view());
+  const input = await screen.findByRole('textbox');
+  fireEvent.change(input, {target:{value:'hẹn ở sảnh'}});
+  fireEvent.keyDown(input, {key:'Enter', isComposing:true});
+  expect(h.write).not.toHaveBeenCalled();
+  h.group = 'g-b';
+  mounted.rerender(view());
+  expect(await screen.findByRole('textbox')).toHaveValue('');
+  h.group = 'g-a';
+  mounted.rerender(view());
+  expect(await screen.findByRole('textbox')).toHaveValue('hẹn ở sảnh');
+  h.session = {access_token:'another'};
+  mounted.rerender(view());
+  expect(await screen.findByRole('textbox')).toHaveValue('');
+});
+
+it('advances only the active member to the visible server timestamp', async () => {
+  let visible!: (value:boolean)=>void;
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(notify:(entries:{isIntersecting:boolean}[])=>void) {
+      visible = value=>notify([{isIntersecting:value}]);
+    }
+    observe() {}
+    disconnect() {}
+  });
+  const mounted = render(view());
+  await screen.findByText('PRIVATE GROUP MESSAGE');
+  const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  try {
+    visible(true);
+    expect(h.write).not.toHaveBeenCalled();
+    visible(false);
+    state.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(h.write).not.toHaveBeenCalled();
+    visible(true);
+    visible(true);
+    await waitFor(()=>expect(h.write).toHaveBeenCalledOnce());
+    const time = '2026-10-18T00:00:00Z';
+    expect(h.write).toHaveBeenCalledWith('chat_group_members','update',
+      {group_id:'g-a',user_id:'a',before_last_read_at:time},{last_read_at:time});
+    mounted.unmount();
+    visible(true);
+    expect(h.write).toHaveBeenCalledOnce();
+  } finally { state.mockRestore(); }
+});
+
+it('checks a lost receipt across remounts, rejecting another group without inserting twice', async () => {
+  const first = render(view());
+  const input = await screen.findByRole('textbox');
+  h.write.mockRejectedValue(new TypeError('offline'));
+  fireEvent.change(input,{target:{value:'PRIVATE RETRY'}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  await waitFor(()=>expect(h.error).toHaveBeenCalledWith('threadActions.unconfirmed'));
+  expect(JSON.stringify(sessionStorage)).not.toContain('PRIVATE RETRY');
+  const sent = h.write.mock.calls[0][3];
+  const read = h.read.getMockImplementation()!;
+  let group = 'g-b';
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages' && filters.id
+    ? {data:{...sent,group_id:group,created_at:'2026-10-18T00:02:00Z'},error:null} : read(table,filters));
+  first.unmount();
+  render(view());
+  const check = await screen.findByText('threadActions.check');
+  fireEvent.click(check);
+  await waitFor(()=>expect(h.error).toHaveBeenCalledTimes(2));
+  expect(sessionStorage.length).toBe(1);
+  group = 'g-a';
+  fireEvent.click(check);
+  await waitFor(()=>expect(sessionStorage.length).toBe(0));
+  expect(h.write).toHaveBeenCalledOnce();
+  expect(h.read).toHaveBeenCalledWith('chat_group_messages',{id:sent.id,sender_id:'a',group_id:'g-a'});
+  expect(screen.getByRole('textbox')).toHaveValue('');
+});
+
+it('uses the original message UUID after an absent receipt and rejects changed text', async () => {
+  render(view());
+  const input = await screen.findByRole('textbox');
+  const read = h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages' && filters.id
+    ? {data:null,error:null} : read(table,filters));
+  h.write.mockRejectedValueOnce(new TypeError('offline')).mockImplementation((_,__,___,payload)=>({
+    data:{...payload,created_at:'2026-10-18T00:02:00Z'},error:null}));
+  const send = (value:string) => {
+    fireEvent.change(input,{target:{value}});
+    fireEvent.keyDown(input,{key:'Enter'});
+  };
+  send('ONE');
+  await waitFor(()=>expect(h.error).toHaveBeenCalledWith('threadActions.unconfirmed'));
+  fireEvent.click(screen.getByText('threadActions.check'));
+  await screen.findByText('threadActions.missing');
+  send('TWO');
+  await waitFor(()=>expect(h.error).toHaveBeenCalledWith('threadActions.missing'));
+  expect(h.write).toHaveBeenCalledOnce();
+  send('ONE');
+  await waitFor(()=>expect(sessionStorage.length).toBe(0));
+  expect(h.write).toHaveBeenCalledTimes(2);
+  expect(h.write.mock.calls[1][3]).toEqual(h.write.mock.calls[0][3]);
+});
+
+it('does not reupload a private attachment on a missing receipt retry', async () => {
+  h.upload.mockResolvedValue({error:null});
+  const mounted = render(view());
+  const input = await screen.findByRole('textbox');
+  const read = h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages' && filters.id
+    ? {data:null,error:null} : read(table,filters));
+  h.write.mockRejectedValueOnce(new TypeError('offline')).mockImplementation((_,__,___,payload)=>({
+    data:{...payload,created_at:'2026-10-18T00:02:00Z'},error:null}));
+  fireEvent.change(mounted.container.querySelector('input[type=file]')!, {
+    target:{files:[new File(['TEST'],'private-file.txt',{type:'text/plain'})]}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  fireEvent.click(await screen.findByText('threadActions.check'));
+  expect(JSON.stringify(sessionStorage)).not.toMatch(/private-file|private-chat/);
+  await screen.findByText('threadActions.missing');
+  fireEvent.keyDown(input,{key:'Enter'});
+  await waitFor(()=>expect(sessionStorage.length).toBe(0));
+  expect(h.upload).toHaveBeenCalledOnce();
+  expect(h.write).toHaveBeenCalledTimes(2);
+  expect(h.write.mock.calls[0][3]).toEqual(h.write.mock.calls[1][3]);
 });

@@ -1,3 +1,8 @@
+import type { ThreadIndex } from "@/lib/chatInboxSummary";
+import { WorkChat } from '@/components/groups/WorkChat';
+import { ClubTasks } from '@/components/groups/ClubTasks';
+import { BookingSupport } from '@/components/groups/BookingSupport';
+import { FEATURES } from '@/lib/featureFlags';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -25,6 +30,15 @@ type ChatRow = {
   archived_at: string | null;
 };
 
+function UnreadBadge({ threads }: { threads?: ThreadIndex }) {
+  if (!threads) return null;
+  const total = Object.values(threads).reduce((sum, thread) => sum + thread.unread, 0);
+  if (!total) return null;
+  return <span className="ms-1 rounded-full bg-[#ffe0a5] px-1.5 py-0.5 text-[11px] font-bold text-[#5a0810]">
+    {total > 99 ? "99+" : total}
+  </span>;
+}
+
 const ChatInbox = () => {
   const {user,session,loading}=useAuth();
   if(loading)return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
@@ -32,15 +46,57 @@ const ChatInbox = () => {
   return <ScopedChatInbox key={JSON.stringify([user.id,sessionReadEpoch(session)])}/>;
 };
 
+// Remember only the row the user opened. Never serialize the list, previews or search text.
+const inboxReturn = new WeakMap<object, {
+  epoch: number; actor: string; tab: "dm" | "groups"; href: string; top: number;
+}>();
+
 const ScopedChatInbox = () => {
   const { t } = useTranslation();
-  const { user, loading, isClubAdmin, isAdmin } = useAuth();
-  const { perChat, error: unreadError, refresh: refreshUnread } = useUnreadChats();
+  const { user, session, loading, isClubAdmin, isAdmin } = useAuth();
+  const list = useRef<HTMLDivElement>(null);
+  const [returnTo] = useState(() => {
+    const row = session && inboxReturn.get(session);
+    return row && row.actor === user?.id && row.epoch === sessionReadEpoch(session) ? row : undefined;
+  });
+  const rememberThread = (event: React.MouseEvent) => {
+    if (!session || !user || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as Element).closest("a");
+    const href = link?.getAttribute("href");
+    if (!link || !href || !/^\/(dm|group)\/[^/]+$/.test(href)) return;
+    inboxReturn.set(session, {epoch: sessionReadEpoch(session), actor: user.id,
+      tab: href.startsWith("/dm/") ? "dm" : "groups", href, top: link.getBoundingClientRect().top});
+  };
+  useEffect(() => {
+    const root = list.current;
+    if (!returnTo || !root || !session) return;
+    inboxReturn.delete(session);
+    const observer = new MutationObserver(restore);
+    const timeout = window.setTimeout(stop, 8000);
+    function stop() {
+      observer.disconnect();
+      window.clearTimeout(timeout);
+      window.removeEventListener("pointerdown", stop);
+      window.removeEventListener("wheel", stop);
+    }
+    function restore() {
+      const link = Array.from(root!.querySelectorAll("a")).find(a => a.getAttribute("href") === returnTo!.href);
+      if (!link) return;
+      stop();
+      window.scrollBy(0, link.getBoundingClientRect().top - returnTo!.top);
+    }
+    window.addEventListener("pointerdown", stop);
+    window.addEventListener("wheel", stop);
+    observer.observe(root, {childList: true, subtree: true});
+    restore();
+    return stop;
+  }, [returnTo, session]);
+  const { perChat, error: unreadError, refresh: refreshUnread, count, conversations, spaces } = useUnreadChats(true);
   const [chats, setChats] = useState<ChatRow[]>([]);
   const [tournaments, setTournaments] = useState<Record<string, any>>({});
   const [clubs, setClubs] = useState<Record<string, any>>({});
   const [profiles, setProfiles] = useState<Record<string, any>>({});
-  const [lastMsg, setLastMsg] = useState<Record<string, any>>({});
+  const [legacyLastMsg, setLastMsg] = useState<Record<string, any>>({});
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const unarchiveFlight = useRef({ busy: false, generation: 0, mounted: true });
@@ -75,7 +131,7 @@ const ScopedChatInbox = () => {
         supabase.from("tournaments").select("id,name,start_time").in("id", tIds).abortSignal(signal),
         supabase.from("clubs").select("id,name,owner_id").in("id", cIds).abortSignal(signal),
         supabase.from("profiles").select("user_id,display_name,phone").in("user_id", pIds).abortSignal(signal),
-        supabase
+        FEATURES.chatInboxSummary ? {data:[],error:null} : supabase
           .from("chat_messages")
           .select("chat_id,content,kind,created_at,sender_id")
           .in("chat_id", chatIds)
@@ -119,6 +175,10 @@ const ScopedChatInbox = () => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, user?.id]);
+
+  const lastMsg = useMemo(() => FEATURES.chatInboxSummary
+    ? Object.fromEntries(Object.entries(spaces?.booking ?? {}).map(([id, thread]) => [id, thread.latest]))
+    : legacyLastMsg, [spaces, legacyLastMsg]);
 
   const filtered = useMemo(() => {
     if (!q.trim()) return chats;
@@ -173,13 +233,16 @@ const ScopedChatInbox = () => {
   };
 
   return (
-    <div className="space-y-4 max-w-3xl mx-auto">
-      <div className="flex items-center justify-between gap-3">
+    <div ref={list} onClickCapture={rememberThread} className="mx-auto min-w-0 max-w-3xl space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#ba8759]/40 bg-gradient-to-br from-[#840e20] to-[#370811] px-4 py-4">
         <div className="flex items-center gap-2">
-          <Inbox className="w-6 h-6 text-primary" />
-          <h1 className="font-display text-2xl text-primary">{title}</h1>
+          <Inbox className="h-6 w-6 text-[#f5d394]" />
+          <h1 className="font-display text-2xl font-semibold text-[#fff2d9]">{title}</h1>
         </div>
-        <div className="text-xs text-muted-foreground">{t("chatInbox.bookingsCount", { n: chats.length })}</div>
+        <div className="text-xs text-[#f5d394]">
+          {FEATURES.chatInboxSummary ? spaces && t("inboxSummary.totals", { count, conversations })
+            : t("chatInbox.bookingsCount", { n: chats.length })}
+        </div>
       </div>
 
       {unreadError && (
@@ -191,22 +254,24 @@ const ScopedChatInbox = () => {
         </div>
       )}
 
-      <Tabs defaultValue="dm" className="w-full">
-        <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="dm"><MessageCircle className="w-3.5 h-3.5 mr-1.5" />{t("chatInbox.tabDM")}</TabsTrigger>
-          <TabsTrigger value="groups"><Users className="w-3.5 h-3.5 mr-1.5" />Nhóm</TabsTrigger>
-          <TabsTrigger value="bookings"><Inbox className="w-3.5 h-3.5 mr-1.5" />{t("chatInbox.tabBookings")}</TabsTrigger>
+      {FEATURES.clubTasks && <ClubTasks chat={FEATURES.workChat?club=><WorkChat club={club} actor={user.id}/>:undefined}/>}
+      <Tabs defaultValue={returnTo?.tab ?? "dm"} className="w-full">
+        <TabsList className="grid h-auto w-full grid-cols-3 [&>button]:min-h-11 [&>button]:whitespace-normal [&>button]:px-1 [&>button]:text-xs">
+          <TabsTrigger value="dm"><MessageCircle className="mr-1.5 hidden h-3.5 w-3.5 sm:block" />{t("chatInbox.tabDM")}<UnreadBadge threads={spaces?.dm} /></TabsTrigger>
+          <TabsTrigger value="groups"><Users className="mr-1.5 hidden h-3.5 w-3.5 sm:block" />{t("inboxSummary.groups")}<UnreadBadge threads={spaces?.group} /></TabsTrigger>
+          <TabsTrigger value="bookings"><Inbox className="mr-1.5 hidden h-3.5 w-3.5 sm:block" />{t("chatInbox.tabBookings")}<UnreadBadge threads={spaces?.booking} /></TabsTrigger>
         </TabsList>
 
         <TabsContent value="dm" className="mt-3">
-          <DirectMessagesTab userId={user.id} />
+          <DirectMessagesTab userId={user.id} threads={spaces?.dm} />
         </TabsContent>
 
         <TabsContent value="groups" className="mt-3">
-          <GroupList />
+          <GroupList threads={spaces?.group} />
         </TabsContent>
 
         <TabsContent value="bookings" className="mt-3 space-y-4">
+          {FEATURES.bookingSupport && <BookingSupport actor={user.id}/>}
           {unarchiveError && <div role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm space-y-2">
             <p>{unarchiveError}</p><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>{void load();}}>{t("chatInbox.retry")}</Button>
           </div>}
@@ -216,7 +281,7 @@ const ScopedChatInbox = () => {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder={t("chatInbox.searchBookings")}
-              className="pl-9 bg-card border-border"
+              className="h-11 rounded-full border-border bg-muted/60 pl-10"
             />
           </div>
 
@@ -269,7 +334,7 @@ const ScopedChatInbox = () => {
 
 // ============= Direct Messages Tab =============
 
-const DirectMessagesTab = ({ userId }: { userId: string }) => {
+const DirectMessagesTab = ({ userId, threads }: { userId: string; threads?: ThreadIndex }) => {
   const { t } = useTranslation();
   const nav = useNavigate();
   const [searchQ, setSearchQ] = useState("");
@@ -297,7 +362,7 @@ const DirectMessagesTab = ({ userId }: { userId: string }) => {
       const chatIds = list.map((c: any) => c.id);
       const [{ data: profs, error: profileError }, { data: msgs, error: messageError }] = await Promise.all([
         supabase.from("profiles").select("user_id,display_name,avatar_url").in("user_id", otherIds).abortSignal(signal),
-        supabase.from("direct_messages").select("chat_id,content,kind,created_at,sender_id")
+        FEATURES.chatInboxSummary ? {data:[],error:null} : supabase.from("direct_messages").select("chat_id,content,kind,created_at,sender_id")
           .in("chat_id", chatIds).order("created_at", { ascending: false }).limit(500).abortSignal(signal),
       ]);
       if (profileError || messageError || !Array.isArray(profs) || !Array.isArray(msgs)) throw new Error("direct_chat_details_failed");
@@ -356,6 +421,7 @@ const DirectMessagesTab = ({ userId }: { userId: string }) => {
         <Input
           value={searchQ}
           onChange={(e) => setSearchQ(e.target.value)}
+          aria-label={t("chatInbox.searchUsers")}
           placeholder={t("chatInbox.searchUsers")}
           className="pl-9 bg-card border-border"
         />
@@ -402,7 +468,7 @@ const DirectMessagesTab = ({ userId }: { userId: string }) => {
         <p className="text-sm">{readError}</p>
         <Button type="button" variant="outline" size="sm" onClick={() => { void loadChats(); }}>{t("chatInbox.retry")}</Button>
       </div>}
-      <div className="text-xs uppercase tracking-wider text-muted-foreground">{readError && chats.length === 0 ? t("chatInbox.tabDM") : t("chatInbox.inboxLabel", { n: chats.length })}</div>
+      {!FEATURES.chatInboxSummary && <div className="text-xs uppercase tracking-wider text-muted-foreground">{readError && chats.length === 0 ? t("chatInbox.tabDM") : t("chatInbox.inboxLabel", { n: chats.length })}</div>}
       {busy && chats.length === 0 ? (
         <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin text-primary" /></div>
       ) : chats.length === 0 ? (
@@ -415,17 +481,18 @@ const DirectMessagesTab = ({ userId }: { userId: string }) => {
           {chats.map((c: any) => {
             const otherId = c.user_a === userId ? c.user_b : c.user_a;
             const p = profiles[otherId];
-            const lm = lastMsgs[c.id];
+            const lm = FEATURES.chatInboxSummary ? threads?.[c.id]?.latest : lastMsgs[c.id];
+            const unread = threads?.[c.id]?.unread ?? 0;
             const myLastRead = c.user_a === userId ? c.user_a_last_read_at : c.user_b_last_read_at;
-            const isUnread = lm && lm.sender_id !== userId && new Date(lm.created_at) > new Date(myLastRead);
+            const isUnread = FEATURES.chatInboxSummary ? unread > 0 : lm && lm.sender_id !== userId && new Date(lm.created_at) > new Date(myLastRead);
             return (
-              <Link key={c.id} to={`/dm/${otherId}`} className="block">
-                <Card className={`p-3 flex items-center gap-3 hover:border-primary/50 transition ${isUnread ? "border-primary/60 bg-primary/5" : ""}`}>
+              <Link key={c.id} to={`/dm/${otherId}`} className="block rounded-xl focus-visible:ring-2 focus-visible:ring-primary">
+                <div className="flex min-h-20 items-center gap-3 rounded-xl px-2 py-3 hover:bg-muted/50">
                   {p?.avatar_url ? (
-                    <img src={p.avatar_url} alt={p.display_name} className="w-11 h-11 rounded-full object-cover" />
+                    <img src={p.avatar_url} alt={p.display_name} className="h-12 w-12 shrink-0 rounded-full object-cover" />
                   ) : (
-                    <div className={`w-11 h-11 rounded-full flex items-center justify-center ${isUnread ? "gradient-neon" : "bg-muted"}`}>
-                      <MessageCircle className={`w-5 h-5 ${isUnread ? "text-primary-foreground" : "text-muted-foreground"}`} />
+                    <div aria-hidden className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-semibold ${isUnread ? "bg-[#870f20] text-[#ffe3af]" : "bg-muted text-muted-foreground"}`}>
+                      {p?.display_name?.trim().split(/\s+/).slice(-2).map((part:string) => Array.from(part)[0]).join("").toUpperCase() || <MessageCircle className="h-5 w-5" />}
                     </div>
                   )}
                   <div className="flex-1 min-w-0">
@@ -437,12 +504,12 @@ const DirectMessagesTab = ({ userId }: { userId: string }) => {
                         {formatRelTime(lm?.created_at ?? c.last_message_at)}
                       </div>
                     </div>
-                    <div className={`text-xs truncate mt-0.5 ${isUnread ? "text-foreground font-medium" : "text-muted-foreground"}`}>
-                      {lm ? (lm.sender_id === userId ? t("chatInbox.youPrefix") : "") + (lm.kind === "image" ? t("chatInbox.photo") : lm.content) : t("chatInbox.noMessages")}
+                    <div className={`text-sm truncate mt-0.5 ${isUnread ? "text-foreground font-medium" : "text-muted-foreground"}`}>
+                      {lm ? (lm.sender_id === userId ? t("chatInbox.youPrefix") : "") + ((lm.kind === "image" || lm.kind === "attachment") ? t("chatInbox.photo") : lm.content) : FEATURES.chatInboxSummary && !threads?.[c.id] ? "…" : t("chatInbox.noMessages")}
                     </div>
                   </div>
-                  {isUnread && <span className="w-2.5 h-2.5 rounded-full bg-primary shrink-0" />}
-                </Card>
+                  {isUnread && (FEATURES.chatInboxSummary ? <span className="shrink-0 rounded-full bg-[#a21126] px-2 py-0.5 text-xs font-bold text-white">{unread > 99 ? "99+" : unread}</span> : <span className="w-2.5 h-2.5 rounded-full bg-primary shrink-0" />)}
+                </div>
               </Link>
             );
           })}
@@ -481,8 +548,8 @@ const Section = ({ t, title, items, tournaments, clubs, profiles, unread, userId
       const unreadHi = u > 0 && c.status !== "closed" && !archived;
       const lm = lastMsg[c.id];
       const preview = lm
-        ? (lm.kind === "image" ? t("chatInbox.photo") : lm.kind === "system" ? lm.content : lm.content)
-        : t("chatInbox.noMessages");
+        ? ((lm.kind === "image" || lm.kind === "attachment") ? t("chatInbox.photo") : lm.kind === "system" ? lm.content : lm.content)
+        : FEATURES.chatInboxSummary && !(c.id in lastMsg) ? "…" : t("chatInbox.noMessages");
       const otherName = isPlayer ? (cl?.name ?? t("chatInbox.defaultClub")) : `${p?.display_name ?? t("chatInbox.defaultPlayer")}${p?.phone ? ` · ${p.phone}` : ""}`;
       const sub = t2?.name ?? t("chatInbox.defaultTournament");
       return (

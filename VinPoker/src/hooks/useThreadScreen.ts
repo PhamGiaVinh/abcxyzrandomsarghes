@@ -1,0 +1,55 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
+
+const drafts = new WeakMap<object, Map<string, string>>();
+
+// Both routes remount the thread on identity, session or conversation changes.
+export function useThreadScreen(session: {access_token?: string} | null | undefined,
+  actor: string | undefined, space: "dm" | "group", id: string | undefined, ready: boolean) {
+  const key = JSON.stringify([sessionReadEpoch(session), actor, space, id]);
+  const [text, setText] = useState(() => session && drafts.get(session)?.get(key) || "");
+  const root = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (!session || !actor || !id) return;
+    const cache = drafts.get(session) ?? new Map<string, string>();
+    cache.delete(key);
+    if (text) cache.set(key, text);
+    if (cache.size > 30) cache.delete(cache.keys().next().value!);
+    drafts.set(session, cache);
+  }, [session, actor, id, key, text]);
+
+  useLayoutEffect(() => {
+    const screen = root.current;
+    const viewport = window.visualViewport;
+    if (!screen || !viewport || !ready) return;
+    const resize = () => {
+      screen.style.setProperty("--thread-top", viewport.offsetTop + "px");
+      screen.style.setProperty("--thread-height", viewport.height + "px");
+    };
+    const messages = screen.querySelector<HTMLElement>("[data-thread-history]");
+    let previousHeight = messages?.clientHeight ?? 0;
+    const observer = messages && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
+      // A keyboard or a growing composer can shorten a previously non-scrolling list.
+      if (messages.scrollHeight - messages.scrollTop - previousHeight < 8) {
+        messages.scrollTop = messages.scrollHeight;
+      }
+      previousHeight = messages.clientHeight;
+    }) : null;
+    if (messages) observer?.observe(messages);
+    resize();
+    viewport.addEventListener("resize", resize);
+    viewport.addEventListener("scroll", resize);
+    return () => {
+      observer?.disconnect();
+      viewport.removeEventListener("resize", resize);
+      viewport.removeEventListener("scroll", resize);
+    };
+  }, [ready]);
+  return {root, text, setText};
+}
+
+export const threadFrame = "fixed inset-x-0 top-[var(--thread-top,0px)] h-[var(--thread-height,100dvh)] z-[45] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col overflow-hidden bg-card text-foreground dark:bg-[#130d0e] lg:static lg:mx-auto lg:h-[calc(100dvh-10rem)] lg:max-w-3xl lg:rounded-2xl lg:border";
+export const threadHeader = "flex shrink-0 items-center gap-2 p-2 border-b border-border bg-gradient-to-r from-[#b21025]/10 to-transparent dark:from-[#661520]/60 dark:border-[#ebc891]/20";
+export const threadField = "flex-1 min-w-0 resize-none rounded-3xl border border-border bg-muted dark:bg-[#302527] px-4 py-2.5 text-base leading-6 focus:outline-none focus:ring-2 focus:ring-primary max-h-32 [field-sizing:content]";
+export const threadSend = "size-11 shrink-0 rounded-full bg-[#b81029] text-white hover:bg-[#980d20]";

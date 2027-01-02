@@ -1,0 +1,224 @@
+import {BookingSupportImage} from './BookingSupportImage';
+import {personalBookingReads,useBookingSeen} from '@/hooks/useBookingSeen';
+import {TaskWorkspace} from './ClubTasks';
+import {FEATURES} from '@/lib/featureFlags';
+import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {useTranslation} from 'react-i18next';
+import {z} from 'zod';
+import {ChevronLeft,ChevronRight,Inbox,Send} from 'lucide-react';
+import {supabase} from '@/integrations/supabase/client';
+import {Button} from '@/components/ui/button';
+
+const id=z.string().uuid();
+const clubs=z.array(z.object({id,name:z.string(),owner:z.boolean()}));
+const queue=z.object({club:id,owner:z.boolean(),
+  agents:z.array(z.object({id,user:id,name:z.string(),enabled:z.boolean()})),
+  items:z.array(z.object({id,unread:z.number().int().nonnegative().optional(),guest:z.string().nullable(),tour:z.string(),revision:z.number().int().nonnegative(),
+    state:z.enum(['new','working','waiting','resolved','closed']),mine:z.boolean(),assignee:id.nullable(),canManage:z.boolean()}))});
+const thread=z.array(z.object({id,request:id.nullish(),guest:z.boolean().nullable(),kind:z.string(),body:z.string().nullable(),created_at:z.string()}));
+type Queue=z.infer<typeof queue>;
+type Message=z.infer<typeof thread>[number];
+type Action='claim'|'wait'|'resume'|'resolve'|'close'|'reply'|'transfer';
+type Rpc='booking_support_queue_v2'|'booking_support_clubs_v1'|'booking_support_queue_v1'|'booking_support_thread_v1'|'booking_support_act_v1'|'set_booking_agent_v1';
+async function request(name:Rpc,args:Record<string,unknown>={}){
+  const {data,error}=await (supabase as unknown as {rpc:(n:Rpc,a:Record<string,unknown>)=>Promise<{data:unknown,error:unknown}>}).rpc(name,args);
+  if(error)throw error;
+  return data;
+}
+
+export function BookingSupport({actor}:{actor?:string}){
+  const {t}=useTranslation();
+  const [list,setList]=useState<z.infer<typeof clubs>>([]);
+  const [club,setClub]=useState('');
+  const [error,setError]=useState(false);
+  useEffect(()=>{
+    let active=true;
+    request('booking_support_clubs_v1').then(value=>{
+      if(!active)return;
+      const rows=clubs.parse(value);
+      setList(rows);
+      if(rows.length===1)setClub(rows[0].id);
+    }).catch(()=>{if(active)setError(true)});
+    return ()=>{active=false};
+  },[]);
+  if(error)return <p role="alert">{t('bookingSupport.unavailable')}</p>;
+  if(!list.length)return null;
+  return <section className="mb-5 space-y-3 rounded-xl border bg-card p-3">
+    <h2 className="flex items-center gap-2 font-semibold"><Inbox className="size-5 text-primary"/>{t('bookingSupport.title')}</h2>
+    <div className="flex flex-wrap gap-2">{list.map(c=><Button type="button" key={c.id} aria-pressed={club===c.id}
+      variant={club===c.id?'default':'outline'} onClick={()=>setClub(c.id)}>{c.name}</Button>)}</div>
+    {club&&<ClubQueue actor={actor} key={club} club={club}/>}
+  </section>;
+}
+
+function ClubQueue({club,actor}:{club:string;actor?:string}){
+  const {t}=useTranslation();
+  const [data,setData]=useState<Queue>();
+  const [selected,select]=useState('');
+  const [messages,setMessages]=useState<Message[]>([]);
+  const [older,setOlder]=useState(false);
+  const list=useRef<HTMLDivElement>(null);
+  const anchor=useRef<number|null>(null),pinned=useRef(true),loaded=useRef(false);
+  const [unseen,setUnseen]=useState(false);
+  const lastId=messages.at(-1)?.id;
+  useLayoutEffect(()=>{
+    const area=list.current;
+    if(!area||!lastId)return;
+    if(anchor.current!==null){
+      area.scrollTop=area.scrollHeight-anchor.current;
+      anchor.current=null;
+    }else if(pinned.current)area.scrollTop=area.scrollHeight;
+    else setUnseen(true);
+  },[lastId,messages[0]?.id]);
+  const [history,showHistory]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const [changed,setChanged]=useState(false);
+  const [body,setBody]=useState('');
+  const [target,setTarget]=useState('');
+  const mounted=useRef(false),epoch=useRef(0),locked=useRef(false);
+  const retry=useRef({payload:'',key:''});
+  const item=data?.items.find(i=>i.id===selected);
+  useBookingSeen(list,actor,club,item?.id,messages);
+  const refresh=useCallback(async()=>{
+    const stamp=++epoch.current;
+    try{
+      const result=queue.parse(await request(personalBookingReads?'booking_support_queue_v2':'booking_support_queue_v1',{p_club:club}));
+      if(result.club!==club||(personalBookingReads&&result.items.some(i=>i.unread===undefined)))throw new Error('support_scope');
+      const active=selected&&result.items.some(i=>i.id===selected);
+      if(!mounted.current||stamp!==epoch.current)return;
+      const page=active?thread.parse(await request('booking_support_thread_v1',{p_club:club,p_chat:selected})):[];
+      if(!mounted.current||stamp!==epoch.current)return;
+      setData(result);setFailed(false);
+      if(retry.current.key&&page.some(m=>m.request===retry.current.key)){
+        const confirmed=JSON.parse(retry.current.payload).p_body;
+        setBody(draft=>draft.trim()===confirmed?'':draft);
+        setChanged(false);
+        retry.current={payload:'',key:''};
+      }
+      if(!active){setMessages([]);setOlder(false);if(selected){select('');setBody('');}}
+      else setMessages(previous=>{
+        const overlap=previous.findIndex(m=>m.id===page[0]?.id);
+        return overlap>0?[...previous.slice(0,overlap),...page]:page;
+      });
+      if(!loaded.current&&page.length){loaded.current=true;setOlder(page.length===60)}
+    }catch{
+      if(mounted.current&&stamp===epoch.current){setData(undefined);setMessages([]);setFailed(true);setTarget('');}
+    }
+  },[club,selected]);
+  useEffect(()=>{
+    mounted.current=true;
+    const check=()=>{
+      if(document.visibilityState!=='visible'||!navigator.onLine){
+        epoch.current++;setMessages([]);setData(undefined);setFailed(!navigator.onLine);
+      }else if(!locked.current)void refresh();
+    };
+    check();
+    const timer=window.setInterval(check,15000);
+    window.addEventListener('online',check);window.addEventListener('offline',check);
+    document.addEventListener('visibilitychange',check);
+    return ()=>{mounted.current=false;epoch.current++;clearInterval(timer);
+      window.removeEventListener('online',check);window.removeEventListener('offline',check);
+      document.removeEventListener('visibilitychange',check)};
+  },[refresh]);
+  function open(chat:string){
+    if(locked.current)return;
+    retry.current={payload:'',key:''};epoch.current++;loaded.current=false;anchor.current=null;pinned.current=true;setUnseen(false);select(chat);setMessages([]);setTarget('');setBody('');setChanged(false);setOlder(false);
+  }
+  async function mutate(action:Action|'grant',agent?:Queue['agents'][number]){
+    if(locked.current||(!item&&!agent))return;
+    locked.current=true;setBusy(true);setChanged(false);epoch.current++;
+    try{
+      if(agent){
+        if(await request('set_booking_agent_v1',{p_club:club,p_staff:agent.id,p_user:agent.user,p_enabled:!agent.enabled})!==true)throw new Error('grant');
+      }else if(item){
+        const args={p_club:club,p_chat:item.id,p_revision:item.revision,p_action:action,
+          p_target:action==='transfer'?target:null,p_body:action==='reply'?body.trim():null};
+        const payload=JSON.stringify(args);
+        if(retry.current.payload!==payload)retry.current={payload,key:crypto.randomUUID()};
+        const rev=await request('booking_support_act_v1',{...args,p_request:retry.current.key});
+        if(rev!==item.revision+1)throw new Error('revision');
+        retry.current={payload:'',key:''};
+        if(action==='reply'){pinned.current=true;setBody('');setUnseen(false)}
+        setTarget('');
+      }
+    }catch{setChanged(true)}
+    finally{
+      if(mounted.current&&document.visibilityState==='visible')await refresh();
+      locked.current=false;setBusy(false);
+    }
+  }
+  async function loadOlder(){
+    if(!messages.length||locked.current)return;
+    const stamp=++epoch.current;
+    locked.current=true;setBusy(true);
+    try{
+      const page=thread.parse(await request('booking_support_thread_v1',{p_club:club,p_chat:selected,p_before:messages[0].id}));
+      if(stamp===epoch.current){
+        if(page.length&&list.current)anchor.current=list.current.scrollHeight-list.current.scrollTop;
+        setMessages([...page,...messages]);setOlder(page.length===60);
+      }
+    }catch{if(stamp===epoch.current){setFailed(true);setData(undefined);setMessages([])}}
+    finally{locked.current=false;setBusy(false)}
+  }
+  if(failed)return <div role="alert">{t('bookingSupport.unavailable')} <Button variant="outline" onClick={()=>void refresh()}>{t('chatInbox.retry')}</Button></div>;
+  if(!data)return <p role="status">{t('bookingSupport.loading')}</p>;
+  const agentName=(uid:string|null)=>data.agents.find(a=>a.user===uid)?.name;
+  const recipients=data.agents.filter(a=>a.enabled&&a.user!==item?.assignee);
+  const rows=data.items.filter(i=>history===['resolved','closed'].includes(i.state));
+  const button=(action:Action)=><Button disabled={busy} variant={action==='claim'?'default':'outline'}
+    onClick={()=>void mutate(action)}>{t('bookingSupport.'+action)}</Button>;
+  return <div className="space-y-3" aria-busy={busy}>
+    {changed&&<p role="alert" className="text-sm">{t('bookingSupport.changed')}</p>}
+    {!item?<><div className="flex flex-wrap gap-2">
+      <Button variant={history?'ghost':'secondary'} onClick={()=>showHistory(false)}>{t('bookingSupport.pending')} · {data.items.filter(i=>!['resolved','closed'].includes(i.state)).length}</Button>
+      <Button variant={history?'secondary':'ghost'} onClick={()=>showHistory(true)}>{t('bookingSupport.history')}</Button>
+    </div>
+    {rows.length===0&&<p className="text-sm text-muted-foreground">{t('bookingSupport.empty')}</p>}
+    <div className="divide-y">{rows.map(i=><button key={i.id} className="flex w-full items-center justify-between gap-2 py-3 text-left" onClick={()=>open(i.id)}>
+      <span className="min-w-0 break-words"><strong>{i.guest||t('bookingChat.defaultPlayer')}</strong><span className="block text-sm text-muted-foreground">{i.tour}</span>
+        <span className="text-sm">{t('bookingSupport.'+i.state)}{i.assignee&&' · '+(i.mine?t('bookingSupport.mine'):agentName(i.assignee)||t('bookingSupport.manager'))}</span></span>
+      {personalBookingReads&&!!i.unread&&<span className="ml-auto shrink-0 rounded-full bg-[#96152a] px-2 py-1 text-xs font-semibold text-white" aria-label={t('bookingSeen.unread',{count:i.unread})}>{i.unread>99?'99+':i.unread}</span>}
+      <ChevronRight className="size-4 shrink-0"/></button>)}</div>
+    {data.owner&&<details><summary className="cursor-pointer py-2 font-medium">{t('bookingSupport.grants')}</summary>
+      {data.agents.map(a=><div key={a.id} className="flex items-center justify-between gap-2 py-1">{a.name}
+        <Button disabled={busy} variant="outline" onClick={()=>void mutate('grant',a)}>{t(a.enabled?'bookingSupport.revoke':'bookingSupport.grant')}</Button></div>)}</details>}
+    </>:<>
+      <Button disabled={busy} variant="ghost" onClick={()=>open('')}><ChevronLeft className="size-4"/>{t('bookingSupport.title')}</Button>
+      <h3 className="font-semibold">{item.guest||t('bookingChat.defaultPlayer')} · {item.tour}</h3>
+      <p className="text-sm">{t('bookingSupport.'+item.state)}{item.assignee&&' · '+(item.mine?t('bookingSupport.mine'):agentName(item.assignee)||t('bookingSupport.manager'))}</p>
+      {personalBookingReads&&item.state==='new'&&<p className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm">{t('bookingSeen.unclaimed')}</p>}
+      <div ref={list} onScroll={e=>{
+        const el=e.currentTarget;
+        pinned.current=el.scrollHeight-el.scrollTop-el.clientHeight<36;
+        if(pinned.current)setUnseen(false);
+      }} className="max-h-[45dvh] space-y-2 overflow-y-auto rounded-lg bg-muted/40 p-2">
+        {older&&<Button disabled={busy} variant="ghost" onClick={()=>void loadOlder()}>{t('bookingSupport.older')}</Button>}
+        {messages.map(m=>{
+          const image=FEATURES.bookingSupportImages && actor && m.kind==='image';
+          return <div key={m.id} data-booking-incoming={personalBookingReads&&m.guest&&m.kind!=='image'?m.id:undefined}
+            className={'w-fit max-w-[88%] [overflow-wrap:anywhere] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 '+(m.guest?'bg-card':'ml-auto bg-primary text-primary-foreground')}>
+            {image&&actor ? <BookingSupportImage actor={actor} club={club} chat={item.id} message={m.id} incoming={m.guest===true}/>
+              : m.body??t('bookingSupport.attachment')}
+          </div>;
+        })}
+      </div>
+      {FEATURES.clubTasks&&<TaskWorkspace key={item.id} club={club} booking={item.id}/>}
+      {unseen&&<Button variant="secondary" onClick={()=>{if(list.current)list.current.scrollTop=list.current.scrollHeight;pinned.current=true;setUnseen(false)}}>↓ {t('bookingSupport.more')}</Button>}
+      {item.mine&&['working','waiting'].includes(item.state)&&<form className="flex items-end gap-2" onSubmit={e=>{e.preventDefault();if(body.trim())void mutate('reply')}}>
+        <textarea className="min-w-0 flex-1 rounded-xl border bg-background p-2 text-base" maxLength={2000} disabled={busy} value={body} onChange={e=>setBody(e.target.value)} aria-label={t('bookingSupport.reply')} placeholder={t('bookingSupport.reply')}/>
+        <Button disabled={busy||!body.trim()} aria-label={t('bookingSupport.reply')}><Send className="size-4"/></Button></form>}
+      <div className="flex flex-wrap gap-2">
+        {item.state==='new'&&button('claim')}
+        {(item.mine||item.canManage)&&item.state!=='new'&&<>
+          {item.state==='working'?button('wait'):button('resume')}
+          {item.state==='resolved'&&button('close')}
+          {['working','waiting'].includes(item.state)&&<>{button('resolve')}
+            {recipients.length>0&&<select className="max-w-full rounded-lg border bg-background p-2" aria-label={t('bookingSupport.transfer')} value={target} onChange={e=>setTarget(e.target.value)}>
+              <option value="">{t('bookingSupport.transfer')}</option>{recipients.map(a=><option key={a.id} value={a.user}>{a.name}</option>)}
+            </select>}{recipients.some(a=>a.user===target)&&button('transfer')}</>}
+        </>}
+      </div>
+    </>}
+  </div>;
+}

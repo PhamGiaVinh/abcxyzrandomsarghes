@@ -10,7 +10,11 @@ const h=vi.hoisted(()=>({
   closeReply:null as null|{data:unknown;error:unknown},
   archivedAt:null as string|null,compress:vi.fn(),upload:vi.fn(),
   mutationFilters:vi.fn(),messageReply:null as null|{data:unknown;error:unknown},
-  receptionist:true,chatMissing:false,rpc:vi.fn(),
+  history:vi.fn(), personal:false, receptionist:true,chatMissing:false,rpc:vi.fn(),
+}));
+vi.mock('@/hooks/useBookingSeen',async importOriginal=>({
+  ...await importOriginal<typeof import('@/hooks/useBookingSeen')>(),
+  get personalBookingReads(){return h.personal;}
 }));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>h.auth}));
 vi.mock('react-router-dom',()=>({useNavigate:()=>h.nav,useParams:()=>({tournamentId:h.tour}),
@@ -25,13 +29,14 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{
     const answer=()=>{
       if(mutation){h.mutationFilters(table,{...filters});return Promise.resolve(h.closeReply??{data:null,error:null});}
       h.read(table,{...filters});
+      if(table==='chat_messages' && h.personal)return Promise.resolve(h.history(filters));
       if(table==='tournaments')return h.tourReply??Promise.resolve({data:{id:h.tour,club_id:h.club,name:'TEST Booking',club:{id:h.club,name:'TEST Club',owner_id:'owner'}},error:null});
       if(table==='booking_chats')return Promise.resolve({data:h.chatMissing?null:{id:h.chat,tournament_id:h.chatTour||h.tour,club_id:h.club,player_id:h.player,status:'open',payment_confirmed:true,archived_at:h.archivedAt},error:null});
       if(table==='tournament_registrations')return Promise.resolve({data:h.registrationError?null:h.registrations,error:h.registrationError?{message:'network unavailable'}:null});
       if(table==='profiles')return Promise.resolve({data:null,error:null});
       return Promise.resolve({data:[],error:null});
     };
-    const q={select:()=>q,eq:(key:string,value:unknown)=>{filters[key]=value;return q;},order:()=>q,in:()=>q,
+    const q={or:(cursor:string)=>{filters.cursor=cursor;return q;},limit:(n:number)=>{filters.limit=n;return q;},select:()=>q,eq:(key:string,value:unknown)=>{filters[key]=value;return q;},order:()=>q,in:()=>q,
       maybeSingle:answer,single:answer,abortSignal:()=>q,
       insert:(value:unknown)=>{mutation=true;h.write(table,'insert',value);return q;},
       update:(value:unknown)=>{mutation=true;h.write(table,'update',value);return q;},
@@ -39,7 +44,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{
         (mutation?Promise.resolve(table==='chat_messages'?(h.messageReply??{data:[],error:null}):{data:[],error:null}):answer()).then(resolve,reject)};
     return q;
   },channel:()=>{const channel={on:()=>channel,subscribe:()=>channel};return channel;},removeChannel:vi.fn(),
-  storage:{from:()=>({upload:(...args:unknown[])=>h.upload(...args),getPublicUrl:()=>({data:{publicUrl:'http://127.0.0.1/TEST-only-image.png'}})})},
+  storage:{from:(bucket:string)=>({upload:(...args:unknown[])=>h.upload(bucket,...args),getPublicUrl:()=>({data:{publicUrl:'http://127.0.0.1/TEST-only-image.png'}})})},
   rpc:(...args:unknown[])=>{const result=Promise.resolve(h.rpc(...args));return Object.assign(result,{abortSignal:()=>result});},
 }}));
 import BookingChat from './BookingChat';
@@ -47,11 +52,31 @@ const reg=(id:string,reference:string)=>({id,reference_code:reference,player_id:
 beforeEach(()=>{HTMLElement.prototype.scrollTo=vi.fn();h.nav.mockClear();h.write.mockClear();h.read.mockClear();h.chatTour='';h.registrationError=false;h.tourReply=null;h.closeReply=null;
   h.archivedAt=null;h.compress.mockReset();h.compress.mockImplementation(async(file:File)=>file);h.upload.mockReset();h.upload.mockResolvedValue({error:null});
   h.mutationFilters.mockClear();h.messageReply=null;
-  h.receptionist=true;h.chatMissing=false;h.rpc.mockReset();
+  h.personal=false;h.history.mockReset();h.receptionist=true;h.chatMissing=false;h.rpc.mockReset();
   h.auth={user:{id:'owner'},session:{access_token:'TEST-booking-session'},loading:false,isAdmin:false};
   h.registrations=[reg('b1150000-0000-4000-8000-000000000011','TEST-BULLET-1'),reg('b1150000-0000-4000-8000-000000000012','TEST-BULLET-2')];});
 afterEach(cleanup);
 describe('BookingChat canonical registration routing',()=>{
+  it('finds a prior booking message after a wrong-chat page is rejected and retried',async()=>{
+    h.personal=true;
+    const rows=Array.from({length:61},(_,i)=>({chat_id:h.chat,id:'b1150000-0000-4000-8000-'+String(100-i).padStart(12,'0'),
+      created_at:'2026-10-18T00:00:00Z',kind:'text',sender_id:h.player,content:'Booking '+i}));
+    h.history.mockReturnValueOnce({data:rows}).mockReturnValueOnce({data:[{...rows[60],chat_id:'another',content:'Wrong booking'}]})
+      .mockReturnValueOnce({data:[{...rows[60],content:'Đăng ký giải tối'}]});
+    Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:vi.fn()});
+    render(<BookingChat/>);
+    await screen.findByText('Booking 0');
+    fireEvent.click(screen.getByRole('button',{name:'threadFind.open'}));
+    const input=screen.getByRole('searchbox');
+    fireEvent.change(input,{target:{value:'dang ky'}});
+    fireEvent.keyDown(input,{key:'Enter'});
+    fireEvent.click(await screen.findByText('threadFind.retry'));
+    await waitFor(()=>expect(document.querySelector('[data-found]')).toHaveTextContent('Đăng ký giải tối'));
+    expect(screen.queryByText('Wrong booking')).toBeNull();
+    expect(h.history).toHaveBeenCalledTimes(3);
+    expect(h.history.mock.calls[2][0]).toEqual(expect.objectContaining({chat_id:h.chat,limit:61,cursor:expect.stringContaining(rows[59].id)}));
+    expect(h.write).not.toHaveBeenCalled();
+  });
   it('lists each participation with an exact Cashier target, without confirming money or increasing player count',async()=>{
     render(<BookingChat/>);
     const links=await screen.findAllByRole('link',{name:/Mở Cashier/});
@@ -117,6 +142,15 @@ describe('BookingChat canonical registration routing',()=>{
     await act(async()=>resolve(file));
     expect(h.upload).not.toHaveBeenCalled();
     expect(h.write.mock.calls.filter(([table])=>table==='chat_messages')).toHaveLength(0);
+  });
+  it('stores only a private reference in the current booking',async()=>{
+    const view=render(<BookingChat/>);await screen.findByPlaceholderText('bookingChat.typeMsg');
+    fireEvent.change(view.container.querySelector('input[type="file"]')!,{target:{files:[new File(['TEST'],'test.png',{type:'image/png'})]}});
+    await waitFor(()=>expect(h.upload).toHaveBeenCalledOnce());
+    const [bucket,path]=h.upload.mock.calls[0];
+    expect(bucket).toBe('chat-private-v1');
+    expect(path.startsWith('owner/booking/'+h.chat+'/')).toBe(true);
+    expect(h.write).toHaveBeenCalledWith('chat_messages','insert',{sender_id:'owner',chat_id:h.chat,kind:'image',content:'private-chat:v1:'+path});
   });
   it('does not publish an image message from a previous session after Storage replies late',async()=>{
     let resolve!:(value:unknown)=>void;h.upload.mockImplementation(()=>new Promise(r=>{resolve=r;}));

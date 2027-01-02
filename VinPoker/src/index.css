@@ -788,6 +788,18 @@
   }
 }
 
+[data-find-id][data-found] {
+  outline: 2px solid #bd7626;
+  outline-offset: -2px;
+  border-radius: 0.75rem;
+  background-color: rgb(217 155 72 / 14%);
+}
+
+/* Keep covered header actions out of keyboard navigation during a search. */
+.relative:has(> [data-thread-find]) > :not([data-thread-find]) {
+  visibility: hidden;
+}
+
 /* ==========================================================================
    Member-card printing (cashier → Cấp lại thẻ). CR80 85.6×54mm, 2 pages
    (front + back). `.card-print-only` is hidden on screen (Tailwind `hidden`);

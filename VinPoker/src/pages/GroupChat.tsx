@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { ThreadFind } from "@/components/groups/ThreadFind";
+import {pendingGroup, prepareGroup, retainGroup, forgetGroup, confirmGroup, type PendingGroup, type GroupPayload} from "@/lib/groupSend";
+import { useThreadScreen, threadFrame, threadHeader, threadField, threadSend } from "@/hooks/useThreadScreen";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
@@ -53,14 +56,14 @@ const GroupChat = () => {
 const GroupChatScope = () => {
   const { t, i18n } = useTranslation();
   const { groupId } = useParams<{ groupId: string }>();
-  const { user, loading: authLoading } = useAuth();
+  const { user, session, loading: authLoading } = useAuth();
   const nav = useNavigate();
   const [group, setGroup] = useState<Group | null>(null);
   const [memberCount, setMemberCount] = useState(0);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [profiles, setProfiles] = useState<Record<string, { display_name: string; avatar_url?: string | null }>>({});
-  const [text, setText] = useState("");
   const [busy, setBusy] = useState(true);
+  const { root, text, setText } = useThreadScreen(session, user?.id, "group", groupId, !busy);
   const [sending, setSending] = useState(false);
   const sendingRef=useRef(false);
   const deletingRef=useRef(false);
@@ -83,6 +86,25 @@ const GroupChatScope = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const lastTypingSent = useRef(0);
+
+  // Anchor only after the first page replaces the skeleton. Incoming messages
+  // and older pages use their own scroll rules, preserving the reading position.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (busy || forbidden || loadError || !el) return;
+    el.scrollTop = el.scrollHeight;
+    const initial = el.scrollTop;
+    let cancelled = false;
+    const settle = () => {
+      if (!cancelled && el.scrollTop === initial) el.scrollTop = el.scrollHeight;
+    };
+    // Web fonts can reflow a long list after the initial scroll.
+    const frame = requestAnimationFrame(() => {
+      settle();
+      if (document.fonts) void document.fonts.ready.then(settle);
+    });
+    return () => { cancelled = true; cancelAnimationFrame(frame); };
+  }, [busy, forbidden, loadError]);
 
   const scrollToBottom = (smooth = true) => {
     requestAnimationFrame(() => {
@@ -156,15 +178,7 @@ const GroupChatScope = () => {
       setHasMore((m ?? []).length === PAGE);
       await loadProfiles(Array.from(new Set(list.map((x) => x.sender_id))), () => !cancelled && current.current);
       if(cancelled)return;
-      // Do not mark unseen history as read while its initial fetch is hung.
-      await supabase
-        .from("chat_group_members")
-        .update({ last_read_at: new Date().toISOString() })
-        .eq("group_id", groupId)
-        .eq("user_id", user.id);
-      if(cancelled)return;
       setBusy(false);
-      scrollToBottom(false);
       })());
       }catch{
         if(!cancelled){setLoadError(true);setMsgs([]);setGroup(null);setBusy(false);cancelled=true;}
@@ -174,6 +188,40 @@ const GroupChatScope = () => {
     // eslint-disable-next-line
   }, [user?.id, authLoading, groupId, nav, readAttempt]);
 
+  const [newBelow, setNewBelow] = useState(false);
+  const end = useRef<HTMLDivElement>(null);
+  const last = msgs.at(-1);
+  const readTime = last && !last._optimistic && last.sender_id !== user?.id && last.group_id === groupId
+    ? last.created_at : null;
+  useEffect(() => {
+    const node = end.current;
+    if (!node || !scrollRef.current || !user || !groupId || !readTime || busy || forbidden || loadError ||
+        !Number.isFinite(Date.parse(readTime)) || typeof IntersectionObserver === "undefined") return;
+    let active = true, visible = false, sent = false;
+    const mark = async () => {
+      if (!active || !current.current || sent || !visible || document.visibilityState !== "visible") return;
+      sent = true;
+      try {
+        const {error} = await supabase.from("chat_group_members").update({ last_read_at: readTime })
+          .eq("group_id", groupId).eq("user_id", user.id).lt("last_read_at", readTime);
+        if (error) sent = false;
+      } catch { sent = false; }
+    };
+    const observer = new IntersectionObserver(entries => {
+      visible = entries.at(-1)?.isIntersecting === true;
+      void mark();
+    }, {root: scrollRef.current});
+    observer.observe(node);
+    document.addEventListener("visibilitychange", mark);
+    window.addEventListener("online", mark);
+    return () => {
+      active = false;
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", mark);
+      window.removeEventListener("online", mark);
+    };
+  }, [groupId, user?.id, readTime, busy, forbidden, loadError]);
+
   // Realtime: messages + members + group + typing broadcast
   useEffect(() => {
     if (!groupId || !user || busy || forbidden || loadError || !group) return;
@@ -182,8 +230,10 @@ const GroupChatScope = () => {
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_group_messages", filter: `group_id=eq.${groupId}` }, async (payload) => {
         if(!active)return;
         const m = payload.new as Msg;
+        if (m.group_id !== groupId || m.deleted_at) return;
+        const follow = isNearBottom();
         setMsgs((prev) => {
-          const idx = prev.findIndex((x) => x._optimistic && x.sender_id === m.sender_id && (x.content ?? "") === (m.content ?? "") && (x.attachment_url ?? "") === (m.attachment_url ?? ""));
+          const idx = prev.findIndex(x => x._optimistic && x.id === m.id);
           if (idx >= 0) {
             const next = [...prev];
             next[idx] = m;
@@ -192,13 +242,9 @@ const GroupChatScope = () => {
           if (prev.find((x) => x.id === m.id)) return prev;
           return [...prev, m];
         });
-        await loadProfiles([m.sender_id]);
-        if(!active)return;
-        if (isNearBottom()) scrollToBottom();
-        if (document.visibilityState === "visible") {
-          await supabase.from("chat_group_members").update({ last_read_at: new Date().toISOString() })
-            .eq("group_id", groupId).eq("user_id", user.id);
-        }
+        if (follow) scrollToBottom(false);
+        else if (m.sender_id !== user.id) setNewBelow(true);
+        await loadProfiles([m.sender_id], () => active);
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_group_messages", filter: `group_id=eq.${groupId}` }, (payload) => {
         if(!active)return;
@@ -213,6 +259,7 @@ const GroupChatScope = () => {
         setMemberCount((mems ?? []).length);
         if (mems && !mems.find((m) => m.user_id === user.id)) {
           toast.error(t("groupChat.chat.kicked"));
+          setText(""); setForbidden(true); setMsgs([]);
           nav("/inbox");
         }
       })
@@ -221,6 +268,7 @@ const GroupChatScope = () => {
         const g = payload.new as Group;
         if (g.deleted_at) {
           toast.error(t("groupChat.chat.deleted"));
+          setText(""); setForbidden(true); setMsgs([]);
           nav("/inbox");
         } else {
           setGroup((prev) => prev ? { ...prev, name: g.name, avatar_url: g.avatar_url, is_public: g.is_public } : prev);
@@ -284,8 +332,49 @@ const GroupChatScope = () => {
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
+  const [pending, setPending] = useState<PendingGroup | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const lastPayload = useRef<GroupPayload | null>(null);
+  const locked = blocked || !!pending && !missing;
+  useEffect(() => {
+    if (busy || !user || !groupId || !group || forbidden || loadError) return;
+    try { setPending(pendingGroup(user.id, groupId)); }
+    catch { setBlocked(true); }
+  }, [user?.id, groupId, group?.id, busy, forbidden, loadError]);
+
+  const accept = async (intent: PendingGroup, row: Parameters<typeof confirmGroup>[1]) => {
+    const result = await confirmGroup(intent, row);
+    if (!current.current) return;
+    forgetGroup(intent);
+    setMsgs(previous => previous.some(m => m.id === result.id)
+      ? previous.map(m => m.id === result.id ? result : m) : [...previous, result]);
+    setPending(null);
+    setMissing(false);
+    lastPayload.current = null;
+    if ((result.content ?? "") === text.trim()) setText("");
+    clearPending();
+  };
+
+  const checkReceipt = async () => {
+    if (!pending || !user || !groupId || sendingRef.current || forbidden || !current.current) return;
+    sendingRef.current = true;
+    setSending(true);
+    setMissing(false);
+    try {
+      const {data, error} = await waitForManualPlayerResponse(Promise.resolve(supabase.from("chat_group_messages")
+        .select("*").eq("group_id", groupId).eq("sender_id", user.id).eq("id", pending.messageId).maybeSingle()));
+      if (!current.current) return;
+      if (error) throw error;
+      if (data === null) setMissing(true);
+      else await accept(pending, data);
+    } catch { if (current.current) toast.error(t("threadActions.unconfirmed")); }
+    finally { sendingRef.current = false; if (current.current) setSending(false); }
+  };
+
   const send = async () => {
     if (!user || !groupId || busy || forbidden || loadError || !group || sendingRef.current || !current.current) return;
+    if (locked) return;
     const trimmed = text.trim();
     if (!trimmed && !pendingFile) return;
     if (trimmed.length > MAX_LEN) { toast.error(t("groupChat.chat.textTooLong", { n: MAX_LEN })); return; }
@@ -300,7 +389,16 @@ const GroupChatScope = () => {
     let tempId:string|null=null;
     try {
 
-    if (pendingFile) {
+    const saved = pendingGroup(user.id, groupId);
+    if (pending && !saved) { setBlocked(true); return; }
+    if (saved && (!missing || saved.messageId !== pending?.messageId)) {
+      setPending(saved);
+      setMissing(false);
+      return;
+    }
+    if (saved && lastPayload.current?.attachment_url) {
+      ({attachment_url, attachment_type, attachment_name, attachment_size} = lastPayload.current);
+    } else if (pendingFile && !saved) {
       const isImg = pendingFile.type.startsWith("image/");
       const ext = pendingFile.name.split(".").pop() ?? "bin";
       const path = `${user.id}/groups/${groupId}/${crypto.randomUUID()}.${ext}`;
@@ -321,35 +419,35 @@ const GroupChatScope = () => {
       attachment_size = pendingFile.size;
     }
 
-    tempId = `tmp-${crypto.randomUUID()}`;
-    const optimistic: Msg = {
-      id: tempId,
-      group_id: groupId,
-      sender_id: user.id,
-      content: trimmed || null,
-      created_at: new Date().toISOString(),
+    tempId = saved?.messageId ?? crypto.randomUUID();
+    const payload: GroupPayload = {
+      id: tempId, group_id: groupId, sender_id: user.id, content: trimmed || null,
       attachment_url, attachment_type, attachment_name, attachment_size,
-      _optimistic: true,
     };
-    setMsgs((prev) => [...prev, optimistic]);
-    scrollToBottom();
-
-    const { error } = await supabase.from("chat_group_messages").insert({
-      group_id: groupId,
-      sender_id: user.id,
-      content: trimmed || null,
-      attachment_url, attachment_type, attachment_name, attachment_size,
-    });
-    if(!current.current)return;
-    if (error) {
-      setMsgs((prev) => prev.filter((m) => m.id !== tempId));
-      setText(trimmed);
-      toast.error(error.message);
-    }else {setText('');clearPending();}
-    }catch{
-      if(current.current){
-        if(tempId)setMsgs(prev=>prev.filter(m=>m.id!==tempId));
-        toast.error('Chưa xác minh được tin nhắn đã gửi. Giữ nội dung; kiểm tra nhóm trước khi gửi lại.');
+    const intent = await prepareGroup(payload);
+    if (!current.current) return;
+    if (saved && saved.contentHash !== intent.contentHash) {
+      toast.error(t("threadActions.missing"));
+      return;
+    }
+    retainGroup(intent);
+    lastPayload.current = payload;
+    setMissing(false);
+    setMsgs(prev => prev.some(m => m.id === tempId) ? prev : [...prev, {
+      ...payload, created_at: new Date().toISOString(), _optimistic: true,
+    }]);
+    scrollToBottom(false);
+    const {data, error} = await waitForManualPlayerResponse(Promise.resolve(
+      supabase.from("chat_group_messages").insert(payload).select("*").single()));
+    if (!current.current) return;
+    if (error) throw error;
+    await accept(intent, data);
+    } catch {
+      if (current.current) {
+        try { setPending(pendingGroup(user.id, groupId)); }
+        catch { setBlocked(true); }
+        if (tempId) setMsgs(prev => prev.filter(m => m.id !== tempId || !m._optimistic));
+        toast.error(t("threadActions.unconfirmed"));
       }
     }finally{sendingRef.current=false;if(current.current)setSending(false);}
   };
@@ -359,7 +457,7 @@ const GroupChatScope = () => {
     olderFlight.current=true;setOlderLoading(true);setOlderError(false);
     const oldest = msgs[0];
     const el = scrollRef.current;
-    const prevScrollHeight = el?.scrollHeight ?? 0;
+
     try {
     // Raw PostgREST filters must contain only validated server cursor values.
     // Preserve PostgreSQL microseconds; Date.toISOString would truncate them.
@@ -380,12 +478,13 @@ const GroupChatScope = () => {
       ||typeof m.created_at!=='string'||!Number.isFinite(Date.parse(m.created_at))))throw error??new Error('older_messages_unavailable');
     const older = (data as Msg[]).slice().reverse();
     if (older.length === 0) { setHasMore(false); return; }
+    const anchor = (el?.scrollHeight ?? 0) - (el?.scrollTop ?? 0);
     setMsgs((prev) => [...older.filter(m=>!prev.some(existing=>existing.id===m.id)), ...prev]);
-    await loadProfiles(Array.from(new Set(older.map((x) => x.sender_id))));
+    void loadProfiles(Array.from(new Set(older.map((x) => x.sender_id))));
     if(!current.current)return;
     requestAnimationFrame(() => {
       if(!current.current)return;
-      if (el) el.scrollTop = el.scrollHeight - prevScrollHeight;
+      if (el) el.scrollTop = el.scrollHeight - anchor;
     });
     if (older.length < PAGE) setHasMore(false);
     }catch{if(current.current)setOlderError(true);}
@@ -395,6 +494,7 @@ const GroupChatScope = () => {
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 8) setNewBelow(false);
     if (el.scrollTop < 80 && hasMore && !busy && !olderError) void loadOlder();
   };
 
@@ -454,11 +554,11 @@ const GroupChatScope = () => {
       : t("groupChat.chat.typingMany", { n: typingList.length });
 
   return (
-    <div className="max-w-3xl mx-auto flex flex-col overflow-hidden h-[calc(100dvh-4rem)] sm:h-[calc(100dvh-6rem)] lg:h-[calc(100vh-8rem)]">
+    <div ref={root} className={threadFrame}>
       {/* Header */}
-      <div className="flex items-center gap-3 p-3 border-b border-border/40 bg-card/40 rounded-t-xl">
-        <Button asChild variant="ghost" size="icon" className="h-8 w-8 lg:hidden">
-          <Link to="/inbox"><ArrowLeft className="w-4 h-4" /></Link>
+      <div className={threadHeader + " relative"}>
+        <Button asChild variant="ghost" size="icon" className="size-11 shrink-0">
+          <Link aria-label={t("groupChat.chat.back")} to="/inbox"><ArrowLeft className="w-4 h-4" /></Link>
         </Button>
         <Avatar className="h-10 w-10">
           <AvatarImage src={group?.avatar_url ?? undefined} />
@@ -479,10 +579,11 @@ const GroupChatScope = () => {
             <Trash2 className="w-4 h-4" />
           </Button>
         )}
+        <ThreadFind history={scrollRef} paging={{ more: hasMore && !busy && !loadError, busy: olderLoading, failed: olderError, load: loadOlder }} messages={msgs}/>
       </div>
 
       {/* Messages */}
-      <div ref={scrollRef} onScroll={handleScroll} className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2 bg-background">
+      <div data-thread-history ref={scrollRef} onScroll={handleScroll} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-2 [overflow-anchor:none]">
         {olderLoading&&<p role="status" className="text-xs text-muted-foreground">Đang tải tin nhắn cũ…</p>}
         {olderError&&<div role="alert" className="text-sm space-y-1">
           <p>Chưa tải được tin nhắn cũ. Nội dung hiện tại vẫn được giữ.</p>
@@ -510,14 +611,14 @@ const GroupChatScope = () => {
             const prof = profiles[m.sender_id];
             const hasText = !!(m.content && m.content.trim());
             return (
-              <div key={m.id} className={`flex gap-2 ${isMe ? "flex-row-reverse" : ""}`}>
+              <div data-find-id={m.id} key={m.id} className={`flex gap-2 ${isMe ? "flex-row-reverse" : ""}`}>
                 {showAvatar ? (
                   <Avatar className="h-7 w-7 shrink-0">
                     <AvatarImage src={prof?.avatar_url ?? undefined} />
                     <AvatarFallback className="bg-muted text-[10px]">{(prof?.display_name ?? "?").slice(0, 1).toUpperCase()}</AvatarFallback>
                   </Avatar>
                 ) : <div className="w-7 shrink-0" />}
-                <div className={`max-w-[75%] ${isMe ? "items-end" : "items-start"} flex flex-col`}>
+                <div className={`max-w-[82%] [overflow-wrap:anywhere] ${isMe ? "items-end" : "items-start"} flex flex-col`}>
                   {showAvatar && !isMe && (
                     <span className="text-[10px] text-muted-foreground mb-0.5 px-1">{prof?.display_name ?? t("groupChat.chat.unknown")}</span>
                   )}
@@ -528,7 +629,7 @@ const GroupChatScope = () => {
                   )}
                   {hasText && (
                     <div className={`px-3 py-2 rounded-2xl text-sm break-words whitespace-pre-wrap ${
-                      isMe ? "bg-primary text-primary-foreground rounded-br-sm" : "bg-card border border-border/40 rounded-bl-sm"
+                      isMe ? "bg-[#b81029] text-white rounded-br-sm" : "bg-muted dark:bg-[#302527] rounded-bl-sm"
                     } ${m._optimistic ? "opacity-60" : ""}`}>
                       {m.content}
                     </div>
@@ -539,7 +640,11 @@ const GroupChatScope = () => {
             );
           })
         )}
+        <div ref={end} className="h-px" aria-hidden="true" />
       </div>
+      {newBelow && <Button className="mx-auto rounded-full" onClick={() => scrollToBottom(false)}>
+        {t("directChat.newMessages")}
+      </Button>}
 
       {/* Typing indicator */}
       {typingLabel && (
@@ -566,11 +671,22 @@ const GroupChatScope = () => {
               <div className="text-xs font-semibold truncate">{pendingFile.name}</div>
               <div className="text-[10px] text-muted-foreground">{(pendingFile.size / 1024).toFixed(1)} KB</div>
             </div>
-            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={clearPending}><X className="w-4 h-4" /></Button>
+            <Button size="icon" variant="ghost" className="h-7 w-7" disabled={sending || !!pending} onClick={clearPending}><X className="w-4 h-4" /></Button>
           </div>
         </div>
       )}
 
+      {(pending || blocked) && <div role="status" className="flex max-h-[30dvh] flex-wrap items-center gap-2 overflow-y-auto px-3 py-2 text-sm">
+        <p>{t(blocked ? "threadActions.blocked" : missing ? "threadActions.missing" : "threadActions.unconfirmed")}</p>
+        {pending && !blocked && <Button variant="outline" disabled={sending} onClick={checkReceipt}>{t("threadActions.check")}</Button>}
+        {missing && pending && !blocked && <Button variant="ghost" disabled={sending} onClick={() => {
+          if (sendingRef.current || !window.confirm(t("threadActions.confirm"))) return;
+          try {
+            forgetGroup(pending);
+            setPending(null); setMissing(false); lastPayload.current = null; clearPending();
+          } catch { setBlocked(true); }
+        }}>{t("threadActions.cancel")}</Button>}
+      </div>}
       {/* Input */}
       <div className="p-3 border-t border-border/40 bg-card/40 rounded-b-xl">
         <div className="flex gap-2 items-end">
@@ -581,7 +697,7 @@ const GroupChatScope = () => {
             accept="image/*,application/pdf,application/zip,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain"
             onChange={(e) => handleFilePick(e.target.files?.[0] ?? null)}
           />
-          <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={() => fileInputRef.current?.click()} title={t("groupChat.chat.attachTitle")} disabled={sending || busy || !group}>
+          <Button variant="ghost" size="icon" className="size-11 shrink-0 dark:text-[#edcb94]" onClick={() => fileInputRef.current?.click()} title={t("groupChat.chat.attachTitle")} disabled={!!pending || blocked || sending || busy || !group}>
             <Paperclip className="w-4 h-4" />
           </Button>
           <textarea
@@ -590,16 +706,16 @@ const GroupChatScope = () => {
             disabled={sending || busy || !group}
             onChange={(e) => { setText(e.target.value.slice(0, MAX_LEN)); if (e.target.value.trim()) sendTyping(); }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 send();
               }
             }}
             placeholder={t("groupChat.chat.placeholder")}
             rows={1}
-            className="flex-1 resize-none rounded-md border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary max-h-32"
+            className={threadField}
           />
-          <Button onClick={send} disabled={sending || busy || !group || (!text.trim() && !pendingFile)} size="icon" aria-label="Gửi tin nhắn">
+          <Button className={threadSend} onClick={send} disabled={locked || sending || busy || !group || (!text.trim() && !pendingFile)} size="icon" aria-label={t("threadActions.send")}>
             {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           </Button>
         </div>

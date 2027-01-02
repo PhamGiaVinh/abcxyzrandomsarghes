@@ -1,3 +1,6 @@
+import type { ThreadIndex } from "@/lib/chatInboxSummary";
+import { FEATURES } from "@/lib/featureFlags";
+import { useInboxReadLane } from "@/hooks/useInboxReadLane";
 import { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -26,33 +29,32 @@ interface Group {
 }
 interface LastMsg { group_id: string; content: string; created_at: string; sender_id: string }
 
-export const GroupList = () => {
+export const GroupList = ({ threads }: { threads?: ThreadIndex }) => {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const [members, setMembers] = useState<Record<string, MemberRow>>({});
   const [groups, setGroups] = useState<Group[]>([]);
   const [lastMsgs, setLastMsgs] = useState<Record<string, LastMsg>>({});
   const [unread, setUnread] = useState<Record<string, number>>({});
-  const [busy, setBusy] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [openCreate, setOpenCreate] = useState(false);
   const [openDiscover, setOpenDiscover] = useState(false);
 
-  const load = async () => {
-    if (!user) return;
-    const { data: mems } = await supabase
+  const { busy, refresh: load } = useInboxReadLane(user?.id ?? null, async signal => {
+    if (!user) throw new Error("group_scope");
+    const { data: mems, error } = await supabase
       .from("chat_group_members")
       .select("group_id, last_read_at, joined_at")
-      .eq("user_id", user.id);
+      .eq("user_id", user.id).abortSignal(signal);
+    if (error || !mems) throw new Error("group_membership");
     const memMap: Record<string, MemberRow> = {};
     (mems ?? []).forEach((m: any) => { memMap[m.group_id] = m; });
-    setMembers(memMap);
     const ids = Object.keys(memMap);
-    if (ids.length === 0) { setGroups([]); setBusy(false); return; }
-    const [{ data: gs }, { data: msgs }] = await Promise.all([
-      supabase.from("chat_groups").select("id, name, avatar_url, is_public, updated_at").in("id", ids).is("deleted_at", null).order("updated_at", { ascending: false }),
-      supabase.from("chat_group_messages").select("group_id, content, created_at, sender_id").in("group_id", ids).is("deleted_at", null).order("created_at", { ascending: false }).limit(500),
+    if (!ids.length) return { groups: [], latest: {}, counts: {} };
+    const [{ data: gs, error: groupError }, { data: msgs, error: messageError }] = await Promise.all([
+      supabase.from("chat_groups").select("id, name, avatar_url, is_public, updated_at").in("id", ids).is("deleted_at", null).order("updated_at", { ascending: false }).abortSignal(signal),
+      FEATURES.chatInboxSummary ? {data:[],error:null} : supabase.from("chat_group_messages").select("group_id, content, created_at, sender_id").in("group_id", ids).is("deleted_at", null).order("created_at", { ascending: false }).limit(500).abortSignal(signal),
     ]);
-    setGroups((gs ?? []) as Group[]);
+    if (groupError || messageError || !gs || !msgs) throw new Error("group_read");
     const latest: Record<string, LastMsg> = {};
     const counts: Record<string, number> = {};
     for (const m of (msgs ?? []) as any[]) {
@@ -62,14 +64,20 @@ export const GroupList = () => {
         counts[m.group_id] = (counts[m.group_id] ?? 0) + 1;
       }
     }
-    setLastMsgs(latest);
-    setUnread(counts);
-    setBusy(false);
-  };
+    return { groups: gs, latest, counts };
+  }, result => {
+    setGroups(result.groups);
+    setLastMsgs(result.latest);
+    setUnread(result.counts);
+    setFailed(false);
+  }, () => {
+    setGroups([]);
+    setLastMsgs({});
+    setUnread({});
+    setFailed(true);
+  });
 
   useEffect(() => {
-    setBusy(true);
-    load();
     const ch = supabase.channel("groups-list")
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_group_messages" }, load)
       .on("postgres_changes", { event: "*", schema: "public", table: "chat_group_members" }, load)
@@ -80,11 +88,11 @@ export const GroupList = () => {
   }, [user?.id]);
 
   const sorted = useMemo(() =>
-    [...groups].sort((a, b) => {
-      const la = lastMsgs[a.id]?.created_at ?? a.updated_at;
-      const lb = lastMsgs[b.id]?.created_at ?? b.updated_at;
+    groups.filter(g => !FEATURES.chatInboxSummary || threads?.[g.id]).sort((a, b) => {
+      const la = (threads?.[a.id]?.latest ?? lastMsgs[a.id])?.created_at ?? a.updated_at;
+      const lb = (threads?.[b.id]?.latest ?? lastMsgs[b.id])?.created_at ?? b.updated_at;
       return new Date(lb).getTime() - new Date(la).getTime();
-    }), [groups, lastMsgs]);
+    }), [groups, lastMsgs, threads]);
 
   return (
     <div className="space-y-3">
@@ -97,7 +105,7 @@ export const GroupList = () => {
         </Button>
       </div>
 
-      {busy ? (
+      {failed ? <Button onClick={() => void load()}>{t("chatInbox.retry")}</Button> : (busy && !groups.length) || (FEATURES.chatInboxSummary && !threads) ? (
         <div className="space-y-2">
           {[0, 1, 2].map((i) => <Skeleton key={i} className="h-16 w-full" />)}
         </div>
@@ -110,8 +118,8 @@ export const GroupList = () => {
       ) : (
         <div className="space-y-2">
           {sorted.map((g) => {
-            const lm = lastMsgs[g.id];
-            const u = unread[g.id] ?? 0;
+            const lm = threads?.[g.id]?.latest ?? lastMsgs[g.id];
+            const u = threads?.[g.id]?.unread ?? unread[g.id] ?? 0;
             return (
               <Link key={g.id} to={`/group/${g.id}`}>
                 <Card className="p-3 hover:border-primary/40 transition-colors flex items-center gap-3 bg-card/40 border-border/40">
@@ -125,7 +133,7 @@ export const GroupList = () => {
                       {g.is_public ? <Globe className="w-3 h-3 text-muted-foreground shrink-0" /> : <Lock className="w-3 h-3 text-muted-foreground shrink-0" />}
                     </div>
                     <div className="text-xs text-muted-foreground truncate mt-0.5">
-                      {lm ? lm.content : <span className="italic">{t("groupChat.list.noMessages")}</span>}
+                      {lm ? lm.content || t("inboxSummary.attachment") : <span className="italic">{t("groupChat.list.noMessages")}</span>}
                     </div>
                   </div>
                   {u > 0 && (

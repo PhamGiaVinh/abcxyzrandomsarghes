@@ -1,0 +1,181 @@
+import {useEffect,useRef,useState} from 'react';
+import {useTranslation} from 'react-i18next';
+import {z} from 'zod';
+import {Button} from '@/components/ui/button';
+import {supabase} from '@/integrations/supabase/client';
+
+const id=z.string().uuid();
+const clubs=z.array(z.object({id,name:z.string()}));
+const board=z.object({club:id,owner:z.boolean(),people:z.array(z.object({
+  id,user:id,name:z.string(),dept:z.string(),leads:z.array(z.string())
+})),tasks:z.array(z.object({
+  id,code:z.number(),description:z.string(),priority:z.string(),dept:z.string(),member:id,
+  name:z.string().nullable(),due:z.string().nullable(),revision:z.number(),state:z.string(),
+  mine:z.boolean(),manager:z.boolean(),history:z.array(z.object({action:z.string(),at:z.string(),actor:id,evidence:z.string().nullable()}))
+}))});
+type Board=z.infer<typeof board>;
+type Task=Board['tasks'][number];
+type Origin={room:string;seq:number};
+type Command='work_task_v1'|'club_task_create_v1'|'club_task_act_v1'|'club_task_lead_v1';
+type Run=(name:Command,args:Record<string,unknown>)=>Promise<boolean>;
+async function rpc(name:Command|'club_task_board_v1'|'club_task_clubs_v1',args:Record<string,unknown>={}){
+  const result=await (supabase as unknown as {rpc:(n:string,a:Record<string,unknown>)=>Promise<{data:unknown,error:unknown}>}).rpc(name,args);
+  if(result.error)throw result.error;
+  return result.data;
+}
+const field='min-w-0 max-w-full rounded-lg bg-background p-2 border text-base';
+function useLabels(){
+  const {t}=useTranslation();
+  return (key:string)=>t('clubTasks.'+key);
+}
+export function ClubTasks({chat}:{chat?:(club:string)=>React.ReactNode}){
+  const label=useLabels();
+  const [list,setList]=useState<z.infer<typeof clubs>>([]);
+  const [club,setClub]=useState('');
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>{
+    let live=true;
+    rpc('club_task_clubs_v1').then(value=>{
+      if(!live)return;
+      const rows=clubs.parse(value);
+      setList(rows);
+      if(rows.length===1)setClub(rows[0].id);
+    }).catch(()=>{if(live)setFailed(true)});
+    return ()=>{live=false};
+  },[]);
+  if(failed)return <p role="alert">{label('failed')}</p>;
+  if(!list.length)return null;
+  return <details className="my-3 rounded-xl border bg-card p-3">
+    <summary className="cursor-pointer font-semibold">{label('title')}</summary>
+    <div className="my-2 flex flex-wrap gap-2">{list.map(c=><Button key={c.id} variant={club===c.id?'default':'outline'} onClick={()=>setClub(c.id)}>{c.name}</Button>)}</div>
+    {club&&chat?.(club)}
+    {club&&<TaskWorkspace key={club} club={club}/>}
+  </details>;
+}
+
+export function TaskWorkspace({club,booking,origin}:{club:string;booking?:string;origin?:Origin}){
+  const label=useLabels();
+  const [data,setData]=useState<Board>();
+  const [error,setError]=useState(false);
+  const [status,setStatus]=useState('');
+  const [busy,setBusy]=useState(false);
+  const locked=useRef(false),epoch=useRef(0),live=useRef(false);
+  const pending=useRef(new Map<string,string>());
+  async function read(){
+    const e=++epoch.current;
+    try{
+      const next=board.parse(await rpc('club_task_board_v1',{p_club:club}));
+      if(next.club!==club)throw new Error('task_scope');
+      if(live.current&&epoch.current===e){setData(next);setError(false)}
+    }catch{if(live.current&&epoch.current===e){setData(undefined);setError(true)}}
+  }
+  useEffect(()=>{
+    live.current=true;
+    const refresh=()=>{
+      if(document.hidden||!navigator.onLine){epoch.current++;setData(undefined);setError(!navigator.onLine)}
+      else if(!locked.current)void read();
+    };
+    refresh();
+    const timer=window.setInterval(refresh,15000);
+    document.addEventListener('visibilitychange',refresh);
+    window.addEventListener('offline',refresh);window.addEventListener('online',refresh);
+    return ()=>{live.current=false;epoch.current++;window.clearInterval(timer);document.removeEventListener('visibilitychange',refresh);
+      window.removeEventListener('offline',refresh);window.removeEventListener('online',refresh)};
+  },[club,booking]);
+  const run:Run=async(name,args)=>{
+    if(locked.current||!live.current)return false;
+    locked.current=true;epoch.current++;setBusy(true);setStatus('');
+    const key=JSON.stringify([club,name,args]);
+    try{
+      const command:Record<string,unknown>={p_club:club,...args};
+      if(name!=='club_task_lead_v1'){
+        if(!pending.current.has(key))pending.current.set(key,crypto.randomUUID());
+        command.p_request=pending.current.get(key);
+      }
+      const result=await rpc(name,command);
+      if(name==='club_task_create_v1'||name==='work_task_v1')id.parse(result);
+      else if(result!==(name==='club_task_lead_v1'?true:Number(args.p_revision)+1))throw new Error('task_ack');
+      pending.current.delete(key);setStatus('saved');return true;
+    }catch{setStatus('changed');return false}
+    finally{
+      if(live.current&&!document.hidden)await read();
+      locked.current=false;setBusy(false);
+    }
+  };
+  if(error)return <Button variant="outline" onClick={()=>void read()}>{label('retry')}</Button>;
+  if(!data||(booking||origin)&&!data.people.length)return null;
+  return <fieldset disabled={busy} className="min-w-0 space-y-3">
+    {status&&<p role="status" className="text-sm">{label(status)}</p>}
+    {data.people.length>0&&<CreateTask people={data.people} run={run} booking={booking} origin={origin}/>}
+    {!booking&&!origin&&<>
+      {data.owner&&<LeadSettings people={data.people} run={run}/>}
+      {!data.tasks.length&&<p className="text-sm text-muted-foreground">{label('empty')}</p>}
+      {data.tasks.map(task=><TaskRow key={task.id+':'+task.revision} task={task} run={run} people={data.people}/>)}
+    </>}
+  </fieldset>;
+}
+
+type Controls={people:Board['people'];run:Run};
+function CreateTask({people,run,booking,origin}:Controls&{booking?:string;origin?:Origin}){
+  const label=useLabels();
+  return <details className="rounded-xl border p-3"><summary className="cursor-pointer font-medium">{label('create')}</summary>
+    <form className="mt-3 grid min-w-0 gap-2" onSubmit={async e=>{
+      e.preventDefault();
+      const form=e.currentTarget,fields=new FormData(form);
+      const due=String(fields.get('due'));
+      if(await run(origin?'work_task_v1':'club_task_create_v1',{p_member:fields.get('member'),p_description:String(fields.get('description')).trim(),
+        p_priority:fields.get('priority'),...(origin?{p_key:origin.room,p_seq:origin.seq}:{p_booking:booking??null}),p_due:due?new Date(due).toISOString():null}))form.reset();
+    }}>
+      <select name="member" required className={field} aria-label={label('recipient')} defaultValue="">
+        <option value="">{label('recipient')}</option>
+        {people.map(p=><option key={p.id} value={p.id}>{p.name} · {label(p.dept)}</option>)}
+      </select>
+      <textarea name="description" className={field} required maxLength={1000} placeholder={label('description')} aria-label={label('description')}/>
+      <label className="grid gap-1 text-sm">{label('due')}<input type="datetime-local" name="due" className={field}/></label>
+      <select name="priority" className={field} aria-label={label('priority')}>{['normal','high','urgent'].map(p=><option key={p} value={p}>{label(p)}</option>)}</select>
+      {booking&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" required/>{label('review')}</label>}
+      <Button type="submit">{label('assign')}</Button>
+    </form>
+  </details>;
+}
+function LeadSettings({people,run}:Controls){
+  const label=useLabels();
+  const [dept,setDept]=useState('');
+  return <details><summary className="cursor-pointer">{label('leaders')}</summary>
+    <select aria-label={label('department')} className={field} value={dept} onChange={e=>setDept(e.target.value)}>
+      <option value="">{label('department')}</option>
+      {Array.from(new Set(people.map(p=>p.dept))).map(d=><option key={d} value={d}>{label(d)}</option>)}
+    </select>
+    {dept&&people.map(p=><div className="flex items-center justify-between py-2" key={p.id}>{p.name}
+      <Button variant="outline" onClick={()=>void run('club_task_lead_v1',{p_member:p.id,p_user:p.user,p_dept:dept,p_enabled:!p.leads.includes(dept)})}>
+        {label(p.leads.includes(dept)?'revoke':'grant')}</Button></div>)}
+  </details>;
+}
+function TaskRow({people,run,task}:Controls&{task:Task}){
+  const label=useLabels();
+  const [recipient,setRecipient]=useState('');
+  const [evidence,setEvidence]=useState('');
+  const actions:Record<string,string[]>={assigned:['accept'],accepted:['start'],working:['help','finish'],help:['resume']};
+  const next=[...(task.mine?actions[task.state]??[]:[]),...(task.manager&&task.state==='finished'?['verify']:task.manager&&task.state==='verified'?['close']:[])];
+  const targets=people.filter(p=>p.dept===task.dept&&p.id!==task.member);
+  const act=(action:string)=>run('club_task_act_v1',{p_task:task.id,p_revision:task.revision,p_action:action,
+    p_member:action==='transfer'?recipient:null,p_evidence:action==='finish'?evidence.trim()||null:null});
+  return <article className="space-y-2 border-t pt-3 [overflow-wrap:anywhere]">
+    <div className="text-xs text-muted-foreground">TASK-{String(task.code).padStart(6,'0')} · {label(task.dept)} · {label(task.priority)}</div>
+    <h3 className="whitespace-pre-wrap font-medium">{task.description}</h3>
+    <p className="text-sm">{task.name||label('unavailable')} · {label(task.state)}</p>
+    {task.due&&<time className="block text-sm">{label('due')} · {new Date(task.due).toLocaleString()}</time>}
+    {next.includes('finish')&&<input className={field} maxLength={500} value={evidence} placeholder={label('evidence')} aria-label={label('evidence')} onChange={e=>setEvidence(e.target.value)}/>}
+    <div className="flex flex-wrap gap-2">{next.map(action=><Button key={action} onClick={()=>void act(action)}>{label(action)}</Button>)}
+      {task.manager&&actions[task.state]&&targets.length>0&&<>
+        <select className={field} aria-label={label('transfer')} value={recipient} onChange={e=>setRecipient(e.target.value)}>
+          <option value="">{label('transfer')}</option>{targets.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        {targets.some(p=>p.id===recipient)&&<Button variant="outline" onClick={()=>void act('transfer')}>{label('transfer')}</Button>}
+      </>}
+    </div>
+    <details className="text-sm"><summary>{label('history')}</summary>
+      {task.history.map((h,i)=><p key={i}>{new Date(h.at).toLocaleString()} · {label(h.action)} · {people.find(p=>p.user===h.actor)?.name??h.actor.slice(0,8)} {h.evidence}</p>)}
+    </details>
+  </article>;
+}

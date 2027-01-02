@@ -1,3 +1,5 @@
+import { FEATURES } from "@/lib/featureFlags";
+import { readInboxSummary, type ThreadIndex } from "@/lib/chatInboxSummary";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -5,15 +7,15 @@ import { playNotifySound } from "@/lib/notifySound";
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 
 type RefreshOptions = { silent?: boolean };
-type Scope = { actor: string | null; epoch: number };
-type Snapshot = { scope: Scope; count: number; perChat: Record<string, number>; error: string | null };
+type Scope = { actor: string | null; epoch: number; previews: boolean };
+type Snapshot = { conversations?: number; spaces?: Record<"booking" | "dm" | "group", ThreadIndex>; scope: Scope; count: number; perChat: Record<string, number>; error: string | null };
 
-/** Booking-chat unread count; direct/group chats have separate read models. */
-export const useUnreadChats = () => {
+/** Global navigation only requests counters. Previews stay in the inbox subtree. */
+export const useUnreadChats = (previews = false) => {
   const { user, session, loading: authLoading } = useAuth();
   const actor = authLoading ? null : user?.id ?? null;
   const epoch = sessionReadEpoch(session);
-  const scope = useMemo<Scope>(() => ({ actor, epoch }), [actor, epoch]);
+  const scope = useMemo<Scope>(() => ({ actor, epoch, previews }), [actor, epoch, previews]);
   const [snapshot, setSnapshot] = useState<Snapshot>({ scope, count: 0, perChat: {}, error: null });
   const refreshRef = useRef<(options?: RefreshOptions) => Promise<void>>(() => Promise.resolve());
   const refresh = useCallback((options?: RefreshOptions) => refreshRef.current(options), []);
@@ -37,6 +39,7 @@ export const useUnreadChats = () => {
         try {
           if (!active || request.signal.aborted) return;
           const read = async () => {
+            if (FEATURES.chatInboxSummary) return readInboxSummary(userId, scope.previews, request.signal);
             const { data: chats, error: chatError } = await supabase.from("booking_chats").select("*").is("archived_at", null).abortSignal(request.signal);
             if (!active || request.signal.aborted) return null;
             if (chatError || !Array.isArray(chats)) throw new Error("chat_read_failed");
@@ -56,18 +59,18 @@ export const useUnreadChats = () => {
                 total += count;
               }
             }
-            return {total, counts};
+            return {total, counts, spaces: undefined, conversations: Object.keys(counts).length};
           };
           const result = await Promise.race([read(), interrupted]);
           if (!result || !active || request.signal.aborted) return;
           const {total, counts} = result;
-          setSnapshot({ scope, count: total, perChat: counts, error: null });
-          if (initialized && !options?.silent && total > prevTotal) playNotifySound();
+          setSnapshot({ scope, count: total, perChat: counts, spaces: result.spaces, conversations: result.conversations, error: null });
+          if (!scope.previews && initialized && !options?.silent && total > prevTotal) playNotifySound();
           prevTotal = total; initialized = true;
         } catch {
           if (active) setSnapshot(previous => ({ scope,
             count: previous.scope === scope ? previous.count : 0,
-            perChat: previous.scope === scope ? previous.perChat : {},
+            perChat: !FEATURES.chatInboxSummary && previous.scope === scope ? previous.perChat : {},
             error: "Không xác minh được số tin nhắn chưa đọc. Hãy tải lại khi kết nối ổn định." }));
         } finally {
           clearTimeout(deadline);
@@ -87,11 +90,29 @@ export const useUnreadChats = () => {
     void compute({ silent: true });
     const channel = supabase.channel(`unread-${userId}-${Math.random().toString(36).slice(2, 8)}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, () => { void compute(); })
-      .on("postgres_changes", { event: "*", schema: "public", table: "booking_chats" }, () => { void compute({ silent: true }); })
-      .subscribe();
-    return () => { active = false; controller?.abort(); refreshRef.current = () => Promise.resolve(); void supabase.removeChannel(channel); };
+      .on("postgres_changes", { event: "*", schema: "public", table: "booking_chats" }, () => { void compute({ silent: true }); });
+    if (FEATURES.chatInboxSummary) {
+      for (const table of ["direct_messages", "chat_group_messages", "direct_chats", "chat_group_members", "chat_groups"]) {
+        channel.on("postgres_changes", { event: "*", schema: "public", table }, () => { void compute({silent:true}); });
+      }
+    }
+    channel.subscribe();
+    const reconcile = () => {
+      if (navigator.onLine && document.visibilityState === "visible") void compute({silent:true});
+    };
+    const timer = FEATURES.chatInboxSummary ? window.setInterval(reconcile, 30000) : undefined;
+    window.addEventListener("booking-seen", reconcile);
+    window.addEventListener("online", reconcile);
+    document.addEventListener("visibilitychange", reconcile);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("booking-seen", reconcile);
+      window.removeEventListener("online", reconcile);
+      document.removeEventListener("visibilitychange", reconcile);
+      active = false; controller?.abort(); refreshRef.current = () => Promise.resolve(); void supabase.removeChannel(channel); };
   }, [scope]);
   const visible = scope.actor && snapshot.scope === scope;
-  return { count: visible ? snapshot.count : 0, perChat: visible ? snapshot.perChat : {},
+  return { spaces: visible ? snapshot.spaces : undefined, conversations: visible ? snapshot.conversations : undefined,
+    count: visible ? snapshot.count : 0, perChat: visible ? snapshot.perChat : {},
     error: visible ? snapshot.error : null, refresh };
 };

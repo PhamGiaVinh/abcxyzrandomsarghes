@@ -1,6 +1,6 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Home, CalendarDays, CalendarRange, Briefcase, User, Wallet, type LucideIcon } from "lucide-react";
+import { MessageCircle, Home, CalendarDays, User, Wallet, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FEATURES } from "@/lib/featureFlags";
 
@@ -8,9 +8,7 @@ type DealerTab = { to: string; end: boolean; icon: LucideIcon; key: string; fall
 
 const BASE_TABS: DealerTab[] = [
   { to: "/dealer", end: true, icon: Home, key: "home", fallback: "Trang chủ" },
-  { to: "/dealer/day", end: false, icon: CalendarDays, key: "day", fallback: "Lịch ngày" },
-  { to: "/dealer/week", end: false, icon: CalendarRange, key: "week", fallback: "Lịch tuần" },
-  { to: "/dealer/careers", end: false, icon: Briefcase, key: "careers", fallback: "Tuyển dụng" },
+  { to: "/dealer/day", end: false, icon: CalendarDays, key: "schedule", fallback: "Lịch làm" },
   { to: "/dealer/account", end: false, icon: User, key: "account", fallback: "Tài khoản" },
 ];
 
@@ -18,11 +16,11 @@ const SALARY_TAB: DealerTab = { to: "/dealer/salary", end: false, icon: Wallet, 
 
 export function DealerBottomNav() {
   const { t } = useTranslation();
-  // Insert "Lương" before "Tài khoản" only when the dealer-self-salary flag is on.
-  const tabs = FEATURES.dealerSelfSalary
-    ? [...BASE_TABS.slice(0, 4), SALARY_TAB, BASE_TABS[4]]
-    : BASE_TABS;
-  const colsClass = tabs.length === 6 ? "grid-cols-6" : "grid-cols-5";
+  const { pathname } = useLocation();
+  const tabs = [BASE_TABS[0], {
+    ...BASE_TABS[1], to: pathname === "/dealer/week" ? pathname : "/dealer/day",
+  }, ...(FEATURES.workChat ? [{to:"/dealer/messages",end:true,icon:MessageCircle,key:"messages",fallback:"Tin nhắn"}] : []), ...(FEATURES.dealerSelfSalary ? [SALARY_TAB] : []), BASE_TABS[2]];
+  const colsClass = tabs.length === 5 ? "grid-cols-5" : tabs.length === 4 ? "grid-cols-4" : "grid-cols-3";
   return (
     <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-border/60 bg-background/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       <div className={cn("mx-auto grid h-[64px] max-w-md items-stretch", colsClass)}>
@@ -48,7 +46,7 @@ export function DealerBottomNav() {
                 >
                   <tab.icon className={cn("w-5 h-5", isActive && "drop-shadow-[0_0_6px_hsl(var(--primary)/0.7)]")} />
                 </span>
-                <span className="font-medium leading-tight">{t(`dealer.nav.${tab.key}`, tab.fallback)}</span>
+                <span className="font-medium leading-tight">{tab.key==="messages"?t("workChat.title"):t(`dealer.nav.${tab.key}`, tab.fallback)}</span>
               </>
             )}
           </NavLink>

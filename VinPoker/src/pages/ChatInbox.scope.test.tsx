@@ -6,9 +6,9 @@ const h=vi.hoisted(()=>({user:{id:'actor-a'} as {id:string}|null,session:{access
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:h.user,session:h.session,loading:false,isAdmin:h.admin,isClubAdmin:false})}));
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
 vi.mock('@/hooks/useUnreadChats',()=>({useUnreadChats:()=>h.unread}));
-vi.mock('@/components/groups/GroupList',()=>({GroupList:()=>null}));
+vi.mock('@/components/groups/GroupList',()=>({GroupList:()=><a href="/group/sample" onClick={event=>event.preventDefault()}>Sample group</a>}));
 vi.mock('@/components/ui/tabs',()=>({
- Tabs:({children}:{children:ReactNode})=><div>{children}</div>,
+ Tabs:({children,defaultValue}:{children:ReactNode;defaultValue:string})=><div data-selected={defaultValue}>{children}</div>,
  TabsContent:({children}:{children:ReactNode})=><div>{children}</div>,
  TabsList:({children}:{children:ReactNode})=><div>{children}</div>,
  TabsTrigger:({children}:{children:ReactNode})=><span>{children}</span>,
@@ -215,4 +215,22 @@ describe('ChatInbox private account incarnation',()=>{
   await act(async()=>old.resolve({data:[booking],error:null}));
   expect(mounted.container.querySelector('a[href^="/chat/tour-a"]')).toBeNull();
  });
+});
+
+it('returns to the selected group row once in the same session', async () => {
+  const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(()=>{});
+  try {
+    const opened = render(view());
+    const row = await screen.findByText('Sample group');
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({top:120} as DOMRect);
+    fireEvent.click(row);
+    opened.unmount();
+    const back = render(view());
+    await waitFor(()=>expect(scroll).toHaveBeenCalledWith(0,-120));
+    expect(back.container.querySelector('[data-selected="groups"]')).toBeTruthy();
+    back.unmount();
+    const fresh = render(view());
+    expect(fresh.container.querySelector('[data-selected="dm"]')).toBeTruthy();
+    fresh.unmount();
+  } finally { scroll.mockRestore(); }
 });
