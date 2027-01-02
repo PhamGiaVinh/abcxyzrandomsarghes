@@ -2,7 +2,7 @@
 export const CHAT_ATTACHMENT_BUCKET='chat-private-v1';
 export const CHAT_ATTACHMENT_TTL_SECONDS=60;
 const PREFIX='private-chat:v1:';
-export type ChatAttachmentScope={kind:'dm'|'groups';id:string};
+export type ChatAttachmentScope={kind:'dm'|'groups'|'booking';id:string};
 const UUID=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 export function privateChatAttachmentReference(path:string):string{return PREFIX+path;}
 export function privateChatAttachmentPath(value:string,scope:ChatAttachmentScope):string|null{
