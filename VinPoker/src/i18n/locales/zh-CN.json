@@ -1367,6 +1367,9 @@
     "unarchive": "取消归档"
   },
   "directChat": {
+    "older": "历史消息",
+    "retryOlder": "重新加载历史消息",
+    "newMessages": "新消息",
     "userNotFound": "未找到该用户",
     "defaultUser": "用户",
     "directLabel": "私信",

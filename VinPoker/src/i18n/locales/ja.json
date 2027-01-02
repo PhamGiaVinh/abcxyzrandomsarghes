@@ -1352,6 +1352,9 @@
     "unarchive": "アーカイブ解除"
   },
   "directChat": {
+    "older": "以前のメッセージ",
+    "retryOlder": "再読み込み",
+    "newMessages": "新着メッセージ",
     "userNotFound": "ユーザーが見つかりません",
     "defaultUser": "ユーザー",
     "directLabel": "プライベートメッセージ",

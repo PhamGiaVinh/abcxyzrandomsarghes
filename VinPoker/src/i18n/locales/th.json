@@ -1352,6 +1352,9 @@
     "unarchive": "ยกเลิกการเก็บถาวร"
   },
   "directChat": {
+    "older": "ข้อความก่อนหน้า",
+    "retryOlder": "ลองโหลดข้อความเก่าอีกครั้ง",
+    "newMessages": "มีข้อความใหม่",
     "userNotFound": "ไม่พบผู้ใช้",
     "defaultUser": "ผู้ใช้",
     "directLabel": "ข้อความส่วนตัว",

@@ -1298,6 +1298,9 @@
     "unarchive": "보관 취소"
   },
   "directChat": {
+    "older": "이전 메시지",
+    "retryOlder": "이전 메시지 다시 불러오기",
+    "newMessages": "새 메시지",
     "userNotFound": "사용자를 찾을 수 없습니다.",
     "defaultUser": "사용자",
     "directLabel": "DM",

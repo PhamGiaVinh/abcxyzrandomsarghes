@@ -1500,6 +1500,9 @@
     "unarchive": "Bỏ lưu trữ"
   },
   "directChat": {
+    "older": "Tin nhắn trước",
+    "retryOlder": "Thử tải lại tin cũ",
+    "newMessages": "Có tin mới",
     "userNotFound": "Không tìm thấy người dùng",
     "defaultUser": "Người dùng",
     "directLabel": "Tin nhắn riêng",
