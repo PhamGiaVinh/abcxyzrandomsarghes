@@ -3104,6 +3104,12 @@
     }
   },
   "marketing": {
+    "channelOff": "未設定",
+    "utmSource": "UTM ソース",
+    "utmCampaign": "UTM キャンペーン",
+    "accessError": "マーケティング権限を確認できません。ページを再読み込みしてください。",
+    "chooseBeforeEditing": "クラブを選ぶと投稿の作成とスケジュールの確認ができます。",
+    "channelError": "このクラブの投稿先を読み込めませんでした。",
     "navTitle": "マーケティング",
     "title": "マーケティング",
     "subtitle": "クラブのチャンネルへ投稿を作成・予約し、自動投稿します。",

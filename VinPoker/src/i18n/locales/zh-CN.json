@@ -3104,6 +3104,12 @@
     }
   },
   "marketing": {
+    "channelOff": "未启用",
+    "utmSource": "UTM 来源",
+    "utmCampaign": "UTM 活动",
+    "accessError": "无法验证营销权限，请刷新页面。",
+    "chooseBeforeEditing": "请选择俱乐部以撰写帖子并查看发布计划。",
+    "channelError": "无法加载该俱乐部的发布渠道。",
     "navTitle": "营销",
     "title": "营销",
     "subtitle": "撰写、排程并自动发布到俱乐部的渠道。",

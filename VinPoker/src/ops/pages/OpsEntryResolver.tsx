@@ -83,6 +83,8 @@ export function OpsModuleGate({
         "/ops/fnb/kitchen": clubId ? `/fnb/kitchen?club=${encodeURIComponent(clubId)}` : "/fnb/kitchen",
         "/ops/fnb/admin": "/fnb/admin",
       } as Record<string, string>)[location.pathname] ?? module.operationalRoute
+    : module.id === "marketing" && location.pathname === module.route && clubId
+    ? module.operationalRoute + "?club=" + encodeURIComponent(clubId)
     : location.pathname === module.route ? module.operationalRoute : undefined;
   const content = module.id === "cashier" && OPS_TOUR_CASHIER_ENABLED && location.pathname === module.route && clubId
     ? <Navigate to={`/ops/cashier/tour?club=${encodeURIComponent(clubId)}`} replace />

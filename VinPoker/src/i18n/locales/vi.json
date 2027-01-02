@@ -3489,6 +3489,12 @@
     }
   },
   "marketing": {
+    "channelOff": "Chưa bật",
+    "utmSource": "Nguồn UTM",
+    "utmCampaign": "Chiến dịch UTM",
+    "accessError": "Chưa xác minh được quyền Marketing. Vui lòng tải lại trang.",
+    "chooseBeforeEditing": "Chọn CLB để soạn bài và xem lịch đăng.",
+    "channelError": "Chưa tải được các kênh đăng bài của CLB.",
     "navTitle": "Marketing",
     "title": "Marketing",
     "subtitle": "Soạn, lên lịch và tự động đăng bài lên các kênh của câu lạc bộ.",

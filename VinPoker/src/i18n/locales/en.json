@@ -3489,6 +3489,12 @@
     }
   },
   "marketing": {
+    "channelOff": "Not enabled",
+    "utmSource": "UTM source",
+    "utmCampaign": "UTM campaign",
+    "accessError": "Could not verify Marketing access. Reload the page.",
+    "chooseBeforeEditing": "Select a club to write posts and view the schedule.",
+    "channelError": "Could not load this club’s publishing channels.",
     "navTitle": "Marketing",
     "title": "Marketing",
     "subtitle": "Compose, schedule and auto-publish posts to your club's channels.",
