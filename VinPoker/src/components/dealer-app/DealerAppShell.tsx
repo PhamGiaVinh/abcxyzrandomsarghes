@@ -1,4 +1,4 @@
-import { Outlet } from "react-router-dom";
+import { DealerSchedule } from "./DealerSchedule";
 import { useTranslation } from "react-i18next";
 import { Spade } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -25,7 +25,7 @@ import { BackButton } from "@/components/BackButton";
 export default function DealerAppShell() {
   const { t } = useTranslation();
   const { user, isAdmin, isClubOwner, loading: authLoading } = useAuth();
-  const { loading, source } = useDealerLink();
+  const { loading, source, dealer } = useDealerLink();
 
   const flagOn = FEATURES.dealerMobileApp;
   const allowPreview = isAdmin || isClubOwner;
@@ -61,7 +61,7 @@ export default function DealerAppShell() {
 
       <main className="flex-1 mx-auto w-full max-w-md px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] animate-fade-in">
         <BackButton to="/" label={t("dealer.exitToMain", "Về app chính")} className="mb-2" />
-        <Outlet />
+        <DealerSchedule key={dealer?.dealerId ?? "unlinked"} />
       </main>
 
       <DealerBottomNav />

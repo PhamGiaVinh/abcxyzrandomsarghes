@@ -58,11 +58,12 @@
     "noClubs": "Bạn chưa được phân công câu lạc bộ F&B nào.",
     "selectClub": "Chọn câu lạc bộ"
   },
+  "staffNav": {"home":"หน้าแรก","attendance":"ลงเวลา","salary":"เงินเดือน","account":"บัญชี"},
   "dealer": {
     "appTagline": "Dealer · Staff portal",
     "appEntry": "Dealer App",
     "back": "Back to home",
-    "nav": { "home": "Home", "day": "Day", "week": "Week", "careers": "Careers", "account": "Account" },
+    "nav": {"home":"หน้าแรก","day":"รายวัน","week":"รายสัปดาห์","careers":"สมัครงาน","account":"บัญชี","schedule":"ตารางงาน","salary":"เงินเดือน"},
     "home": {
       "todayShift": "TODAY'S SHIFT",
       "greeting": "Hi {{name}}",

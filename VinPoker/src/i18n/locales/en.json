@@ -57,11 +57,12 @@
     "noClubs": "You aren't assigned to any F&B club yet.",
     "selectClub": "Select club"
   },
+  "staffNav": {"home":"Home","attendance":"Attendance","salary":"Pay","account":"Account"},
   "dealer": {
     "appTagline": "Dealer · Staff portal",
     "appEntry": "Dealer App",
     "back": "Back to home",
-    "nav": { "home": "Home", "day": "Day", "week": "Week", "careers": "Careers", "account": "Account" },
+    "nav": {"home":"Home","day":"Day","week":"Week","careers":"Careers","account":"Account","schedule":"Schedule","salary":"Pay"},
     "club": { "label": "Club", "switch": "Switch club", "linkedTitle": "Linked clubs", "active": "Viewing", "switchTo": "Select" },
     "home": {
       "todayShift": "TODAY'S SHIFT",

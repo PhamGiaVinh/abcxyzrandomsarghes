@@ -57,11 +57,12 @@
     "noClubs": "Bạn chưa được phân công câu lạc bộ F&B nào.",
     "selectClub": "Chọn câu lạc bộ"
   },
+  "staffNav": {"home":"Trang chủ","attendance":"Chấm công","salary":"Lương","account":"Tài khoản"},
   "dealer": {
     "appTagline": "Dealer · Cổng nhân viên",
     "appEntry": "Dealer App",
     "back": "Về trang chủ",
-    "nav": { "home": "Trang chủ", "day": "Lịch ngày", "week": "Lịch tuần", "careers": "Tuyển dụng", "account": "Tài khoản" },
+    "nav": {"home":"Trang chủ","day":"Lịch ngày","week":"Lịch tuần","careers":"Tuyển dụng","account":"Tài khoản","schedule":"Lịch làm","salary":"Lương"},
     "club": { "label": "Câu lạc bộ", "switch": "Đổi CLB", "linkedTitle": "Câu lạc bộ đã liên kết", "active": "Đang xem", "switchTo": "Chọn" },
     "home": {
       "todayShift": "CA HÔM NAY",

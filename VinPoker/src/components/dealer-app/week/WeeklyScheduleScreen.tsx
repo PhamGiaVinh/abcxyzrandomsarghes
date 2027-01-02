@@ -1,3 +1,4 @@
+import { useScheduleDate } from "../DealerSchedule";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight, Info } from "lucide-react";
@@ -20,7 +21,7 @@ export function WeeklyScheduleScreen() {
   const { t } = useTranslation();
   const { dealer, isDealer, loading } = useDealerLink();
   const today = localTodayDate();
-  const [anchor, setAnchor] = useState(today);
+  const [anchor, setAnchor] = useScheduleDate();
   const [pickOpen, setPickOpen] = useState(false);
   const [pickDate, setPickDate] = useState<string | undefined>(undefined);
   const { data: shifts, isLoading } = useWeeklySchedule(dealer?.dealerId, anchor);

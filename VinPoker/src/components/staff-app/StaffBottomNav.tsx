@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { NavLink } from "react-router-dom";
 import { Home, Timer, User, Wallet, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -14,6 +15,7 @@ const BASE_TABS: StaffTab[] = [
 const SALARY_TAB: StaffTab = { to: "/staff/salary", end: false, icon: Wallet, label: "Lương" };
 
 export function StaffBottomNav() {
+  const { t } = useTranslation();
   const tabs = FEATURES.staffSelfSalary ? [BASE_TABS[0], BASE_TABS[1], SALARY_TAB, BASE_TABS[2]] : BASE_TABS;
   const colsClass = tabs.length === 4 ? "grid-cols-4" : "grid-cols-3";
 
@@ -37,7 +39,7 @@ export function StaffBottomNav() {
                 <span className={cn("flex items-center justify-center w-11 h-7 rounded-full transition-colors", isActive && "bg-primary/15")}>
                   <tab.icon className="w-5 h-5" />
                 </span>
-                <span className="font-medium leading-tight">{tab.label}</span>
+                <span className="font-medium leading-tight">{t(tab.to === "/staff" ? "staffNav.home" : "staffNav." + tab.to.split("/").pop(), tab.label)}</span>
               </>
             )}
           </NavLink>
