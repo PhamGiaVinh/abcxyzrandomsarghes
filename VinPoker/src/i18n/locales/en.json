@@ -2136,6 +2136,28 @@
     "detailsUnavailable": "Deal or profile history could not be fully loaded. Data is unverified; try again.",
     "avatarUnavailable": "The linked account photo could not be loaded."
   },
+  "compare": {
+    "title": "Compare by club",
+    "off": "Choose comparison",
+    "previous": "Previous period",
+    "weekday": "Same weekdays",
+    "month": "Previous month",
+    "invalid": "Cannot compare. Check dates, clubs, F&B and report totals.",
+    "club": "Comparison club",
+    "all": "All clubs",
+    "metric": "Metric",
+    "delta": "Change",
+    "export": "Export comparison",
+    "save": "Save filters",
+    "saved": "Saved",
+    "remove": "Remove filters",
+    "thisMonth": "This month",
+    "days": "Last {{n}} days",
+    "unavailable": "Cannot save filters on this device."
+  },
+
+  "liveFinance": {"income":"Recorded revenue","expense":"Recorded costs","net":"After costs","pending":"Rake and service fees are provisional until the tournament closes.","costHint":"Payroll, cost of goods and operations","margin":"Margin {{value}} · Recorded amounts","noMargin":"Margin unavailable for non-positive revenue","service":"Service fees","payroll":"Payroll","operations":"Club expenses","unknown":"Unverified","offline":"Offline","stale":"Stale data","sync":"Syncing","received":"Received"},
+  "flightKpi": {"title":"Entries by flight","scope":"Paid, confirmed, excluding refunds","flight":"Selected flight","event":"All flights","buys":"Total buys","firstEntries":"First entries","reentries":"Re-entries","uniquePlayers":"Unique players","unknown":"Entry counts unverified"},
   "financeRead": {
     "missingEventStart": "A tournament with financial activity has no start date. Verify its event date to determine the reporting period.",
     "forbidden": "You do not have permission to view this club's financial report.",

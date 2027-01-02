@@ -1,9 +1,11 @@
+import { FinanceCards, ReportFreshness } from "@/ops/finance/FinanceCards";
 import { MetricValue } from "@/components/ui/MetricValue";
 import { AlertTriangle, Calculator, RefreshCw, Scale, ShieldCheck } from "lucide-react";
 import type { FinanceRange, FinanceSummaryRead } from "@/ops/finance/financeReadAdapter";
 
 export function FinanceWorkspaceView({
   clubName,
+  updatedAt,
   range,
   summary,
   loading,
@@ -11,6 +13,7 @@ export function FinanceWorkspaceView({
   onRefresh,
 }: {
   clubName: string;
+  updatedAt?: number;
   range: FinanceRange;
   summary: FinanceSummaryRead | null;
   loading: boolean;
@@ -37,7 +40,7 @@ export function FinanceWorkspaceView({
             className="flex min-h-11 min-w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-[#fff2dc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e6c084] disabled:opacity-50"
             aria-label="Làm mới Tài chính & Đối soát"
           >
-            <RefreshCw className={loading ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
+            <RefreshCw className={loading ? "h-4 w-4 motion-safe:animate-spin" : "h-4 w-4"} />
           </button>
         </div>
       </header>
@@ -55,17 +58,9 @@ export function FinanceWorkspaceView({
         <BlockedState reason="FINANCE_SUMMARY_RPC_UNAVAILABLE" />
       ) : (
         <>
-          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-6">
-            <Metric art="red" label="Doanh thu tạm tính" value={summary.revenue.total} />
-            <div className="vb-report-card vb-panel bg-card vb-report-black-red min-w-0 sm:col-span-2">
-              <div className="text-xs">Lương đã lưu</div>
-              <div className="text-lg font-bold tabular-nums"><MetricValue value={formatMoney(summary.cost.payrollNet)} /></div>
-              <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-xs">
-                <span>Chi phí CLB</span><MetricValue value={formatMoney(summary.cost.clubExpenses)} />
-              </div>
-            </div>
-            <Metric art="gold" label="Còn lại sau chi phí" value={summary.net} />
-          </div>
+          <div className="text-[#d9c3b7]"><ReportFreshness loading={loading} updatedAt={updatedAt} /></div>
+          <FinanceCards scope={JSON.stringify([clubName, range.from, range.to])} summary={summary}
+            recordedCost={summary.cost.payrollNet + summary.cost.fnbCogs + summary.cost.compCogs + summary.cost.clubExpenses} />
           <div className="grid gap-3 lg:grid-cols-2">
             <Breakdown title="Nguồn thu" rows={[
               ["Rake", summary.revenue.rake],
@@ -122,15 +117,6 @@ export function FinanceWorkspaceView({
           </div>
         </>
       )}
-    </div>
-  );
-}
-
-function Metric({ label, value, art }: { label: string; value: number; art: "red" | "gold" }) {
-  return (
-    <div className={`vb-report-card vb-panel bg-card vb-report-${art} min-w-0 sm:col-span-2`}>
-      <span className="text-xs">{label}</span>
-      <span className="mt-1 block break-words text-xl font-bold tabular-nums"><MetricValue value={formatMoney(value)} /></span>
     </div>
   );
 }

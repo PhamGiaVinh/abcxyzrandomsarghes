@@ -1910,6 +1910,28 @@
     "detailsUnavailable": "无法完整加载交易或资料历史。数据尚未核实，请重试。",
     "avatarUnavailable": "暂时无法加载关联账户头像。"
   },
+  "compare": {
+    "title": "按俱乐部比较",
+    "off": "选择对比期",
+    "previous": "上一期",
+    "weekday": "相同星期",
+    "month": "上个月",
+    "invalid": "请核对日期、俱乐部、餐饮和收支合计。",
+    "club": "对比俱乐部",
+    "all": "所有俱乐部",
+    "metric": "指标",
+    "delta": "差额",
+    "export": "导出比较",
+    "save": "保存筛选",
+    "saved": "已保存",
+    "remove": "删除筛选",
+    "thisMonth": "本月",
+    "days": "最近{{n}}天",
+    "unavailable": "无法在此设备上保存筛选。"
+  },
+
+  "liveFinance": {"income":"已入账收入","expense":"已入账成本","net":"扣除成本后","pending":"比赛结算前，抽水和服务费均为暂估。","costHint":"薪资、成本及运营费用","margin":"按入账金额计算的比例 {{value}}","noMargin":"收入不大于零，无法计算比例","service":"服务费","payroll":"薪资","operations":"俱乐部费用","unknown":"未核实","offline":"离线","stale":"数据已过期","sync":"同步中","received":"接收时间"},
+  "flightKpi": {"title":"分组参赛次数","scope":"已确认付款，不含退款","flight":"所选分组","event":"全赛事","buys":"总次数","firstEntries":"首次","reentries":"重入","uniquePlayers":"独立玩家","unknown":"尚未核实"},
   "financeRead": {
     "forbidden": "您没有权限查看此俱乐部的财务报告。",
     "missingBackend": "服务器缺少所需的报告版本，无法核实数据。",

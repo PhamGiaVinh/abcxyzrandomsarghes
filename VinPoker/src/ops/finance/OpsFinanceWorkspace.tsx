@@ -26,6 +26,7 @@ export default function OpsFinanceWorkspace() {
   const [range, setRange] = useState(currentMonthFinanceRange);
   const [state, setState] = useState<{
     clubId: string | null;
+    updatedAt?: number;
     loading: boolean;
     summary: FinanceSummaryRead | null;
     blockedReason: string | null;
@@ -39,12 +40,12 @@ export default function OpsFinanceWorkspace() {
     let active = true;
     const load = async () => {
       const currentRange = currentMonthFinanceRange();
-      setState(previous=>({ clubId, loading: true, summary: previous.clubId===clubId?previous.summary:null, blockedReason: null }));
+      setState(previous=>({ clubId, loading: true, updatedAt:previous.clubId===clubId?previous.updatedAt:undefined, summary: previous.clubId===clubId?previous.summary:null, blockedReason: null }));
       try {
         const summary = await loadFinanceSummary(client, clubId, currentRange);
         if (active) {
           setRange(currentRange);
-          setState({ clubId, loading: false, summary, blockedReason: null });
+          setState({ clubId, loading: false, updatedAt:Date.now(), summary, blockedReason: null });
         }
       } catch (error: unknown) {
         if (active) setState({ clubId, loading: false, summary: null, blockedReason: safeErrorCode(error) });
@@ -61,6 +62,8 @@ export default function OpsFinanceWorkspace() {
 
   return (<>
     <FinanceWorkspaceView
+      key={JSON.stringify([clubId,range.from,range.to])}
+      updatedAt={state.updatedAt}
       clubName={clubName}
       range={range}
       summary={!capabilities.loading && !capabilities.scopeError && clubId && state.clubId === clubId ? state.summary : null}

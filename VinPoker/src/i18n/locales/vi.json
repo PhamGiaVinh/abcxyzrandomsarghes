@@ -2136,6 +2136,28 @@
     "detailsUnavailable": "Không tải đủ thông tin deal hoặc lịch sử hồ sơ. Dữ liệu chưa được xác minh; hãy thử lại.",
     "avatarUnavailable": "Chưa tải được ảnh tài khoản liên kết."
   },
+  "compare": {
+    "title": "So sánh theo CLB",
+    "off": "Chọn kỳ đối chiếu",
+    "previous": "Kỳ liền trước",
+    "weekday": "Cùng thứ gần nhất",
+    "month": "Tháng trước",
+    "invalid": "Không thể so sánh. Kiểm tra kỳ báo cáo, danh sách CLB, dữ liệu F&B và tổng thu chi.",
+    "club": "CLB đối chiếu",
+    "all": "Tất cả CLB",
+    "metric": "Chỉ tiêu",
+    "delta": "Chênh lệch",
+    "export": "Xuất so sánh",
+    "save": "Lưu bộ lọc",
+    "saved": "Đã lưu",
+    "remove": "Xóa bộ lọc",
+    "thisMonth": "Tháng này",
+    "days": "{{n}} ngày qua",
+    "unavailable": "Không thể lưu bộ lọc trên thiết bị này."
+  },
+
+  "liveFinance": {"income":"Doanh thu ghi nhận","expense":"Chi phí ghi nhận","net":"Còn lại sau chi phí","pending":"Với giải chưa chốt, rake và phí dịch vụ vẫn là số tạm tính.","costHint":"Lương, giá vốn và vận hành","margin":"Biên {{value}} · Theo số đã ghi nhận","noMargin":"Chưa xác định biên · doanh thu bằng hoặc dưới 0","service":"Phí dịch vụ","payroll":"Lương đã lưu","operations":"Chi phí CLB","unknown":"Chưa xác minh","offline":"Mất kết nối","stale":"Dữ liệu cũ","sync":"Đang đồng bộ","received":"Đã nhận dữ liệu"},
+  "flightKpi": {"title":"Lượt mua theo flight","scope":"Đã xác nhận, có thu tiền, loại khoản đã hoàn","flight":"Flight đang chọn","event":"Toàn sự kiện","buys":"Tổng buy","firstEntries":"Lần đầu","reentries":"Mua lại","uniquePlayers":"Người chơi","unknown":"Chưa xác minh được lượt mua"},
   "financeRead": {
     "missingEventStart": "Có giải đã phát sinh tiền nhưng thiếu ngày bắt đầu. Hãy xác minh ngày tổ chức của giải để xác định kỳ báo cáo.",
     "forbidden": "Bạn chưa có quyền xem báo cáo tài chính của CLB này.",

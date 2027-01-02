@@ -210,6 +210,8 @@ export const FEATURES = {
    * ships in Phase 3). No DB writes.
    */
   clubFinanceDashboard: false,
+  // Requires reviewed flight summary RPC and verification against paid receipts.
+  ownerFlightEntrySummary: false,
   /**
    * Owner "Tài chính & Đối soát" (Accounting Control) cockpit at /club/admin/accounting-control.
    * UI/CLIENT-ONLY SHELL: 11 tabs (Tổng quan · Chốt sổ · Event P&L · Series P&L · Tiền & Bank ·

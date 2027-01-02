@@ -1,3 +1,6 @@
+import { SavedFinanceViews } from "@/ops/finance/SavedFinanceViews";
+import { PeriodComparison } from "@/ops/finance/PeriodComparison";
+import { FinanceCards, ReportFreshness } from "@/ops/finance/FinanceCards";
 import { MetricValue } from "@/components/ui/MetricValue";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,7 +12,7 @@ import { useClubFinanceSummary } from "@/hooks/useClubFinanceSummary";
 import {financeBusinessToday, financeReadErrorKey} from '@/lib/financeSummaryRead';
 import {startLiveReportRefresh} from '@/lib/liveReportRefresh';
 import {
-  PAYROLL_STATUS_META, AGING_BUCKETS, margin, formatPct, formatVndShort,
+  PAYROLL_STATUS_META, AGING_BUCKETS, formatVndShort,
   type PayrollStatusKey,
 } from "@/lib/clubFinance";
 import { Card } from "@/components/ui/card";
@@ -23,7 +26,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter,
 } from "@/components/ui/table";
 import {
-  Coins, Users, TrendingUp, Clock, ShieldCheck, Download, RefreshCw,
+  Coins, Users, Clock, ShieldCheck, Download, RefreshCw,
   Building2, PieChart as PieChartIcon, AlertCircle, Trophy,
 } from "lucide-react";
 import {
@@ -47,7 +50,7 @@ const tooltipStyle = {
 
 const ClubFinanceDashboard = () => {
   const { t } = useTranslation();
-  const { isAdmin, isClubAdmin, isClubOwner, loading: authLoading, rolesLoading, authError, rolesError } = useAuth();
+  const { user, isAdmin, isClubAdmin, isClubOwner, loading: authLoading, rolesLoading, authError, rolesError } = useAuth();
   const [searchParams] = useSearchParams();
   const [from, setFrom] = useState(() => searchParams.get("from") ?? rangeStartISO(30));
   const [to, setTo] = useState(() => searchParams.get("to") ?? todayISO());
@@ -61,7 +64,7 @@ const ClubFinanceDashboard = () => {
     });
   },[relativeRange]);
 
-  const { loading, error, clubs, summary, reload } = useClubFinanceSummary({ from, to, clubFilter });
+  const { loading, error, clubs, summary, reload, updatedAt } = useClubFinanceSummary({ from, to, clubFilter });
 
   const donut = useMemo(() => {
     if (!summary) return [];
@@ -192,6 +195,13 @@ const ClubFinanceDashboard = () => {
             <div className="min-w-0"><Label htmlFor="owner-finance-to" className="text-xs text-muted-foreground">Đến ngày</Label><Input id="owner-finance-to" type="date" value={to} onChange={(e) => {setRelativeRange(null);setTo(e.target.value);}} className="mt-1 h-10 min-w-0 max-w-full text-base sm:text-sm" /></div>
           </div>
         </details>
+        {user && (isAdmin || isClubOwner) && summary && !error && <SavedFinanceViews actor={user.id} clubs={clubs}
+          current={{club:clubFilter,range:relativeRange,from,to}} apply={v=>{
+            setClubFilter(v.club);
+            setRelativeRange(v.range);
+            setFrom(v.range===null?v.from:v.range==="month"?monthStartISO():rangeStartISO(v.range));
+            setTo(v.range===null?v.to:todayISO());
+          }}/>}
       </section>
       {error && (
         <Card className="p-4 border-destructive/40 bg-destructive/10 text-sm flex items-center gap-2">
@@ -200,18 +210,17 @@ const ClubFinanceDashboard = () => {
       )}
 
       {!summary ? (
-        <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
-          {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24 w-full rounded-lg sm:col-span-2" />)}
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+          {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24 w-full rounded-lg" />)}
         </div>
       ) : (
         <>
-          {/* KPI row */}
-          <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
-            <Kpi art="red" icon={<Coins className="w-3.5 h-3.5" />} label="Doanh thu ghi nhận" value={formatVND(summary.revenue.total)} hint="Với giải chưa chốt, rake và phí dịch vụ vẫn là số tạm tính." accent="text-primary" />
-            <Kpi art="black-red" icon={<Users className="w-3.5 h-3.5" />} label="Chi phí lương" value={formatVND(summary.cost.payrollNet)} hint="đã lưu" accent="text-destructive" />
-            <Kpi art="gold" icon={<TrendingUp className="w-3.5 h-3.5" />} label="Còn lại sau chi phí" value={formatVND(summary.net)} hint={summary.revenue.total > 0
-              ? `biên ${formatPct(margin(summary.net, summary.revenue.total))} · theo số đã ghi nhận`
-              : "Chưa xác định biên · doanh thu bằng hoặc dưới 0"} accent="text-primary" />
+          <ReportFreshness loading={loading} updatedAt={updatedAt} />
+          <FinanceCards scope={JSON.stringify([clubFilter, from, to, summary.perClub.map(c => c.clubId).sort()])}
+            summary={summary} recordedCost={summary.perClub.length ? summary.perClub.reduce((sum, row) => sum + row.cost, 0) : null} />
+          <PeriodComparison clubFilter={clubFilter} from={from} to={to} summary={summary} loading={loading} updatedAt={updatedAt}/>
+          <div key={JSON.stringify([clubFilter, from, to])} className="grid gap-3 sm:grid-cols-3">
+            <Kpi icon={<Users className="w-3.5 h-3.5" />} label="Chi phí lương" value={formatVND(summary.cost.payrollNet)} hint="đã lưu" accent="text-destructive" />
             <Kpi icon={<Clock className="w-3.5 h-3.5" />} label="Lương ghi nhận chưa trả" value={formatVND(summary.unpaidTotal)} hint="các kỳ trong báo cáo" accent="text-warning" />
             <Kpi icon={<ShieldCheck className="w-3.5 h-3.5" />} label="Đã đối soát" value={formatVND(summary.reconciledTotal)} hint="hoàn tất" accent="text-success" />
           </div>
@@ -511,11 +520,11 @@ const ClubFinanceDashboard = () => {
   );
 };
 
-function Kpi({ icon, label, value, hint, accent, art }: {
-  icon: React.ReactNode; label: string; value: string; hint?: string; accent?: string; art?: "red" | "gold" | "black-red";
+function Kpi({ icon, label, value, hint, accent, highlight }: {
+  icon: React.ReactNode; label: string; value: string; hint?: string; accent?: string; highlight?: boolean;
 }) {
   return (
-    <Card className={`min-w-0 p-3 sm:p-4 ${art ? `vb-report-card vb-report-${art} sm:col-span-2` : "sm:col-span-3 border-border/70 bg-card"}`}>
+    <Card className={`min-w-0 p-3 sm:p-4 ${highlight ? "col-span-2 md:col-span-1 border-primary/30 bg-primary/5" : "border-border/70 bg-card"}`}>
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">{icon}{label}</div>
       <div className={`break-words text-xl font-semibold tabular-nums tracking-tight mt-2 ${accent ?? "text-foreground"}`}><MetricValue value={value} /></div>
       {hint && <div className="text-xs text-muted-foreground mt-1">{hint}</div>}

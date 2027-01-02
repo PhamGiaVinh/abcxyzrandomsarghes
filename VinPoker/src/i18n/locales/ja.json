@@ -1910,6 +1910,28 @@
     "detailsUnavailable": "ディールまたはプロフィール履歴をすべて読み込めませんでした。データは未確認です。再試行してください。",
     "avatarUnavailable": "連携アカウントの写真を読み込めませんでした。"
   },
+  "compare": {
+    "title": "店舗別比較",
+    "off": "比較期間を選択",
+    "previous": "直前の期間",
+    "weekday": "同じ曜日",
+    "month": "前月",
+    "invalid": "期間、店舗、飲食データと集計値を確認してください。",
+    "club": "比較店舗",
+    "all": "全店舗",
+    "metric": "指標",
+    "delta": "差額",
+    "export": "比較を出力",
+    "save": "条件を保存",
+    "saved": "保存済み",
+    "remove": "条件を削除",
+    "thisMonth": "今月",
+    "days": "過去{{n}}日間",
+    "unavailable": "この端末に保存できません。"
+  },
+
+  "liveFinance": {"income":"計上済み収益","expense":"計上済み費用","net":"費用差引後","pending":"大会確定までレーキとサービス料は暫定値です。","costHint":"給与・原価・運営費","margin":"計上額に基づく比率 {{value}}","noMargin":"収益がゼロ以下のため比率なし","service":"サービス料","payroll":"給与","operations":"運営費","unknown":"未確認","offline":"オフライン","stale":"古いデータ","sync":"同期中","received":"受信時刻"},
+  "flightKpi": {"title":"フライト別参加数","scope":"支払確認済み、返金を除く","flight":"選択中のフライト","event":"イベント全体","buys":"合計","firstEntries":"初回","reentries":"リエントリー","uniquePlayers":"参加者数","unknown":"未確認"},
   "financeRead": {
     "forbidden": "このクラブの財務レポートを閲覧する権限がありません。",
     "missingBackend": "サーバーに必要なレポートのバージョンがありません。数値を確認できません。",
