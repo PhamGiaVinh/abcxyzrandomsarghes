@@ -3,6 +3,10 @@ import {MemoryRouter} from 'react-router-dom';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 import type {ReactNode} from 'react';
 const h=vi.hoisted(()=>({user:{id:'test-actor'} as {id:string}|null,unread:{count:42,error:null as string|null}}));
+const modules=vi.hoisted(()=>new Set<string>());
+vi.mock('@/hooks/useOperationalCapabilities',()=>({useOperationalCapabilities:()=>({
+  allows:(id:string)=>modules.has(id),hasFacet:()=>false
+})}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:h.user,signOut:vi.fn()})}));
 vi.mock('@/hooks/useUnreadChats',()=>({useUnreadChats:()=>h.unread}));
 vi.mock('@/hooks/useAdminPendingCounts',()=>({useAdminPendingCounts:()=>({total:0})}));
@@ -71,5 +75,21 @@ describe('Layout unread availability',()=>{
   h.unread={count:3,error:null};mounted.rerender(<MemoryRouter><Layout/></MemoryRouter>);
   expect(screen.getByRole('link',{name:'layout.inbox: 3'})).toHaveTextContent('3');
   expect(screen.queryByText('!')).toBeNull();
+ });
+});
+
+describe('Operations menu',()=>{
+ it.each([
+   ['dealer-control','Dealer Swing'],['cashier','Cashier'],['tracker','Tracker'],['accountant','Kế toán · Bảng lương'],
+ ])('only shows the granted %s destination',async(id,title)=>{
+   h.user={id:'test-actor'};
+   modules.clear();
+   modules.add(id);
+   render(<MemoryRouter><Layout/></MemoryRouter>);
+   const trigger=screen.getByText('layout.operationsShort').closest('button')!;
+   fireEvent.keyDown(trigger,{key:'Enter'});
+   expect(await screen.findByRole('menuitem',{name:title})).toBeVisible();
+   expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+   modules.clear();
  });
 });

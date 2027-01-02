@@ -24,6 +24,11 @@ function openPlanner() { fireEvent.mouseDown(screen.getByRole("tab", { name: "X�
 function selectClub(id: string) { fireEvent.change(screen.getByRole("combobox", { name: "dealerPlannerScope.club" }), { target: { value: id } }); }
 
 describe("Dealer planner exact club scope", () => {
+  it("keeps payroll out of the operational workspace", () => {
+    render(<Page />);
+    expect(screen.getByText("Swing")).toBeVisible();
+    expect(screen.queryByRole("tab", {name: /lương/i})).toBeNull();
+  });
   beforeEach(() => { state.actorId = "actor-a"; state.ids = ["center", "quads"]; state.v2 = true;state.error=null;state.refresh.mockClear(); });
   it('shows unknown scope with retry, not missing assignment or operational content, on a scope read error',()=>{
     state.error='Không tải được phạm vi CLB';state.ids=[];

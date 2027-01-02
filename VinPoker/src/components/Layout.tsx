@@ -1,8 +1,9 @@
+import { useOperationalCapabilities } from "@/hooks/useOperationalCapabilities";
 import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { Calendar, Building2, User, MessageCircle, LogOut, Sparkles, Trophy, BookOpen, Newspaper, Globe, Radio, Rss, QrCode, Wallet, Menu, LayoutGrid, Table2, Spade, Coins, Megaphone, UtensilsCrossed, ChefHat, Settings2, Landmark, ClipboardList, History } from "lucide-react";
+import { Calendar, Building2, User, MessageCircle, LogOut, Sparkles, Trophy, BookOpen, Newspaper, Globe, Radio, Rss, QrCode, Wallet, Menu, LayoutGrid, Table2, Spade, Coins, Megaphone, UtensilsCrossed, ChefHat, Settings2, Landmark, ClipboardList } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { useUnreadChats } from "@/hooks/useUnreadChats";
@@ -75,7 +76,17 @@ const desktopTabsData = tabsData.filter((t) => !DESKTOP_HIDDEN_ROUTES.has(t.to))
 export const Layout = () => {
   const [qrOpen, setQrOpen] = useState(false);
   const { t } = useTranslation();
-  const { user, isAdmin, isClubAdmin, isClubOwner, isAccountant, isCashier, isStaffOps, isMedia, isFloor, isTracker, isDealer, isChipMaster, isMarketing, isFnb, isFnbCashier, isFnbKitchen, isFnbServer, signOut } = useAuth();
+  const { user, isAdmin, isClubAdmin, isClubOwner, isStaffOps, isMedia, isFloor, isDealer, signOut } = useAuth();
+  const access = useOperationalCapabilities();
+  const canFnb = (FEATURES.fnbCounter && access.hasFacet("can_fnb_cashier"))
+    || (FEATURES.fnbKitchen && access.hasFacet("can_fnb_kitchen"))
+    || (FEATURES.fnbGuestOrder && (access.hasFacet("can_fnb_server") || access.hasFacet("can_fnb_cashier")))
+    || ((FEATURES.fnbModule || FEATURES.fnbDemo) && (isClubOwner || isAdmin));
+  const showOperations = isDealer || isAdmin || isClubOwner || isClubAdmin || canFnb
+    || access.allows("dealer-control") || access.allows("tracker") || access.allows("cashier")
+    || access.allows("floor") || access.allows("accountant") || access.allows("finance")
+    || (FEATURES.chipOps && access.allows("chip-ops"))
+    || (FEATURES.marketingModule && access.allows("marketing"));
   const userMetadata = user?.user_metadata as Record<string, unknown> | undefined;
   const userDisplayName =
     typeof userMetadata?.display_name === "string"
@@ -243,7 +254,7 @@ export const Layout = () => {
             {/* Operator entry (mobile + desktop) — role-aware menu (TD + cashier + dealer).
                 Each destination guards itself; this is a UI entry only. A pure dealer
                 (no operator role) sees this menu with ONLY the Dealer App item. */}
-            {(isCashier || isFloor || isTracker || isAdmin || isClubAdmin || isClubOwner || isDealer || isAccountant || (FEATURES.chipOps && isChipMaster) || (FEATURES.marketingModule && isMarketing) || (FEATURES.fnbModule && isFnb) || (FEATURES.fnbDemo && (isClubOwner || isAdmin))) && (
+            {showOperations && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
@@ -271,55 +282,55 @@ export const Layout = () => {
                       </NavLink>
                     </DropdownMenuItem>
                   )}
-                  {(isTracker || isAdmin || isClubOwner) && (
-                    <>
-                      <DropdownMenuItem onClick={() => nav("/tracker")} className="gap-2.5 cursor-pointer">
-                        <Radio className="w-4 h-4" />
-                        Tracker
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => nav("/tracker/history")} className="gap-2.5 cursor-pointer">
-                        <History className="w-4 h-4" />
-                        Lịch sử & sửa hand
-                      </DropdownMenuItem>
-                    </>
+                  {access.allows("tracker") && (
+                    <DropdownMenuItem onClick={() => nav("/tracker")} className="gap-2.5 cursor-pointer">
+                      <Radio className="w-4 h-4" />
+                      Tracker
+                    </DropdownMenuItem>
                   )}
-                  {(isCashier || isClubOwner || isAdmin) && (
+                  {access.allows("cashier") && (
                     <DropdownMenuItem onClick={() => nav("/cashier")} className="gap-2.5 cursor-pointer">
                       <Wallet className="w-4 h-4" />
                       Cashier
                     </DropdownMenuItem>
                   )}
-                  {(isFloor || isCashier || isClubOwner || isAdmin) && (
+                  {access.allows("floor") && (
                     <DropdownMenuItem onClick={() => nav("/floor")} className="gap-2.5 cursor-pointer">
                       <LayoutGrid className="w-4 h-4" />
                       Floor
                     </DropdownMenuItem>
                   )}
-                  {(isCashier || isAdmin) && (
+                  {access.allows("dealer-control") && (
                     <DropdownMenuItem onClick={() => nav("/dealer-swing")} className="gap-2.5 cursor-pointer">
                       <Table2 className="w-4 h-4" />
                       Dealer Swing
                     </DropdownMenuItem>
                   )}
-                  {(isAccountant || isClubOwner || isAdmin || isClubAdmin) && (
+                  {access.allows("accountant") && (
+                    <DropdownMenuItem onClick={() => nav("/accountant")} className="gap-2.5 cursor-pointer">
+                      <ClipboardList className="w-4 h-4" />
+                      Kế toán · Bảng lương
+                    </DropdownMenuItem>
+                  )}
+                  {access.allows("finance") && (
                     <DropdownMenuItem onClick={() => nav("/finance")} className="gap-2.5 cursor-pointer">
                       <Landmark className="w-4 h-4" />
                       {t("financeWorkspace.title")}
                     </DropdownMenuItem>
                   )}
-                  {(isClubAdmin || isClubOwner) && FEATURES.clubSeriesIntelligence && (
+                  {access.allows("series") && FEATURES.clubSeriesIntelligence && (
                     <DropdownMenuItem onClick={() => nav("/club/admin/series-intelligence")} className="gap-2.5 cursor-pointer">
                       <Sparkles className="w-4 h-4" />
                       Trí tuệ vận hành Series
                     </DropdownMenuItem>
                   )}
-                  {FEATURES.chipOps && (isClubOwner || isChipMaster) && (
+                  {FEATURES.chipOps && access.allows("chip-ops") && (
                     <DropdownMenuItem onClick={() => nav("/chip-ops")} className="gap-2.5 cursor-pointer">
                       <Coins className="w-4 h-4" />
                       Chip master
                     </DropdownMenuItem>
                   )}
-                  {FEATURES.marketingModule && (isMarketing || isClubOwner || isAdmin) && (
+                  {FEATURES.marketingModule && access.allows("marketing") && (
                     <DropdownMenuItem onClick={() => nav("/marketing")} className="gap-2.5 cursor-pointer">
                       <Megaphone className="w-4 h-4" />
                       {t("marketing.navTitle")}
@@ -328,11 +339,7 @@ export const Layout = () => {
                   {/* F&B — ONE entry → the /fnb/hub landing page (big tappable cards). Avoids a
                       fly-out submenu (broken/off-screen on mobile). Shows only if ≥1 F&B area is
                       available; the hub itself re-applies the same per-area flag + role gates. */}
-                  {((FEATURES.fnbCounter && (isFnbCashier || isClubOwner || isAdmin)) ||
-                    (FEATURES.fnbKitchen && (isFnbKitchen || isClubOwner || isAdmin)) ||
-                    (FEATURES.fnbGuestOrder && (isFnbServer || isFnbCashier || isClubOwner || isAdmin)) ||
-                    (FEATURES.fnbModule && (isClubOwner || isAdmin)) ||
-                    (FEATURES.fnbDemo && (isClubOwner || isAdmin))) && (
+                  {canFnb && (
                     <DropdownMenuItem onClick={() => nav("/fnb/hub")} className="gap-2.5 cursor-pointer">
                       <UtensilsCrossed className="w-4 h-4" />
                       F&amp;B

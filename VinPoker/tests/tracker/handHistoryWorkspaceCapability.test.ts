@@ -13,10 +13,12 @@ const batch = read("src/components/cashier/tournament-live/HistoricalSettlementB
 const historicalIntent = read("src/lib/tracker-poker/historicalCommitIntent.ts");
 
 describe("tracker hand history workspace capability", () => {
-  it("provides a discoverable dedicated route from both tracker navigation surfaces", () => {
+  it("keeps one Tracker menu entry and opens hand history with the selected tournament", () => {
     expect(app).toContain('path="/tracker/history"');
     expect(dashboard).toContain('nav(historyTournamentId ? `/tracker/history?t=${encodeURIComponent(historyTournamentId)}` : "/tracker/history")');
-    expect(layout).toContain('nav("/tracker/history")');
+    expect(layout).toContain('nav("/tracker")');
+    expect(layout).not.toContain('nav("/tracker/history")');
+    expect(dashboard).toContain("Lịch sử & sửa hand");
     expect(workspace).toContain("Lịch sử & đối chiếu hand");
     expect(workspace).toContain("Ghi sửa hand đang tạm khóa.");
     expect(workspace).toContain("Giải → Bàn → Hand");
